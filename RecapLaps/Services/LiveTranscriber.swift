@@ -67,13 +67,15 @@ final class LiveTranscriber: ObservableObject {
         return status == .authorized
     }
 
-    func start() async throws {
+    /// `forVoice`: the user talking to Jonas (0.9.7), always through the microphone. A meeting stops that first.
+    func start(forVoice: Bool = false) async throws {
         guard !isRunning else { return }
+        if !forVoice { await VoiceTalk.stopAll() }
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         // Default mode keeps the iPhone's automatic gain, which helps with speakers across a desk.
         // Reading briefs aloud needs playback too; output goes only to headphones (see BriefSpeaker).
-        if AppSettings.speakBriefs {
+        if AppSettings.speakBriefs, !forVoice {
             try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP])
         } else {
             try session.setCategory(.record, mode: .default, options: [])
@@ -83,6 +85,7 @@ final class LiveTranscriber: ObservableObject {
 
         if #available(iOS 26.0, macOS 26.0, *), await ModernEngine.supportedLocale() != nil {
             let engine = ModernEngine()
+            engine.microphoneOnly = forVoice
             engine.onUpdate = { [weak self] in self?.refresh() }
             engine.onProblem = { [weak self] message in self?.problem = message }
             do {
@@ -110,6 +113,7 @@ final class LiveTranscriber: ObservableObject {
         }
         let l = LegacyTranscriber()
         l.contextualStrings = contextualStrings
+        l.microphoneOnly = forVoice
         try l.start()
         legacy = l
         legacyWatch = l.objectWillChange.sink { [weak self] _ in

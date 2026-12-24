@@ -1,4 +1,4 @@
-# Laps roadmap
+# Jonas roadmap
 
 Playbook 1.5.0.
 
@@ -311,3 +311,20 @@ the conversation.
 - Works in Ask, in an action's chat and in Ask while recording. Talk it through uses the same tap for Jira changes.
 
 Out of scope: deleting anything, sending mail, changing Jira itself, a new action while a meeting is being recorded.
+
+## 0.9.7: The app is named Jonas, and you can talk to it (approved 2026-12-24)
+
+1. **Name and icon.** Requirement: the app is Jonas on the Home Screen, in every screen, in permission text and in new
+   Drive folders; folders made as Laps or Recap Laps are still used. Bundle IDs, the iCloud container and stored data are
+   unchanged. The new icon comes in regular, dark, tinted and Mac sizes. A trademark check is owed before 1.0.
+2. **Talk with Jonas.** As a program manager, I want to talk to the app and hear it answer, so that I can think a project
+   through without typing. Given Ask or an action's chat, when I hold the microphone and let go, then my words are sent and
+   the answer is spoken as it's written. Pressing again interrupts. Every gesture has a tap and a VoiceOver action.
+3. **Not in a meeting.** Requirement: talking can't start while a meeting records, and starting a meeting stops it before
+   the microphone opens (tested).
+4. **A real conversation.** As a program manager, I want to think out loud with the app, so that it helps beyond looking
+   things up. Facts about my work still come only from my records, and it says which part is its own view.
+5. **Honest receipts.** Undo after a later edit says the item was left as it is; a Jira change not yet in the file doesn't
+   look finished.
+
+Out of scope: always listening, talking during a meeting, confirming a change by voice, voices that aren't Apple's.

@@ -59,6 +59,9 @@ struct SettingsView: View {
                     NavigationLink { NameSettings() } label: {
                         value("Your name", AppSettings.userName.isEmpty ? "Not set" : AppSettings.userName)
                     }
+                    NavigationLink { DetailPage(title: "Voice") { VoicePicker() } } label: {
+                        value("Voice", VoiceList.chosen().map(VoiceList.label) ?? "Apple's voice")
+                    }
                     NavigationLink { InviteSettings() } label: {
                         value("From the calendar invite", InviteSettings.line)
                     }
@@ -433,6 +436,7 @@ struct PrivacyNote: View {
         DetailPage(title: "What leaves this \(Platform.deviceWord)") {
             Section {
                 Text("Speech is turned into text by Apple's speech recognizer, on this \(Platform.deviceWord) when it supports it.")
+                Text("When you talk to Jonas, your words are turned into text the same way and sent like a typed question; the sound isn't kept. Answers are spoken by Apple's voices on this \(Platform.deviceWord).")
                 Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
                 Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so Claude can suggest status changes.")
                 Text("In a discussion with your meetings, each follow-up question goes to the AI with the earlier questions and answers of that discussion and the meetings' records. Discussions are kept on this \(Platform.deviceWord) and in your own iCloud.")

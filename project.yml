@@ -46,8 +46,8 @@ targets:
         NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this iPhone to remind you to record a few minutes before each meeting. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
         BGTaskSchedulerPermittedIdentifiers:
           - com.grahamdeno.recaplaps.refresh
-        NSMicrophoneUsageDescription: Jonas listens to your meeting so it can write down what is said.
-        NSSpeechRecognitionUsageDescription: Jonas turns meeting speech into text with Apple's speech recognition, on your iPhone when it supports it.
+        NSMicrophoneUsageDescription: Jonas listens to your meeting so it can write down what is said, and to you when you talk to it.
+        NSSpeechRecognitionUsageDescription: Jonas turns speech into text with Apple's speech recognition, on your iPhone when it supports it.
         NSLocalNetworkUsageDescription: Jonas connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
         NSBonjourServices:
           - _recaplaps._tcp
@@ -106,8 +106,8 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.productivity
         ATSApplicationFontsPath: "."
-        NSMicrophoneUsageDescription: Jonas listens to your meeting so it can write down what is said.
-        NSSpeechRecognitionUsageDescription: Jonas turns meeting speech into text with Apple's speech recognition, on your Mac when it supports it.
+        NSMicrophoneUsageDescription: Jonas listens to your meeting so it can write down what is said, and to you when you talk to it.
+        NSSpeechRecognitionUsageDescription: Jonas turns speech into text with Apple's speech recognition, on your Mac when it supports it.
         NSLocalNetworkUsageDescription: Jonas connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
         NSBonjourServices:
           - _recaplaps._tcp

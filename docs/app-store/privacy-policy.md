@@ -9,7 +9,8 @@ else from the app.
 ## What stays on your devices
 
 - Speech is turned into text by Apple's speech recognizer, on the device when it supports it. When it doesn't, Apple's
-  service does it under Apple's privacy policy. Jonas keeps the text, not a recording of the sound.
+  service does it under Apple's privacy policy. Jonas keeps the text, not a recording of the sound. The same goes for what
+  you say when you talk to Jonas; answers are spoken by Apple's voices on the device.
 - Meetings, projects, actions, the glossary, people, photos and files are kept on your device and, with sync on, in your
   own iCloud account, under Apple's terms.
 - Your AI key is kept in your Keychain. With iCloud Keychain on, Apple carries it to your other devices, end-to-end

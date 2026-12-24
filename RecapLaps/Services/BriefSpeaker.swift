@@ -31,7 +31,8 @@ final class BriefSpeaker {
     func speakIfWanted(_ brief: String) {
         guard AppSettings.speakBriefs, Self.headphonesConnected else { return }
         let utterance = AVSpeechUtterance(string: Self.spoken(brief))
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate
+        utterance.voice = VoiceList.chosen()
+        utterance.rate = AppSettings.voiceRate
         synth.speak(utterance)
     }
 

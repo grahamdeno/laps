@@ -1,0 +1,98 @@
+import XCTest
+@testable import RecapLaps
+
+/// 0.9.7: talking with Jonas. Every name here is made up.
+final class VoiceTests: XCTestCase {
+    /// Feeds an answer a few letters at a time, as it arrives.
+    private func spoken(_ text: String, step: Int = 3) -> [String] {
+        var s = SpokenStream()
+        var out: [String] = []
+        var rest = Substring(text)
+        while !rest.isEmpty {
+            out += s.add(String(rest.prefix(step)))
+            rest = rest.dropFirst(step)
+        }
+        return out + s.end()
+    }
+
+    func testSentencesAreSaidAsTheyArrive() {
+        var s = SpokenStream()
+        XCTAssertEqual(s.add("ORION is waiting on the vendor list"), [])
+        XCTAssertEqual(s.add(". Dana has it"), ["ORION is waiting on the vendor list."])
+        XCTAssertEqual(s.end(), ["Dana has it"])
+        XCTAssertEqual(spoken("We agreed in the sync on Dec. 18 that Dana R. owns it. She starts Monday."),
+                       ["We agreed in the sync on Dec. 18 that Dana R. owns it.", "She starts Monday."])
+    }
+
+    func testOnlyTheAnswerIsSaid() {
+        let reply = """
+        Sure, that one is **Dana's** list [id 0A1B2C3D-0000-0000-0000-000000000000].
+        - It was due Friday
+        ACTION: Call Dana. Then write it up.
+        CHANGE {"do": "done", "id": "this", "value": "Sent it. All good."}
+        FOLLOW-UPS:
+        - What else is open?
+        """
+        XCTAssertEqual(spoken(reply), ["Sure, that one is Dana's list .", "It was due Friday"])
+        XCTAssertEqual(spoken("Here's a draft.\nDRAFT EMAIL\nTO: Dana\nBODY:\nHi\nEND DRAFT"), ["Here's a draft."])
+        XCTAssertEqual(spoken("Change is coming to the schedule."), ["Change is coming to the schedule."])
+    }
+
+    func testTheLastWordsAreKeptWhenTheyNeverSettled() {
+        XCTAssertEqual(VoiceTalk.better(said: "Where does", seen: "Where does ORION stand right now"), "Where does ORION stand right now")
+        XCTAssertEqual(VoiceTalk.better(said: "Where does ORION stand?", seen: "where does orion stand"), "Where does ORION stand?")
+        XCTAssertEqual(VoiceTalk.better(said: " ", seen: ""), "")
+    }
+
+    @MainActor
+    func testTalkingIsOffDuringAMeeting() async {
+        let store = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        let session = MeetingSession(store: store)
+        session.pretendListening()
+        ActiveMeeting.shared.session = session
+        defer { ActiveMeeting.shared.session = nil }
+        let voice = VoiceTalk()
+        await voice.begin(terms: [])
+        XCTAssertEqual(voice.phase, .idle)
+        XCTAssertEqual(voice.problem, VoiceTalk.duringMeeting)
+        voice.problem = nil
+        voice.say("Hello")
+        XCTAssertEqual(voice.phase, .idle)
+        XCTAssertEqual(voice.problem, VoiceTalk.duringMeeting)
+    }
+
+    func testAStreamedReplyIsPutBackTogether() throws {
+        var r = StreamedReply()
+        var heard = ""
+        for line in [#"event: content_block_start"#,
+                     #"data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}"#,
+                     #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Let me "}}"#,
+                     #"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"check."}}"#,
+                     #"data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"t1","name":"get_project","input":{}}}"#,
+                     #"data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"name\": \"OR"}}"#,
+                     #"data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"ION\"}"}}"#,
+                     #"data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}"#] {
+            heard += try r.take(line) ?? ""
+        }
+        let done = try r.finished()
+        XCTAssertEqual(heard, "Let me check.")
+        XCTAssertEqual(StreamedReply.text(done.content), "Let me check.")
+        XCTAssertEqual(done.stop, "tool_use")
+        XCTAssertEqual((done.content.last?["input"] as? [String: Any])?["name"] as? String, "ORION")
+    }
+
+    func testAReplyThatStopsPartwayIsAnError() throws {
+        var r = StreamedReply()
+        _ = try r.take(#"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Half"}}"#)
+        XCTAssertThrowsError(try r.finished())
+        XCTAssertThrowsError(try r.take(#"data: {"type":"error","error":{"type":"overloaded_error","message":"Busy"}}"#))
+    }
+
+    @MainActor
+    func testTheConversationKeepsToTheRecordsForFactsAboutWork() {
+        XCTAssertTrue(AppLookup.instructions.contains("comes only from what you looked up"))
+        XCTAssertTrue(AppLookup.instructions.contains("which is your own view"))
+        XCTAssertTrue(VoiceList.isNovelty("com.apple.speech.synthesis.voice.Zarvox"))
+        XCTAssertFalse(VoiceList.isNovelty("com.apple.voice.premium.en-US.Zoe"))
+    }
+}

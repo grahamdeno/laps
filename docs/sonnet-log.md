@@ -15,3 +15,4 @@
 | 2026-12-23 | 0.9.4 the app is named Laps; Drive folder found under either name | Fable | Opus review: 6 findings, fixed; no blockers | CI | |
 | 2026-12-24 | 0.9.5 key sync, invite context, snapshot, Jira links, two-device merging, App Store drafts | Opus | Opus data review: 16 findings, 15 fixed, 1 noted; Fable code review: 17 findings, fixed or noted; Fable 1.0 assessment | CI | |
 | 2026-12-24 | 0.9.6 change records from a chat with a confirming tap; Talk it through confirms by tap | Opus | Fable, 2026-12-24: 14 findings, all fixed | CI | |
+| 2026-12-24 | 0.9.7 named Jonas, new icon, talk with Jonas in Ask and action chats | Opus | Review pending | CI | |

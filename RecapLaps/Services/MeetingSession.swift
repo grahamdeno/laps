@@ -888,6 +888,11 @@ final class MeetingSession: ObservableObject {
         }
     }
 
+    #if DEBUG
+    /// Tests only: as if a meeting were recording, without the microphone.
+    func pretendListening() { isListening = true }
+    #endif
+
     private func persist() {
         // A discarded recording never comes back, even if a brief lands afterwards (Fable review #4).
         guard !discarded else { return }

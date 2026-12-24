@@ -126,8 +126,16 @@ struct ClaudeClient {
         return text
     }
 
-    func send(_ brief: BriefRequest) async throws -> String {
+    /// `onText`: hears the reply as it's written, for speaking it (0.9.7).
+    func send(_ brief: BriefRequest, onText: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
         let request = try makeRequest(brief)
+        if let onText {
+            let reply = try await Self.stream(request, onText: onText)
+            let text = StreamedReply.text(reply.content)
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.noText(reason: reply.stop) }
+            if brief.mustBeComplete, reply.stop == "max_tokens" { throw ClaudeError.noText(reason: "max_tokens") }
+            return text
+        }
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw ClaudeError.badResponse }
         return try Self.decode(data: data, status: http.statusCode, mustBeComplete: brief.mustBeComplete)
@@ -137,7 +145,8 @@ struct ClaudeClient {
 
     /// One turn: the system text, the conversation so far and the tools. Returns Claude's content blocks (text and
     /// tool_use) as JSON objects, and why it stopped. Nothing but Anthropic is contacted.
-    func converse(system: String, messages: [[String: Any]], tools: [[String: Any]], maxTokens: Int = 2000)
+    func converse(system: String, messages: [[String: Any]], tools: [[String: Any]], maxTokens: Int = 2000,
+                  onText: (@MainActor @Sendable (String) -> Void)? = nil)
         async throws -> (content: [[String: Any]], stop: String) {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
@@ -153,9 +162,34 @@ struct ClaudeClient {
             "tools": tools,
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        if let onText { return try await Self.stream(request, onText: onText) }
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw ClaudeError.badResponse }
         return try Self.decodeTurn(data: data, status: http.statusCode)
+    }
+
+    /// The same request with the reply arriving as it's written.
+    private static func stream(_ original: URLRequest, onText: @MainActor @Sendable (String) -> Void)
+        async throws -> (content: [[String: Any]], stop: String) {
+        var request = original
+        var body = (try JSONSerialization.jsonObject(with: original.httpBody ?? Data())) as? [String: Any] ?? [:]
+        body["stream"] = true
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else { throw ClaudeError.badResponse }
+        guard http.statusCode == 200 else {
+            var data = Data()
+            for try await b in bytes {
+                data.append(b)
+                if data.count > 100_000 { break }
+            }
+            return try decodeTurn(data: data, status: http.statusCode)
+        }
+        var reply = StreamedReply()
+        for try await line in bytes.lines {
+            if let text = try reply.take(line) { await onText(text) }
+        }
+        return try reply.finished()
     }
 
     static func decodeTurn(data: Data, status: Int) throws -> (content: [[String: Any]], stop: String) {
@@ -173,5 +207,58 @@ struct ClaudeClient {
         if (error as? URLError)?.code == .notConnectedToInternet { return "No internet connection. Try again." }
         if (error as? URLError)?.code == .timedOut { return "Claude took too long. Try again." }
         return "Could not reach Claude. Try again."
+    }
+}
+
+/// Puts a streamed reply back together: the same content blocks the whole reply would have had.
+struct StreamedReply {
+    private var blocks: [Int: [String: Any]] = [:]
+    private var input: [Int: String] = [:]
+    private var stop: String?
+
+    /// Reads one line of the stream. Returns new words, if it had any.
+    mutating func take(_ line: String) throws -> String? {
+        guard line.hasPrefix("data:"),
+              let event = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8)) as? [String: Any] else { return nil }
+        let i = event["index"] as? Int ?? 0
+        switch event["type"] as? String {
+        case "content_block_start":
+            blocks[i] = event["content_block"] as? [String: Any]
+        case "content_block_delta":
+            guard let delta = event["delta"] as? [String: Any] else { return nil }
+            if let t = delta["text"] as? String {
+                blocks[i, default: ["type": "text"]]["text"] = (blocks[i]?["text"] as? String ?? "") + t
+                return t
+            }
+            if let j = delta["partial_json"] as? String { input[i, default: ""] += j }
+        case "message_delta":
+            if let s = (event["delta"] as? [String: Any])?["stop_reason"] as? String { stop = s }
+        case "error":
+            let message = (event["error"] as? [String: Any])?["message"] as? String ?? ""
+            throw ClaudeError.http(status: 529, message: message)
+        default:
+            break
+        }
+        return nil
+    }
+
+    /// Throws when the reply stopped arriving partway: half an answer is never kept.
+    func finished() throws -> (content: [[String: Any]], stop: String) {
+        guard let stop else { throw ClaudeError.badResponse }
+        var out: [[String: Any]] = []
+        for i in blocks.keys.sorted() {
+            guard var b = blocks[i] else { continue }
+            if b["type"] as? String == "tool_use" {
+                b["input"] = (try? JSONSerialization.jsonObject(with: Data((input[i] ?? "").utf8))) as? [String: Any] ?? [String: Any]()
+            }
+            // An empty text block can't be sent back.
+            if b["type"] as? String == "text", (b["text"] as? String ?? "").isEmpty { continue }
+            out.append(b)
+        }
+        return (out, stop)
+    }
+
+    static func text(_ content: [[String: Any]]) -> String {
+        content.filter { $0["type"] as? String == "text" }.compactMap { $0["text"] as? String }.joined()
     }
 }

@@ -71,6 +71,26 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: speakKey) }
     }
 
+    /// The voice Jonas speaks with (0.9.7). Nil: the best of Apple's voices on this device.
+    static var voiceID: String? {
+        get { UserDefaults.standard.string(forKey: "voiceID") }
+        set { UserDefaults.standard.set(newValue, forKey: "voiceID") }
+    }
+
+    enum VoicePace: String, CaseIterable, Identifiable {
+        case slower, normal, faster
+        var id: String { rawValue }
+        var label: String { rawValue.capitalized }
+        /// Apple's normal rate is 0.5.
+        var rate: Float { self == .slower ? 0.45 : self == .faster ? 0.56 : 0.5 }
+    }
+
+    static var voicePace: VoicePace {
+        get { VoicePace(rawValue: UserDefaults.standard.string(forKey: "voicePace") ?? "") ?? .normal }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "voicePace") }
+    }
+    static var voiceRate: Float { voicePace.rate }
+
     /// Who's invited goes with briefs as first name and last initial (0.9.5). On by default.
     static var sendInvitees: Bool {
         get { UserDefaults.standard.object(forKey: "sendInvitees") as? Bool ?? true }
