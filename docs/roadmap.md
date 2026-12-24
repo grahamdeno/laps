@@ -270,3 +270,29 @@ Data for both: optional fields in `projects.json` and the meeting file (older fi
 Requirement: the app is Laps on the Home Screen, in every screen and in permission text; "Laps: Know Where It Stands"
 on the App Store. New Google Drive folders are named Laps, and a folder made under the earlier name is still found
 and used. Bundle IDs, the iCloud container and stored data are unchanged, so nothing moves on the user's devices.
+
+## 0.9.5: What was approved, and safer sync (approved 2026-12-24)
+
+Epic. Goal: finish what earlier releases left behind, and make two devices safe to use at once.
+
+1. **One key for every device.** As a user with several devices, I want my Claude key to reach them all, so that I paste
+   it once. Given a key saved on one device, when another signed in to the same iCloud account opens the app, then it has
+   the key. A device with a different key of its own keeps using it. Removing the key says it goes everywhere.
+2. **Who's in the room, and why.** As a program manager, I want briefs to know who was invited, their roles and the
+   agenda, so that they name the right people. First name and last initial only; links, phone numbers and meeting IDs are
+   removed first; a switch for each. In a one-on-one, what the other speaker took on gets their name.
+3. **Transcripts in Drive by default,** with a switch. A choice made earlier is kept.
+4. **Better status updates.** After a new meeting, the status update also reads up to 3 earlier transcripts on the same
+   project or series. The newer meeting wins over the older, and the status page wins over any transcript.
+5. **Read aloud says where.** Settings, a following iPad or Mac, and once per meeting when headphones are missing.
+6. **Snapshot.** As a program manager, I want a project on one screen, so that I can answer "how is it going?" in a
+   glance or on a shared screen. Built on the device; Copy gives text.
+7. **Jira and meetings.** An item shows the meetings that talked about it; a meeting shows its items; the Inbox asks about
+   items that are late and not started or dated differently from what was said.
+8. **Two devices at once.** Rankings, Jira, project pages and discussions merge instead of the later save winning.
+   Nothing is dropped when it's unclear whether it was removed or added.
+9. **Polish:** titles and buttons on iPad stay at full strength while scrolling; one card edge, not two, on a project's
+   status; the Jira roadmap says how many items come later.
+
+Out of scope: merging two versions of the same meeting, the glossary, the people list and series names.
+Before 1.0, still owed: see docs/app-store/readiness.md.

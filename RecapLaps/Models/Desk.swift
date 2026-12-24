@@ -7,12 +7,15 @@ enum Inbox {
         case action(meetingID: UUID, item: ActionItem)
         case status(project: String, proposal: ProjectStatus.Proposal)
         case term(GlossaryTerm)
+        /// A Jira item whose date needs a question (0.9.5).
+        case jira(JiraNudge)
 
         var id: String {
             switch self {
             case .action(_, let a): return "a-" + a.id.uuidString
             case .status(_, let p): return "s-" + p.id.uuidString
             case .term(let t): return "t-" + t.id
+            case .jira(let n): return "j-" + n.id
             }
         }
 
@@ -21,6 +24,7 @@ enum Inbox {
             case .action(_, let a): return a.isMaybe ? "MAYBE" : "ACTION"
             case .status: return "STATUS"
             case .term: return "TERM"
+            case .jira: return "JIRA"
             }
         }
 
@@ -29,6 +33,7 @@ enum Inbox {
             case .action(_, let a): return a.text
             case .status(let p, let prop): return "\(p): \(prop.text)"
             case .term(let t): return "\(t.term): \(t.meaning)"
+            case .jira(let n): return "\(n.key) \(n.summary): \(n.problem)"
             }
         }
     }
@@ -43,7 +48,7 @@ enum Inbox {
     /// Actions and Maybe items from the last two weeks not yet decided, every status change waiting to be
     /// confirmed, and every term Claude added that nobody has checked. Grouped by meeting, newest first; terms last.
     static func groups(meetings: [Meeting], projects: [ProjectStatus], glossary: [GlossaryTerm], decided: Set<UUID>,
-                       now: Date = Date(), days: Double = 14) -> [Group] {
+                       jira: [JiraNudge] = [], now: Date = Date(), days: Double = 14) -> [Group] {
         let since = now.addingTimeInterval(-days * 24 * 3600)
         var byMeeting: [UUID: [Entry]] = [:]
         var titles: [UUID: (String, Date)] = [:]
@@ -67,6 +72,8 @@ enum Inbox {
             return Group(id: id.uuidString, title: t.0, date: t.1, entries: sorted)
         }
         out.sort { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        // Jira last: it changes with an import, not with a meeting (0.9.5).
+        if !jira.isEmpty { out.append(Group(id: "jira", title: "Jira", date: nil, entries: jira.map(Entry.jira))) }
         // Claude's terms are trusted by default and no longer wait in the Inbox (0.9.1); the few
         // worth a look are in Settings, Glossary, To check.
         return out
@@ -77,6 +84,7 @@ enum Inbox {
         case .action(_, let a): return a.isMaybe ? 1 : 0
         case .status: return 2
         case .term: return 3
+        case .jira: return 4
         }
     }
 

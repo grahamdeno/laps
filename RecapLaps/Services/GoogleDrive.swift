@@ -40,9 +40,9 @@ final class GoogleDrive: ObservableObject {
         get { UserDefaults.standard.bool(forKey: onKey) }
         set { UserDefaults.standard.set(newValue, forKey: onKey) }
     }
-    /// Full transcripts in the Docs too (off by default: long, and they crowd search).
+    /// Full transcripts in the Docs too. On by default from 0.9.5; a choice the user already made is kept.
     static var includeTranscripts: Bool {
-        get { UserDefaults.standard.bool(forKey: transcriptKey) }
+        get { UserDefaults.standard.object(forKey: transcriptKey) as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: transcriptKey) }
     }
 

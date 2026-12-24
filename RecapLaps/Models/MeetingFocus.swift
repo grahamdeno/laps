@@ -89,7 +89,7 @@ enum MeetingFocus {
         }
         if !off.contains(.actions), !actions.isEmpty {
             out += "Open actions:\n"
-            for a in actions.prefix(10) { out += "- \(a.item.owner.map { "\($0): " } ?? "")\(a.item.text)\n" }
+            for a in actions.prefix(10) { out += "- \(a.item.owner.map { "\(TeamName.owner($0)): " } ?? "")\(a.item.text)\n" }
         }
         if !off.contains(.jira), !jira.isEmpty {
             out += "Jira (open):\n"
@@ -136,6 +136,13 @@ enum MeetingFocus {
         guard !n.isEmpty else { return nil }
         if let p = people.first(where: { $0.name.lowercased() == n }) { return p }
         let first = n.split(separator: " ").first.map(String.init) ?? n
+        // Names come back from the AI as they were sent, "Sam K." (0.9.5).
+        if n.hasSuffix("."), n.dropLast().dropLast().last == " " {
+            let short = people.filter { TeamName.short($0.name).lowercased() == n }
+            if short.count == 1 { return short[0] }
+            // Another last initial is another person ("Sam K." isn't Sam Ortiz).
+            if !people.contains(where: { $0.name.lowercased() == first }) { return nil }
+        }
         let hits = people.filter { $0.name.lowercased().split(separator: " ").first.map(String.init) == first }
         return hits.count == 1 ? hits[0] : nil
     }

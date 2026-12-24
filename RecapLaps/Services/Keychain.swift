@@ -1,95 +1,106 @@
 import Foundation
 import Security
 
-/// Stores the user's Claude API key, and the Google Drive sign-in when used, in the Keychain, on this device only.
+/// Stores the user's Claude API key and, when used, the Google Drive sign-in.
+/// - The Claude key syncs between the user's own devices through iCloud Keychain, which Apple encrypts end to end
+///   (0.9.5), so it's pasted once. With iCloud Keychain off it simply stays on this device.
+/// - The Google sign-in stays on this device only.
+/// Neither is ever in code, logs, UserDefaults or files.
 enum Keychain {
     private static let service = "com.grahamdeno.recaplaps"
     private static let account = "anthropic-api-key"
 
-    static func readAPIKey() -> String? {
-        let query: [String: Any] = [
+    private static func query(_ account: String, synced: Bool) -> [String: Any] {
+        var q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecUseDataProtectionKeychain as String: true,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
         ]
+        if synced { q[kSecAttrSynchronizable as String] = true }
+        return q
+    }
+
+    private static func value(_ account: String, synced: Bool) -> String? {
+        var q = query(account, synced: synced)
+        q[kSecReturnData as String] = true
+        q[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data,
-              let key = String(data: data, encoding: .utf8),
-              !key.isEmpty
+        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data, let text = String(data: data, encoding: .utf8), !text.isEmpty
         else { return nil }
-        return key
+        return text
+    }
+
+    /// Updates in place, so a save that fails never leaves the devices without a key. `replace` false only adds.
+    private static func store(_ value: String, _ account: String, synced: Bool, replace: Bool = true) -> Bool {
+        guard let data = value.data(using: .utf8), !value.isEmpty else { return false }
+        // A synced item can't be tied to one device; everything else is.
+        let set: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: synced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let q = query(account, synced: synced)
+        if replace {
+            let status = SecItemUpdate(q as CFDictionary, set as CFDictionary)
+            if status == errSecSuccess { return true }
+            guard status == errSecItemNotFound else { return false }
+        }
+        return SecItemAdd(q.merging(set) { _, new in new } as CFDictionary, nil) == errSecSuccess
+    }
+
+    // MARK: Claude key
+
+    /// This device's own key when it has one that differs from the synced key, else the synced key.
+    static func readAPIKey() -> String? {
+        value(account, synced: false) ?? value(account, synced: true)
     }
 
     @discardableResult
     static func saveAPIKey(_ key: String) -> Bool {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8) else { return false }
-        deleteAPIKey()
-        let attrs: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecUseDataProtectionKeychain as String: true,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        return SecItemAdd(attrs as CFDictionary, nil) == errSecSuccess
+        guard !trimmed.isEmpty else { return false }
+        if store(trimmed, account, synced: true) {
+            SecItemDelete(query(account, synced: false) as CFDictionary)
+            return true
+        }
+        return store(trimmed, account, synced: false)
     }
 
+    /// Removes the key here and, because it syncs, from the user's other devices.
     static func deleteAPIKey() {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecUseDataProtectionKeychain as String: true,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
+        SecItemDelete(query(account, synced: false) as CFDictionary)
+        SecItemDelete(query(account, synced: true) as CFDictionary)
     }
 
-    // MARK: Other secrets (Google Drive sign-in), same rules: this device only, never synced.
+    enum KeyMove: Equatable { case nothing, share, dropLocal, keepBoth }
 
-    static func read(_ account: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecUseDataProtectionKeychain as String: true,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne,
-        ]
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-              let data = item as? Data, let value = String(data: data, encoding: .utf8), !value.isEmpty
-        else { return nil }
-        return value
+    /// What to do with a key saved before 0.9.5, which was on one device only: share it when no key is synced yet,
+    /// drop the local copy when it's the same, and leave a different one alone (this device keeps using its own).
+    static func move(local: String?, synced: String?) -> KeyMove {
+        guard let local else { return .nothing }
+        guard let synced else { return .share }
+        return local == synced ? .dropLocal : .keepBoth
     }
+
+    /// Run at launch. Sharing only adds: a key another device shared first is never replaced. The local copy stays
+    /// until a later launch finds the same key synced, so this device keeps working whichever key arrives.
+    static func shareAPIKeyIfNeeded() {
+        let local = value(account, synced: false)
+        switch move(local: local, synced: value(account, synced: true)) {
+        case .nothing, .keepBoth: break
+        case .share:
+            if let local { _ = store(local, account, synced: true, replace: false) }
+        case .dropLocal: SecItemDelete(query(account, synced: false) as CFDictionary)
+        }
+    }
+
+    // MARK: Other secrets (Google Drive sign-in): this device only, never synced.
+
+    static func read(_ account: String) -> String? { value(account, synced: false) }
 
     @discardableResult
-    static func save(_ value: String, account: String) -> Bool {
-        guard !value.isEmpty, let data = value.data(using: .utf8) else { return false }
-        delete(account)
-        let attrs: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecUseDataProtectionKeychain as String: true,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
-        ]
-        return SecItemAdd(attrs as CFDictionary, nil) == errSecSuccess
-    }
+    static func save(_ value: String, account: String) -> Bool { store(value, account, synced: false) }
 
-    static func delete(_ account: String) {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecUseDataProtectionKeychain as String: true,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: account,
-        ]
-        SecItemDelete(query as CFDictionary)
-    }
+    static func delete(_ account: String) { SecItemDelete(query(account, synced: false) as CFDictionary) }
 }

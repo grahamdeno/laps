@@ -1,0 +1,30 @@
+# App Store listing (draft for approval)
+
+- **Name (26 of 30):** Laps: Know Where It Stands
+- **Subtitle (28 of 30):** Meeting briefs, clear status
+- **Category:** Productivity. **Price and storefronts:** the product owner decides.
+
+**Promotional text**
+Understand the meeting while it's happening, and walk out knowing what was decided, what's at risk and what's yours.
+
+**Description**
+Laps is for people who run technical work without being the engineer in the room.
+
+Start it when the meeting starts. When the talk gets dense, tap Brief me for what it means, where it stands and what you
+could ask. When it ends, Laps writes the summary and keeps each project current.
+
+- Brief me: plain-language briefs while people are still talking
+- Actions with owners and dates, ranked so you see your top three
+- A living page for every project: status, milestones, risks, decisions
+- Snapshot: a project on one screen, ready to show or send
+- Prep: what happened last time and what to ask today
+- Ask your meetings anything, and follow up
+- iPhone listens; iPad and Mac are your desk
+
+Laps has no server, no account and no analytics. It uses your own Claude API key, which Anthropic bills separately.
+Record only with the agreement of the people in the meeting.
+
+**Keywords (under 100 characters)**
+meeting,notes,transcribe,summary,action items,project,status,brief,scrum,agenda,risk,PM
+
+**Needed from the product owner:** support address, privacy policy address, price, storefronts, age rating.

@@ -13,7 +13,7 @@ enum JiraMilestones {
         ["to do", "todo", "draft", "backlog", "open", "new", "not started", "funnel"].contains(it.status.lowercased())
     }
 
-    private static func words(_ s: String) -> Set<String> {
+    static func words(_ s: String) -> Set<String> {
         let stop: Set<String> = ["the", "and", "for", "with", "from", "into", "date", "done", "ready", "first", "team"]
         return Set(s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init).filter { $0.count > 2 && !stop.contains($0) })
     }

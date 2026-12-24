@@ -127,7 +127,7 @@ struct DeskView: View {
 
     private var inboxCount: Int {
         Inbox.count(Inbox.groups(meetings: store.keptMeetings, projects: store.projects, glossary: store.glossary,
-                                 decided: Set(store.ranking.decided)))
+                                 decided: Set(store.ranking.decided), jira: store.jiraNudges))
     }
 
     private var sidebar: some View {
@@ -287,7 +287,7 @@ struct DeskTodayView: View {
         let top = Array((mine.isEmpty ? r.list : mine).prefix(3))
         let changes = DeskToday.changes(projects: store.projects, meetings: store.keptMeetings)
         let inbox = Inbox.groups(meetings: store.keptMeetings, projects: store.projects, glossary: store.glossary,
-                                 decided: Set(store.ranking.decided))
+                                 decided: Set(store.ranking.decided), jira: store.jiraNudges)
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 deskTitle("Today", Date().formatted(.dateTime.weekday(.wide).month(.wide).day()))
@@ -428,7 +428,7 @@ struct DeskInboxView: View {
 
     private var groups: [Inbox.Group] {
         Inbox.groups(meetings: store.keptMeetings, projects: store.projects, glossary: store.glossary,
-                     decided: Set(store.ranking.decided))
+                     decided: Set(store.ranking.decided), jira: store.jiraNudges)
     }
 
     var body: some View {
@@ -585,6 +585,21 @@ struct DeskInboxView: View {
             })
         case (.term(let t), .notAction):
             store.changeGlossary("Removed \(t.term)", store.glossary.filter { $0.id != t.id })
+        case (.jira(let n), .keep):
+            // The question goes where it will be asked: the project's questions, or the clipboard when it has no page.
+            if let page = n.page {
+                store.addQuestion(n.question, toProject: page)
+                Platform.announce("Added to \(page) questions")
+            } else {
+                Platform.pasteboardString = n.question
+                Platform.announce("Question copied")
+            }
+            store.jiraSnooze(n.id)
+        case (.jira(let n), .notAction):
+            store.jiraSnooze(n.id)
+        case (.jira(let n), .edit):
+            push(.jiraItem(n.key))
+            return true
         default:
             return false
         }
@@ -603,6 +618,8 @@ struct DeskInboxView: View {
                 statusDetail(e, project: p, prop, next: next)
             case .term(let t):
                 termDetail(e, t, next: next)
+            case .jira(let n):
+                jiraDetail(e, n, next: next)
             }
             Text("↑ ↓ to move · every choice can be undone").font(Theme.caption).foregroundStyle(Theme.inkFaint)
         }
@@ -681,9 +698,30 @@ struct DeskInboxView: View {
 
     private func act(_ project: String, _ p: ProjectStatus.Proposal, confirm: Bool) {
         guard let s = store.project(named: project) else { return }
-        store.saveProject(confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
-        UndoCenter.shared.record(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)") { [store] in store.saveProject(s) }
+        store.changeProject(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)", from: s,
+                            to: confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
         Platform.announce(confirm ? "Confirmed" : "Put back")
+    }
+
+    private func jiraDetail(_ e: Inbox.Entry, _ n: JiraNudge, next: String?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(n.problem).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.warning)
+            Text("\(n.key) \(n.summary)").font(Theme.title()).foregroundStyle(Theme.ink)
+            Text(n.detail).font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            DeskCard(title: "ASK") { Text(n.question).font(Theme.callout).foregroundStyle(Theme.ink) }
+            FlowButtons {
+                Button { perform(.keep, on: e, next: next) } label: {
+                    Text(n.page.map { "Add to \($0) questions  ⏎" } ?? "Copy the question  ⏎")
+                        .accessibilityLabel(n.page.map { "Add to \($0) questions" } ?? "Copy the question")
+                }
+                .buttonStyle(PrimaryButtonStyle())
+                Button { perform(.notAction, on: e, next: next) } label: { Text("Not now  X").accessibilityLabel("Not now") }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .accessibilityHint("Hides this until your next import")
+                Button { perform(.edit, on: e, next: next) } label: { Text("Open \(n.key)  E").accessibilityLabel("Open \(n.key)") }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+        }
     }
 
     private func termDetail(_ e: Inbox.Entry, _ t: GlossaryTerm, next: String?) -> some View {
@@ -785,6 +823,7 @@ struct DeskProjectPage: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var showReport = false
     @State private var showConfirm = false
+    @State private var showSnapshot = false
 
     /// Open actions from this project's meetings, in the ranked order.
     @MainActor static func actions(for name: String, store: MeetingStore) -> [RankedActions.Row] {
@@ -806,6 +845,10 @@ struct DeskProjectPage: View {
                 HStack(alignment: .bottom) {
                     deskTitle(page?.name ?? name, page.map { p in p.aliases.isEmpty ? "\(meetings.count) meetings" : "Also called \(p.aliases.joined(separator: ", "))" })
                     Spacer()
+                    Button { showSnapshot = true } label: { Text("Snapshot") }
+                        .buttonStyle(SecondaryButtonStyle()).fixedSize()
+                        .disabled(page == nil)
+                        .accessibilityHint("The project on one screen, to show or send.")
                     Button { push(.newDiscussion("", DiscussionScope.project(page?.name ?? name).raw)) } label: { Text("Discuss") }
                         .buttonStyle(SecondaryButtonStyle()).fixedSize()
                     Button { showReport = true } label: { Text("Write report") }
@@ -830,6 +873,7 @@ struct DeskProjectPage: View {
         .inlineTitle()
         .sheet(isPresented: $showReport) { StatusReportView(name: name).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showConfirm) { StatusConfirmView(name: name).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $showSnapshot) { SnapshotView(name: page?.name ?? name).environmentObject(store).sheetStyle() }
     }
 
     @ViewBuilder private func statusColumn(_ page: ProjectStatus?) -> some View {
@@ -837,7 +881,7 @@ struct DeskProjectPage: View {
             DeskCard(title: "STATUS") {
                 if let p = page {
                     // Level, who set it, why, signals from your records, and Change (0.9.3).
-                    StatusCard(status: p)
+                    StatusCard(status: p, framed: false)
                     let n = StatusBook.confirmedCount(p)
                     Text("\(n.confirmed) of \(n.total) lines confirmed").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     if !p.proposals.isEmpty {
@@ -951,18 +995,6 @@ struct DeskQuestionsView: View {
         .screenBackground()
         .navigationTitle("Questions")
         .inlineTitle()
-    }
-
-    private func row(_ q: String, discuss: @escaping () -> Void, done: (() -> Void)?) -> some View {
-        HStack(alignment: .center, spacing: 8) {
-            Text(q).font(Theme.callout).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-            Button("Discuss", action: discuss).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
-                .frame(minWidth: 44, minHeight: 44)
-            if let done {
-                Button("Answered", action: done).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                    .frame(minWidth: 44, minHeight: 44)
-            }
-        }
     }
 }
 

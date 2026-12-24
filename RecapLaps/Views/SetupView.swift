@@ -49,7 +49,7 @@ struct SetupView: View {
     private var key: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Paste your Claude key").font(Theme.title()).foregroundStyle(Theme.ink)
-            Text("Briefs are written by Claude with your own key. It stays in this \(Platform.deviceWord)'s Keychain and never syncs.")
+            Text("Briefs are written by Claude with your own key. It's kept in your Keychain. With iCloud Keychain on, your other devices get it too, encrypted by Apple.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             SecureField("sk-ant-…", text: $keyField)
                 .noAutoCaps()
@@ -59,6 +59,9 @@ struct SetupView: View {
                 .padding(.top, 12)
                 .accessibilityLabel("Claude API key")
             if let keyError { Text(keyError).font(Theme.caption).foregroundStyle(Theme.warning) }
+            if Keychain.readAPIKey() != nil {
+                Label("Your key is already here.", systemImage: "checkmark.seal").font(Theme.callout).foregroundStyle(Theme.live)
+            }
             Text("Get a key at console.anthropic.com.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             Spacer()
             primary("Continue") {
@@ -73,7 +76,7 @@ struct SetupView: View {
     private var reminders: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Remind you to record?").font(Theme.title()).foregroundStyle(Theme.ink)
-            Text("A few minutes before each meeting on your calendar, a tap starts recording with the meeting's name. Your calendar never leaves this \(Platform.deviceWord).")
+            Text("A few minutes before each meeting on your calendar, a tap starts recording with the meeting's name. When you record, who's invited (first name and last initial) and the invite's agenda go with your briefs; you can turn that off in Settings, Briefs.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             Spacer()
             primary("Turn on reminders") {

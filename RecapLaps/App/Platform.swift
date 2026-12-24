@@ -44,8 +44,10 @@ enum Platform {
             UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(name: name, size: size) ?? .systemFont(ofSize: size))
         }
         let nav = UINavigationBar.appearance()
-        nav.titleTextAttributes = [.font: geist("Geist-SemiBold", .headline, 17)]
-        nav.largeTitleTextAttributes = [.font: geist("Geist-Bold", .largeTitle, 32)]
+        // The ink is named, so a title never takes a washed-out system colour on iPad (0.9.5).
+        let ink = UIColor(named: Palette.prefix + "Ink") ?? .label
+        nav.titleTextAttributes = [.font: geist("Geist-SemiBold", .headline, 17), .foregroundColor: ink]
+        nav.largeTitleTextAttributes = [.font: geist("Geist-Bold", .largeTitle, 32), .foregroundColor: ink]
         let seg = UISegmentedControl.appearance()
         seg.setTitleTextAttributes([.font: geist("Geist-Medium", .subheadline, 13)], for: .normal)
         seg.setTitleTextAttributes([.font: geist("Geist-SemiBold", .subheadline, 13)], for: .selected)
@@ -101,10 +103,19 @@ extension View {
         return self.navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(Theme.ground, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .crispTopEdge()
         #else
         return self
         #endif
     }
+
+    #if os(iOS)
+    /// iOS 26 fades whatever is near the top edge while scrolling, titles and buttons included. A hard edge keeps
+    /// them at full strength (0.9.5).
+    @ViewBuilder fileprivate func crispTopEdge() -> some View {
+        if #available(iOS 26.0, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
+    }
+    #endif
 
     /// Tighter gaps between list sections on iPhone and iPad.
     func compactSections() -> some View {

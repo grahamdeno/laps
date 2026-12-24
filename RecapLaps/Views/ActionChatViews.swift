@@ -256,7 +256,10 @@ struct ActionChatView: View {
                 if let reply {
                     let p = ActionChatReply.parse(reply)
                     discussion.turns[j].answer = p.answer
-                    discussion.turns[j].draft = p.draft
+                    var draft = p.draft
+                    // Names go to the AI short ("Dana R."); the draft gets the full name back, so Mail can find it (0.9.5).
+                    draft?.to = (p.draft?.to ?? []).map { MeetingFocus.matchPerson($0, people: store.people)?.name ?? $0 }
+                    discussion.turns[j].draft = draft
                     changed = true
                 } else {
                     discussion.turns[j].error = failure

@@ -42,6 +42,7 @@ struct RecapLapsApp: App {
                     }
                     UserDefaults.standard.removeObject(forKey: "palette")
                     #endif
+                    Keychain.shareAPIKeyIfNeeded()   // a key saved before 0.9.5 joins iCloud Keychain
                     await CloudSync.shared.start(store: store)
                     SummaryQueue.resume(store: store)   // summaries cut off when the app closed
                 }

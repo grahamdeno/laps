@@ -67,6 +67,8 @@ struct GapRow: View {
 /// set it yourself (0.9.3); it stays until you change it or say yes to the AI's suggestion.
 struct StatusCard: View {
     let status: ProjectStatus
+    /// False inside a desk card, so there's one edge, not two (0.9.5).
+    var framed = true
     @EnvironmentObject private var store: MeetingStore
     @State private var setting = false
 
@@ -96,22 +98,25 @@ struct StatusCard: View {
                 HStack(spacing: 8) {
                     Text("The AI suggests \(new.words)").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                     Button("Use it") {
-                        let before = s
-                        store.saveProject(StatusBook.confirm(p.id, in: s))
-                        UndoCenter.shared.record("Status to \(new.words)") { [store] in store.saveProject(before) }
+                        store.changeProject("Status to \(new.words)", from: s, to: StatusBook.confirm(p.id, in: s))
                     }
                     .buttonStyle(SmallButtonStyle(primary: true))
                     Button("Keep mine") {
-                        let before = s
-                        store.saveProject(StatusBook.reject(p.id, in: s))
-                        UndoCenter.shared.record("Kept your status") { [store] in store.saveProject(before) }
+                        store.changeProject("Kept your status", from: s, to: StatusBook.reject(p.id, in: s))
                     }
                     .buttonStyle(SmallButtonStyle(primary: false))
                 }
             }
         }
-        .glassCard()
+        .modifier(CardFrame(on: framed))
         .sheet(isPresented: $setting) { SetStatusSheet(status: s).environmentObject(store).sheetStyle() }
+    }
+}
+
+private struct CardFrame: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        if on { content.glassCard() } else { content.frame(maxWidth: .infinity, alignment: .leading) }
     }
 }
 

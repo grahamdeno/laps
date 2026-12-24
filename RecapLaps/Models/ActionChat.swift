@@ -161,7 +161,7 @@ enum ActionChatPrompt {
     static func request(action: ActionItem, meeting: Meeting, question: String, earlier: [Discussion.Turn],
                         glossary: [GlossaryTerm], people: [Person], readerName: String) -> BriefRequest {
         var a = "THE ACTION: \(action.text)"
-        if let o = action.owner { a += "\nOwner: \(o)" }
+        if let o = action.owner { a += "\nOwner: \(TeamName.owner(o))" }
         if let d = action.due { a += "\nDue, as said: \(d)" }
         a += "\nFrom the meeting \u{201C}\(meeting.title)\u{201D}, \(meeting.startedAt.formatted(date: .abbreviated, time: .omitted))."
         var thread = ""
@@ -173,7 +173,7 @@ enum ActionChatPrompt {
                 if d.kind == .meeting {
                     text = d.mailBody(action: "", meetingTitle: "", meetingDate: t.askedAt).components(separatedBy: "\nFrom Laps, for the action").first ?? ""
                 } else {
-                    let to = d.to.isEmpty ? "" : "To: \(d.to.joined(separator: ", "))\n"
+                    let to = d.to.isEmpty ? "" : "To: \(d.to.map(TeamName.short).joined(separator: ", "))\n"
                     text = to + "Subject: \(d.subject)\n\(d.body)"
                 }
                 thread += "(Your draft then, \(d.kind.rawValue):\n\(text))\n"

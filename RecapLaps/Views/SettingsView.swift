@@ -59,13 +59,16 @@ struct SettingsView: View {
                     NavigationLink { NameSettings() } label: {
                         value("Your name", AppSettings.userName.isEmpty ? "Not set" : AppSettings.userName)
                     }
+                    NavigationLink { InviteSettings() } label: {
+                        value("From the calendar invite", InviteSettings.line)
+                    }
                     NavigationLink { KeySettings() } label: {
                         value("Claude key", Keychain.readAPIKey() != nil ? "Saved" : "Not set")
                     }
                     NavigationLink { ActionSettings() } label: {
                         value("Action items", AppSettings.actionRule.isEmpty ? "Default" : "Your rule")
                     }
-NavigationLink { ModelSettings() } label: {
+                    NavigationLink { ModelSettings() } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             LabeledContent("Claude model") { Text(AppSettings.model.name).foregroundStyle(Theme.inkSecondary) }
                             if AppSettings.opusForSummaries && AppSettings.model != .deep {
@@ -163,7 +166,7 @@ struct DriveSettings: View {
                     Toggle("Include full transcripts", isOn: $transcripts)
                         .onChange(of: transcripts) { _, v in GoogleDrive.includeTranscripts = v }
                 } footer: {
-                    Text("Each Doc holds the summary, decisions, actions with owners, open questions, risks, projects, who was invited and new terms. Transcripts are long, so they're off unless you want them.")
+                    Text("Each Doc holds the summary, decisions, actions with owners, open questions, risks, projects, who was invited and new terms. Full transcripts are included so Claude can quote what was said; turn them off to keep the Docs short.")
                 }
                 Section {
                     Button(savingPast ? "Saving…" : "Save past meetings") {
@@ -252,15 +255,16 @@ struct NameSettings: View {
 struct KeySettings: View {
     @State private var keyField = ""
     @State private var hasKey = Keychain.readAPIKey() != nil
+    @State private var removing = false
     var body: some View {
         DetailPage(title: "Claude key") {
             Section {
                 if hasKey {
-                    Label("Key saved on this \(Platform.deviceWord)", systemImage: "checkmark.seal")
-                    Button("Remove key", role: .destructive) {
-                        Keychain.deleteAPIKey()
-                        hasKey = false
-                    }
+                    Label("Key saved", systemImage: "checkmark.seal")
+                    Button("Remove key", role: .destructive) { removing = true }
+                        .confirmationDialog("Remove the key from all your devices?", isPresented: $removing, titleVisibility: .visible) {
+                            Button("Remove key", role: .destructive) { Keychain.deleteAPIKey(); hasKey = false }
+                        } message: { Text("It syncs through iCloud Keychain, so removing it here removes it everywhere. You can paste it again any time.") }
                 } else {
                     SecureField("sk-ant-…", text: $keyField)
                         .noAutoCaps()
@@ -274,7 +278,7 @@ struct KeySettings: View {
                     .disabled(keyField.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             } footer: {
-                Text("Your own AI key, kept in this \(Platform.deviceWord)'s Keychain and never synced. Create one at console.anthropic.com.")
+                Text("Your own AI key, kept in your Keychain. With iCloud Keychain on, your other devices get it too, encrypted by Apple so only you can read it. Create one at console.anthropic.com.")
             }
             Section {
                 Stepper(value: Binding(get: { AppSettings.pastMeetingCount },
@@ -283,6 +287,38 @@ struct KeySettings: View {
                 }
             } footer: {
                 Text("How many earlier meetings' summaries each brief gets as background.")
+            }
+        }
+    }
+}
+
+/// What a calendar invite adds to briefs (0.9.5). Names go as first name and last initial.
+struct InviteSettings: View {
+    @State private var names = AppSettings.sendInvitees
+    @State private var agenda = AppSettings.sendAgenda
+
+    static var line: String {
+        switch (AppSettings.sendInvitees, AppSettings.sendAgenda) {
+        case (true, true): return "People and agenda"
+        case (true, false): return "People"
+        case (false, true): return "Agenda"
+        case (false, false): return "Off"
+        }
+    }
+
+    var body: some View {
+        DetailPage(title: "From the calendar invite") {
+            Section {
+                Toggle("Who's invited", isOn: $names)
+                    .onChange(of: names) { _, v in AppSettings.sendInvitees = v }
+            } footer: {
+                Text("First name and last initial, like Sam K., with the role from your people list, so briefs and actions name the right person. Your own name is left out.")
+            }
+            Section {
+                Toggle("The invite's agenda", isOn: $agenda)
+                    .onChange(of: agenda) { _, v in AppSettings.sendAgenda = v }
+            } footer: {
+                Text("The description in the invite. Links, phone numbers and meeting IDs are removed on this \(Platform.deviceWord) first.")
             }
         }
     }
@@ -298,7 +334,7 @@ struct SyncSettings: View {
                 Toggle("Sync with iCloud", isOn: $syncOn)
                     .onChange(of: syncOn) { _, on in Task { await CloudSync.shared.setOn(on, store: store) } }
             } footer: {
-                Text(sync.statusText + " Your Claude key is never synced: paste it on each device.")
+                Text(sync.statusText + " Your Claude key syncs separately, through iCloud Keychain.")
             }
         }
     }
@@ -337,7 +373,7 @@ struct RemindersSettings: View {
             } footer: {
                 Text(remindersBlocked
                      ? "Laps needs Full Access to calendars and permission to notify. Turn them on in the Settings app, under Laps."
-                     : "A notification before each meeting on this \(Platform.deviceWord)'s calendars. Tap it to start recording. Meetings started by hand take the name of the calendar event happening now. Calendar details stay on this \(Platform.deviceWord).")
+                     : "A notification before each meeting on this \(Platform.deviceWord)'s calendars. Tap it to start recording. Meetings started by hand take the name of the calendar event happening now. Who's invited and the agenda go with briefs only if you leave them on in Settings, From the calendar invite.")
             }
         }
     }
@@ -368,7 +404,7 @@ struct ReadAloudSettings: View {
                 Toggle("Read briefs aloud", isOn: $speak)
                     .onChange(of: speak) { _, v in AppSettings.speakBriefs = v }
             } footer: {
-                Text("Only into headphones or earbuds, so the microphone never hears them. Takes effect at the next meeting.")
+                Text(ReadAloudNote.settings)
             }
         }
     }
@@ -397,8 +433,8 @@ struct PrivacyNote: View {
         DetailPage(title: "What leaves this \(Platform.deviceWord)") {
             Section {
                 Text("Speech is turned into text by Apple's speech recognizer, on this \(Platform.deviceWord) when it supports it.")
-                Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list, your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
-                Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, so Claude can suggest status changes.")
+                Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
+                Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so Claude can suggest status changes.")
                 Text("In a discussion with your meetings, each follow-up question goes to the AI with the earlier questions and answers of that discussion and the meetings' records. Discussions are kept on this \(Platform.deviceWord) and in your own iCloud.")
                 Text("Asking about an action sends the action, its meeting's record and matching transcript, your glossary, people list and name to the AI, like a discussion. Drafts open in Mail for you to finish; the app never sends email. Your work email stays on this \(Platform.deviceWord).")
                 Text("A Jira export you import stays on this \(Platform.deviceWord) and in your own iCloud; the app never reaches Jira. Jira items go to the AI only when you draft acceptance criteria, check a meeting against Jira, use Talk it through, have briefs in a meeting about that project (its open epics and sprint items, unless you leave Jira out), or ask a question Claude looks them up for, and then only the items involved.")
@@ -407,10 +443,11 @@ struct PrivacyNote: View {
                 Text("Asking your meetings lets Claude look things up in the app (meetings and their transcripts, project pages, actions, Jira, earlier discussions and action chats with their drafts, the glossary and people); only what it looks up goes to the AI, and it can't change anything.")
                 Text("Your position on a project goes to the AI with every brief, summary, status update and question about that project, so it reads your view first. Risk columns, owners and scores go with the project's status.")
                 Text("After a summary, the status update also gets how many of that project's Jira items are late and not started (a count, no keys), your answers to its open questions, and your reason for a status you set.")
-                Text("Invitee names from your calendar stay out of what goes to the AI, except a name you tap as who's talking during a meeting, which goes with the next brief.")
+                Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, From the calendar invite. A name you tap as who's talking goes the same way.")
                 Text("When a meeting has a project, briefs also send that project's status page, open actions, what's still open and matching Jira items. You can leave any of them out from the line under the meeting's title.")
-                Text("Your calendar is read only on this \(Platform.deviceWord), for reminders and meeting names.")
+                Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")
                 Text("With sync on, meetings, your glossary, people list and project status pages are also kept in your own private iCloud, which only you can see.")
+                Text("Your Claude key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")
                 Text("No account, no analytics.")
             }
             .font(Theme.callout)

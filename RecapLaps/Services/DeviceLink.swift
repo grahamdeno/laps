@@ -23,6 +23,8 @@ struct LinkState: Codable, Equatable {
     var talking: [String]? = nil
     /// Something the recording device couldn't do with what the companion sent (a file it couldn't read).
     var notice: String? = nil
+    /// The recording device reads briefs aloud, so the companion says where they play (0.9.5).
+    var readsAloud: Bool? = nil
 
     /// The light part sent every second; the desk fields go separately, only when they change (Fable 0.9.2 #3).
     var light: LinkState {
@@ -155,7 +157,7 @@ final class DeviceLink: NSObject, ObservableObject {
         hostSession = session
         code = Self.newCode()
         let s = makeSession()
-        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: ["title": String(session.meeting.title.prefix(40))],
+        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, // the meeting's title is never announced to the network
                                           serviceType: Self.serviceType)
         a.delegate = self
         a.startAdvertisingPeer()
@@ -199,6 +201,9 @@ final class DeviceLink: NSObject, ObservableObject {
                            hearing: [tail, s.transcriber.draft].filter { !$0.isEmpty }.joined(separator: " "),
                            working: !s.working.isEmpty, listening: s.isListening, notes: notes)
         st.notice = s.notice
+        #if os(iOS)
+        st.readsAloud = AppSettings.speakBriefs ? true : nil
+        #endif
         return st
     }
 
@@ -225,6 +230,9 @@ final class DeviceLink: NSObject, ObservableObject {
         st.saved = s.meeting.savedForLater
         st.talking = s.pendingSpeakers
         st.notice = s.notice
+        #if os(iOS)
+        st.readsAloud = AppSettings.speakBriefs ? true : nil
+        #endif
         return st
     }
 

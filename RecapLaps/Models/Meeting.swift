@@ -163,8 +163,11 @@ struct Meeting: Codable, Identifiable, Equatable {
     var record: MeetingRecord?
     /// Summaries as they were before being written again, newest last, at most 5. From 0.8.3.
     var earlierSummaries: [SummaryVersion]?
-    /// Names on the calendar invite, kept on the device and in Drive exports (never sent to Anthropic). From 0.3.
+    /// Names on the calendar invite. Kept in full on the device and in Drive exports; go to the AI only as first name
+    /// and last initial, and only with the Settings switch on (0.9.5). From 0.3.
     var attendees: [String]?
+    /// The calendar invite's description, already without links, phone numbers and meeting IDs. From 0.9.5.
+    var agenda: String?
     /// Suggested questions the user marked as asked. From 0.4.
     var askedQuestions: [String]?
     /// Questions the user asked Claude while recording, with the answers. From 0.4.

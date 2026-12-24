@@ -37,7 +37,7 @@ struct MeetingDetailView: View {
                         statusRows(m)
                         topicsSection(m)
                         if !(m.actions ?? []).isEmpty { actionsSection(m) }
-                        if let r = m.record { recordSection(r, attendees: m.attendees ?? []) }
+                        if let r = m.record { recordSection(r, attendees: m.attendees ?? [], agenda: m.agenda) }
                         asksSection(m)
                         JiraMeetingCheck(meeting: m)
                         photosSection(m)
@@ -240,10 +240,11 @@ struct MeetingDetailView: View {
 
     /// Decisions, open questions, risks, projects and who was invited.
     @ViewBuilder
-    private func recordSection(_ r: MeetingRecord, attendees: [String]) -> some View {
+    private func recordSection(_ r: MeetingRecord, attendees: [String], agenda: String?) -> some View {
         let parts: [(String, [String])] = [("DECISIONS", r.decisions), ("OPEN QUESTIONS", r.openQuestions), ("RISKS", r.risks),
                                            ("PROJECTS", r.projects.isEmpty ? [] : [r.projects.joined(separator: ", ")]),
-                                           ("INVITED", attendees.isEmpty ? [] : [attendees.joined(separator: ", ")])]
+                                           ("INVITED", attendees.isEmpty ? [] : [attendees.joined(separator: ", ")]),
+                                           ("FROM THE INVITE", agenda.map { [$0] } ?? [])]
         let shown = parts.filter { !$0.1.isEmpty }
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 12) {

@@ -99,7 +99,7 @@ enum AppLookup {
                 if !r.openQuestions.isEmpty { out += "Open questions:\n" + r.openQuestions.map { "- \($0)" }.joined(separator: "\n") + "\n" }
                 if !r.risks.isEmpty { out += "Risks:\n" + r.risks.map { "- \($0)" }.joined(separator: "\n") + "\n" }
             }
-            let acts = (m.actions ?? []).map { "- [\($0.done ? "done" : "open")] \($0.owner.map { "\($0): " } ?? "")\($0.text)" }
+            let acts = (m.actions ?? []).map { "- [\($0.done ? "done" : "open")] \($0.owner.map { "\(TeamName.owner($0)): " } ?? "")\($0.text)" }
             if !acts.isEmpty { out += "Actions:\n" + acts.joined(separator: "\n") + "\n" }
             for lap in m.laps where lap.brief != nil { out += "Brief \(lap.number): \(lap.brief ?? "")\n" }
             let notes = m.laps.flatMap { $0.notes ?? [] }
@@ -118,7 +118,7 @@ enum AppLookup {
             var out = p.positionText + "\(p.name): \(p.level.words). \(p.note)\n"
             for i in p.items where !i.closed && i.outOfPlan != true {
                 var line = "- \(i.kind.single.capitalized): \(i.text)"
-                if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \($0)" } ?? "")]" }
+                if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 out += line + "\n"
             }
             if !p.gaps.isEmpty { out += "Not known yet: " + p.gaps.joined(separator: "; ") + "\n" }
@@ -133,7 +133,7 @@ enum AppLookup {
             var out: [String] = []
             for m in store.keptMeetings.sorted(by: { $0.startedAt > $1.startedAt }) {
                 for a in m.actions ?? [] where !a.done && !a.isDismissed && (!mine || a.mine == true) && (p.isEmpty || a.counts(toward: p, in: m)) {
-                    out.append("- \(a.owner.map { "\($0): " } ?? "")\(a.text) (\(m.title), \(f.string(from: m.startedAt))\(a.due.map { ", due \($0)" } ?? ""))")
+                    out.append("- \(a.owner.map { "\(TeamName.owner($0)): " } ?? "")\(a.text) (\(m.title), \(f.string(from: m.startedAt))\(a.due.map { ", due \($0)" } ?? ""))")
                 }
             }
             return cap(out.prefix(60).joined(separator: "\n").ifBlank("No open actions."))
@@ -153,7 +153,7 @@ enum AppLookup {
             let terms = store.glossary.filter { $0.term.lowercased().contains(q) || $0.meaning.lowercased().contains(q) }.prefix(10)
                 .map { "\($0.term): \($0.meaning)" }
             let people = store.people.filter { $0.name.lowercased().contains(q) || $0.role.lowercased().contains(q) }.prefix(10)
-                .map { "\($0.name): \($0.role)" }
+                .map { "\(TeamName.short($0.name)): \($0.role)" }
             return (terms + people).joined(separator: "\n").ifBlank("Nothing matches.")
         default:
             return "Unknown lookup."

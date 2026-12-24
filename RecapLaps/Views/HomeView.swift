@@ -116,7 +116,7 @@ struct HomeView: View {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
                 case "meeting": path.append(Route.meeting(Demo.pastID))
-                case "status": path.append(Route.status("ORION"))
+                case "status", "snapshot": path.append(Route.status("ORION"))
                 case "report": path.append(Route.status("ORION")); Demo.openReport = true
                 case "live", "questions", "ask", "topic", "summary", "answer": session = MeetingSession(store: store)
                 default: break
