@@ -76,6 +76,7 @@ struct ActionChatView: View {
             }
         }
         .onDisappear {
+            queued = nil
             voice.cancel()
             // The thread and any drafts go onto the meeting's Google Doc when Drive is on, once per change.
             if changed, let m = meeting, discussion.turns.contains(where: { $0.answer != nil }) {
@@ -243,7 +244,7 @@ struct ActionChatView: View {
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {
-        if working { queued = said } else { send(said, spoken: true) }
+        if working { queued = [queued, said].compactMap { $0 }.joined(separator: " ") } else { send(said, spoken: true) }
     }
 
     private func askQueued() {
@@ -313,7 +314,10 @@ struct ActionChatView: View {
             if let aloud {
                 let t = discussion.turns.first { $0.id == id }
                 let cards = !(t?.changes ?? []).isEmpty
-                voice.finish(aloud, extra: failure ?? (cards ? "Tap the card to confirm." : t?.draft != nil ? "The draft is on your screen." : nil))
+                var extra: String? = failure
+                if extra == nil, cards { extra = "Tap the card to confirm." }
+                if extra == nil, t?.draft != nil { extra = "The draft is on your screen." }
+                voice.finish(aloud, extra: extra)
             }
             working = false
             askQueued()

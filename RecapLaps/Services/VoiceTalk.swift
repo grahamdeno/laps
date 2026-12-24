@@ -3,6 +3,8 @@ import Combine
 import Foundation
 #if os(iOS)
 import UIKit
+#else
+import AppKit
 #endif
 
 /// Talking with Jonas (0.9.7): hold to talk, let go to send, and the answer is spoken as it's written. Speech becomes
@@ -24,6 +26,9 @@ final class VoiceTalk: NSObject, ObservableObject {
     private static weak var current: VoiceTalk?
     /// The microphone being let go. Whoever listens next waits for it, because letting go also ends the audio session.
     private static var stopping: Task<[String], Never>?
+    /// The microphone being opened. A meeting waits for it too, so the two never overlap.
+    private static var opening: Task<String?, Never>?
+    private var lastWordsAt = Date()
 
     private var transcriber: LiveTranscriber?
     private var watch: Set<AnyCancellable> = []
@@ -41,20 +46,29 @@ final class VoiceTalk: NSObject, ObservableObject {
         // Leaving the app never leaves the microphone on.
         NotificationCenter.default.addObserver(self, selector: #selector(leftApp),
                                                name: UIApplication.didEnterBackgroundNotification, object: nil)
+        #else
+        NotificationCenter.default.addObserver(self, selector: #selector(leftApp),
+                                               name: NSApplication.didResignActiveNotification, object: nil)
         #endif
     }
 
+    /// Not while it's starting: the permission question itself takes the app out of front.
     @objc private func leftApp() {
-        if isHearing { cancel() }
+        if phase == .listening { cancel() }
     }
 
-    static var meetingIsRecording: Bool { ActiveMeeting.shared.session?.isListening == true }
+    /// A meeting is recording here or about to, or this device is following one on another.
+    static var meetingIsRecording: Bool {
+        LiveTranscriber.meetingOwnsAudio || ActiveMeeting.shared.session?.isListening == true || DeviceLink.shared.role == .joined
+    }
 
     var isHearing: Bool { phase == .starting || phase == .listening }
 
     /// Called before a meeting starts listening.
     static func stopAll() async {
         current?.cancel()
+        _ = await opening?.value
+        opening = nil
         _ = await stopping?.value
         stopping = nil
     }
@@ -88,23 +102,47 @@ final class VoiceTalk: NSObject, ObservableObject {
         t.contextualStrings = terms
         t.$settled.combineLatest(t.$draft).sink { [weak self] settled, draft in
             self?.words = [settled, draft].filter { !$0.isEmpty }.joined(separator: " ")
+            self?.lastWordsAt = Date()
         }.store(in: &watch)
         t.$problem.sink { [weak self] p in self?.problem = p }.store(in: &watch)
-        do {
-            try await t.start(forVoice: true)
-        } catch {
-            fail(mine, error.localizedDescription)
+        // Said before the microphone opens, so VoiceOver isn't heard as part of the question.
+        Platform.announce("Listening in a moment")
+        let task = Task { [weak self] () -> String? in
+            do { try await t.start(forVoice: true) } catch { return error.localizedDescription }
+            // Let go, or a meeting started, while the microphone was getting ready.
+            if self?.turn != mine || Self.meetingIsRecording {
+                _ = await t.stop()
+                return Self.duringMeeting
+            }
+            return nil
+        }
+        Self.opening = task
+        let trouble = await task.value
+        if let trouble {
+            fail(mine, trouble)
             return
         }
-        // Let go, or a meeting started, while the microphone was getting ready.
-        guard mine == turn, !Self.meetingIsRecording else {
+        guard mine == turn else {
             letGo(of: t)
-            if mine == turn { fail(mine, Self.duringMeeting) }
             return
         }
         transcriber = t
+        lastWordsAt = Date()
         phase = .listening
-        Platform.announce("Listening")
+        Task { [weak self] in await self?.watchForQuiet(mine) }
+    }
+
+    /// A forgotten microphone turns itself off after a minute without words.
+    private func watchForQuiet(_ mine: Int) async {
+        while mine == turn, phase == .listening {
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            guard mine == turn, phase == .listening else { return }
+            if Date().timeIntervalSince(lastWordsAt) > 60 {
+                cancel()
+                problem = "Stopped listening after a minute of quiet."
+                return
+            }
+        }
     }
 
     func latch() {
@@ -179,7 +217,9 @@ final class VoiceTalk: NSObject, ObservableObject {
     // MARK: Speaking
 
     /// Opens a spoken answer. Its words arrive with `hear`, then `finish`. A newer one, or talking, makes this one stop.
+    /// While the user is talking it stays quiet: the answer is on the screen, and -1 is never the open answer.
     func startReply() -> Int {
+        guard !isHearing, phase != .finishing else { return -1 }
         stopSpeaking()
         if let other = Self.current, other !== self { other.cancel() }
         Self.current = self
@@ -205,6 +245,7 @@ final class VoiceTalk: NSObject, ObservableObject {
 
     func say(_ text: String) {
         guard !Self.meetingIsRecording else { problem = Self.duringMeeting; return }
+        guard !isHearing, phase != .finishing else { return }
         problem = nil
         let id = startReply()
         hear(id, text)
@@ -275,9 +316,9 @@ struct SpokenStream {
     private var ended = false
 
     /// From here on nothing is said.
-    private static let stops = ["FOLLOW-UPS:", "FOLLOW UPS:", "DRAFT EMAIL", "DRAFT MEETING"]
+    private static let stops = #"^((?i:follow[- ]ups:)|DRAFT EMAIL|DRAFT MEETING)"#
     /// This line isn't said.
-    private static let skips = ["CHANGE", "ACTION:"]
+    private static let skips = #"^((?i:action:)|CHANGE\W{0,4}\{)"#
 
     mutating func add(_ text: String) -> [String] {
         buffer += text
@@ -300,12 +341,12 @@ struct SpokenStream {
         if atLineStart {
             let marks = CharacterSet(charactersIn: " \t\r*`#-•")
             let head = String(buffer.drop(while: { $0.unicodeScalars.allSatisfy(marks.contains) }))
-            if Self.stops.contains(where: { head.hasPrefix($0) }) {
+            if head.range(of: Self.stops, options: .regularExpression) != nil {
                 ended = true
                 buffer = ""
                 return nil
             }
-            if Self.skips.contains(where: { head.hasPrefix($0) }) {
+            if head.range(of: Self.skips, options: .regularExpression) != nil {
                 guard let nl = buffer.firstIndex(of: "\n") else {
                     if all { buffer = "" }
                     return nil
@@ -338,7 +379,7 @@ struct SpokenStream {
 
     static func clean(_ s: String) -> String {
         var t = s
-        for (find, put) in [(#"[\[(]id:? [0-9A-Fa-f-]{36}[\])]"#, ""), (#"\[([^\]]+)\]\([^)]*\)"#, "$1"), (#"https?://\S+"#, ""),
+        for (find, put) in [(#"CHANGE\W{0,4}\{.*"#, ""), (#"[\[(]id:? [0-9A-Fa-f-]{36}[\])]"#, ""), (#"\[([^\]]+)\]\([^)]*\)"#, "$1"), (#"https?://\S+"#, ""),
                             (#"^\s*([-•]|#+)\s+"#, ""), (#"[*`#_]"#, "")] {
             t = t.replacingOccurrences(of: find, with: put, options: .regularExpression)
         }
@@ -407,6 +448,7 @@ enum VoicePrompt {
     - Talk like a sharp, warm colleague. Lead with the answer. One to four short sentences unless they ask for more; \
     offer the rest rather than giving it all.
     - No lists, headings, Markdown, links or ids. Say dates and numbers the way a person would.
+    - For a CHANGE, if the name or item may have been misheard, or more than one could fit, ask which one instead.
     - Before looking something up, say so in a few words ("Let me check.").
     - The app's own lines (FOLLOW-UPS, ACTION, CHANGE, drafts) still go at the end as described; they aren't read aloud.
     """

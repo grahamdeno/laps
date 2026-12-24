@@ -56,7 +56,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server), joined only
   with a 4-digit code shown on the recording device; only `DeviceLink.swift` may use it (guard rule 5). From 0.3, when the user connects Google Drive, each meeting record (summary, decisions, actions,
   open questions, risks, projects, invitee names, new terms; transcripts unless they turn them off, from 0.9.5) is saved as a Google Doc
-  in a Jonas folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Laps discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
+  in a Jonas folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Jonas discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
   `GoogleDrive.swift` may reach Google's hosts; the Google sign-in stays in the Keychain on each device. Calendar invitee
   names are stored in full with the meeting and go to Drive; from 0.9.5 they go to Anthropic as first name and last initial (`TeamName`), with roles from the people list, with briefs, live Ask and the summary, and so does the invite's description without links, phone numbers and meeting IDs (`MeetingInvite`; `Meeting.agenda`); each has a switch in Settings, From the calendar invite. The people list and tagged speakers go in the same short form. A full transcript is saved to Drive by default from 0.9.5 (switch). After a new meeting's summary the status call also gets transcripts of up to 3 earlier meetings on the project or series (30,000 characters in all; not when pages are built from past meetings). From 0.4, photos the user takes during a meeting go to Anthropic with the next brief
   (scaled to 1568 px, JPEG); until 0.9.2 the image files stayed on the device that took them (`Application Support/Photos`);
@@ -249,7 +249,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   Saved as a draft, Not sent) is kept with the draft. The work email is asked once, kept in UserDefaults on the device,
   never sent anywhere. Only `ActionChatViews.swift` may open a mail draft (privacy guard rule 7). With Drive on, a
   meeting's chats and discussions go onto its Doc under Follow-ups (each draft and what Mail said), and discussions not
-  about one meeting go into one "Laps discussions" Doc; saved when the chat closes. Every device should run 0.9.1: an older one that saves discussions.json drops
+  about one meeting go into one "Jonas discussions" Doc; saved when the chat closes. Every device should run 0.9.1: an older one that saves discussions.json drops
   `actionID` and drafts. Data: optional
   `Discussion.actionID` and `Discussion.Turn.draft` (`MailDraft`) in discussions.json (approved 2026-12-23; older files load; tested).
 - **The meeting desk (0.9.2; plan in docs/roadmap.md):** `Models/MeetingFocus.swift`

@@ -63,6 +63,7 @@ struct DiscussionView: View {
             if !working, let d = list.first(where: { $0.id == discussion.id }), d.updatedAt > discussion.updatedAt { discussion = d }
         }
         .onDisappear {
+            queued = nil
             voice.cancel()
             // Kept in Google Docs when Drive is on: on the meeting's Doc, or in "Jonas discussions" (0.9.1).
             guard answeredHere, discussion.turns.contains(where: { $0.answer != nil }) else { return }
@@ -294,7 +295,7 @@ struct DiscussionView: View {
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {
-        if working { queued = said } else { send(said, spoken: true) }
+        if working { queued = [queued, said].compactMap { $0 }.joined(separator: " ") } else { send(said, spoken: true) }
     }
 
     private func askQueued() {

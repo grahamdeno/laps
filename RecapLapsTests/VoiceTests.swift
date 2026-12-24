@@ -36,6 +36,11 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(spoken(reply), ["Sure, that one is Dana's list .", "It was due Friday"])
         XCTAssertEqual(spoken("Here's a draft.\nDRAFT EMAIL\nTO: Dana\nBODY:\nHi\nEND DRAFT"), ["Here's a draft."])
         XCTAssertEqual(spoken("Change is coming to the schedule."), ["Change is coming to the schedule."])
+        XCTAssertEqual(spoken("CHANGES to the plan were approved."), ["CHANGES to the plan were approved."])
+        XCTAssertEqual(spoken("That's the list. CHANGE {\"do\": \"done\", \"id\": \"this\"}\nFollow-ups:\n- What else?"), ["That's the list."])
+        let split = ChatProposal.split("That's the list. CHANGE {\"do\": \"done\", \"id\": \"this\"}")
+        XCTAssertEqual(split.text, "That's the list.")
+        XCTAssertEqual(split.raw.first?["do"], "done")
     }
 
     func testTheLastWordsAreKeptWhenTheyNeverSettled() {
@@ -59,6 +64,19 @@ final class VoiceTests: XCTestCase {
         voice.say("Hello")
         XCTAssertEqual(voice.phase, .idle)
         XCTAssertEqual(voice.problem, VoiceTalk.duringMeeting)
+    }
+
+    @MainActor
+    func testTalkingIsOffFromTheMomentAMeetingOpensTheMicrophone() async {
+        LiveTranscriber.meetingOwnsAudio = true
+        defer { LiveTranscriber.meetingOwnsAudio = false }
+        let voice = VoiceTalk()
+        await voice.begin(terms: [])
+        XCTAssertEqual(voice.phase, .idle)
+        XCTAssertEqual(voice.problem, VoiceTalk.duringMeeting)
+        let id = voice.startReply()
+        voice.hear(id, "This must never be said out loud. Not a word of it.")
+        XCTAssertEqual(voice.phase, .idle)
     }
 
     func testAStreamedReplyIsPutBackTogether() throws {

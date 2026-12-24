@@ -25,6 +25,7 @@ struct TalkButton: View {
                 .updating($pressed) { _, now, _ in now = true }
                 .onChanged { slidUp = $0.translation.height < -80 })
             .onChange(of: pressed) { _, down in if down { press() } else { release() } }
+            .help("Talk to Jonas (⇧⌘T)")
             .accessibilityElement()
             .accessibilityLabel(voice.isHearing ? "Send what I said" : "Talk to Jonas")
             .accessibilityHint(voice.isHearing ? "" : "Starts listening. Tap again to send.")
@@ -46,7 +47,8 @@ struct TalkButton: View {
     private func release() {
         if slidUp { voice.cancel(); return }
         if ending { finish(); return }
-        if Date().timeIntervalSince(pressedAt) < 0.4 { voice.latch() } else { finish() }
+        // In a Task, so it runs after `begin` has started.
+        if Date().timeIntervalSince(pressedAt) < 0.4 { Task { voice.latch() } } else { finish() }
     }
 
     private func toggle() {

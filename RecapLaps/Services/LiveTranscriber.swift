@@ -70,7 +70,24 @@ final class LiveTranscriber: ObservableObject {
     /// `forVoice`: the user talking to Jonas (0.9.7), always through the microphone. A meeting stops that first.
     func start(forVoice: Bool = false) async throws {
         guard !isRunning else { return }
-        if !forVoice { await VoiceTalk.stopAll() }
+        self.forVoice = forVoice
+        guard !forVoice else { return try await open() }
+        // From here the microphone is the meeting's: talking can't start, and a talk that ends late leaves it alone.
+        Self.meetingOwnsAudio = true
+        await VoiceTalk.stopAll()
+        do {
+            try await open()
+        } catch {
+            Self.meetingOwnsAudio = false
+            throw error
+        }
+    }
+
+    /// True from the moment a meeting starts to open the microphone until it has let go of it (0.9.7).
+    static var meetingOwnsAudio = false
+    private var forVoice = false
+
+    private func open() async throws {
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         // Default mode keeps the iPhone's automatic gain, which helps with speakers across a desk.
@@ -168,10 +185,13 @@ final class LiveTranscriber: ObservableObject {
         settled = ""
         settledPieces = []
         #if os(iOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !forVoice || !Self.meetingOwnsAudio {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         #else
-        MacAudioSource.shared.release()
+        if !forVoice { MacAudioSource.shared.release() }
         #endif
+        if !forVoice { Self.meetingOwnsAudio = false }
         return rest
     }
 
