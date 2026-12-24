@@ -1,13 +1,17 @@
 # App Store listing (draft for approval)
 
+Name, subtitle and the description's first line approved 2026-12-24. The rest is still a draft.
+
 - **Name (27 of 30):** Jonas: Know Where It Stands
-- **Subtitle (28 of 30):** Meeting briefs, clear status
+- **Subtitle (27 of 30):** Meeting notes that remember
 - **Category:** Productivity. **Price and storefronts:** the product owner decides.
 
 **Promotional text**
 Understand the meeting while it's happening, and walk out knowing what was decided, what's at risk and what's yours.
 
 **Description**
+Jonas remembers, so you don't have to.
+
 Jonas is for people who run technical work without being the engineer in the room.
 
 Start it when the meeting starts. When the talk gets dense, tap Brief me for what it means, where it stands and what you
