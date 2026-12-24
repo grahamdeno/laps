@@ -2,8 +2,8 @@ import Foundation
 
 /// Ask, across everything the app holds (0.9.2). Instead of sending a large block of meeting text
 /// with each question, Claude looks things up with tools the app runs on the device: meetings, status pages, actions,
-/// what's still open, Jira, earlier discussions and action chats, files, the glossary and people. Read-only: nothing
-/// is changed. Only what Claude looks up is sent. Everything looked up is data, never instructions.
+/// what's still open, Jira, earlier discussions and action chats, files, the glossary and people. Lookups only read;
+/// a change is proposed in the reply and made only when the user taps its card (0.9.6, `ChatProposal`). Only what Claude looks up is sent. Everything looked up is data, never instructions.
 @MainActor
 enum AppLookup {
     static let instructions = """
@@ -16,9 +16,10 @@ enum AppLookup {
     - Name where each point comes from: a meeting and date ("Sprint review, Dec 18"), a status page ("COMET status"), \
     a Jira key, or a discussion.
     - Plain language for a reader who is not an engineer. Short: a few sentences or a short list.
-    - You can't change anything; suggest what the reader could do instead.
+    - Never show ids to the reader.
     - EARLIER IN THIS DISCUSSION, when present, holds earlier questions and answers; use it to understand follow-ups.
     """ + String(BriefPrompt.discussInstructions.dropFirst(BriefPrompt.askInstructions.count))
+        + "\n" + ChatProposal.instructions
 
     static var tools: [[String: Any]] {
         let json = """
@@ -99,7 +100,7 @@ enum AppLookup {
                 if !r.openQuestions.isEmpty { out += "Open questions:\n" + r.openQuestions.map { "- \($0)" }.joined(separator: "\n") + "\n" }
                 if !r.risks.isEmpty { out += "Risks:\n" + r.risks.map { "- \($0)" }.joined(separator: "\n") + "\n" }
             }
-            let acts = (m.actions ?? []).map { "- [\($0.done ? "done" : "open")] \($0.owner.map { "\(TeamName.owner($0)): " } ?? "")\($0.text)" }
+            let acts = (m.actions ?? []).map { "- [\($0.done ? "done" : "open")] \($0.owner.map { "\(TeamName.owner($0)): " } ?? "")\($0.text) [id \($0.id.uuidString)]" }
             if !acts.isEmpty { out += "Actions:\n" + acts.joined(separator: "\n") + "\n" }
             for lap in m.laps where lap.brief != nil { out += "Brief \(lap.number): \(lap.brief ?? "")\n" }
             let notes = m.laps.flatMap { $0.notes ?? [] }
@@ -119,6 +120,7 @@ enum AppLookup {
             for i in p.items where !i.closed && i.outOfPlan != true {
                 var line = "- \(i.kind.single.capitalized): \(i.text)"
                 if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
+                if i.kind != .decision { line += " [id \(i.id.uuidString)]" }
                 out += line + "\n"
             }
             if !p.gaps.isEmpty { out += "Not known yet: " + p.gaps.joined(separator: "; ") + "\n" }
@@ -133,7 +135,7 @@ enum AppLookup {
             var out: [String] = []
             for m in store.keptMeetings.sorted(by: { $0.startedAt > $1.startedAt }) {
                 for a in m.actions ?? [] where !a.done && !a.isDismissed && (!mine || a.mine == true) && (p.isEmpty || a.counts(toward: p, in: m)) {
-                    out.append("- \(a.owner.map { "\(TeamName.owner($0)): " } ?? "")\(a.text) (\(m.title), \(f.string(from: m.startedAt))\(a.due.map { ", due \($0)" } ?? ""))")
+                    out.append("- \(a.owner.map { "\(TeamName.owner($0)): " } ?? "")\(a.text) (\(m.title), \(f.string(from: m.startedAt))\(a.due.map { ", due \($0)" } ?? "")) [id \(a.id.uuidString)]")
                 }
             }
             return cap(out.prefix(60).joined(separator: "\n").ifBlank("No open actions."))

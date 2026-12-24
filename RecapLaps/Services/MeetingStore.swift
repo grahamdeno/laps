@@ -454,6 +454,15 @@ final class MeetingStore: ObservableObject {
         }
     }
 
+    /// Whether the meeting's file holds what's in memory (0.9.6: a receipt is given only for what's saved).
+    func isSaved(_ id: UUID) -> Bool {
+        guard let m = meeting(id), let want = try? Self.encoder.encode(m) else { return false }
+        return (try? Data(contentsOf: url(for: id))) == want
+    }
+
+    /// Whether every change to the project pages is in their file.
+    var projectsSaved: Bool { projectsLoaded && !unsaved.contains("projects") }
+
     func save(_ meeting: Meeting) {
         if let data = try? Self.encoder.encode(meeting) {
             try? data.write(to: url(for: meeting.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

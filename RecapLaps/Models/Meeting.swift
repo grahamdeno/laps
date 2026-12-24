@@ -37,6 +37,8 @@ struct LiveAsk: Codable, Identifiable, Equatable {
     var pastTitles: [String]?
     /// The earlier question this one follows up, so the answer reads the discussion so far (0.8.5).
     var followUpOf: UUID? = nil
+    /// Changes to the user's records this answer proposed, and what became of each (0.9.6).
+    var changes: [ChatChange]? = nil
 }
 
 /// A PDF or text file added during a meeting (0.9.2). The file is kept beside the meetings (synced with them when

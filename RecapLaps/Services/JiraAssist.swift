@@ -96,7 +96,8 @@ enum JiraPrompt {
 }
 
 /// Talk it through: a conversation with Claude about what's on screen. Claude reads items with tools, recommends,
-/// asks before changing anything, and once the user agrees makes the change here (never in Jira itself).
+/// and proposes changes; each waits on a card for the user's tap, and only then is made here (0.9.6: held by the app, not
+/// by the prompt). Never in Jira itself.
 @MainActor
 final class JiraChat: ObservableObject {
     struct Line: Identifiable, Equatable {
@@ -108,6 +109,10 @@ final class JiraChat: ObservableObject {
 
     @Published private(set) var lines: [Line] = []
     @Published private(set) var busy = false
+    /// A change waiting for the user's tap. The conversation pauses until they answer (0.9.6).
+    struct Waiting: Equatable { var title: String; var lines: [String]; var button: String }
+    @Published private(set) var waiting: Waiting?
+    private var answer: CheckedContinuation<String?, Never>?
     /// The item on screen, so "this" means something.
     @Published var focus: String?
     /// The Talk it through panel is showing.
@@ -116,10 +121,33 @@ final class JiraChat: ObservableObject {
     var open: ((String) -> Void)?
     private var api: [[String: Any]] = []
 
-    func reset() { lines = []; api = []; busy = false }
+    func reset() { decide(false); lines = []; api = []; busy = false }
+
+    /// Asks the user. Nil means yes; otherwise what to tell the AI.
+    private func ask(_ w: Waiting) async -> String? {
+        await withCheckedContinuation { c in
+            answer = c
+            waiting = w
+            Platform.announce("\(w.title) \(w.lines.joined(separator: ". "))")
+        }
+    }
+
+    /// The card's buttons, or a message typed instead of tapping (which is a no, with the reason).
+    func decide(_ yes: Bool, saying words: String? = nil) {
+        guard let c = answer else { return }
+        answer = nil
+        waiting = nil
+        c.resume(returning: yes ? nil : words.map { "The reader didn't confirm; nothing changed. They said: \u{201C}\($0)\u{201D}" }
+                 ?? "The reader said no; nothing changed.")
+    }
 
     func send(_ text: String, store: MeetingStore) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if waiting != nil, !t.isEmpty {
+            lines.append(Line(role: .user, text: t))
+            decide(false, saying: t)
+            return
+        }
         guard !t.isEmpty, !busy else { return }
         guard let client = ClaudeClient.current(deep: true) else {
             lines.append(Line(role: .claude, text: ClaudeError.noKey.userMessage))
@@ -156,7 +184,8 @@ final class JiraChat: ObservableObject {
                 let name = u["name"] as? String ?? ""
                 let input = u["input"] as? [String: Any] ?? [:]
                 // A reply cut off by the length limit may carry a half-written call: never run it (Fable).
-                let (out, isError) = reply.stop == "max_tokens" ? ("Cut off; send a shorter call.", true) : execute(name, input, store: store)
+                var out = "Cut off; send a shorter call.", isError = true
+                if reply.stop != "max_tokens" { (out, isError) = await execute(name, input, store: store) }
                 results.append(["type": "tool_result", "tool_use_id": id, "content": out, "is_error": isError])
             }
             api.append(["role": "user", "content": results])
@@ -182,8 +211,8 @@ final class JiraChat: ObservableObject {
         Rules:
         - Be brief and plain. Recommend with a reason drawn from the item's data (component, links, description, \
         who decides), never from guesses about the technology.
-        - Ask before changing anything. When the user agrees, make the change with the tools, then say in one line \
-        what changed on screen. Changes reach Jira only when the user imports the files the app makes.
+        - To change something, call the tool: the app shows the reader the change and waits for their tap, so don't ask \
+        in words first. The result says whether they confirmed. Only say something changed when it did. Changes reach Jira only when the user imports the files the app makes.
         - \(JiraPrompt.acRules) Write them as lines starting "[ ] ".
         - Components: \(b.components.joined(separator: ", ")). Advise a component change when the data shows another \
         team owns the work. When a story mixes two teams' work, prefer keeping the story for its team (retitled to \
@@ -221,20 +250,20 @@ final class JiraChat: ObservableObject {
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "open_item", "description": "Show an item on the screen.",
           "input_schema": {"type": "object", "properties": {"key": {"type": "string"}}, "required": ["key"]}},
-         {"name": "update_item", "description": "Change an item. Only after the user agreed. Shows on screen and goes to the change list.",
+         {"name": "update_item", "description": "Propose a change to an item. The reader confirms it with a tap; then it shows on screen and goes to the change list.",
           "input_schema": {"type": "object", "properties": {
             "key": {"type": "string"}, "summary": {"type": "string"}, "description": {"type": "string"},
             "component": \(component), "acceptance_criteria": {"type": "string", "description": "Lines starting [ ]"},
             "epic_key": {"type": "string", "description": "For a story: its epic"},
             "parent_key": {"type": "string", "description": "For an epic: its Initiative"}}, "required": ["key"]}},
-         {"name": "create_item", "description": "Propose a new item. Only after the user agreed. Shows as Proposed and goes to the import file.",
+         {"name": "create_item", "description": "Propose a new item. The reader confirms it with a tap; then it shows as Proposed and goes to the import file.",
           "input_schema": {"type": "object", "properties": {
             "project": {"type": "string"}, "type": {"type": "string", "enum": ["Initiative", "Epic", "Story", "Task", "Milestone"]},
             "summary": {"type": "string"}, "description": {"type": "string"}, "component": \(component),
             "epic_key": {"type": "string", "description": "For a story or task: its epic"},
             "parent_key": {"type": "string", "description": "For an epic: its Initiative"},
             "acceptance_criteria": {"type": "string", "description": "Lines starting [ ]"}}, "required": ["project", "type", "summary"]}},
-         {"name": "add_link", "description": "Add an issue link, such as a dependency. Only after the user agreed.",
+         {"name": "add_link", "description": "Propose an issue link, such as a dependency. The reader confirms it with a tap.",
           "input_schema": {"type": "object", "properties": {
             "from": {"type": "string"}, "type": {"type": "string", "enum": ["depends on", "relates to", "blocks"]},
             "to": {"type": "string"}}, "required": ["from", "type", "to"]}}
@@ -244,12 +273,13 @@ final class JiraChat: ObservableObject {
     }
 
     /// Runs a tool on the device. Returns text for Claude, and whether it failed.
-    func execute(_ name: String, _ input: [String: Any], store: MeetingStore) -> (String, Bool) {
+    func execute(_ name: String, _ input: [String: Any], store: MeetingStore) async -> (String, Bool) {
         func s(_ k: String) -> String? {
             guard let v = input[k] as? String, !v.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
             return v
         }
         let b = store.jira
+        let blocked = "Jira is still coming down from iCloud, so nothing changed. Try again in a moment."
         do {
             switch name {
             case "get_item":
@@ -273,12 +303,25 @@ final class JiraChat: ObservableObject {
                 if let v = s("epic_key") { f["Epic Link"] = v }
                 if let v = s("parent_key") { f["Parent Link"] = v }
                 guard !f.isEmpty else { return ("Nothing to change.", true) }
+                guard let i = b.item(k) else { return ("Not found.", true) }
+                var shown = [i.summary]
+                for field in f.keys.sorted() { shown.append("\(field): \(f[field] ?? "")") }
+                if let no = await ask(Waiting(title: "Change \(k)?", lines: shown, button: "Change it")) { return (no, false) }
+                guard store.jiraChangeable else { return (blocked, true) }
+                guard store.jira.item(k) == i else { return ("The item changed while the reader was deciding. Read it again.", true) }
                 try store.jiraUpdate(k, f, why: "From Talk it through")
                 lines.append(Line(role: .done, text: "✓ Changed \(k): \(f.keys.sorted().joined(separator: ", "))"))
                 if focus != k { open?(k) }
                 return ("Done.", false)
             case "create_item":
                 guard let p = s("project"), let t = s("type"), let sum = s("summary") else { return ("project, type and summary needed.", true) }
+                var shown = [sum]
+                if let under = s("epic_key") ?? s("parent_key") { shown.append("In \(p), under \(under)") } else { shown.append("In \(p)") }
+                if let c = s("component") { shown.append("Component: \(c)") }
+                if let d = s("description") { shown.append(d) }
+                if let ac = s("acceptance_criteria") { shown.append(ac) }
+                if let no = await ask(Waiting(title: "Propose this \(t.lowercased())?", lines: shown, button: "Propose it")) { return (no, false) }
+                guard store.jiraChangeable else { return (blocked, true) }
                 let key = try store.jiraCreate(project: p, type: t, summary: sum, description: s("description") ?? "",
                                                component: s("component"), parent: s("epic_key") ?? s("parent_key"),
                                                acceptance: s("acceptance_criteria") ?? "")
@@ -286,6 +329,8 @@ final class JiraChat: ObservableObject {
                 return ("Created \(key).", false)
             case "add_link":
                 guard let f = s("from"), let t = s("to") else { return ("from and to needed.", true) }
+                if let no = await ask(Waiting(title: "Add this link?", lines: ["\(f) \(s("type") ?? "relates to") \(t)"], button: "Add it")) { return (no, false) }
+                guard store.jiraChangeable else { return (blocked, true) }
                 try store.jiraLink(f, s("type") ?? "relates to", t)
                 lines.append(Line(role: .done, text: "✓ \(f) \(s("type") ?? "relates to") \(t)"))
                 return ("Linked.", false)

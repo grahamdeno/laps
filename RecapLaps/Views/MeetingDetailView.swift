@@ -305,6 +305,7 @@ struct MeetingDetailView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.line.opacity(0.08)))
                     .accessibilityElement(children: .combine)
+                    if let c = a.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: store.keepChange) }
                 }
             }
         }

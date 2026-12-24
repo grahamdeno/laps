@@ -36,7 +36,7 @@ struct DiscussionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if discussion.turns.isEmpty && !working {
-                        Text("Ask anything about your meetings. Follow-up questions keep what was said before.")
+                        Text("Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
                     }
@@ -145,6 +145,7 @@ struct DiscussionView: View {
             if let a = t.answer {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(BriefCard.markdown(a)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                    if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c) { store.keepChange($0); answeredHere = true } }
                     if let action = t.action { actionRow(action, turn: t) }
                     turnMenu(t)
                 }
@@ -282,6 +283,8 @@ struct DiscussionView: View {
         discussion.turns.append(turn)
         discussion.updatedAt = Date()
         store.saveDiscussion(discussion)
+        // What was confirmed or undone since goes with the question.
+        if let d = store.discussions.first(where: { $0.id == discussion.id }) { discussion = d }
         run(turn.id)
     }
 
@@ -315,11 +318,14 @@ struct DiscussionView: View {
             } catch { failure = ClaudeClient.message(for: error) }
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
-                    let p = DiscussionReply.parse(reply)
+                    let r = ChatProposal.read(reply, in: store.chatRecords(addTo: meetingForAction()?.id))
+                    let p = DiscussionReply.parse(r.text)
                     discussion.turns[j].answer = p.answer
+                    discussion.turns[j].changes = r.changes.isEmpty ? nil : r.changes
                     answeredHere = true
                     discussion.turns[j].followUps = p.followUps.isEmpty ? nil : p.followUps
-                    discussion.turns[j].action = p.action
+                    // One card for a new action, not two.
+                    discussion.turns[j].action = r.changes.contains { $0.known == .addAction } ? nil : p.action
                 } else {
                     discussion.turns[j].error = failure
                 }

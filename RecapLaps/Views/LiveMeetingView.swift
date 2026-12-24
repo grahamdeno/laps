@@ -81,6 +81,8 @@ struct LiveMeetingView: View {
         /// Set for a question the user asked (0.4).
         var question: String? = nil
         var pastTitles: [String]? = nil
+        /// Changes the answer proposed (0.9.6).
+        var changes: [ChatChange]? = nil
     }
 
     private var entries: [Entry] {
@@ -101,7 +103,7 @@ struct LiveMeetingView: View {
         let askEntries = (session.meeting.liveAsks ?? []).map { a in
             Entry(id: a.id, date: a.askedAt, label: "You asked", from: session.meeting.startedAt, to: a.askedAt,
                   data: a.answer, error: a.error, retry: { session.runAsk(id: a.id) },
-                  question: a.question, pastTitles: a.pastTitles)
+                  question: a.question, pastTitles: a.pastTitles, changes: a.changes)
         }
         return (lapEntries + rebriefEntries + askEntries).sorted { $0.date < $1.date }
     }
@@ -481,6 +483,7 @@ struct LiveMeetingView: View {
                           onSave: { session.toggleSaved($0) }, saved: session.meeting.savedForLater ?? [])
                 if let photos = data.photos, !photos.isEmpty { PhotoLines(notes: photos) }
             }
+            if let c = entry.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: session.keepChange) }
             if let error = entry.error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(Theme.callout)

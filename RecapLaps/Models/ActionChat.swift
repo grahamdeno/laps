@@ -160,7 +160,7 @@ enum ActionChatPrompt {
 
     static func request(action: ActionItem, meeting: Meeting, question: String, earlier: [Discussion.Turn],
                         glossary: [GlossaryTerm], people: [Person], readerName: String) -> BriefRequest {
-        var a = "THE ACTION: \(action.text)"
+        var a = "THE ACTION (its id is \"this\"\(action.done ? "; marked done" : "")): \(action.text)"
         if let o = action.owner { a += "\nOwner: \(TeamName.owner(o))" }
         if let d = action.due { a += "\nDue, as said: \(d)" }
         a += "\nFrom the meeting \u{201C}\(meeting.title)\u{201D}, \(meeting.startedAt.formatted(date: .abbreviated, time: .omitted))."
@@ -178,9 +178,11 @@ enum ActionChatPrompt {
                 }
                 thread += "(Your draft then, \(d.kind.rawValue):\n\(text))\n"
             }
+            for c in t.changes ?? [] { thread += c.forTheAI + "\n" }
         }
         return BriefRequest(
-            instructions: instructions,
+            instructions: instructions + "\n" + ChatProposal.instructions
+                + "\nHere you know only this action's id, \"this\". For another item, tell the reader to use Ask.",
             background: BriefPrompt.background(past: [], glossary: glossary, people: people, readerName: readerName,
                                                about: BriefPrompt.records([meeting], query: action.text + " " + question)
                                                    + " " + a + " " + thread + " " + question),

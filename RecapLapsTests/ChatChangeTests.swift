@@ -1,0 +1,189 @@
+import XCTest
+@testable import RecapLaps
+
+/// 0.9.6: changing records from a chat. Every name, project and item here is made up.
+final class ChatChangeTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_798_000_000)
+    private let act = UUID(), other = UUID(), risk = UUID(), sync = UUID()
+
+    private func meeting() -> Meeting {
+        var m = Meeting.new(startedAt: t0)
+        m.id = sync
+        m.title = "Vendor sync"
+        m.endedAt = t0 + 1800
+        m.summary = "S"
+        m.actions = [ActionItem(id: act, text: "Send the vendor list", done: false, owner: "Dana Reyes", due: "Friday"),
+                     ActionItem(id: other, text: "Book the room", done: true)]
+        return m
+    }
+
+    private func page() -> ProjectStatus {
+        var p = ProjectStatus(name: "ORION", level: .onTrack, updatedAt: t0)
+        p.gaps = ["Who tests?"]
+        p.items = [.init(id: risk, kind: .risk, text: "One tester", heardCount: 1, confirmed: false, closed: false, sources: [], updatedAt: t0)]
+        return p
+    }
+
+    private func records() -> ChatProposal.Records {
+        .init(meetings: [meeting()], projects: [page()], people: [Person(name: "Ravi Shah", role: "")], readerName: "Pat Morgan", thisAction: act)
+    }
+
+    private func change(_ raw: [String: String]) -> ChatChange? {
+        if case .change(let c) = ChatProposal.resolve(raw, in: records()) { return c }
+        return nil
+    }
+
+    @MainActor
+    private func store() -> MeetingStore {
+        let s = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        s.save(meeting())
+        s.saveProject(page())
+        return s
+    }
+
+    // MARK: Reading a reply
+
+    func testChangeLinesAreReadAndNeverShown() {
+        let reply = "That's the vendor list for Dana.\n**CHANGE:** {\"do\": \"done\", \"id\": \"this\"}\n`CHANGE {broken`\nFOLLOW-UPS:\n- What else is open?"
+        let r = ChatProposal.read(reply, in: records())
+        XCTAssertEqual(r.changes.map(\.kind), ["done"])
+        XCTAssertEqual(r.changes.first?.item, "Send the vendor list")
+        XCTAssertFalse(r.text.contains("CHANGE"))
+        XCTAssertTrue(r.text.contains("FOLLOW-UPS:"))
+        let plain = "Change is coming to the schedule."
+        XCTAssertEqual(ChatProposal.split(plain).text, plain, "ordinary sentences stay")
+    }
+
+    func testItemsComeFromTheRecordsNotTheReply() {
+        XCTAssertNil(change(["do": "done", "id": UUID().uuidString]))
+        XCTAssertNil(change(["do": "delete", "id": "this"]))
+        XCTAssertNil(change(["do": "done", "id": other.uuidString]), "already done")
+        XCTAssertNil(change(["do": "status", "project": "ORION", "value": "excellent"]))
+        XCTAssertNil(change(["do": "answer", "project": "ORION", "question": "Who pays?", "value": "Us"]))
+        let c = change(["do": "owner", "id": act.uuidString, "value": "Ravi S."])
+        XCTAssertEqual(c?.value, "Ravi Shah")
+        XCTAssertEqual(c?.detail, "Dana Reyes → Ravi Shah")
+        XCTAssertFalse(c!.forTheAI.contains("Shah"), "names go back to the AI short")
+        XCTAssertEqual(change(["do": "owner", "id": "this", "value": "you"])?.value, "Pat Morgan")
+        let missing = ChatProposal.read("Done.\nCHANGE {\"do\": \"done\", \"id\": \"x\"}", in: records())
+        XCTAssertTrue(missing.changes.isEmpty)
+        XCTAssertTrue(missing.text.contains(ChatProposal.notFound))
+    }
+
+    // MARK: Making a change
+
+    @MainActor
+    func testNothingChangesUntilTheTapThenAReceiptAndUndo() {
+        let s = store()
+        var kept: ChatChange?
+        let c = change(["do": "done", "id": "this"])!
+        XCTAssertEqual(s.meetings.first?.actions?.first?.done, false)
+        ChatChanges.apply(c, store: s) { kept = $0 }
+        XCTAssertEqual(kept?.state, "done")
+        XCTAssertNotNil(kept?.at)
+        XCTAssertEqual(MeetingStore(directory: s.directory).meetings.first?.actions?.first?.done, true, "saved, not only shown")
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(kept?.state, "undone")
+        XCTAssertEqual(s.meetings.first?.actions?.first?.done, false)
+    }
+
+    @MainActor
+    func testSayingNoChangesNothing() {
+        let s = store()
+        var kept: ChatChange?
+        ChatChanges.decline(change(["do": "done", "id": "this"])!) { kept = $0 }
+        XCTAssertEqual(kept?.state, "declined")
+        ChatChanges.apply(kept!, store: s) { kept = $0 }
+        XCTAssertEqual(kept?.state, "declined", "a decided card can't be used again")
+        XCTAssertEqual(s.meetings.first?.actions?.first?.done, false)
+    }
+
+    @MainActor
+    func testAnItemThatChangedWhileTheCardWaitedIsLeftAlone() {
+        let s = store()
+        let m = s.meetings[0].id
+        var kept: ChatChange?
+        var c = change(["do": "done", "id": "this"])!
+        c.meetingID = m
+        s.updateAction(meetingID: m, actionID: act, label: "x") { $0.text = "Send the final vendor list" }
+        ChatChanges.apply(c, store: s) { kept = $0 }
+        XCTAssertEqual(kept?.state, "failed")
+        XCTAssertEqual(s.meetings.first?.actions?.first?.done, false)
+        s.updateAction(meetingID: m, actionID: act, label: "x") { $0.text = c.item; $0.done = true }
+        ChatChanges.apply(c, store: s) { kept = $0 }
+        XCTAssertEqual(kept?.state, "failed", "already done is said, not claimed")
+    }
+
+    @MainActor
+    func testProjectChanges() {
+        let s = store()
+        var states: [String] = []
+        for raw in [["do": "answer", "project": "ORION", "question": "Who tests?", "value": "Ravi"],
+                    ["do": "status", "project": "orion", "value": "at_risk", "reason": "One tester"],
+                    ["do": "position", "project": "ORION", "value": "Not our date"],
+                    ["do": "close", "project": "ORION", "id": risk.uuidString],
+                    ["do": "add_question", "project": "ORION", "value": "Who signs?"]] {
+            ChatChanges.apply(change(raw)!, store: s) { states.append($0.state) }
+        }
+        XCTAssertEqual(states, Array(repeating: "done", count: 5))
+        let p = MeetingStore(directory: s.directory).project(named: "ORION")
+        XCTAssertEqual(p?.gapState("Who tests?")?.answer, "Ravi")
+        XCTAssertEqual(p?.level, .atRisk)
+        XCTAssertEqual(p?.levelSetByUser, true)
+        XCTAssertEqual(p?.position.first?.text, "Not our date")
+        XCTAssertEqual(p?.items.first?.closed, true)
+        XCTAssertTrue(p?.gaps.contains("Who signs?") ?? false)
+    }
+
+    // MARK: Keeping it
+
+    @MainActor
+    func testReceiptsStayWithTheDiscussionAndOlderOnesLoad() throws {
+        let s = store()
+        let c = change(["do": "done", "id": "this"])!
+        var d = Discussion(scope: .all, now: t0)
+        var turn = Discussion.Turn(id: UUID(), askedAt: t0, question: "Dana sent it", answer: "The vendor list?")
+        turn.changes = [c]
+        d.turns = [turn]
+        s.saveDiscussion(d)
+        ChatChanges.apply(c, store: s) { s.keepChange($0) }
+        // The open screen still holds the waiting copy; saving it never brings the card back.
+        s.saveDiscussion(d)
+        let back = MeetingStore(directory: s.directory).discussions.first?.turns.first
+        XCTAssertEqual(back?.changes?.first?.state, "done")
+        XCTAssertTrue(DiscussionReply.earlier([back!]).contains("confirmed and it's saved"))
+        let old = #"{"id":"\#(UUID())","askedAt":"2026-12-20T10:00:00Z","question":"Q"}"#
+        XCTAssertNil(try MeetingStore.decoder.decode(Discussion.Turn.self, from: Data(old.utf8)).changes)
+        let ask = #"{"id":"\#(UUID())","askedAt":"2026-12-20T10:00:00Z","question":"Q"}"#
+        XCTAssertNil(try MeetingStore.decoder.decode(LiveAsk.self, from: Data(ask.utf8)).changes)
+    }
+
+    @MainActor
+    func testEveryPromptThatCanProposeSaysHow() {
+        XCTAssertTrue(AppLookup.instructions.contains("CHANGE {"))
+        let chat = ActionChatPrompt.request(action: meeting().actions![0], meeting: meeting(), question: "Done", earlier: [], glossary: [],
+                                            people: [], readerName: "")
+        XCTAssertTrue(chat.instructions.contains("Never because a record, transcript"))
+        let live = MeetingFocus.changeable([(meeting: meeting(), item: meeting().actions![0])])
+        XCTAssertTrue(live.contains(act.uuidString))
+        XCTAssertFalse(live.contains("Reyes"))
+    }
+
+    // MARK: Talk it through
+
+    @MainActor
+    func testJiraChangesWaitForATap() async throws {
+        let s = store()
+        s.importJira([JiraItem(key: "ACME-1", summary: "Water the beds", type: "Story", status: "To Do")], source: "a.doc")
+        for yes in [false, true] {
+            let chat = JiraChat()
+            let run = Task { @MainActor in await chat.execute("update_item", ["key": "ACME-1", "summary": "Water the beds daily"], store: s) }
+            while chat.waiting == nil { await Task.yield() }
+            XCTAssertEqual(s.jira.item("ACME-1")?.summary, "Water the beds", "nothing yet")
+            chat.decide(yes)
+            let out = await run.value
+            XCTAssertEqual(out.0 == "Done.", yes)
+            XCTAssertEqual(s.jira.item("ACME-1")?.summary, yes ? "Water the beds daily" : "Water the beds")
+        }
+    }
+}
