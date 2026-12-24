@@ -41,6 +41,8 @@ final class VoiceTests: XCTestCase {
         let split = ChatProposal.split("That's the list. CHANGE {\"do\": \"done\", \"id\": \"this\"}")
         XCTAssertEqual(split.text, "That's the list.")
         XCTAssertEqual(split.raw.first?["do"], "done")
+        XCTAssertEqual(ChatProposal.split("Done?\n- CHANGE {\"do\": \"done\", \"id\": \"this\"}").text, "Done?")
+        XCTAssertEqual(SpokenStream.clean("All good.\"}"), "")
     }
 
     func testTheLastWordsAreKeptWhenTheyNeverSettled() {

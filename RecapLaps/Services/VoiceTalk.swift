@@ -52,14 +52,19 @@ final class VoiceTalk: NSObject, ObservableObject {
         #endif
     }
 
-    /// Not while it's starting: the permission question itself takes the app out of front.
     @objc private func leftApp() {
+        #if os(iOS)
+        if isHearing { cancel() }
+        #else
+        // Not while it's starting: the permission question itself takes the Mac app out of front.
         if phase == .listening { cancel() }
+        #endif
     }
 
     /// A meeting is recording here or about to, or this device is following one on another.
     static var meetingIsRecording: Bool {
         LiveTranscriber.meetingOwnsAudio || ActiveMeeting.shared.session?.isListening == true || DeviceLink.shared.role == .joined
+            || DeviceLink.shared.role == .joining
     }
 
     var isHearing: Bool { phase == .starting || phase == .listening }
@@ -90,6 +95,8 @@ final class VoiceTalk: NSObject, ObservableObject {
         turn += 1
         let mine = turn
         phase = .starting
+        // An earlier start that was cancelled lets go of the microphone first.
+        _ = await Self.opening?.value
         _ = await Self.stopping?.value
         Self.stopping = nil
         guard mine == turn else { return }
@@ -383,7 +390,9 @@ struct SpokenStream {
                             (#"^\s*([-•]|#+)\s+"#, ""), (#"[*`#_]"#, "")] {
             t = t.replacingOccurrences(of: find, with: put, options: .regularExpression)
         }
-        return t.trimmingCharacters(in: .whitespacesAndNewlines)
+        t = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The tail of a proposal whose words held a full stop.
+        return t.hasSuffix("\"}") ? "" : t
     }
 }
 
