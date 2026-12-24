@@ -24,6 +24,7 @@ enum ChatChanges {
         if let why = changedSince(c, kind, store: store) { return fail(why) }
 
         let before = UndoCenter.shared.recent.first?.id
+        let was = action(c, store)
         perform(c, kind, store: store)
         guard let entry = UndoCenter.shared.recent.first?.id, entry != before else {
             return fail("It was already that way, so nothing changed.")
@@ -39,12 +40,37 @@ enum ChatChanges {
         let done = c
         UndoCenter.shared.whenUndone(entry) {
             var back = done
-            back.state = "undone"
             back.at = Date()
+            if let was, let now = action(done, store), !putBack(kind, was, now) {
+                // Changed again since, so Undo left it alone: the receipt never says otherwise (0.9.7).
+                back.note = "You've changed it since, so it was left as it is."
+                Platform.announce("You've changed it since, so it was left as it is.")
+            } else {
+                back.state = "undone"
+            }
             keep(back)
         }
         keep(c)
         Platform.announce("\(c.receipt): \(c.item)")
+    }
+
+    private static func action(_ c: ChatChange, _ store: MeetingStore) -> ActionItem? {
+        guard let m = c.meetingID, let id = c.actionID else { return nil }
+        return store.meeting(m)?.actions?.first { $0.id == id }
+    }
+
+    /// Whether what this change touched is back as it was.
+    private static func putBack(_ kind: ChatChange.Kind, _ was: ActionItem, _ now: ActionItem) -> Bool {
+        switch kind {
+        case .done: return now.done == was.done
+        case .reopen: return now.done == was.done && now.dismissed == was.dismissed
+        case .notAction: return now.dismissed == was.dismissed
+        case .owner: return now.owner == was.owner
+        case .due: return now.due == was.due
+        case .wording: return now.text == was.text
+        case .move: return now.project == was.project
+        default: return true
+        }
     }
 
     static func decline(_ change: ChatChange, keep: (ChatChange) -> Void) {

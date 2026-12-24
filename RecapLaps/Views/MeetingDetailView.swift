@@ -8,7 +8,7 @@ struct MeetingDocument: Transferable {
         DataRepresentation(exportedContentType: .plainText) { doc in
             Data(MeetingExport.markdown(doc.meeting).utf8)
         }
-        .suggestedFileName("Laps meeting.md")
+        .suggestedFileName("Jonas meeting.md")
     }
 }
 

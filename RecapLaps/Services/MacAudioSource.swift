@@ -36,8 +36,8 @@ final class MacAudioSource {
         case tap(OSStatus), aggregate(OSStatus), device(OSStatus), noOutput
         var errorDescription: String? {
             switch self {
-            case .noOutput: return "Laps couldn't find this Mac's sound output."
-            default: return "Laps couldn't hear this Mac's sound. Allow it in System Settings, Privacy & Security, Screen & System Audio Recording, or switch to the microphone in Settings."
+            case .noOutput: return "Jonas couldn't find this Mac's sound output."
+            default: return "Jonas couldn't hear this Mac's sound. Allow it in System Settings, Privacy & Security, Screen & System Audio Recording, or switch to the microphone in Settings."
             }
         }
     }
@@ -70,7 +70,7 @@ final class MacAudioSource {
         description.uuid = UUID()
         description.muteBehavior = .unmuted
         description.isPrivate = true
-        description.name = "Laps"
+        description.name = "Jonas"
 
         var tap = AudioObjectID(kAudioObjectUnknown)
         let tapStatus = AudioHardwareCreateProcessTap(description, &tap)
@@ -82,7 +82,7 @@ final class MacAudioSource {
             throw Failure.noOutput
         }
         let settings: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "Laps listening",
+            kAudioAggregateDeviceNameKey: "Jonas listening",
             kAudioAggregateDeviceUIDKey: UUID().uuidString,
             kAudioAggregateDeviceMainSubDeviceKey: outputUID,
             kAudioAggregateDeviceIsPrivateKey: true,

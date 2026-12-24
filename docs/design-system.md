@@ -1,4 +1,4 @@
-# Laps design system (0.5)
+# Jonas design system (0.5)
 
 One set of choices, in `RecapLaps/Views/Theme.swift` and the `Smoke*` colorsets. Views use these names only;
 `scripts/design-guard.sh` fails CI when a view writes its own font, colour or corner size.

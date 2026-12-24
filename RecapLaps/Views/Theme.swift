@@ -5,7 +5,7 @@ enum Palette {
     static let prefix = "Smoke"
 }
 
-/// Laps design: smoke and platinum. Quiet, flat, no glow.
+/// Jonas design: smoke and platinum. Quiet, flat, no glow.
 enum Theme {
     private static func c(_ name: String) -> Color { Color(Palette.prefix + name) }
     static var ground: Color { c("Ground") }

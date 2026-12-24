@@ -42,6 +42,7 @@ struct ChatChangeCards: View {
                     }
                 }
                 words(c)
+                if c.state == "done", let note = c.note { Text(note).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
             }
         }
         .padding(12)

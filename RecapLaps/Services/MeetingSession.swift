@@ -407,7 +407,7 @@ final class MeetingSession: ObservableObject {
             return true
         }
         guard await LiveTranscriber.requestMicrophone() else {
-            notice = "Laps needs the microphone. Turn it on in Settings, Privacy, Microphone."
+            notice = "Jonas needs the microphone. Turn it on in Settings, Privacy, Microphone."
             return false
         }
         transcriber.contextualStrings = store.glossary.map(\.term)

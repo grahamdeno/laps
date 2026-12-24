@@ -491,7 +491,7 @@ extension DeviceLink: MCNearbyServiceAdvertiserDelegate {
     }
 
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
-        Task { @MainActor in DeviceLink.shared.problem = "Couldn't show this meeting to other devices. Check Local Network in Settings, Laps." }
+        Task { @MainActor in DeviceLink.shared.problem = "Couldn't show this meeting to other devices. Check Local Network in Settings, Jonas." }
     }
 }
 
@@ -509,6 +509,6 @@ extension DeviceLink: MCNearbyServiceBrowserDelegate {
     }
 
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
-        Task { @MainActor in DeviceLink.shared.problem = "Couldn't look for nearby devices. Check Local Network in Settings, Laps." }
+        Task { @MainActor in DeviceLink.shared.problem = "Couldn't look for nearby devices. Check Local Network in Settings, Jonas." }
     }
 }

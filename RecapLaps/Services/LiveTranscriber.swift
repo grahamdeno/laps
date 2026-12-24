@@ -106,7 +106,7 @@ final class LiveTranscriber: ObservableObject {
 
         guard await Self.requestSpeech() else {
             throw NSError(domain: "RecapLaps", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Laps needs Speech Recognition on this iPhone. Turn it on in Settings, Privacy, Speech Recognition."])
+                NSLocalizedDescriptionKey: "Jonas needs Speech Recognition on this iPhone. Turn it on in Settings, Privacy, Speech Recognition."])
         }
         let l = LegacyTranscriber()
         l.contextualStrings = contextualStrings

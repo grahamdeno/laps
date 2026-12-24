@@ -148,6 +148,25 @@ final class ChatChangeTests: XCTestCase {
         XCTAssertEqual(s.meetings.first?.actions?.first?.done, true, "the other receipt stays true")
     }
 
+    @MainActor
+    func testUndoAfterALaterEditSaysItWasLeftAlone() {
+        let s = store()
+        var kept: ChatChange?
+        let c = change(["do": "due", "id": "this", "value": "Jan 5"])!
+        ChatChanges.apply(c, store: s) { kept = $0 }
+        s.updateAction(meetingID: sync, actionID: act, label: "x") { $0.due = "Monday" }
+        UndoCenter.shared.undo(ChatChanges.undoEntry(c.id)!)
+        XCTAssertEqual(s.meetings.first?.actions?.first?.due, "Monday")
+        XCTAssertEqual(kept?.state, "done", "never says undone when it wasn't")
+        XCTAssertNotNil(kept?.note)
+    }
+
+    @MainActor
+    func testDriveFoldersFromEarlierNamesAreStillFound() {
+        XCTAssertEqual(GoogleDrive.folderName, "Jonas")
+        XCTAssertEqual(GoogleDrive.earlierFolderNames, ["Laps", "Recap Laps"])
+    }
+
     func testAChangeThatWasMadeBeatsANoFromAnotherDevice() {
         var made = change(["do": "done", "id": "this"])!
         var no = made

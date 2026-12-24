@@ -61,7 +61,7 @@ struct DiscussionView: View {
             if !working, let d = list.first(where: { $0.id == discussion.id }), d.updatedAt > discussion.updatedAt { discussion = d }
         }
         .onDisappear {
-            // Kept in Google Docs when Drive is on: on the meeting's Doc, or in "Laps discussions" (0.9.1).
+            // Kept in Google Docs when Drive is on: on the meeting's Doc, or in "Jonas discussions" (0.9.1).
             guard answeredHere, discussion.turns.contains(where: { $0.answer != nil }) else { return }
             if case .meeting(let id) = scope, let m = store.meeting(id) { GoogleDrive.shared.exportIfOn(m, store: store) }
             else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
