@@ -483,7 +483,7 @@ struct LiveMeetingView: View {
                           onSave: { session.toggleSaved($0) }, saved: session.meeting.savedForLater ?? [])
                 if let photos = data.photos, !photos.isEmpty { PhotoLines(notes: photos) }
             }
-            if let c = entry.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: session.keepChange) }
+            if let c = entry.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: keepChange) }
             if let error = entry.error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .font(Theme.callout)
@@ -495,6 +495,13 @@ struct LiveMeetingView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    /// Undo can hold this long after the meeting; it doesn't keep the session alive (0.9.6).
+    private var keepChange: (ChatChange) -> Void {
+        { [weak session = self.session, weak store = self.store] c in
+            if let session { session.keepChange(c) } else { store?.keepChange(c) }
+        }
     }
 
     private func showEarlier() {

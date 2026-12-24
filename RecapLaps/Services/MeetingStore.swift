@@ -462,6 +462,7 @@ final class MeetingStore: ObservableObject {
 
     /// Whether every change to the project pages is in their file.
     var projectsSaved: Bool { projectsLoaded && !unsaved.contains("projects") }
+    var jiraSaved: Bool { !unsaved.contains("jira") }
 
     func save(_ meeting: Meeting) {
         if let data = try? Self.encoder.encode(meeting) {
@@ -1084,15 +1085,19 @@ final class MeetingStore: ObservableObject {
               let i = actions.firstIndex(where: { $0.id == actionID }) else { return }
         let before = actions[i]
         change(&actions[i])
-        guard actions[i] != before else { return }
+        let after = actions[i]
+        guard after != before else { return }
         m.actions = actions
         save(m)
         DueReminders.refresh(keptMeetings)
         UndoCenter.shared.record(label) { [weak self] in
             guard var back = self?.meeting(meetingID), var list = back.actions,
                   let j = list.firstIndex(where: { $0.id == actionID }) else { return }
-            if before.dismissed == nil, list[j].dismissed == "discussion" { ActionLearning.remove(list[j].text) }
-            list[j] = before
+            if before.dismissed == nil, after.dismissed == "discussion", list[j].dismissed == "discussion" {
+                ActionLearning.remove(list[j].text)
+            }
+            // Only this change comes out: one made since (another receipt in the same chat) stays true (0.9.6).
+            list[j].takeOut(after, before: before)
             back.actions = list
             self?.save(back)
         }

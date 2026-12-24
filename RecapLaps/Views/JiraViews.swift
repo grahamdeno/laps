@@ -645,6 +645,7 @@ struct JiraChatPanel: View {
                 Button(w.button) { chat.decide(true) }.buttonStyle(PrimaryButtonStyle())
                 Button("No") { chat.decide(false) }.buttonStyle(SecondaryButtonStyle())
             }
+            Text("Tap to confirm. Typing a message leaves it unchanged.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)

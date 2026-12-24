@@ -131,9 +131,24 @@ struct ChatChange: Codable, Identifiable, Equatable {
         }
     }
 
-    /// Of two copies of one change, the one decided later. A decision always beats waiting.
+    /// The detail as VoiceOver should say it.
+    var spokenDetail: String? { detail?.replacingOccurrences(of: "→ ", with: "to ") }
+
+    /// The card's words are the AI's, not an item's own.
+    var writtenByAI: Bool { known == .position || known == .addAction || known == .addQuestion }
+
+    /// Of two copies of one change, the one that says what happened to the records: a change that was made (and
+    /// maybe undone) beats a no from another device, and any answer beats waiting. Then the later one.
     static func later(_ a: ChatChange, _ b: ChatChange) -> ChatChange {
-        (a.at ?? .distantPast) >= (b.at ?? .distantPast) ? a : b
+        func rank(_ c: ChatChange) -> Int {
+            switch c.state {
+            case "waiting": return 0
+            case "done", "undone": return 2
+            default: return 1
+            }
+        }
+        if rank(a) != rank(b) { return rank(a) > rank(b) ? a : b }
+        return (a.at ?? .distantPast) >= (b.at ?? .distantPast) ? a : b
     }
 
     static func merge(_ mine: [ChatChange]?, _ theirs: [ChatChange]?) -> [ChatChange]? {
@@ -144,6 +159,32 @@ struct ChatChange: Codable, Identifiable, Equatable {
             if let i = out.firstIndex(where: { $0.id == t.id }) { out[i] = later(out[i], t) } else { out.append(t) }
         }
         return out
+    }
+}
+
+/// Read field by field, so one a later version writes differently never loses the discussion around it.
+extension ChatChange {
+    private enum Key: String, CodingKey {
+        case id, kind, meetingID, actionID, project, itemID, item, from, was, value, reason, state, at, note
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        func text(_ k: Key) -> String? { (try? c.decodeIfPresent(String.self, forKey: k)) ?? nil }
+        func uuid(_ k: Key) -> UUID? { (try? c.decodeIfPresent(UUID.self, forKey: k)) ?? nil }
+        self.init(id: uuid(.id) ?? UUID(), kind: text(.kind) ?? "", item: text(.item) ?? "")
+        meetingID = uuid(.meetingID)
+        actionID = uuid(.actionID)
+        project = text(.project)
+        itemID = uuid(.itemID)
+        from = text(.from)
+        was = text(.was)
+        value = text(.value)
+        reason = text(.reason)
+        // Without a state it can't be confirmed: it may already have been.
+        state = text(.state) ?? "declined"
+        at = (try? c.decodeIfPresent(Date.self, forKey: .at)) ?? nil
+        note = text(.note)
     }
 }
 
@@ -163,7 +204,7 @@ enum ChatProposal {
     says so.
     - If more than one item could be meant, list them and ask which one, with no CHANGE line. If they are only \
     wondering or asking a question, no CHANGE line.
-    - Use ids exactly as given to you. Never make one up. At most 5 changes.
+    - Use ids exactly as given to you. Never make one up. Never show one outside a CHANGE line. At most 5 changes.
     What "do" can be:
     done, reopen, not_action: "id"
     owner, due, wording: "id" and "value" (a name or "you"; when, in words like "Friday" or "Jan 5"; the new wording)
@@ -199,7 +240,9 @@ enum ChatProposal {
             raw.append(values)
         }
         if found { kept.removeAll { $0.trimmingCharacters(in: .whitespaces).hasPrefix("```") } }
-        return (kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), raw)
+        let shown = kept.joined(separator: "\n")
+            .replacingOccurrences(of: #"[ \t]*[\[(]id:? [0-9A-Fa-f-]{36}[\])]"#, with: "", options: .regularExpression)
+        return (shown.trimmingCharacters(in: .whitespacesAndNewlines), raw)
     }
 
     enum Found: Equatable {

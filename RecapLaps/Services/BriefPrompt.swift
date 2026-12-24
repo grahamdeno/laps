@@ -103,7 +103,7 @@ enum BriefPrompt {
     """ + jsonFormat
 
     /// The live answer is one JSON object; proposals come after it (0.9.6).
-    static let liveChanges = "\n" + ChatProposal.instructions + """
+    static let liveChanges: String = "\n" + ChatProposal.instructions + """
 
     Here the CHANGE lines go after the JSON object: they are the one thing allowed outside it. Say which item you mean \
     in "what". Only the actions under ACTIONS THE READER CAN CHANGE have ids here. add_action isn't possible during a \
@@ -312,14 +312,17 @@ enum BriefPrompt {
         guard !q.isEmpty, !(meeting.laps.isEmpty && justNow.isEmpty) else { return nil }
         let heard = justNow.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = newImages(meeting.laps) + recentFiles(meeting, question: q)
+        let changeable: String = live[meeting.id]?.changeable ?? ""
+        let pastText: String = relatedText(related, topics: MeetingTopics.topicsSoFar(meeting))
+        let just: String = heard.isEmpty ? "" : "JUST NOW (heard since the last brief):\n\(heard)\n\n"
+        let ask: String = "THE READER'S QUESTION: \(q)\(newPhotosLine(images))\n\nAnswer it as the JSON object."
+        let parts: [String] = ["\(threads(meeting))\n\n", changeable, pastText, just, ask]
         return BriefRequest(
             instructions: liveAskInstructions + liveChanges,
             background: background(past: past, glossary: glossary, people: people, readerName: AppSettings.userName,
                                     about: lapsText(meeting.laps) + " " + heard + " " + q, focus: live[meeting.id]?.focus ?? ""),
             meetingSoFar: MeetingInvite.text(meeting, people: people) + meetingSoFar(meeting.laps),
-            ask: "\(threads(meeting))\n\n" + (live[meeting.id]?.changeable ?? "") + relatedText(related, topics: MeetingTopics.topicsSoFar(meeting))
-                + (heard.isEmpty ? "" : "JUST NOW (heard since the last brief):\n\(heard)\n\n")
-                + "THE READER'S QUESTION: \(q)\(newPhotosLine(images))\n\nAnswer it as the JSON object.",
+            ask: parts.joined(),
             maxTokens: 3000,
             images: images,
             cacheForAnHour: true)

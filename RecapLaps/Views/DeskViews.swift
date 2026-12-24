@@ -99,6 +99,8 @@ struct DeskView: View {
         }
         .environmentObject(jira)
         .onAppear { jira.open = { key in path.append(DeskRoute.jiraItem(key)) } }
+        // A change nobody can see any more is a no (0.9.6).
+        .onDisappear { jira.decide(false) }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
         .background {
             // ⌘1 to ⌘9 switch sections, ⇧⌘R records, ⌘, opens Settings, whether or not the sidebar shows.

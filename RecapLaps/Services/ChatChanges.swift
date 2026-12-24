@@ -88,6 +88,7 @@ enum ChatChanges {
                 store.updateAction(meetingID: m, actionID: a, label: "Opened again") { $0.done = false; $0.dismissed = nil }
             case .notAction: store.dismissAction(meetingID: m, actionID: a, reason: "vague")
             case .owner:
+                guard !value.isEmpty else { return }
                 let me = AppSettings.userName
                 let mine = value == "You" || (!me.isEmpty && value.caseInsensitiveCompare(me) == .orderedSame)
                 store.updateAction(meetingID: m, actionID: a, label: "Changed the owner") { $0.owner = value; $0.mine = mine }
@@ -106,7 +107,10 @@ enum ChatChanges {
         guard let p = c.project else { return }
         switch kind {
         case .answer: store.setGap(c.item, .answered, answer: value, in: p)
-        case .status: store.setStatus(ProjectStatus.Level(rawValue: value), reason: c.reason ?? "", in: p)
+        case .status:
+            // Nothing readable would hand the status back to the AI.
+            guard let level = ProjectStatus.Level(rawValue: value) else { return }
+            store.setStatus(level, reason: c.reason ?? "", in: p)
         case .position: store.addPosition(c.item, to: p)
         case .addQuestion: store.addQuestion(c.item, toProject: p)
         case .close:

@@ -319,7 +319,10 @@ final class MeetingSession: ObservableObject {
                 // Not this meeting's own actions: it's still being recorded. No adding either (0.9.6).
                 let found = ChatProposal.changes(reply.raw, in: self.store.chatRecords(excluding: self.meeting.id))
                 changes = found.changes
-                if !found.problems.isEmpty { data?.stands = found.problems.joined(separator: " ") }
+                if let answered = data, !found.problems.isEmpty {
+                    let said: [String] = [answered.stands] + found.problems
+                    data?.stands = said.filter { !$0.isEmpty }.joined(separator: " ")
+                }
                 if let data { self.learn(data.terms.map { GlossaryTerm(term: $0.term, meaning: $0.meaning) }) }
             } catch {
                 failure = ClaudeClient.message(for: error)
@@ -355,8 +358,10 @@ final class MeetingSession: ObservableObject {
             next = prev.followUpOf
         }
         guard !chain.isEmpty else { return a.question }
-        let earlier = chain.map { p in
-            "Q: \(p.question)\nA: \(p.answer?.plainText ?? "(no answer)")" + (p.changes ?? []).map { "\n" + $0.forTheAI }.joined()
+        let earlier: String = chain.map { p -> String in
+            let answer: String = p.answer?.plainText ?? "(no answer)"
+            let changes: [String] = (p.changes ?? []).map(\.forTheAI)
+            return (["Q: \(p.question)", "A: \(answer)"] + changes).joined(separator: "\n")
         }.joined(separator: "\n\n")
         return "EARLIER IN THIS DISCUSSION (oldest first):\n\(earlier)\n\nFOLLOW-UP QUESTION: \(a.question)"
     }
@@ -893,6 +898,11 @@ final class MeetingSession: ObservableObject {
             }
             // Store wins by id: ticks, edits and Claude's summary actions are never written over (Fable 0.9.2 #1).
             if stored.actions != nil { meeting.actions = Self.mergeActions(stored: stored.actions, session: meeting.actions) }
+            // A receipt written after the meeting ended is never put back to a waiting card (0.9.6).
+            for i in (meeting.liveAsks ?? []).indices {
+                guard let id = meeting.liveAsks?[i].id, let kept = stored.liveAsks?.first(where: { $0.id == id }) else { continue }
+                meeting.liveAsks?[i].changes = ChatChange.merge(meeting.liveAsks?[i].changes, kept.changes)
+            }
             meeting.archived = stored.archived
             meeting.deletedAt = stored.deletedAt
             for i in meeting.laps.indices where meeting.laps[i].speakers == nil {

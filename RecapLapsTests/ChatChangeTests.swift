@@ -135,6 +135,40 @@ final class ChatChangeTests: XCTestCase {
         XCTAssertTrue(p?.gaps.contains("Who signs?") ?? false)
     }
 
+    @MainActor
+    func testUndoTakesOutOnlyItsOwnChange() {
+        let s = store()
+        var owner: ChatChange?, done: ChatChange?
+        ChatChanges.apply(change(["do": "owner", "id": "this", "value": "Ravi Shah"])!, store: s) { owner = $0 }
+        ChatChanges.apply(change(["do": "done", "id": "this"])!, store: s) { done = $0 }
+        UndoCenter.shared.undo(ChatChanges.undoEntry(owner!.id)!)
+        XCTAssertEqual(owner?.state, "undone")
+        XCTAssertEqual(done?.state, "done")
+        XCTAssertEqual(s.meetings.first?.actions?.first?.owner, "Dana Reyes")
+        XCTAssertEqual(s.meetings.first?.actions?.first?.done, true, "the other receipt stays true")
+    }
+
+    func testAChangeThatWasMadeBeatsANoFromAnotherDevice() {
+        var made = change(["do": "done", "id": "this"])!
+        var no = made
+        made.state = "done"; made.at = t0
+        no.state = "declined"; no.at = t0 + 60
+        XCTAssertEqual(ChatChange.merge([no], [made])?.first?.state, "done")
+        var undone = made
+        undone.state = "undone"; undone.at = t0 + 30
+        XCTAssertEqual(ChatChange.merge([made], [undone])?.first?.state, "undone")
+    }
+
+    func testIdsAreNeverShownAndAnOddChangeStillLoads() throws {
+        XCTAssertEqual(ChatProposal.split("The vendor list [id \(act.uuidString)] is Dana's.").text, "The vendor list is Dana's.")
+        let odd = try MeetingStore.decoder.decode(ChatChange.self, from: Data(#"{"kind":"later_kind","value":7}"#.utf8))
+        XCTAssertFalse(odd.isWaiting)
+        XCTAssertNil(odd.known)
+        let c = change(["do": "due", "id": "this", "value": "Jan 5"])!
+        XCTAssertEqual(try MeetingStore.decoder.decode(ChatChange.self, from: MeetingStore.encoder.encode(c)), c)
+        XCTAssertEqual(c.spokenDetail, "Friday to Jan 5")
+    }
+
     // MARK: Keeping it
 
     @MainActor

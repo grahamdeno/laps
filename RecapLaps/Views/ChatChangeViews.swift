@@ -31,7 +31,7 @@ struct ChatChangeCards: View {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Label(line(c), systemImage: symbol(c))
                         .font(Theme.callout.weight(.semibold))
-                        .foregroundStyle(c.state == "done" ? Theme.live : c.state == "failed" ? Theme.warning : Theme.inkSecondary)
+                        .foregroundStyle(tint(c))
                     Spacer(minLength: 0)
                     if c.state == "done", let e = ChatChanges.undoEntry(c.id), undo.recent.contains(where: { $0.id == e }) {
                         Button("Undo") { undo.undo(e) }
@@ -52,8 +52,14 @@ struct ChatChangeCards: View {
 
     @ViewBuilder private func words(_ c: ChatChange) -> some View {
         Text(c.item).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-        if let d = c.detail { Text(d).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+        if let d = c.detail {
+            Text(d).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel(c.spokenDetail ?? d)
+        }
         if let f = c.from { Text(f).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+        if c.isWaiting, c.writtenByAI {
+            Text("Written by the AI from your message.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+        }
     }
 
     private func line(_ c: ChatChange) -> String {
@@ -63,6 +69,14 @@ struct ChatChangeCards: View {
         case "undone": return "Undone" + time
         case "failed": return c.note ?? "That couldn't be changed."
         default: return "Nothing changed"
+        }
+    }
+
+    private func tint(_ c: ChatChange) -> Color {
+        switch c.state {
+        case "done": return Theme.live
+        case "failed": return Theme.warning
+        default: return Theme.inkSecondary
         }
     }
 

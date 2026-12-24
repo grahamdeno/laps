@@ -272,6 +272,11 @@ final class JiraChat: ObservableObject {
         return (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]) ?? []
     }
 
+    /// Says done only for what's in the file; otherwise says it's waiting to be saved.
+    private func receipt(_ what: String, _ store: MeetingStore) {
+        lines.append(Line(role: .done, text: store.jiraSaved ? "✓ \(what)" : "Not saved yet: \(what). The app saves it as soon as it can."))
+    }
+
     /// Runs a tool on the device. Returns text for Claude, and whether it failed.
     func execute(_ name: String, _ input: [String: Any], store: MeetingStore) async -> (String, Bool) {
         func s(_ k: String) -> String? {
@@ -310,7 +315,8 @@ final class JiraChat: ObservableObject {
                 guard store.jiraChangeable else { return (blocked, true) }
                 guard store.jira.item(k) == i else { return ("The item changed while the reader was deciding. Read it again.", true) }
                 try store.jiraUpdate(k, f, why: "From Talk it through")
-                lines.append(Line(role: .done, text: "✓ Changed \(k): \(f.keys.sorted().joined(separator: ", "))"))
+                guard store.jira.item(k) != i else { return ("It was already that way; nothing changed.", false) }
+                receipt("Changed \(k): \(f.keys.sorted().joined(separator: ", "))", store)
                 if focus != k { open?(k) }
                 return ("Done.", false)
             case "create_item":
@@ -325,14 +331,19 @@ final class JiraChat: ObservableObject {
                 let key = try store.jiraCreate(project: p, type: t, summary: sum, description: s("description") ?? "",
                                                component: s("component"), parent: s("epic_key") ?? s("parent_key"),
                                                acceptance: s("acceptance_criteria") ?? "")
-                lines.append(Line(role: .done, text: "✓ Proposed \(key): \(sum)"))
+                guard !key.isEmpty else { return (blocked, true) }
+                receipt("Proposed \(key): \(sum)", store)
                 return ("Created \(key).", false)
             case "add_link":
                 guard let f = s("from"), let t = s("to") else { return ("from and to needed.", true) }
-                if let no = await ask(Waiting(title: "Add this link?", lines: ["\(f) \(s("type") ?? "relates to") \(t)"], button: "Add it")) { return (no, false) }
+                let relation = s("type") ?? "relates to"
+                if b.item(f)?.links.contains(where: { $0.key == t && $0.relation == relation }) == true {
+                    return ("That link is already there; nothing changed.", false)
+                }
+                if let no = await ask(Waiting(title: "Add this link?", lines: ["\(f) \(relation) \(t)"], button: "Add it")) { return (no, false) }
                 guard store.jiraChangeable else { return (blocked, true) }
-                try store.jiraLink(f, s("type") ?? "relates to", t)
-                lines.append(Line(role: .done, text: "✓ \(f) \(s("type") ?? "relates to") \(t)"))
+                try store.jiraLink(f, relation, t)
+                receipt("\(f) \(relation) \(t)", store)
                 return ("Linked.", false)
             default:
                 return ("Unknown tool.", true)
