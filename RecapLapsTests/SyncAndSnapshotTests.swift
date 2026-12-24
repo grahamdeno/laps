@@ -279,6 +279,135 @@ final class SyncMergeTests: XCTestCase {
         XCTAssertEqual(after.jira.items.count, 2)
     }
 
+    @MainActor
+    private func twoDevices(_ setUp: (MeetingStore) -> Void) -> (dir: URL, mac: MeetingStore, ipad: MeetingStore) {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        setUp(MeetingStore(directory: dir))
+        return (dir, MeetingStore(directory: dir), MeetingStore(directory: dir))
+    }
+
+    @MainActor
+    func testUndoInJiraNeverRemovesTheOtherDevicesWork() throws {
+        let (dir, mac, ipad) = twoDevices { $0.importJira([self.item("ACME-1", "Water the beds")], source: "a.doc") }
+        try mac.jiraUpdate("ACME-1", ["Acceptance Criteria": "[ ] Beds are wet"], why: "")
+        _ = try ipad.jiraCreate(project: "ACME", type: "Epic", summary: "Build a shed")
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(MeetingStore(directory: dir).jira.item("ACME-1")?.acceptance, "[ ] Beds are wet")
+    }
+
+    @MainActor
+    func testUndoingAnOlderPageChangeKeepsLaterOnes() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = MeetingStore(directory: dir)
+        store.saveProject(page())
+        store.editRisk(a, in: "ORION", label: "score") { $0.likelihood = 3 }
+        let score = UndoCenter.shared.recent.first!.id
+        store.addPosition("Not our date", to: "ORION")
+        UndoCenter.shared.undo(score)
+        XCTAssertNil(store.project(named: "ORION")?.items.first?.likelihood)
+        XCTAssertEqual(store.project(named: "ORION")?.position.count, 1)
+    }
+
+    @MainActor
+    func testUndoingAMergeKeepsWhatCameAfter() {
+        let store = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        store.saveProject(page())
+        var other = ProjectStatus(name: "Orion cutover", updatedAt: t0)
+        other.items = [risk(b, "Late parts", meeting: c)]
+        store.saveProject(other)
+        store.mergeProject("Orion cutover", into: "ORION")
+        XCTAssertEqual(store.project(named: "ORION")?.items.count, 2)
+        store.addPosition("Not our date", to: "ORION")
+        store.saveProject(ProjectStatus(name: "BEACON", updatedAt: t0))
+        store.undoPages()
+        XCTAssertEqual(Set(store.projects.map(\.name)), ["ORION", "Orion cutover", "BEACON"])
+        let orion = store.projects.first { $0.name == "ORION" }
+        XCTAssertEqual(orion?.items.map(\.text), ["One tester"])
+        XCTAssertEqual(orion?.position.count, 1)
+        XCTAssertEqual(orion?.aliases, [])
+    }
+
+    func testAPageMergedOnOneDeviceTakesInTheOthersEdits() {
+        let orion = page()
+        let old = ProjectStatus(name: "Orion cutover", updatedAt: t0)
+        var into = orion; into.aliases = ["Orion cutover"]; into.updatedAt = t0 + 5
+        var edited = old; edited.position = [.init(id: b, text: "Not our date", addedAt: t0 + 6)]; edited.updatedAt = t0 + 6
+        // Merged here, edited there; then merged there, edited here.
+        for m in [MeetingStore.mergedPages(mine: [into], onDisk: [orion, edited], base: [orion, old]),
+                  MeetingStore.mergedPages(mine: [orion, edited], onDisk: [into], base: [orion, old])] {
+            XCTAssertEqual(m.map(\.name), ["ORION"])
+            XCTAssertEqual(m.first?.position.map(\.text), ["Not our date"])
+            XCTAssertEqual(m.first?.aliases, ["Orion cutover"])
+        }
+        // The merge undone here while the other device still has it.
+        let undone = MeetingStore.mergedPages(mine: [orion, old], onDisk: [into], base: [into])
+        XCTAssertEqual(Set(undone.map(\.name)), ["ORION", "Orion cutover"])
+    }
+
+    @MainActor
+    func testADamagedRankingIsKeptInACopy() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data("not json".utf8).write(to: dir.appendingPathComponent("ranking.json"))
+        MeetingStore(directory: dir).changeRanking("x") { $0.list = [self.a] }
+        let copies = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasPrefix("ranking-damaged-") }
+        XCTAssertEqual(copies.count, 1)
+        XCTAssertEqual(MeetingStore(directory: dir).ranking.list, [a])
+    }
+
+    @MainActor
+    func testATapBeforeICloudAnswersDoesNotReplaceItsFiles() {
+        let device = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let cloud = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let other = MeetingStore(directory: cloud)
+        other.changeRanking("x") { $0.payoff = [self.b]; $0.decided = [self.c] }
+        other.saveProject(page())
+        other.addPosition("Not our date", to: "ORION")
+        let store = MeetingStore(directory: device)
+        store.changeRanking("y") { $0.list = [self.a] }
+        store.saveProject(page())
+        store.editRisk(a, in: "ORION", label: "score") { $0.impact = 2 }
+        store.use(cloud)
+        XCTAssertEqual(store.ranking.payoff, [b])
+        XCTAssertEqual(store.ranking.decided, [c])
+        XCTAssertEqual(store.project(named: "ORION")?.position.count, 1)
+    }
+
+    func testADiscussionCarriedOnFromTwoDevicesKeepsBoth() {
+        func turn(_ q: String, _ at: Date) -> Discussion.Turn { Discussion.Turn(id: UUID(), askedAt: at, question: q, answer: "Yes.") }
+        var start = Discussion(scope: .all, now: t0); start.turns = [turn("First", t0)]
+        var x = start, y = start
+        x.turns.append(turn("From the iPad", t0 + 10)); x.updatedAt = t0 + 10
+        y.turns.append(turn("From the Mac", t0 + 5)); y.updatedAt = t0 + 5
+        for m in [MeetingStore.mergeDiscussions([x], [y]), MeetingStore.mergeDiscussions([y], [x])] {
+            XCTAssertEqual(m.first?.turns.map(\.question), ["First", "From the Mac", "From the iPad"])
+        }
+    }
+
+    func testAProposalWorkedOnSinceIsNotDropped() {
+        var base = book()
+        propose(&base, "Build a shed", at: t0 + 1)
+        var tookBack = base
+        tookBack.items.removeAll(where: \.proposed); tookBack.changes = []; tookBack.updatedAt = t0 + 2
+        var drafted = base
+        drafted.items[drafted.items.count - 1].acceptance = "[ ] It has a door"; drafted.updatedAt = t0 + 3
+        XCTAssertEqual(JiraBook.merge(mine: drafted, theirs: tookBack, base: base).item("NEW-1")?.acceptance, "[ ] It has a door")
+        XCTAssertNil(JiraBook.merge(mine: base, theirs: tookBack, base: base).item("NEW-1"))
+    }
+
+    func testAStatusTheUserSetBeatsALaterOneFromTheAI() {
+        var mine = page(); mine.level = .offTrack; mine.levelSetByUser = true; mine.levelChangedAt = t0 + 1
+        var theirs = page(); theirs.level = .atRisk; theirs.levelChangedAt = t0 + 50; theirs.updatedAt = t0 + 50
+        XCTAssertEqual(ProjectStatus.merge(mine: mine, theirs: theirs, base: page()).level, .offTrack)
+        XCTAssertEqual(ProjectStatus.merge(mine: theirs, theirs: mine, base: nil).level, .offTrack)
+    }
+
+    func testNothingTheAIWritesCanBeTapped() {
+        let s = BriefCard.markdown("**Done**: see [the plan](https://example.com/x)")
+        XCTAssertTrue(s.runs.allSatisfy { $0.link == nil })
+        XCTAssertEqual(String(s.characters), "Done: see the plan")
+    }
+
     func testOlderFilesLoad() throws {
         let r = try MeetingStore.decoder.decode(RankFile.self, from: Data(#"{"list":[],"updatedAt":"2026-12-20T10:00:00Z"}"#.utf8))
         XCTAssertNil(r.listAt)

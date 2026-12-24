@@ -32,14 +32,21 @@ enum Keychain {
         return text
     }
 
-    private static func store(_ value: String, _ account: String, synced: Bool) -> Bool {
+    /// Updates in place, so a save that fails never leaves the devices without a key. `replace` false only adds.
+    private static func store(_ value: String, _ account: String, synced: Bool, replace: Bool = true) -> Bool {
         guard let data = value.data(using: .utf8), !value.isEmpty else { return false }
-        SecItemDelete(query(account, synced: synced) as CFDictionary)
-        var q = query(account, synced: synced)
-        q[kSecValueData as String] = data
         // A synced item can't be tied to one device; everything else is.
-        q[kSecAttrAccessible as String] = synced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+        let set: [String: Any] = [
+            kSecValueData as String: data,
+            kSecAttrAccessible as String: synced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+        ]
+        let q = query(account, synced: synced)
+        if replace {
+            let status = SecItemUpdate(q as CFDictionary, set as CFDictionary)
+            if status == errSecSuccess { return true }
+            guard status == errSecItemNotFound else { return false }
+        }
+        return SecItemAdd(q.merging(set) { _, new in new } as CFDictionary, nil) == errSecSuccess
     }
 
     // MARK: Claude key
@@ -76,15 +83,14 @@ enum Keychain {
         return local == synced ? .dropLocal : .keepBoth
     }
 
-    /// Run at launch. The local copy goes only once the synced one is safely saved.
+    /// Run at launch. Sharing only adds: a key another device shared first is never replaced. The local copy stays
+    /// until a later launch finds the same key synced, so this device keeps working whichever key arrives.
     static func shareAPIKeyIfNeeded() {
         let local = value(account, synced: false)
         switch move(local: local, synced: value(account, synced: true)) {
         case .nothing, .keepBoth: break
         case .share:
-            if let local, store(local, account, synced: true), value(account, synced: true) == local {
-                SecItemDelete(query(account, synced: false) as CFDictionary)
-            }
+            if let local { _ = store(local, account, synced: true, replace: false) }
         case .dropLocal: SecItemDelete(query(account, synced: false) as CFDictionary)
         }
     }

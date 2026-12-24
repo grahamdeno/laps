@@ -91,7 +91,12 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   `jira.json`, `projects.json` and `discussions.json` merge instead of the later save winning (`Models/SyncMerge.swift`):
   a three-way merge before a save when the file changed since this device last read it, and a two-way merge of
   iCloud's conflict versions on load, settled only after the merged file is saved. Where it can't tell a removal from an
-  addition it keeps the thing. Not covered: `glossary.json`, `people.json`, `series.json` and meeting files.
+  addition it keeps the thing. A file that can't be read is never replaced: the change waits in memory and joins at the
+  next load; one that can't be understood is first kept as `<name>-damaged-<hash>.json` (30 days). A change made before
+  iCloud answers at launch joins iCloud's copy. Undo on a page or on several takes out only its own change
+  (`changeProject`, `pagesPutBack`); Undo in Jira refuses once another device's work is in the book. Not covered:
+  `glossary.json`, `people.json`, `series.json` and meeting files. Known limit: a milestone linked to a proposal keeps
+  its old "NEW-n" when two devices' proposals clash and one is renumbered.
 - **Design:** Smoke and platinum (2026-12-22; Onyx and champagne removed in 0.2.1), light and dark, flat, no
   glow; Geist type (bundled, OFL). Colorsets are `Smoke*` in the asset catalog (every text pair AA, checked). Buttons and the icon ground
   are plum #4C0135 (2026-12-22, shade 2 of #3F012C) with light text; in dark mode plum buttons get a

@@ -256,6 +256,8 @@ struct JiraBook: Codable, Equatable {
         // Never deleted: an item missing from this export stays (listed under gone when its project was exported).
         let kept = oldItems.filter { !freshKeys.contains($0.key) }
         items = merged + kept + proposed
+        // Projects this export doesn't cover keep the date they came in (0.9.5: they had none before).
+        for p in Set(oldItems.map(\.project)) where importedProjects[p] == nil { importedProjects[p] = importedAt ?? .distantPast }
         importedAt = now
         for p in freshProjects { importedProjects[p] = now }
         self.source = source

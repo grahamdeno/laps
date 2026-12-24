@@ -698,8 +698,8 @@ struct DeskInboxView: View {
 
     private func act(_ project: String, _ p: ProjectStatus.Proposal, confirm: Bool) {
         guard let s = store.project(named: project) else { return }
-        store.saveProject(confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
-        UndoCenter.shared.record(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)") { [store] in store.saveProject(s) }
+        store.changeProject(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)", from: s,
+                            to: confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
         Platform.announce(confirm ? "Confirmed" : "Put back")
     }
 

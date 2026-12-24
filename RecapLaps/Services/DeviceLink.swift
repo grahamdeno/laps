@@ -157,7 +157,7 @@ final class DeviceLink: NSObject, ObservableObject {
         hostSession = session
         code = Self.newCode()
         let s = makeSession()
-        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: ["title": String(session.meeting.title.prefix(40))],
+        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, // the meeting's title is never announced to the network
                                           serviceType: Self.serviceType)
         a.delegate = self
         a.startAdvertisingPeer()

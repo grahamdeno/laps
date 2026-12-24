@@ -8,8 +8,7 @@ extension MeetingStore {
         var after = before
         change(&after)
         guard after != before else { return }
-        saveProject(after)
-        UndoCenter.shared.record(label) { [weak self] in self?.saveProject(before) }
+        changeProject(label, from: before, to: after)
     }
 
     func addPosition(_ text: String, to project: String) {
@@ -122,11 +121,14 @@ extension MeetingStore {
     /// Marks a question suggested in a past meeting as asked (or no longer needed), so it stops coming back. Undoable.
     func markAsked(_ question: String, inMeeting id: UUID) {
         guard var m = meeting(id) else { return }
-        let before = m
         let k = MeetingTopics.key(question)
         guard !(m.askedQuestions ?? []).contains(where: { MeetingTopics.key($0) == k }) else { return }
         m.askedQuestions = (m.askedQuestions ?? []) + [question]
         save(m)
-        UndoCenter.shared.record("Marked asked") { [weak self] in self?.save(before) }
+        UndoCenter.shared.record("Marked asked") { [weak self] in
+            guard let self, var back = self.meeting(id) else { return }
+            back.askedQuestions?.removeAll { MeetingTopics.key($0) == k }
+            self.save(back)
+        }
     }
 }

@@ -110,8 +110,11 @@ struct BriefCard: View {
     }
 
     static func markdown(_ s: String) -> AttributedString {
-        (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
+        var out = (try? AttributedString(markdown: s, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)))
             ?? AttributedString(s)
+        // Bold and italics only: words heard in a meeting never become something to tap.
+        out.link = nil
+        return out
     }
 }
 

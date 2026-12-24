@@ -304,10 +304,8 @@ struct StatusConfirmView: View {
                     VStack(spacing: 2) {
                         // Many changes at once (a first meeting): one tap for all (0.8.2).
                         Button {
-                            guard var s = status else { return }
-                            store.rememberPages("Confirmed \(s.proposals.count) changes on \(s.name)")
-                            for p in s.proposals { s = StatusBook.confirm(p.id, in: s) }
-                            store.saveProject(s)
+                            guard let s = status else { return }
+                            store.confirmAll(s)
                             Platform.announce("All confirmed")
                             dismiss()
                         } label: {
@@ -359,8 +357,8 @@ struct StatusConfirmView: View {
 
     private func act(_ p: ProjectStatus.Proposal, confirm: Bool) {
         guard let s = status else { return }
-        store.saveProject(confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
-        UndoCenter.shared.record(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)") { [store] in store.saveProject(s) }
+        store.changeProject(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)", from: s,
+                            to: confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
         Platform.announce(confirm ? "Confirmed" : "Put back")
     }
 }

@@ -107,9 +107,10 @@ extension ProjectStatus {
         var out = preferMine ? mine : theirs
         out.aliases = SyncMerge.list(mine.aliases, theirs.aliases, base?.aliases, preferMine: preferMine, key: ProjectStatus.key, both: { a, _, _ in a })
 
-        // The status that changed last wins, whichever page was saved last.
+        // The status that changed last wins, whichever page was saved last; one the user set beats the AI's.
+        let mu = mine.levelSetByUser == true, tu = theirs.levelSetByUser == true
         let ma = mine.levelChangedAt ?? .distantPast, ta = theirs.levelChangedAt ?? .distantPast
-        let lv = SyncMerge.pick(mine, theirs, base, preferMine: ma == ta ? preferMine : ma > ta) { LevelPart($0) }
+        let lv = SyncMerge.pick(mine, theirs, base, preferMine: mu != tu ? mu : ma == ta ? preferMine : ma > ta) { LevelPart($0) }
         out.level = lv.level; out.note = lv.note; out.previousLevel = lv.previous; out.levelChangedAt = lv.at
         out.levelSetByUser = lv.byUser; out.levelReason = lv.reason
 
@@ -126,7 +127,9 @@ extension ProjectStatus {
         out.items = SyncMerge.list(mine.items, theirs.items, base?.items, preferMine: preferMine, key: { $0.id },
             // No base: a line only the older page has, from meetings the newer page also read, was rejected there.
             keepAlone: { it, isMine in
-                guard isMine != preferMine, !it.sources.isEmpty, !it.confirmed else { return true }
+                // One the user scored or linked is theirs, so it stays.
+                guard isMine != preferMine, !it.sources.isEmpty, !it.confirmed, it.roamSuggested != false,
+                      it.jiraKey == nil, it.reportUses == nil else { return true }
                 let other = isMine ? theirMeetings : mineMeetings
                 return !it.sources.allSatisfy { other.contains($0.meetingID) }
             },
@@ -148,6 +151,74 @@ extension ProjectStatus {
         out.gapStates = SyncMerge.list(mine.gapStates, theirs.gapStates, base?.gapStates, preferMine: preferMine, key: { $0.key },
                                        both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: m.at >= t.at) { $0 } })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
+        return out
+    }
+
+    /// Takes in what changed on a page that was merged into this one, since `was`.
+    func taking(_ d: ProjectStatus, since was: ProjectStatus?) -> ProjectStatus {
+        var s = self
+        let newer = updatedAt >= d.updatedAt
+        for it in d.items where !(was?.items.contains(it) ?? false) {
+            if let i = s.items.firstIndex(where: { $0.id == it.id }) {
+                s.items[i] = Item.merge(mine: s.items[i], theirs: it, base: was?.items.first { $0.id == it.id }, preferMine: newer)
+            } else if !s.items.contains(where: { ProjectStatus.key($0.text) == ProjectStatus.key(it.text) }) {
+                s.items.append(it)
+            }
+        }
+        let ids = Set(s.items.map(\.id))
+        for p in d.proposals where !(was?.proposals.contains(p) ?? false) {
+            guard let item = p.itemID, ids.contains(item), !s.proposals.contains(where: { $0.id == p.id }) else { continue }
+            s.proposals.append(p)
+        }
+        for n in d.position where !(was?.position.contains(n) ?? false) {
+            if let i = s.position.firstIndex(where: { $0.id == n.id }) {
+                if n.addedAt > s.position[i].addedAt { s.position[i] = n }
+            } else { s.position.append(n) }
+        }
+        for g in d.gapStates where !(was?.gapStates.contains(g) ?? false) {
+            if let i = s.gapStates.firstIndex(where: { $0.key == g.key }) {
+                if g.at > s.gapStates[i].at { s.gapStates[i] = g }
+            } else { s.gapStates.append(g) }
+        }
+        s.meetingIDs += d.meetingIDs.filter { !s.meetingIDs.contains($0) }
+        s.updatedAt = max(updatedAt, d.updatedAt)
+        return s
+    }
+
+    /// The same page, whenever each was saved.
+    func sameContent(as other: ProjectStatus) -> Bool {
+        var a = SyncMerge.asStored(self), b = SyncMerge.asStored(other)
+        a.updatedAt = .distantPast
+        b.updatedAt = .distantPast
+        return a == b
+    }
+
+    /// This page with one earlier change (`before` to `after`) taken out; what changed since stays. For Undo.
+    func takingOut(from before: ProjectStatus, to after: ProjectStatus) -> ProjectStatus {
+        if sameContent(as: after) { return before }
+        return ProjectStatus.merge(mine: SyncMerge.asStored(before), theirs: SyncMerge.asStored(self), base: SyncMerge.asStored(after))
+    }
+}
+
+// MARK: Discussions
+
+extension Discussion {
+    /// The same discussion carried on from two devices: every question and answer of both, in the order asked.
+    static func merge(_ a: Discussion, _ b: Discussion) -> Discussion {
+        let aNewer = a.updatedAt >= b.updatedAt
+        var out = aNewer ? a : b
+        let other = aNewer ? b : a
+        for t in other.turns {
+            if let i = out.turns.firstIndex(where: { $0.id == t.id }) {
+                if out.turns[i].answer == nil, t.answer != nil { out.turns[i] = t }
+                else if out.turns[i].draft == nil { out.turns[i].draft = t.draft }
+            } else { out.turns.append(t) }
+        }
+        // Sorted only when something joined, so a discussion's own order never moves.
+        if out.turns.count > (aNewer ? a : b).turns.count {
+            out.turns.sort { ($0.askedAt, $0.id.uuidString) < ($1.askedAt, $1.id.uuidString) }
+        }
+        out.actionID = out.actionID ?? other.actionID
         return out
     }
 }
@@ -172,14 +243,16 @@ extension ProjectStatus.Item {
     /// so scoring a risk on the iPad survives a new meeting on the iPhone.
     static func merge(mine: Self, theirs: Self, base: Self?, preferMine: Bool) -> Self {
         var out = preferMine ? mine : theirs
-        // Heard again leaves the line's date alone, so on a tie the one heard in more meetings wins.
+        // Heard again leaves the line's date alone, so on a tie the same words heard in more meetings win. Different
+        // words on a tie: a change was put back on the page saved last.
+        let same = mine.text == theirs.text && mine.closed == theirs.closed
         let later = mine.updatedAt != theirs.updatedAt ? mine.updatedAt > theirs.updatedAt
-            : mine.sources.count != theirs.sources.count ? mine.sources.count > theirs.sources.count : preferMine
+            : same && mine.sources.count != theirs.sources.count ? mine.sources.count > theirs.sources.count : preferMine
         let h = SyncMerge.pick(mine, theirs, base, preferMine: later) { Heard($0) }
         out.kind = h.kind; out.text = h.text; out.heardCount = h.count; out.closed = h.closed; out.sources = h.sources
         out.updatedAt = h.at; out.previousText = h.previous
         // The same words confirmed on either device are confirmed.
-        out.confirmed = h.confirmed || (base == nil && mine.text == theirs.text && (mine.confirmed || theirs.confirmed))
+        out.confirmed = mine.text == theirs.text ? SyncMerge.pick(mine, theirs, base, preferMine: mine.confirmed) { $0.confirmed } : h.confirmed
         // What the user set beats a suggestion.
         let mineSet = mine.roamSuggested == false, theirsSet = theirs.roamSuggested == false
         let r = SyncMerge.pick(mine, theirs, base, preferMine: mineSet == theirsSet ? preferMine : mineSet) { Risk($0) }
@@ -194,6 +267,9 @@ extension ProjectStatus.Item {
 // MARK: Jira
 
 extension JiraBook {
+    /// When anything here last changed: an import or the user's own change.
+    var lastChanged: Date { max(importedAt ?? .distantPast, updatedAt ?? .distantPast) }
+
     /// When this book last took in a Jira project.
     private func stamp(_ project: String) -> Date { importedProjects[project] ?? importedAt ?? .distantPast }
 
@@ -212,7 +288,13 @@ extension JiraBook {
         var kept: [JiraChange] = [], dropped: [JiraChange] = []
         for c in mine.changes + theirs.changes.filter({ !mineIDs.contains($0.id) }) {
             let inBoth = mineIDs.contains(c.id) && theirIDs.contains(c.id)
-            if !inBoth, let baseIDs, baseIDs.contains(c.id) { dropped.append(c) } else { kept.append(c) }
+            guard !inBoth, let baseIDs, baseIDs.contains(c.id) else { kept.append(c); continue }
+            // Taken back (or found in Jira) on the other device. A proposal worked on here since stays.
+            if c.kind == .create, let was = base?.changes.first(where: { $0.id == c.id }), var old = base?.item(was.key) {
+                old.key = c.key
+                if let now = (mineIDs.contains(c.id) ? mine : theirs).item(c.key), now != old { kept.append(c); continue }
+            }
+            dropped.append(c)
         }
         // The same field changed on both devices: the later one stands.
         var latest: [String: JiraChange] = [:]
@@ -235,7 +317,8 @@ extension JiraBook {
             if (a ?? b)?.proposed == true {
                 guard created.contains(k) else { continue } // taken back on the other device
                 if let a, let b {
-                    items.append(SyncMerge.pick(a, b, base?.item(k), preferMine: (mine.updatedAt ?? .distantPast) >= (theirs.updatedAt ?? .distantPast)) { $0 })
+                    let mineLater = (mine.updatedAt ?? .distantPast) >= (theirs.updatedAt ?? .distantPast)
+                    items.append(JiraBook.mergeProposal(a, b, base?.item(k), preferMine: mineLater))
                 } else if let x = a ?? b { items.append(x) }
                 continue
             }
@@ -248,7 +331,8 @@ extension JiraBook {
 
         // A proposal the other device already found in Jira is done; what pointed at it points at the real item.
         var landed: [String: String] = [:]
-        for p in items where p.proposed {
+        let droppedProposals = dropped.filter { $0.kind == .create }.compactMap { m[$0.key] ?? t[$0.key] }
+        for p in items.filter(\.proposed) + droppedProposals {
             // Only an item the proposal's own device hadn't seen: a proposal made next to a twin was made on purpose.
             let knew = m[p.key] != nil ? m : t
             if let real = items.first(where: { knew[$0.key] == nil && !$0.proposed && $0.project == p.project
@@ -307,6 +391,19 @@ extension JiraBook {
         let withItems = Set(out.items.map(\.project))
         out.emptyProjects = SyncMerge.list(mine.emptyProjects, theirs.emptyProjects, base?.emptyProjects, preferMine: preferMine, key: { $0 }, both: { a, _, _ in a })
             .filter { !withItems.contains($0) }
+        return out
+    }
+
+    /// One proposal worked on from two devices: field by field.
+    private static func mergeProposal(_ a: JiraItem, _ b: JiraItem, _ base: JiraItem?, preferMine: Bool) -> JiraItem {
+        var out = preferMine ? a : b
+        out.summary = SyncMerge.pick(a, b, base, preferMine: preferMine) { $0.summary }
+        out.epicName = SyncMerge.pick(a, b, base, preferMine: preferMine) { $0.epicName }
+        out.description = SyncMerge.pick(a, b, base, preferMine: preferMine) { $0.description }
+        out.acceptance = SyncMerge.pick(a, b, base, preferMine: preferMine) { $0.acceptance }
+        out.components = SyncMerge.pick(a, b, base, preferMine: preferMine) { $0.components }
+        out.parent = SyncMerge.pick(a, b, base, preferMine: preferMine) { $0.parent }
+        out.links = SyncMerge.pick(a, b, base, preferMine: preferMine) { $0.links }
         return out
     }
 

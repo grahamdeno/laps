@@ -1,7 +1,7 @@
 # App Store listing (draft for approval)
 
 - **Name (26 of 30):** Laps: Know Where It Stands
-- **Subtitle (27 of 30):** Meeting briefs, clear status
+- **Subtitle (28 of 30):** Meeting briefs, clear status
 - **Category:** Productivity. **Price and storefronts:** the product owner decides.
 
 **Promotional text**

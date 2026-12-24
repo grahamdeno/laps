@@ -98,15 +98,11 @@ struct StatusCard: View {
                 HStack(spacing: 8) {
                     Text("The AI suggests \(new.words)").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink)
                     Button("Use it") {
-                        let before = s
-                        store.saveProject(StatusBook.confirm(p.id, in: s))
-                        UndoCenter.shared.record("Status to \(new.words)") { [store] in store.saveProject(before) }
+                        store.changeProject("Status to \(new.words)", from: s, to: StatusBook.confirm(p.id, in: s))
                     }
                     .buttonStyle(SmallButtonStyle(primary: true))
                     Button("Keep mine") {
-                        let before = s
-                        store.saveProject(StatusBook.reject(p.id, in: s))
-                        UndoCenter.shared.record("Kept your status") { [store] in store.saveProject(before) }
+                        store.changeProject("Kept your status", from: s, to: StatusBook.reject(p.id, in: s))
                     }
                     .buttonStyle(SmallButtonStyle(primary: false))
                 }
