@@ -1,0 +1,25 @@
+# Scores the meeting record on made-up meetings. Runs only on the eval-records branch, only when run-now.txt changes.
+# Nothing is signed, uploaded to TestFlight, deployed or committed.
+name: Meeting record accuracy
+on:
+  push:
+    branches: [eval-records]
+    paths: [tools/record-eval/run-now.txt]
+permissions:
+  contents: read
+jobs:
+  score:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash   # stops when any part of a pipe fails
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/record-eval/run.py --check
+      - name: Score the models
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "No ANTHROPIC_API_KEY secret, so nothing was tested."; exit 1; fi
+          python3 tools/record-eval/run.py out 3 | tee -a "$GITHUB_STEP_SUMMARY"
