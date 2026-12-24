@@ -305,7 +305,14 @@ final class VoiceTalk: NSObject, ObservableObject {
         guard let i = waiting.firstIndex(where: { ObjectIdentifier($0) == id }) else { return }
         waiting.remove(at: i)
         guard waiting.isEmpty, phase == .speaking else { return }
-        if open { phase = .thinking } else { quiet() }
+        guard open else { quiet(); return }
+        // Between two sentences it's still speaking; after a longer gap (a lookup) it's thinking again.
+        let mine = reply
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            guard let self, self.reply == mine, self.open, self.waiting.isEmpty, self.phase == .speaking else { return }
+            self.phase = .thinking
+        }
     }
 
     private func quiet() {

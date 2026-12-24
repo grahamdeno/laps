@@ -77,7 +77,7 @@ struct VoiceStatus: View {
             case .idle:
                 EmptyView()
             case .thinking:
-                line("Thinking", button: "Stop") { voice.stopSpeaking() }
+                line("Thinking", button: "Mute") { voice.stopSpeaking() }
             case .starting:
                 line("Getting ready…", button: "Cancel") { voice.cancel() }
             case .listening:

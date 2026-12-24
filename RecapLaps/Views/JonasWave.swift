@@ -11,13 +11,21 @@ struct JonasWave: View {
     var loudness: @MainActor () -> Double = { 0 }
     @Environment(\.accessibilityReduceMotion) private var still
     @State private var motion = WaveMotion()
+    /// At rest it stops while a meeting records (it may be under the meeting screen) and in Low Power Mode.
+    @State private var saving = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still)) { context in
+        TimelineView(.animation(minimumInterval: mood == .resting ? 1.0 / 15.0 : 1.0 / 30.0, paused: still || (mood == .resting && saving))) { context in
             let frame = still ? WaveFrame() : motion.next(at: context.date.timeIntervalSinceReferenceDate, mood: mood, loudness: loudness())
             Canvas { canvas, size in WaveDrawing.draw(frame, in: canvas, size: size) }
         }
         .accessibilityHidden(true)
+        .task {
+            while !Task.isCancelled {
+                saving = VoiceTalk.meetingIsRecording || ProcessInfo.processInfo.isLowPowerModeEnabled
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+            }
+        }
     }
 }
 
