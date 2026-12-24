@@ -10,6 +10,38 @@ final class InviteTests: XCTestCase {
         XCTAssertEqual(TeamName.short("dana.reyes@example.com"), "Dana R.")
         XCTAssertEqual(TeamName.short("Dana"), "Dana")
         XCTAssertEqual(TeamName.short("Ravi S."), "Ravi S.")
+        XCTAssertEqual(TeamName.short("Dana Reyes <dana@example.com>"), "Dana R.")
+        XCTAssertEqual(TeamName.short("dreyes@example.com"), "D.", "a surname never goes whole")
+        XCTAssertEqual(TeamName.short("Dr. Dana Reyes"), "Dana R.")
+        XCTAssertEqual(TeamName.owner("Dana Reyes and Ravi Shah"), "Dana R. and Ravi S.")
+        XCTAssertEqual(TeamName.owner("The design team"), "The design team")
+    }
+
+    func testOwnersNeverGoOutInFull() {
+        var m = Meeting.new(startedAt: Date())
+        m.summary = "S"
+        let a = ActionItem(id: UUID(), text: "Fix the copy", done: false, owner: "Dana Reyes")
+        m.actions = [a]
+        var p = ProjectStatus(name: "ORION", updatedAt: Date())
+        p.items = [.init(id: UUID(), kind: .risk, text: "One tester", heardCount: 1, confirmed: false, closed: false, sources: [],
+                         updatedAt: Date(), roam: "owned", roamOwner: "Ravi Shah")]
+        let status = BriefPrompt.statusUpdate(project: p, meeting: m)!
+        XCTAssertTrue(status.ask.contains("Dana R.") || status.meetingSoFar.contains("Dana R."))
+        for text in [status.ask, status.meetingSoFar, status.background] {
+            XCTAssertFalse(text.contains("Reyes") || text.contains("Shah"))
+        }
+        var t = Discussion.Turn(id: UUID(), askedAt: Date(), question: "Write it", answer: "Done.")
+        t.draft = MailDraft(kind: .email, to: ["Dana Reyes"], subject: "Copy", body: "Hello")
+        let chat = ActionChatPrompt.request(action: a, meeting: m, question: "Shorter", earlier: [t], glossary: [], people: [], readerName: "")
+        for text in [chat.ask, chat.meetingSoFar, chat.background] { XCTAssertFalse(text.contains("Reyes")) }
+    }
+
+    func testTheInviteNeverSitsWithTheInstructions() {
+        var m = Meeting.new(startedAt: Date())
+        m.agenda = "Agree the cutover date"
+        m.laps = [Lap(id: UUID(), number: 1, startedAt: Date(), endedAt: Date(), transcript: "Hello", brief: nil, briefError: nil)]
+        let r = BriefPrompt.lapBrief(meeting: m, lapNumber: 1, past: [], glossary: [])!
+        XCTAssertFalse((r.instructions + r.background).contains("cutover"))
     }
 
     func testAgendaDropsWhatOnlyJoinsTheCall() {
@@ -21,12 +53,16 @@ final class InviteTests: XCTestCase {
         Meeting ID: 234 555 019 22
         Passcode: xY7
         +1 910-555-0142,,55501# United States
+        +19105550142,,87654321098#,,,,*123456# US
+        zoom.example.us/j/9876543210?pwd=abc
+        Sprint 12, 13, 14, 15 plans
         Questions to dana@example.com
         """
         let a = MeetingInvite.agenda(raw)!
         XCTAssertTrue(a.contains("agree the cutover date"))
         XCTAssertTrue(a.contains("password reset policy"), "a real topic stays")
-        for gone in ["http", "Meeting ID", "Passcode", "555", "example.com", "Microsoft Teams meeting", "<br>"] {
+        XCTAssertTrue(a.contains("Sprint 12, 13, 14, 15"))
+        for gone in ["http", "Meeting ID", "Passcode", "555", "123456", "pwd", "example.com", "Microsoft Teams meeting", "<br>"] {
             XCTAssertFalse(a.contains(gone), gone)
         }
         XCTAssertNil(MeetingInvite.agenda("https://zoom.example.com/j/1"))

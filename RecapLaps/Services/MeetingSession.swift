@@ -534,8 +534,10 @@ final class MeetingSession: ObservableObject {
     private func readAloud(_ text: String) {
         #if os(iOS)
         if ReadAloudNote.needsHeadphones(on: AppSettings.speakBriefs, headphones: BriefSpeaker.headphonesConnected, alreadySaid: saidHeadphones) {
-            saidHeadphones = true
-            if notice == nil { notice = ReadAloudNote.headphones }
+            if notice == nil {
+                notice = ReadAloudNote.headphones
+                saidHeadphones = true
+            }
         }
         #endif
         BriefSpeaker.shared.speakIfWanted(text)
@@ -966,7 +968,8 @@ enum Summarizer {
                 var claude: [ActionItem] = []
                 for (a, maybe) in pairs {
                     // A one-on-one's "other speaker" is the other invitee, filled in here (0.9.5).
-                    let said = MeetingInvite.otherSpeaker(a.owner, attendees: latest.attendees ?? [], me: AppSettings.userName) ?? a.owner
+                    let unnamed = MeetingInvite.isOtherSpeaker(a.owner)
+                    let said = MeetingInvite.otherSpeaker(a.owner, attendees: latest.attendees ?? [], me: AppSettings.userName) ?? (unnamed ? nil : a.owner)
                     let isYou = a.owner?.lowercased() == "you"
                     let mine: Bool? = a.owner.map { o in isYou || (!me.isEmpty && o.lowercased().hasPrefix(firstName)) }
                     let owner: String? = isYou ? userName : said.map { MeetingFocus.matchPerson($0, people: people)?.name ?? $0 }

@@ -72,7 +72,7 @@ extension BriefPrompt {
             guard let it = project.items.first(where: { $0.id == id }) else { continue }
             var extra = ""
             if it.kind == .risk {
-                extra = " (" + [RiskBoard.Column(stored: it.roam).words, it.roamOwner.map { "owner \($0)" },
+                extra = " (" + [RiskBoard.Column(stored: it.roam).words, it.roamOwner.map { "owner \(TeamName.owner($0))" },
                                  it.likelihood.map { "likelihood \($0)" }, it.impact.map { "impact \($0)" },
                                  it.outOfPlan == true ? "outside the reader's plan" : nil].compactMap { $0 }.joined(separator: ", ") + ")"
             }
@@ -103,7 +103,7 @@ extension BriefPrompt {
         }
         // Only actions that count toward this project (one the user moved elsewhere stays off this page, 0.9.2).
         let actions = (meeting.actions ?? []).filter { $0.project == nil || $0.counts(toward: project.name, in: meeting) }
-            .map { a in "- " + [a.owner, a.text, a.due].compactMap { $0 }.joined(separator: " | ") }
+            .map { a in "- " + [a.owner.map(TeamName.owner), a.text, a.due].compactMap { $0 }.joined(separator: " | ") }
         if !actions.isEmpty { record += "Actions:\n" + actions.joined(separator: "\n") + "\n" }
 
         return BriefRequest(

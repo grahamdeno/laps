@@ -116,8 +116,10 @@ struct JiraHeardCard: View {
     let open: (UUID) -> Void
     @EnvironmentObject private var store: MeetingStore
 
+    /// Worked out once per item, not on every redraw: it reads every transcript.
+    @State private var hits: [JiraMentions.MeetingHit] = []
+
     var body: some View {
-        let hits = JiraMentions.meetings(for: item, in: store.keptMeetings, page: store.pageName(forJira: item.project))
         DeskCard(title: "HEARD IN MEETINGS\(hits.isEmpty ? "" : " · \(hits.count)")") {
             if hits.isEmpty {
                 Text("Not heard in a meeting yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -126,7 +128,7 @@ struct JiraHeardCard: View {
                 Button { open(h.meeting.id) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(h.meeting.title).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                        Text(h.meeting.startedAt.formatted(date: .abbreviated, time: .shortened) + (h.exact ? " · said by number" : " · likely, by its words"))
+                        Text(h.meeting.startedAt.formatted(date: .abbreviated, time: .shortened) + (h.exact ? " · named by its key" : " · likely, by its words"))
                             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -134,6 +136,9 @@ struct JiraHeardCard: View {
                 }
                 .buttonStyle(.plain)
             }
+        }
+        .task(id: item.key) {
+            hits = JiraMentions.meetings(for: item, in: store.keptMeetings, page: store.pageName(forJira: item.project))
         }
     }
 }

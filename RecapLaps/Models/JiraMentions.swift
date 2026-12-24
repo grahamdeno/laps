@@ -39,21 +39,27 @@ enum JiraMentions {
 
     /// Everything that reads like an issue key, as "comet-12".
     static func keys(in text: String) -> Set<String> {
-        guard let re = try? NSRegularExpression(pattern: "\\b([A-Za-z][A-Za-z0-9]{1,9})[- ](\\d{1,6})\\b") else { return [] }
+        guard let re = keyPattern else { return [] }
         var out = Set<String>()
         re.enumerateMatches(in: text, range: NSRange(text.startIndex..., in: text)) { m, _, _ in
             guard let m, let a = Range(m.range(at: 1), in: text), let b = Range(m.range(at: 2), in: text) else { return }
-            out.insert("\(text[a].lowercased())-\(text[b])")
+            let word = text[a].lowercased()
+            // "Phase 2" with a space is ordinary speech, even when a project's key is PHASE.
+            if everyday.contains(word), text[a.upperBound] == " " { return }
+            out.insert("\(word)-\(text[b])")
         }
         return out
     }
+    private static let keyPattern = try? NSRegularExpression(pattern: "\\b([A-Za-z][A-Za-z0-9]{1,9})[- ](\\d{1,6})\\b")
+    private static let everyday: Set<String> = ["phase", "sprint", "week", "day", "step", "version", "option", "team", "line", "page", "room",
+                                                "level", "release", "wave", "stage", "part", "item", "tier", "section", "test", "build"]
 
-    /// Newest first. A words-only match counts only in a meeting about the item's project, when it has a status page.
+    /// Newest first. A words-only match counts only in a meeting about the item's project, which needs a status page.
     static func meetings(for item: JiraItem, in meetings: [Meeting], page: String?, limit: Int = 8) -> [MeetingHit] {
         var out: [MeetingHit] = []
         for m in meetings.sorted(by: { $0.startedAt > $1.startedAt }) where out.count < limit {
             guard let exact = Heard(m).match(item) else { continue }
-            if exact || page.map({ MeetingFocus.isAbout(m, project: $0) }) ?? true { out.append(MeetingHit(meeting: m, exact: exact)) }
+            if exact || page.map({ MeetingFocus.isAbout(m, project: $0) }) ?? false { out.append(MeetingHit(meeting: m, exact: exact)) }
         }
         return out
     }
@@ -67,7 +73,7 @@ enum JiraMentions {
         for it in book.items where !it.proposed {
             guard let exact = heard.match(it) else { continue }
             if !exact {
-                let ok = about[it.project] ?? (pageFor(it.project).map { MeetingFocus.isAbout(meeting, project: $0) } ?? true)
+                let ok = about[it.project] ?? (pageFor(it.project).map { MeetingFocus.isAbout(meeting, project: $0) } ?? false)
                 about[it.project] = ok
                 guard ok else { continue }
             }

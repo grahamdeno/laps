@@ -49,7 +49,7 @@ struct SetupView: View {
     private var key: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Paste your Claude key").font(Theme.title()).foregroundStyle(Theme.ink)
-            Text("Briefs are written by Claude with your own key. It's kept in your iCloud Keychain, which Apple encrypts, so your other devices get it too.")
+            Text("Briefs are written by Claude with your own key. It's kept in your Keychain. With iCloud Keychain on, your other devices get it too, encrypted by Apple.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             SecureField("sk-ant-…", text: $keyField)
                 .noAutoCaps()
@@ -60,7 +60,7 @@ struct SetupView: View {
                 .accessibilityLabel("Claude API key")
             if let keyError { Text(keyError).font(Theme.caption).foregroundStyle(Theme.warning) }
             if Keychain.readAPIKey() != nil {
-                Label("Your key is already here from another device.", systemImage: "checkmark.seal").font(Theme.callout).foregroundStyle(Theme.live)
+                Label("Your key is already here.", systemImage: "checkmark.seal").font(Theme.callout).foregroundStyle(Theme.live)
             }
             Text("Get a key at console.anthropic.com.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             Spacer()

@@ -46,7 +46,7 @@ saved there too. It can see only the files it created. Disconnecting stops savin
 
 ## Permissions
 
-Microphone and speech recognition, to write down what is said. Calendars, to remind you and to name a meeting.
+Microphone and speech recognition, to write down what is said. Calendars, to remind you, to name a meeting, and for who was invited and the agenda.
 Camera and photos, only when you add one. Notifications, for reminders. Local network, only to let a device with the code
 on your screen follow a meeting. On the Mac, system audio, to hear a call you're in. Each can be turned off in the Settings app.
 

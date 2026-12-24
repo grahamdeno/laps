@@ -55,7 +55,7 @@ struct ProjectSnapshot: Equatable {
         }
         let risks = open.prefix(maxLines).map { r -> Line in
             let col = RiskBoard.Column(stored: r.roam)
-            return Line(text: r.text, lead: col == .notRoamed ? "No owner" : r.roamOwner ?? col.words, alert: col == .notRoamed)
+            return Line(text: r.text, lead: r.roamOwner ?? (col == .notRoamed ? "No owner" : col.words), alert: col == .notRoamed)
         }
         let c = RiskBoard.counts(s)
 
