@@ -70,9 +70,14 @@ struct VoiceStatus: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if voice.phase != .idle {
+                JonasWave(mood: mood, loudness: { voice.loudness }).frame(height: 96)
+            }
             switch voice.phase {
-            case .idle, .thinking:
+            case .idle:
                 EmptyView()
+            case .thinking:
+                line("Thinking", button: "Stop") { voice.stopSpeaking() }
             case .starting:
                 line("Getting ready…", button: "Cancel") { voice.cancel() }
             case .listening:
@@ -95,6 +100,15 @@ struct VoiceStatus: View {
         .padding(.top, voice.phase == .idle && voice.problem == nil ? 0 : 8)
         .frame(maxWidth: 760, alignment: .leading)
         .frame(maxWidth: .infinity)
+    }
+
+    private var mood: JonasWave.Mood {
+        switch voice.phase {
+        case .listening: return .listening
+        case .speaking: return .speaking
+        case .thinking, .starting, .finishing: return .thinking
+        case .idle: return .resting
+        }
     }
 
     private func line(_ text: String, button: String, action: @escaping () -> Void) -> some View {

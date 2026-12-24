@@ -326,5 +326,7 @@ Out of scope: deleting anything, sending mail, changing Jira itself, a new actio
    things up. Facts about my work still come only from my records, and it says which part is its own view.
 5. **Honest receipts.** Undo after a later edit says the item was left as it is; a Jira change not yet in the file doesn't
    look finished.
+6. **The living wave.** As a program manager, I want to see that Jonas hears me, so that talking to it feels natural. The
+   icon's wave moves with my voice and its words, and holds still when Reduce Motion is on.
 
 Out of scope: always listening, talking during a meeting, confirming a change by voice, voices that aren't Apple's.

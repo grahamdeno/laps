@@ -36,6 +36,12 @@ enum Theme {
     static var switchOn: Color { Color.green }
     static var warning: Color { c("Warning") }
 
+    /// The icon's wave, only in `JonasWave` (0.9.7). Decoration: never text, never the only signal.
+    static var waveEdge: Color { c("WaveEdge") }
+    static var waveRose: Color { c("WaveRose") }
+    static var waveMauve: Color { c("WaveMauve") }
+    static var wavePoint: Color { c("WavePoint") }
+
     /// Three corner sizes only (0.5 design system). Never write a number for a corner.
     enum Radius {
         /// Chips, small buttons, thumbnails.

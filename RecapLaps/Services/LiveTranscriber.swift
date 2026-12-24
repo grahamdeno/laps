@@ -32,6 +32,12 @@ final class LiveTranscriber: ObservableObject {
     @Published private(set) var level: Float?
     private var levelTimer: Timer?
 
+    /// The loudness right now, for the wave (0.9.7). `level` is read once a second. Nil on the older engine.
+    var levelNow: Float? {
+        if #available(iOS 26.0, macOS 26.0, *), let engine = modern as? ModernEngine { return engine.level }
+        return nil
+    }
+
     enum Hearing: Equatable { case clear, quiet, soundNoWords }
 
     /// Plain hearing state for the live screen: words in the last 15 seconds means all is well.

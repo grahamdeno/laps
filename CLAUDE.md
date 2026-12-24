@@ -337,7 +337,9 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   **Never during a meeting:** `VoiceTalk` refuses while one records, and `LiveTranscriber.start` stops it and waits for the
   microphone first. Voices are Apple's, best downloaded one first (`VoiceList`, from Tolstoy); Settings, Voice. Ask is a
   conversation: facts about the user's work come only from lookups; beyond them it may think, advise and disagree, saying
-  which is which. No stored data changed.
+  which is which. No stored data changed. The icon's wave (`Views/JonasWave.swift`, drawn live, colorsets `SmokeWave*`)
+  rises with the user's voice and Jonas's words while talking, and rests on the empty Ask screen; still with Reduce
+  Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow".
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

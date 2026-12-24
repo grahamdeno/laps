@@ -81,6 +81,28 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual(voice.phase, .idle)
     }
 
+    @MainActor
+    func testTheWaveRisesWithTheVoiceAndSettles() {
+        let motion = WaveMotion()
+        var now = 100.0
+        func run(_ mood: JonasWave.Mood, _ loud: Double) -> WaveFrame {
+            var f = WaveFrame()
+            for _ in 0..<90 { now += 1.0 / 30.0; f = motion.next(at: now, mood: mood, loudness: loud) }
+            return f
+        }
+        let quiet = run(.listening, 0).height
+        let loud = run(.listening, 1).height
+        XCTAssertGreaterThan(loud, quiet + 0.5)
+        XCTAssertLessThanOrEqual(loud, 1.11, "never out of its box")
+        XCTAssertNil(run(.speaking, 0.5).lit)
+        XCTAssertNotNil(run(.thinking, 0).lit)
+        // The ends stay put, so it never looks cut off.
+        for i in 0..<3 {
+            XCTAssertEqual(WaveDrawing.height(0, ribbon: i, edge: 1, time: 3), 0, accuracy: 0.001)
+            XCTAssertEqual(WaveDrawing.height(1, ribbon: i, edge: 1, time: 3), 0, accuracy: 0.001)
+        }
+    }
+
     func testAStreamedReplyIsPutBackTogether() throws {
         var r = StreamedReply()
         var heard = ""

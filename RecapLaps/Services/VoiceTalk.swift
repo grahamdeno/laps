@@ -78,6 +78,20 @@ final class VoiceTalk: NSObject, ObservableObject {
         stopping = nil
     }
 
+    /// How lively the wave should be, 0 to 1: the user's own voice, or the beat of the words Jonas is saying.
+    var loudness: Double {
+        switch phase {
+        case .listening:
+            if let level = transcriber?.levelNow { return min(1, Double(max(level, 0)).squareRoot() * 3) }
+            return Date().timeIntervalSince(lastWordsAt) < 0.6 ? 0.7 : 0.2
+        case .speaking:
+            return 0.25 + 0.65 * exp(-4 * max(0, Date().timeIntervalSince(lastBeat)))
+        default:
+            return 0
+        }
+    }
+    private var lastBeat = Date.distantPast
+
     // MARK: Listening
 
     func begin(terms: [String]) async {
@@ -285,6 +299,8 @@ final class VoiceTalk: NSObject, ObservableObject {
         synth.speak(u)
     }
 
+    private func beat() { lastBeat = Date() }
+
     private func said(_ id: ObjectIdentifier) {
         guard let i = waiting.firstIndex(where: { ObjectIdentifier($0) == id }) else { return }
         waiting.remove(at: i)
@@ -304,6 +320,11 @@ final class VoiceTalk: NSObject, ObservableObject {
 }
 
 extension VoiceTalk: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange,
+                                       utterance: AVSpeechUtterance) {
+        Task { @MainActor [weak self] in self?.beat() }
+    }
+
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         let id = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in self?.said(id) }

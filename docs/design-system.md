@@ -30,3 +30,8 @@ the button bar, main buttons). Capsules and circles are fine.
 ## Buttons
 Main action: plum fill, light text, `Theme.Radius.card`, platinum rail. Secondary: surface raised with a hairline.
 Every target at least 44 points.
+
+## The wave (0.9.7)
+
+`JonasWave` draws the icon's wave with `Theme.waveEdge`, `waveRose`, `waveMauve` and `wavePoint`. Use it only where the
+user talks with Jonas and on the empty Ask screen. Decoration only: words beside it say the same.
