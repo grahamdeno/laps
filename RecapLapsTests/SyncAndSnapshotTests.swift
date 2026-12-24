@@ -14,7 +14,9 @@ final class InviteTests: XCTestCase {
         XCTAssertEqual(TeamName.short("dreyes@example.com"), "D.", "a surname never goes whole")
         XCTAssertEqual(TeamName.short("Dr. Dana Reyes"), "Dana R.")
         XCTAssertEqual(TeamName.owner("Dana Reyes and Ravi Shah"), "Dana R. and Ravi S.")
-        XCTAssertEqual(TeamName.owner("The design team"), "The design team")
+        XCTAssertEqual(TeamName.owner("Dana Reyes, Ravi Shah"), "Dana R., Ravi S.")
+        XCTAssertEqual(TeamName.owner("Reyes, Dana"), "Dana R.")
+        for role in ["The design team", "Database lead", "Program Manager"] { XCTAssertEqual(TeamName.owner(role), role) }
     }
 
     func testOwnersNeverGoOutInFull() {

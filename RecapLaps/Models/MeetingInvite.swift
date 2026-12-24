@@ -26,15 +26,23 @@ enum TeamName {
     }
     private static let titles: Set<String> = ["dr", "mr", "mrs", "ms", "mx", "prof", "professor", "sir"]
 
-    /// An action's or risk's owner: a person's name goes short; a group ("The design team") or "other speaker" stays.
+    /// An action's or risk's owner: a person's name goes short; a role ("Database lead"), a group ("The design team")
+    /// or "other speaker" stays. Two owners each go short.
     static func owner(_ raw: String) -> String {
-        raw.components(separatedBy: " and ").map { part in
-            let words = part.lowercased().split { !$0.isLetter }.map(String.init)
-            return words.contains(where: groups.contains) ? part : short(part)
-        }.joined(separator: " and ")
+        for mark in [" and ", " & ", "/", ", "] {
+            let parts = raw.components(separatedBy: mark)
+            // "Reyes, Dana" is one person; "Dana Reyes, Ravi Shah" is two.
+            guard parts.count > 1, mark != ", " || parts.allSatisfy({ $0.split(separator: " ").count > 1 }) else { continue }
+            return parts.map(owner).joined(separator: mark)
+        }
+        let words = raw.split { !$0.isLetter }.map(String.init)
+        let isName = words.allSatisfy { $0.first?.isUppercase == true } && !words.contains { notNames.contains($0.lowercased()) }
+        return isName ? short(raw) : raw
     }
-    private static let groups: Set<String> = ["the", "team", "teams", "group", "other", "speaker", "person", "everyone", "everybody", "all",
-                                              "both", "someone", "staff", "office", "board", "department", "vendor", "vendors", "leads", "unknown"]
+    private static let notNames: Set<String> = ["the", "team", "teams", "group", "other", "speaker", "person", "everyone", "everybody", "all",
+                                              "both", "someone", "staff", "office", "board", "department", "vendor", "vendors", "leads", "unknown",
+                                              "lead", "manager", "engineer", "owner", "architect", "analyst", "developer", "director",
+                                              "administrator", "admin", "support", "security", "engineering"]
 }
 
 /// What the calendar invite adds to a brief (0.9.5): who is in the meeting, with roles from the people list, and the
@@ -70,7 +78,7 @@ enum MeetingInvite {
             if t.range(of: "\\+\\d[\\d\\s().-]{6,}", options: .regularExpression) != nil { continue }
             // Phone numbers and long IDs: 7 or more digits, with the usual separators. Then dialled codes ("*123456#").
             t = t.replacingOccurrences(of: "\\d(?:[\\s().#-]*\\d){6,}#?", with: "", options: .regularExpression)
-                .replacingOccurrences(of: "[*#]+\\d{3,}#?", with: "", options: .regularExpression)
+                .replacingOccurrences(of: "[*]+\\d{3,}#?|#\\d{3,}#", with: "", options: .regularExpression)
                 .trimmingCharacters(in: .whitespaces)
             guard t.contains(where: \.isLetter) else { continue }
             lines.append(t)

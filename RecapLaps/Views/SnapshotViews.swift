@@ -137,7 +137,7 @@ struct JiraHeardCard: View {
                 .buttonStyle(.plain)
             }
         }
-        .task(id: item.key) {
+        .task(id: "\(item.key)-\(item.summary)-\(store.keptMeetings.count)") {
             hits = JiraMentions.meetings(for: item, in: store.keptMeetings, page: store.pageName(forJira: item.project))
         }
     }
