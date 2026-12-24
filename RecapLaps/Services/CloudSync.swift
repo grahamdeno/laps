@@ -2,7 +2,7 @@ import Foundation
 
 /// Keeps meetings, the glossary and the people list in the user's own private iCloud container, so iPhone, iPad
 /// and Mac see the same meetings. Files only: Apple's iCloud Drive moves them; this app runs no server and sends
-/// nothing anywhere itself. The Claude key is never synced (it stays in each device's Keychain).
+/// nothing anywhere itself. The Claude key isn't in these files: it syncs through iCloud Keychain (see Keychain).
 @MainActor
 final class CloudSync: ObservableObject {
     static let shared = CloudSync()

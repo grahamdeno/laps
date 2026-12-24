@@ -13,6 +13,7 @@ final class MeetingSession: ObservableObject {
         didSet { refreshActivity() }
     }
     @Published var notice: String?
+    private var saidHeadphones = false
     @Published private(set) var isListening = false
 
     let transcriber = LiveTranscriber()
@@ -397,7 +398,10 @@ final class MeetingSession: ObservableObject {
         let calendarTitle = plannedTitle ?? now?.title
         // A series the user renamed starts with their short name (0.8.2).
         meeting.title = calendarTitle.map { store.seriesName(forCalendarTitle: $0) ?? $0 } ?? Meeting.defaultTitle(for: meeting.startedAt)
-        if let now, now.title == calendarTitle, !now.attendees.isEmpty { meeting.attendees = now.attendees }
+        if let now, now.title == calendarTitle {
+            if !now.attendees.isEmpty { meeting.attendees = now.attendees }
+            meeting.agenda = now.agenda
+        }
         lapStartedAt = meeting.startedAt
         isListening = true
         Task { await SpeakUpCue.askPermissionIfNeeded() }
@@ -515,7 +519,7 @@ final class MeetingSession: ObservableObject {
                     self.meeting.laps[j].brief = data.plainText
                     self.markFilesSent(sentFiles, failed: false)
                     self.afterBrief(data)
-                    BriefSpeaker.shared.speakIfWanted(data.what)
+                    self.readAloud(data.what)
                 }
                 if rejected { self.markFilesSent(sentFiles, failed: true) }
                 self.meeting.laps[j].briefError = failure
@@ -524,6 +528,17 @@ final class MeetingSession: ObservableObject {
             self.briefTasks[lapID] = nil
             self.persist()
         }
+    }
+
+    /// Reads a brief aloud, or says once per meeting that headphones are needed (0.9.5).
+    private func readAloud(_ text: String) {
+        #if os(iOS)
+        if ReadAloudNote.needsHeadphones(on: AppSettings.speakBriefs, headphones: BriefSpeaker.headphonesConnected, alreadySaid: saidHeadphones) {
+            saidHeadphones = true
+            if notice == nil { notice = ReadAloudNote.headphones }
+        }
+        #endif
+        BriefSpeaker.shared.speakIfWanted(text)
     }
 
     /// Reads Claude's reply as a structured brief; falls back to plain text so something always shows.
@@ -606,7 +621,7 @@ final class MeetingSession: ObservableObject {
                     self.meeting.rebriefs[j].briefData = data
                     self.meeting.rebriefs[j].text = data.plainText
                     self.markFilesSent(sentFiles, failed: false)
-                    BriefSpeaker.shared.speakIfWanted(data.what)
+                    self.readAloud(data.what)
                 }
                 if rejected { self.markFilesSent(sentFiles, failed: true) }
                 self.meeting.rebriefs[j].error = failure
@@ -950,9 +965,11 @@ enum Summarizer {
                     + parsed.maybeItems.map { (item: $0, maybe: true) }
                 var claude: [ActionItem] = []
                 for (a, maybe) in pairs {
+                    // A one-on-one's "other speaker" is the other invitee, filled in here (0.9.5).
+                    let said = MeetingInvite.otherSpeaker(a.owner, attendees: latest.attendees ?? [], me: AppSettings.userName) ?? a.owner
                     let isYou = a.owner?.lowercased() == "you"
                     let mine: Bool? = a.owner.map { o in isYou || (!me.isEmpty && o.lowercased().hasPrefix(firstName)) }
-                    let owner: String? = isYou ? userName : a.owner.map { MeetingFocus.matchPerson($0, people: people)?.name ?? $0 }
+                    let owner: String? = isYou ? userName : said.map { MeetingFocus.matchPerson($0, people: people)?.name ?? $0 }
                     claude.append(ActionItem(id: UUID(), text: a.text, done: false, owner: owner,
                                              due: a.due, mine: mine, kind: maybe ? "maybe" : nil, size: a.size))
                 }
@@ -969,7 +986,7 @@ enum Summarizer {
             DueReminders.refresh(store.keptMeetings)
             GoogleDrive.shared.exportIfOn(latest, store: store)
             // Fold the record into each project's status page (0.8). One call per project, after the summary.
-            if foldStatus { Task { await StatusUpdater.update(meetingID: meetingID, store: store) } }
+            if foldStatus { Task { await StatusUpdater.update(meetingID: meetingID, store: store, withTranscripts: true) } }
             return nil
         } catch {
             return ClaudeClient.message(for: error)

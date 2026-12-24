@@ -48,6 +48,8 @@ struct CalendarItem: Equatable {
     var details: String
     var end: Date? = nil
     var attendeeNames: [String] = []
+    /// The invite's description as written; `MeetingInvite.agenda` cleans it before it's kept or sent (0.9.5).
+    var notes: String? = nil
 }
 
 /// The next meeting, for the home screen.
@@ -61,7 +63,8 @@ struct UpcomingMeeting: Equatable, Hashable {
 }
 
 /// Notifies a few minutes before each meeting on the iPhone's calendars so the user remembers to record.
-/// Calendar data stays on the iPhone; nothing here touches the network.
+/// Nothing here touches the network. A meeting the user records keeps its invitees and the invite's cleaned description,
+/// which go with its briefs when the Settings switches are on (0.9.5).
 @MainActor
 final class CalendarReminders {
     static let shared = CalendarReminders()
@@ -158,7 +161,8 @@ final class CalendarReminders {
         return CalendarItem(id: e.calendarItemIdentifier, title: e.title ?? "Meeting", start: e.startDate,
                             isAllDay: e.isAllDay, declined: declined, otherAttendees: others, details: details,
                             end: e.endDate,
-                            attendeeNames: attendees.filter { !$0.isCurrentUser }.compactMap { $0.name }.filter { !$0.isEmpty })
+                            attendeeNames: attendees.filter { !$0.isCurrentUser }.compactMap { $0.name }.filter { !$0.isEmpty },
+                            notes: e.notes)
     }
 
     // MARK: Rules
@@ -198,8 +202,9 @@ final class CalendarReminders {
     /// 10 minutes), for naming a meeting started by hand. Nil without calendar access or no such event.
     func currentMeetingTitle(now: Date = Date()) -> String? { currentMeeting(now: now)?.title }
 
-    /// The meeting happening now: its cleaned name and the other people invited (names only, kept on the device).
-    func currentMeeting(now: Date = Date()) -> (title: String, attendees: [String])? {
+    /// The meeting happening now: its cleaned name, the other people invited, and the invite's description without
+    /// links, phone numbers and IDs.
+    func currentMeeting(now: Date = Date()) -> (title: String, attendees: [String], agenda: String?)? {
         guard hasCalendarAccess else { return nil }
         let watched = Self.calendarIDs
         let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
@@ -207,7 +212,7 @@ final class CalendarReminders {
         let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-30 * 60),
                                                  end: now.addingTimeInterval(10 * 60), calendars: cals)
         let items = store.events(matching: predicate).map(Self.item)
-        return Self.nearest(items, to: now).map { (MeetingTitle.clean($0.title), $0.attendeeNames) }
+        return Self.nearest(items, to: now).map { (MeetingTitle.clean($0.title), $0.attendeeNames, MeetingInvite.agenda($0.notes)) }
     }
 
     /// The meeting on now or next in the coming 12 hours, for the home screen. Nil without calendar access.

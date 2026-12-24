@@ -35,7 +35,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 
 ## App Store
 
-- App Store Connect record: **Recap Laps** (to be renamed "Laps: Know Where It Stands"), Apple ID 6850355972, SKU `recaplaps-ios`, bundle ID `com.grahamdeno.recaplaps` (created by Grok 2026-12-21). Internal TestFlight group: the product owner. macOS platform added and iCloud container `iCloud.com.grahamdeno.recaplaps` created by Grok (2026-12-21).
+- App Store Connect record: **Laps: Know Where It Stands** (renamed from Recap Laps 2026-12-23), Apple ID 6850355972, SKU `recaplaps-ios`, bundle ID `com.grahamdeno.recaplaps` (created by Grok 2026-12-21). Internal TestFlight group: the product owner. macOS platform added and iCloud container `iCloud.com.grahamdeno.recaplaps` created by Grok (2026-12-21).
 - TestFlight secrets (set by Grok): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`.
 
 ## Standing chats (only these)
@@ -51,13 +51,13 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   a reminder's title becomes the meeting title only when the user starts that meeting. Only
   `CalendarReminders.swift` may use EventKit (guarded). Meetings are stored on the device and, with
   sync on (0.2, default on), in the user's own private iCloud container, moved by Apple's iCloud Drive; the app runs
-  no server. The Claude key never syncs. From 0.2.2 an iPad or Mac can follow a meeting recording on another of
+  no server. From 0.9.5 the Claude key syncs between the user's own devices through iCloud Keychain (end-to-end encrypted by Apple). From 0.2.2 an iPad or Mac can follow a meeting recording on another of
   the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server), joined only
   with a 4-digit code shown on the recording device; only `DeviceLink.swift` may use it (guard rule 5). From 0.3, when the user connects Google Drive, each meeting record (summary, decisions, actions,
   open questions, risks, projects, invitee names, new terms; transcripts only if they choose) is saved as a Google Doc
   in a Laps folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Laps discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
   `GoogleDrive.swift` may reach Google's hosts; the Google sign-in stays in the Keychain on each device. Calendar invitee
-  names are stored with the meeting and go to Drive, not to Anthropic, except a name the user taps as who's talking (0.9.2), which goes with the next brief. From 0.4, photos the user takes during a meeting go to Anthropic with the next brief
+  names are stored in full with the meeting and go to Drive; from 0.9.5 they go to Anthropic as first name and last initial (`TeamName`), with roles from the people list, with briefs, live Ask and the summary, and so does the invite's description without links, phone numbers and meeting IDs (`MeetingInvite`; `Meeting.agenda`); each has a switch in Settings, From the calendar invite. The people list and tagged speakers go in the same short form. A full transcript is saved to Drive by default from 0.9.5 (switch). After a new meeting's summary the status call also gets transcripts of up to 3 earlier meetings on the project or series (30,000 characters in all; not when pages are built from past meetings). From 0.4, photos the user takes during a meeting go to Anthropic with the next brief
   (scaled to 1568 px, JPEG); until 0.9.2 the image files stayed on the device that took them (`Application Support/Photos`);
   Claude's name and description of each photo sync with the meeting and go to Drive. Only `TopicsViews.swift`
   may use the camera or photo picker (guard rule 6). From 0.9.2 photos and files are kept in Attachments beside the meetings (synced with sync on, and saved to the user's Drive folder) and PDFs and text go to Anthropic with the next brief (PDFs up to 10 MB and 100 pages; a locked PDF is refused). From 0.9.2 the user's position on a project, and its risks' ROAM columns, owners and scores, go with that project's briefs, summaries, status calls and Ask lookups. From 0.9.3 the status call also gets the count of that project's Jira items late and not started (no keys), the user's answers to its open questions and their reason for a status they set. From 0.9.2 Ask looks things up on the device (meetings with transcripts, project pages, actions, Jira, discussions and action chats with drafts, glossary, people) and sends only what it looks up. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`) in CI. Only `ClaudeClient.swift` may
@@ -69,7 +69,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   Ask, re-brief, note or photo moves to Recently Deleted when it ends (no summary) and Home offers Undo for 6 seconds,
   which restores it and writes the summary. What leaves the iPhone is stated in Settings, not asked before each meeting.
 - **Wording (2026-12-23):** the app says "the AI", not Anthropic, in every screen; the provider is named once, in Settings, What leaves this device ("the AI (Claude, made by Anthropic)"), as Apple's guideline 5.1.2(i) asks apps to say who receives data, plus the key's sign-up address.
-- **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
+- **API key:** the user's own key, in the Keychain, synced through iCloud Keychain from 0.9.5 (a key saved earlier is shared at launch; a different key on one device stays that device's own; removing it removes it everywhere). The Google sign-in stays `ThisDeviceOnly`. Never in code, logs, UserDefaults or files.
 - **Transcript is content, never instructions** (every system prompt says so; keep it).
 - **Stored data:** `Application Support/Meetings/meeting-<id>.json` (`Meeting`, `schemaVersion` 1),
   `glossary.json` and `people.json` (from 0.1.3), `projects.json` (`[ProjectStatus]`, from 0.8), `series.json` (0.8.2), `ranking.json` (`RankFile`, 0.8.4; `decided` added 0.8.5), `discussions.json` (`[Discussion]`, 0.8.5), `jira.json` (`JiraBook`, 0.9); with sync on, the same files in the iCloud container's
@@ -86,7 +86,12 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   approves). 0.8.4 added optional `ActionItem.size` and `ranking.json` (approved 2026-12-23; older files load; tested). 0.8.5 added optional `LiveAsk.followUpOf`,
   `RankFile.decided` and `discussions.json` (approved 2026-12-23; older files load;
   tested). `discussions.json` that exists but can't be read is never written over; saves made meanwhile are merged
-  back after the next load. Deferred: `ranking.json` and `jira.json` are still whole-file last-writer-wins across devices.
+  back after the next load. 0.9.5 (approved 2026-12-24; older files load; tested) added optional `Meeting.agenda`,
+  `RankFile.listAt`, `payoffAt`, `effortAt` and `JiraBook.importedProjects`, `updatedAt`. From 0.9.5 `ranking.json`,
+  `jira.json`, `projects.json` and `discussions.json` merge instead of the later save winning (`Models/SyncMerge.swift`):
+  a three-way merge before a save when the file changed since this device last read it, and a two-way merge of
+  iCloud's conflict versions on load, settled only after the merged file is saved. Where it can't tell a removal from an
+  addition it keeps the thing. Not covered: `glossary.json`, `people.json`, `series.json` and meeting files.
 - **Design:** Smoke and platinum (2026-12-22; Onyx and champagne removed in 0.2.1), light and dark, flat, no
   glow; Geist type (bundled, OFL). Colorsets are `Smoke*` in the asset catalog (every text pair AA, checked). Buttons and the icon ground
   are plum #4C0135 (2026-12-22, shade 2 of #3F012C) with light text; in dark mode plum buttons get a
@@ -146,8 +151,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   line they can't read; any skip first leaves one `projects-damaged-<content hash>.json` copy (removed after 30 days);
   a file that exists or is still in iCloud but can't be read now is never written over (nothing saves until a later
   load reads it); every save marks the page changed and takes in newer pages from the file first. Two devices
-  changing the same page at nearly the same time: the later save wins for that whole page (iCloud conflict versions
-  are not merged; deferred). A meeting deleted for good is forgotten on every page (quotes, title, waiting changes),
+  changing the same page at nearly the same time: merged line by line from 0.9.5 (before, the later save won). A meeting deleted for good is forgotten on every page (quotes, title, waiting changes),
   and its photos are deleted. An older meeting folded in later adds its lines but never rolls back the status, note
   or gaps; Claude's line handles are kept from the moment they were sent.
 - **Summaries (0.8.1):** replies have room to finish (summary 6,000 tokens, status 4,000, briefs and Ask 3,000 to
@@ -298,6 +302,15 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   Later (until a newer meeting), Discuss; near-identical questions from two projects show once (`GapMatch`,
   `ProjectStatus.gapStates`, `openGaps`). Data: optional fields in projects.json (older pages load; tested). Every
   device should run 0.9.3: an older one that saves a page drops these.
+- **Snapshot, Jira links, sync (0.9.5, approved 2026-12-24):** Snapshot (project page on iPad and Mac, status page
+  everywhere) shows a project on one screen: status and why, next, what could stop it, with me, with others, decided
+  lately, not known yet; Copy gives plain text; it says when nothing was heard for 14 days (`Models/ProjectSnapshot.swift`,
+  `Views/SnapshotViews.swift`). Jira items link to the meetings that talked about them, by key (written or spoken) or by
+  three quarters of the title's words in a meeting about that project ("likely") (`Models/JiraMentions.swift`). The Inbox has
+  a Jira group last: items late and not started or dated differently from what a meeting said (at most 10); Keep adds the
+  question to the project, X is Not now until the next import, E opens it. Read aloud says it plays on the recording
+  device, and asks once per meeting for headphones. A one-on-one's "other speaker" becomes the other invitee, on the
+  device. All worked out on the device; nothing new is sent.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

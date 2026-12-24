@@ -134,6 +134,9 @@ struct JiraBook: Codable, Equatable {
     /// Project keys with no items yet that the user wants structure suggested for.
     var emptyProjects: [String] = []
     var nextNew = 1
+    /// When each Jira project was last imported, and when this book last changed: for merging two devices' books (0.9.5).
+    var importedProjects: [String: Date] = [:]
+    var updatedAt: Date?
 
     init() {}
 
@@ -148,6 +151,8 @@ struct JiraBook: Codable, Equatable {
         snoozed = (try? c.decodeIfPresent([String].self, forKey: .snoozed)) ?? []
         emptyProjects = (try? c.decodeIfPresent([String].self, forKey: .emptyProjects)) ?? []
         nextNew = (try? c.decodeIfPresent(Int.self, forKey: .nextNew)) ?? 1
+        importedProjects = (try? c.decodeIfPresent([String: Date].self, forKey: .importedProjects)) ?? [:]
+        updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? nil
     }
 
     var isEmpty: Bool { items.isEmpty }
@@ -252,6 +257,7 @@ struct JiraBook: Codable, Equatable {
         let kept = oldItems.filter { !freshKeys.contains($0.key) }
         items = merged + kept + proposed
         importedAt = now
+        for p in freshProjects { importedProjects[p] = now }
         self.source = source
         lastDiff = old.isEmpty ? nil : diff
         snoozed = []

@@ -150,6 +150,9 @@ struct CompanionDesk: View {
             .frame(maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
             .opacity(state.working ? 0.5 : 1)
+            if state.readsAloud == true {
+                Text(ReadAloudNote.companion).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Label(state.listening ? "Hearing on the other device" : "Recording stopped",
                       systemImage: state.listening ? "dot.radiowaves.left.and.right" : "stop.circle")

@@ -92,6 +92,10 @@ struct RankFile: Codable, Equatable {
     /// Inbox items the user has decided on: actions, Maybe items and terms (0.8.5).
     var decided: [UUID] = []
     var updatedAt: Date = .distantPast
+    /// When each order last changed, so two devices' orders merge one by one (0.9.5). Nil in older files.
+    var listAt: Date?
+    var payoffAt: Date?
+    var effortAt: Date?
 
     init() {}
 
@@ -102,6 +106,9 @@ struct RankFile: Codable, Equatable {
         effort = (try? c.decodeIfPresent([UUID].self, forKey: .effort)) ?? []
         decided = (try? c.decodeIfPresent([UUID].self, forKey: .decided)) ?? []
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
+        listAt = (try? c.decodeIfPresent(Date.self, forKey: .listAt)) ?? nil
+        payoffAt = (try? c.decodeIfPresent(Date.self, forKey: .payoffAt)) ?? nil
+        effortAt = (try? c.decodeIfPresent(Date.self, forKey: .effortAt)) ?? nil
     }
 }
 

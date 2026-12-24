@@ -1,6 +1,16 @@
 import AVFoundation
 import Foundation
 
+/// Where read-aloud plays, said in the three places it matters (0.9.5).
+enum ReadAloudNote {
+    static let settings = "On the device that's recording, through headphones only, so the microphone never hears them. Takes effect at the next meeting."
+    static let companion = "Read aloud plays on the recording device."
+    static let headphones = "Connect headphones to hear briefs."
+
+    /// On the recording device: read-aloud is on, no headphones, and it hasn't been said in this meeting.
+    static func needsHeadphones(on: Bool, headphones: Bool, alreadySaid: Bool) -> Bool { on && !headphones && !alreadySaid }
+}
+
 /// Reads briefs aloud, only into headphones, so the iPhone's microphone never hears them.
 @MainActor
 final class BriefSpeaker {

@@ -136,6 +136,12 @@ enum MeetingFocus {
         guard !n.isEmpty else { return nil }
         if let p = people.first(where: { $0.name.lowercased() == n }) { return p }
         let first = n.split(separator: " ").first.map(String.init) ?? n
+        // Names come back from the AI as they were sent, "Sam K." (0.9.5).
+        let short = people.filter { TeamName.short($0.name).lowercased() == n }
+        if short.count == 1 { return short[0] }
+        // Another last initial is another person ("Sam K." isn't Sam Ortiz).
+        if n.range(of: "^\\S+ \\S\\.$", options: .regularExpression) != nil,
+           !people.contains(where: { $0.name.lowercased() == first }) { return nil }
         let hits = people.filter { $0.name.lowercased().split(separator: " ").first.map(String.init) == first }
         return hits.count == 1 ? hits[0] : nil
     }

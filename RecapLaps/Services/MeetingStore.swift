@@ -51,6 +51,10 @@ final class MeetingStore: ObservableObject {
 
     private(set) var directory: URL
 
+    /// Each shared file as this device last read or wrote it (0.9.5). When the file on disk is no longer this, another
+    /// device changed it, and a save merges instead of replacing.
+    private var seen: [String: Data] = [:]
+
     nonisolated static func defaultDirectory() -> URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("Meetings", isDirectory: true)
@@ -134,6 +138,14 @@ final class MeetingStore: ObservableObject {
         if let data = try? Data(contentsOf: rankingURL),
            let r = try? Self.decoder.decode(RankFile.self, from: data) {
             ranking = r
+            seen["ranking"] = data
+            let v = SyncConflicts.waiting(rankingURL)
+            if !v.isEmpty {
+                let (merged, read) = SyncConflicts.fold(v, into: r, decode: { try? Self.decoder.decode(RankFile.self, from: $0) },
+                                                        merge: { RankFile.merge(mine: $0, theirs: $1, base: nil) })
+                ranking = merged
+                if merged == r || writeRanking() { SyncConflicts.settle(read) }
+            }
         }
         // Discussions: each read on its own, so one damaged entry doesn't lose the rest (0.8.5).
         let discussionFile = FileManager.default.fileExists(atPath: discussionsURL.path)
@@ -142,6 +154,14 @@ final class MeetingStore: ObservableObject {
            let list = try? Self.decoder.decode([Lossy<Discussion>].self, from: data) {
             discussions = list.compactMap(\.value).sorted { $0.updatedAt > $1.updatedAt }
             discussionsReadable = true
+            seen["discussions"] = data
+            let v = SyncConflicts.waiting(discussionsURL)
+            if !v.isEmpty {
+                let before = discussions
+                let (merged, read) = SyncConflicts.fold(v, into: before, decode: Self.decodeDiscussions, merge: Self.mergeDiscussions)
+                discussions = merged
+                if merged == before || writeDiscussions() { SyncConflicts.settle(read) }
+            }
         } else {
             discussionsReadable = !discussionFile
         }
@@ -150,6 +170,14 @@ final class MeetingStore: ObservableObject {
         if let data = try? Data(contentsOf: jiraURL), let b = try? Self.decoder.decode(JiraBook.self, from: data) {
             jira = b
             jiraReadable = true
+            seen["jira"] = data
+            let v = SyncConflicts.waiting(jiraURL)
+            if !v.isEmpty {
+                let (merged, read) = SyncConflicts.fold(v, into: b, decode: { try? Self.decoder.decode(JiraBook.self, from: $0) },
+                                                        merge: { JiraBook.merge(mine: $0, theirs: $1, base: nil) })
+                jira = merged
+                if merged == b || writeJira() { SyncConflicts.settle(read) }
+            }
         } else {
             jiraReadable = !jiraFile
         }
@@ -162,6 +190,14 @@ final class MeetingStore: ObservableObject {
         case .pages(let list):
             projects = list
             projectsLoaded = true
+            seen["projects"] = try? Data(contentsOf: projectsURL)
+            let v = SyncConflicts.waiting(projectsURL)
+            if !v.isEmpty {
+                let (merged, read) = SyncConflicts.fold(v, into: list, decode: Self.decodePages,
+                                                        merge: { Self.mergedPages(mine: $0, onDisk: $1) })
+                projects = merged
+                if merged == list || writeProjects() { SyncConflicts.settle(read) }
+            }
             for id in pendingForget { forgetInProjects(id) }
             pendingForget = []
             // Pages from the old folder that couldn't be carried over while this file was unreadable (re-check #3).
@@ -250,6 +286,7 @@ final class MeetingStore: ObservableObject {
         // Switch only if every meeting made it across; otherwise stay where the meetings are.
         guard Self.hasAllMeetings(of: directory, in: newDirectory) else { return }
         directory = newDirectory
+        seen = [:]
         PhotoStore.attachments = newDirectory.appendingPathComponent("Attachments", isDirectory: true)
         ranking = RankFile() // so the comparison below sees what the new folder holds (Fable #2)
         discussions = []
@@ -484,6 +521,18 @@ final class MeetingStore: ObservableObject {
     // MARK: Discussions (0.8.5)
 
     private var lookCache: (key: String, terms: [GlossaryTerm])?
+    private var nudgeCache: (key: String, nudges: [JiraNudge])?
+
+    /// Jira items the Inbox asks about (0.9.5). Worked out once per change, on the device.
+    var jiraNudges: [JiraNudge] {
+        guard !jira.isEmpty else { return [] }
+        let day = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970
+        let key = "\(jira.updatedAt?.timeIntervalSince1970 ?? 0)-\(jira.importedAt?.timeIntervalSince1970 ?? 0)-\(jira.items.count)-\(jira.snoozed.count)-\(projects.count)-\(projects.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)-\(day)"
+        if let c = nudgeCache, c.key == key { return c.nudges }
+        let n = JiraNudge.build(jira, pages: projects)
+        nudgeCache = (key, n)
+        return n
+    }
 
     /// Claude's terms heard in 3 or more meetings that the user hasn't confirmed (0.9.1). Worked out once per change.
     var termsWorthALook: [GlossaryTerm] {
@@ -536,17 +585,40 @@ final class MeetingStore: ObservableObject {
         return byID.values.sorted { $0.updatedAt > $1.updatedAt }
     }
 
-    private func writeDiscussions() {
+    nonisolated static func decodeDiscussions(_ data: Data) -> [Discussion]? {
+        (try? decoder.decode([Lossy<Discussion>].self, from: data))?.compactMap(\.value)
+    }
+
+    /// Another device's changes since this device last looked, or nil when there are none (0.9.5).
+    private func changedOnDisk(_ name: String, _ url: URL) -> Data? {
+        guard let disk = try? Data(contentsOf: url), disk != seen[name] else { return nil }
+        return disk
+    }
+
+    /// Writes a shared file and remembers what it now holds. False when it couldn't be written.
+    @discardableResult
+    private func writeShared<T: Encodable>(_ value: T, _ name: String, _ url: URL) -> Bool {
+        guard let data = try? Self.encoder.encode(value),
+              (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return false }
+        seen[name] = data
+        return true
+    }
+
+    @discardableResult
+    private func writeDiscussions() -> Bool {
         let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".discussions.json.icloud").path)
         guard discussionsReadable, !placeholder else {
             // Keep what was saved, so the next load can merge it back in (nothing asked or paid for is lost).
             unsavedDiscussions = Self.mergeDiscussions(unsavedDiscussions, discussions)
             try? FileManager.default.startDownloadingUbiquitousItem(at: discussionsURL)
-            return
+            return false
         }
-        if let data = try? Self.encoder.encode(discussions) {
-            try? data.write(to: discussionsURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if let disk = changedOnDisk("discussions", discussionsURL), let theirs = Self.decodeDiscussions(disk) {
+            discussions = SyncMerge.list(SyncMerge.asStored(discussions), theirs, seen["discussions"].flatMap(Self.decodeDiscussions),
+                                         preferMine: true, key: { $0.id }, both: { m, t, _ in m.updatedAt >= t.updatedAt ? m : t })
+                .sorted { $0.updatedAt > $1.updatedAt }
         }
+        return writeShared(discussions, "discussions", discussionsURL)
     }
 
     // MARK: Jira (0.9)
@@ -568,18 +640,23 @@ final class MeetingStore: ObservableObject {
         var b = jira
         change(&b)
         guard b != before else { return }
+        b.updatedAt = Date()
         jira = b
         writeJira()
-        let after = b
+        // As it stands after the save, which may have taken in another device's changes (0.9.5).
+        let after = jira
         // Undo puts back the whole book, so only while nothing has changed since (Recent changes can undo out of
         // order; a later import or another device's change must not be rolled back with it). Fable, 0.9 review.
         UndoCenter.shared.record(label) { [weak self] in
             guard let self else { return }
-            guard self.jira == after else {
+            // Compared as stored: a reload after the save rounds the dates.
+            guard self.jira == after || SyncMerge.asStored(self.jira) == SyncMerge.asStored(after) else {
                 Platform.announce("Can't undo that: your Jira has changed since.")
                 return
             }
-            self.jira = before
+            var back = before
+            back.updatedAt = Date()
+            self.jira = back
             self.writeJira()
         }
     }
@@ -593,15 +670,18 @@ final class MeetingStore: ObservableObject {
         }
     }
 
-    private func writeJira() {
+    @discardableResult
+    private func writeJira() -> Bool {
         let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".jira.json.icloud").path)
         guard jiraReadable, !placeholder else {
             try? FileManager.default.startDownloadingUbiquitousItem(at: jiraURL)
-            return
+            return false
         }
-        if let data = try? Self.encoder.encode(jira) {
-            try? data.write(to: jiraURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if let disk = changedOnDisk("jira", jiraURL), let theirs = try? Self.decoder.decode(JiraBook.self, from: disk) {
+            jira = JiraBook.merge(mine: SyncMerge.asStored(jira), theirs: theirs,
+                                  base: seen["jira"].flatMap { try? Self.decoder.decode(JiraBook.self, from: $0) })
         }
+        return writeShared(jira, "jira", jiraURL)
     }
 
     /// Takes in a Jira export. Returns what changed since the last one.
@@ -792,7 +872,7 @@ final class MeetingStore: ObservableObject {
         var r = ranking
         change(&r)
         guard r != before else { return }
-        r.updatedAt = Date()
+        r.touch(since: before)
         ranking = r
         writeRanking()
         let after = r
@@ -806,7 +886,7 @@ final class MeetingStore: ObservableObject {
             if after.effort != before.effort, now.effort == after.effort { now.effort = before.effort }
             if after.decided != before.decided, now.decided == after.decided { now.decided = before.decided }
             guard now != self.ranking else { return }
-            now.updatedAt = Date()
+            now.touch(since: self.ranking)
             self.ranking = now
             self.writeRanking()
         }
@@ -817,14 +897,17 @@ final class MeetingStore: ObservableObject {
         FileManager.default.fileExists(atPath: directory.appendingPathComponent(".ranking.json.icloud").path)
     }
 
-    private func writeRanking() {
+    @discardableResult
+    private func writeRanking() -> Bool {
         guard !rankingIsPlaceholder else {
             try? FileManager.default.startDownloadingUbiquitousItem(at: rankingURL)
-            return
+            return false
         }
-        if let data = try? Self.encoder.encode(ranking) {
-            try? data.write(to: rankingURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if let disk = changedOnDisk("ranking", rankingURL), let theirs = try? Self.decoder.decode(RankFile.self, from: disk) {
+            ranking = RankFile.merge(mine: SyncMerge.asStored(ranking), theirs: theirs,
+                                     base: seen["ranking"].flatMap { try? Self.decoder.decode(RankFile.self, from: $0) })
         }
+        return writeShared(ranking, "ranking", rankingURL)
     }
 
     private func writeSeries() {
@@ -991,18 +1074,24 @@ final class MeetingStore: ObservableObject {
 
     // MARK: Project status (0.8)
 
-    /// Each page once: the newer copy wins; pages only on disk are kept. Pages merged into another are not
-    /// brought back (their name is now an alias there).
-    nonisolated static func mergedPages(mine: [ProjectStatus], onDisk: [ProjectStatus]) -> [ProjectStatus] {
+    /// Each page once. A page both hold merges line by line (0.9.5: the newer copy used to replace the other); pages
+    /// only on disk are kept, unless `base` shows this device removed them. Pages merged into another are not brought
+    /// back (their name is now an alias there).
+    nonisolated static func mergedPages(mine: [ProjectStatus], onDisk: [ProjectStatus], base: [ProjectStatus]? = nil) -> [ProjectStatus] {
         var out = mine
         for d in onDisk {
+            let was = base?.first { $0.id == d.id }
             if let i = out.firstIndex(where: { $0.id == d.id }) {
-                if d.updatedAt > out[i].updatedAt { out[i] = d }
-            } else if !out.contains(where: { $0.matches(d.name) }) {
+                if out[i] != d { out[i] = ProjectStatus.merge(mine: out[i], theirs: d, base: was) }
+            } else if !out.contains(where: { $0.matches(d.name) }), was != d {
                 out.append(d)
             }
         }
         return out
+    }
+
+    nonisolated static func decodePages(_ data: Data) -> [ProjectStatus]? {
+        (try? decoder.decode([Lossy<ProjectStatus>].self, from: data))?.compactMap(\.value)
     }
 
     func project(named name: String) -> ProjectStatus? {
@@ -1115,13 +1204,15 @@ final class MeetingStore: ObservableObject {
 
     /// Writes the pages, first taking in any page another device saved more recently (iCloud brings the whole file,
     /// so writing only what this device holds would drop the other device's changes). Data review, 0.8.1.
-    private func writeProjects() {
-        guard projectsLoaded else { return }
-        guard case .pages(let onDisk) = Self.readProjects(at: projectsURL) else { return }
-        projects = Self.mergedPages(mine: projects, onDisk: onDisk.filter { !deletedProjectIDs.contains($0.id) })
-        if let data = try? Self.encoder.encode(projects) {
-            try? data.write(to: projectsURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    @discardableResult
+    private func writeProjects() -> Bool {
+        guard projectsLoaded else { return false }
+        guard case .pages(let onDisk) = Self.readProjects(at: projectsURL) else { return false }
+        if changedOnDisk("projects", projectsURL) != nil {
+            projects = Self.mergedPages(mine: SyncMerge.asStored(projects), onDisk: onDisk.filter { !deletedProjectIDs.contains($0.id) },
+                                        base: seen["projects"].flatMap(Self.decodePages))
         }
+        return writeShared(projects, "projects", projectsURL)
     }
 
     /// Adds people; a pasted role replaces the old one for the same name.

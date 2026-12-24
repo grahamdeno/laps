@@ -7,7 +7,8 @@
 #      hosts only in GoogleDrive.swift (meetings saved to the user's own Drive when they turn it on).
 #   2. Only ClaudeClient.swift and GoogleDrive.swift may use a network API (URLSession, web views, sockets...).
 #   3. No analytics or tracking SDK names appear in app code.
-#   4. Only CalendarReminders.swift may read the calendar (EventKit), so calendar details can't reach a prompt.
+#   4. Only CalendarReminders.swift may read the calendar (EventKit). What a recorded meeting's invite adds to a prompt
+#      (short names, cleaned description) goes through MeetingInvite, behind its Settings switches (0.9.5).
 #   5. Only DeviceLink.swift may use Multipeer Connectivity (direct, encrypted links to the user's own nearby devices).
 #   6. Only TopicsViews.swift may use the camera or photo picker (photos the user takes on purpose, from 0.4).
 #   7. Only ActionChatViews.swift may open a mail draft (Apple's mail sheet, or the Mac's email sharing), so mail

@@ -72,6 +72,7 @@ struct ProjectStatusView: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var showConfirm = false
     @State private var showReport = false
+    @State private var showSnapshot = false
     @State private var building = false
     @State private var showMerge = false
     @State private var showDelete = false
@@ -110,6 +111,13 @@ struct ProjectStatusView: View {
                         .buttonStyle(.plain)
                     }
                     statusCard(s)
+                    Button { showSnapshot = true } label: {
+                        Label("Snapshot: the project on one screen", systemImage: "rectangle.grid.2x2")
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                     PositionCard(status: s)
                     if let line = StatusBook.changedLine(s) {
                         VStack(alignment: .leading, spacing: 4) {
@@ -187,7 +195,7 @@ struct ProjectStatusView: View {
                         .disabled(status == nil || store.projects.count < 2)
                     Button(role: .destructive) { showDelete = true } label: { Label("Delete this page", systemImage: "trash") }
                         .disabled(status == nil)
-                } label: { Text("Report") }
+                } label: { Text("Report").foregroundStyle(Theme.accentText) }
                 .accessibilityLabel("Report and more")
             }
         }
@@ -197,6 +205,10 @@ struct ProjectStatusView: View {
         .sheet(isPresented: $showReport) {
             StatusReportView(name: name).environmentObject(store).sheetStyle()
         }
+        .sheet(isPresented: $showSnapshot) {
+            SnapshotView(name: name).environmentObject(store).sheetStyle()
+        }
+        .onAppear { if Demo.isOn && Demo.screen == "snapshot" { showSnapshot = true } }
         .onAppear { if Demo.isOn && Demo.openReport { Demo.openReport = false; showReport = true } }
         .confirmationDialog("Delete the \(status?.name ?? name) status page?", isPresented: $showDelete, titleVisibility: .visible) {
             Button("Delete page", role: .destructive) { store.deleteProject(name); dismiss() }

@@ -125,7 +125,6 @@ struct DeskJiraView: View {
     @State private var importNote: String?
     @State private var addingProject = false
     @State private var newProject = ""
-    @State private var allMilestones = false
 
     var body: some View {
         let b = store.jira
@@ -315,6 +314,7 @@ struct JiraItemView: View {
                     header(it, b)
                     if it.isEpic { stories(it, b) }
                     if it.isInitiative { epics(it, b) }
+                    if !it.proposed { JiraHeardCard(item: it, open: { push(.meeting($0)) }) }
                 } else {
                     Text("\(key) isn't in the export any more.").foregroundStyle(Theme.inkSecondary)
                 }
@@ -665,6 +665,17 @@ struct JiraMeetingCheck: View {
         if !store.jira.isEmpty, meeting.summary != nil {
             VStack(alignment: .leading, spacing: 8) {
                 Text("JIRA").sectionLabel()
+                // Items this meeting talked about, matched on the device (0.9.5).
+                let heard = JiraMentions.items(in: meeting, book: store.jira, pageFor: { store.pageName(forJira: $0) })
+                if !heard.isEmpty {
+                    ForEach(heard) { h in
+                        (Text(h.item.key + " ").font(Theme.callout.weight(.semibold)).foregroundColor(Theme.accentText)
+                            + Text(h.item.summary).font(Theme.callout).foregroundColor(Theme.ink)
+                            + Text(h.exact ? "" : " · likely").font(Theme.caption).foregroundColor(Theme.inkSecondary))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Text("Talked about here, matched on this \(Platform.deviceWord).").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                }
                 if let gaps {
                     if gaps.isEmpty { Text("Everything said here has a home in Jira.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                     ForEach(gaps) { g in row(g) }
@@ -913,6 +924,12 @@ struct JiraRoadmap: View {
                 }
                 .frame(height: 44)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+            }
+            // Dated items past the window, so a short roadmap never reads as the whole one (0.9.5).
+            let beyond = items.filter { ($0.targetEnd ?? .distantPast) >= end }.count
+            if beyond > 0 {
+                Text("+\(beyond) later than \(cal.date(byAdding: .day, value: -1, to: end)!.formatted(.dateTime.month(.wide)))")
+                    .font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).padding(.top, 6)
             }
             HStack(spacing: 12) {
                 legend(Theme.accent, "Committed"); legend(Theme.surface, "Not committed"); legend(Theme.riskRed, "Late")

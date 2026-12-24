@@ -153,7 +153,7 @@ enum AppLookup {
             let terms = store.glossary.filter { $0.term.lowercased().contains(q) || $0.meaning.lowercased().contains(q) }.prefix(10)
                 .map { "\($0.term): \($0.meaning)" }
             let people = store.people.filter { $0.name.lowercased().contains(q) || $0.role.lowercased().contains(q) }.prefix(10)
-                .map { "\($0.name): \($0.role)" }
+                .map { "\(TeamName.short($0.name)): \($0.role)" }
             return (terms + people).joined(separator: "\n").ifBlank("Nothing matches.")
         default:
             return "Unknown lookup."

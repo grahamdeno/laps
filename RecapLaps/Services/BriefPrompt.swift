@@ -116,7 +116,8 @@ enum BriefPrompt {
     one line per thing the group decided, saying who decided when clear
     ACTIONS:
     one line per thing someone clearly committed to do ("I'll…", "Ravi will…"), as: owner | what | due | size
-    (owner is a name or role, or "you" for the reader, or "unknown"; due is the meeting's words, or "none";
+    (owner is a name or role, or "you" for the reader, or "other speaker" when only two people talk and the other one
+    took it on, or "unknown"; due is the meeting's words, or "none";
     size is your estimate of the work: "quick" for under an hour, "half day", or "days")
     Reader's notes that say what the reader will do ("I need to…", "I will…") are the reader's own actions: owner "you".
     MAYBE:
@@ -149,14 +150,14 @@ enum BriefPrompt {
     /// `about`: the text this call sends. The glossary is cut to the confirmed terms plus Claude's terms that appear
     /// in it or in the past summaries, so a long glossary doesn't ride on every call (0.9.1).
     static func background(past: [Meeting], glossary allTerms: [GlossaryTerm], people: [Person] = [],
-                           readerName: String = "", about: String = "", focus: String = "") -> String {
+                           readerName: String = "", about: String = "", focus: String = "", invite: String = "") -> String {
         let glossary = GlossaryFocus.relevant(allTerms, in: about + " " + past.map { $0.summary ?? "" }.joined(separator: " "))
         var out = ""
         let name = readerName.trimmingCharacters(in: .whitespacesAndNewlines)
         out += name.isEmpty
             ? "THE READER: a non-technical program manager on this team.\n\n"
             : "THE READER: \(name), a non-technical program manager on this team. \"Asked of you\" means asked of \(name).\n\n"
-        out += "PAST MEETINGS (most recent first):\n"
+        out += "PAST MEETINGS (most recent first; when two disagree the newer one is right, and a project's own status below beats both):\n"
         if past.isEmpty {
             out += "none\n"
         } else {
@@ -169,8 +170,10 @@ enum BriefPrompt {
         }
         if !people.isEmpty {
             out += "\nPEOPLE (who they are; use names only when the transcript or a tag supports it):\n"
-            for p in people { out += p.role.isEmpty ? "\(p.name)\n" : "\(p.name): \(p.role)\n" }
+            // First name and last initial, with the role (0.9.5).
+            for p in people { out += p.role.isEmpty ? "\(TeamName.short(p.name))\n" : "\(TeamName.short(p.name)): \(p.role)\n" }
         }
+        if !invite.isEmpty { out += "\n" + invite }
         if !focus.isEmpty { out += "\n" + focus }
         out += "\nGLOSSARY:\n"
         if glossary.isEmpty {
@@ -183,7 +186,7 @@ enum BriefPrompt {
 
     static func lapsText(_ laps: [Lap]) -> String {
         laps.map { lap in
-            let who = (lap.speakers ?? []).isEmpty ? "" : ", speaking: \((lap.speakers ?? []).joined(separator: ", "))"
+            let who = (lap.speakers ?? []).isEmpty ? "" : ", speaking: \((lap.speakers ?? []).map(TeamName.short).joined(separator: ", "))"
             let notes = (lap.notes ?? []).isEmpty ? "" : " (Reader's notes: \((lap.notes ?? []).joined(separator: "; ")))"
             let photos = (lap.photos ?? []).map { p in " (\(p.label) taken\(p.about.map { ": \($0)" } ?? ""))" }.joined()
             return "[Lap \(lap.number)\(who)] \(lap.transcript)\(notes)\(photos)"
@@ -304,7 +307,8 @@ enum BriefPrompt {
         return BriefRequest(
             instructions: liveAskInstructions,
             background: background(past: past, glossary: glossary, people: people, readerName: AppSettings.userName,
-                                    about: lapsText(meeting.laps) + " " + heard + " " + q, focus: live[meeting.id]?.focus ?? ""),
+                                    about: lapsText(meeting.laps) + " " + heard + " " + q, focus: live[meeting.id]?.focus ?? "",
+                                    invite: MeetingInvite.text(meeting, people: people)),
             meetingSoFar: meetingSoFar(meeting.laps),
             ask: "\(threads(meeting))\n\n" + relatedText(related, topics: MeetingTopics.topicsSoFar(meeting))
                 + (heard.isEmpty ? "" : "JUST NOW (heard since the last brief):\n\(heard)\n\n")
@@ -345,7 +349,8 @@ enum BriefPrompt {
         return BriefRequest(
             instructions: lapInstructions,
             background: background(past: past, glossary: glossary, people: people, readerName: AppSettings.userName,
-                                    about: lapsText(meeting.laps), focus: live[meeting.id]?.focus ?? ""),
+                                    about: lapsText(meeting.laps), focus: live[meeting.id]?.focus ?? "",
+                                    invite: MeetingInvite.text(meeting, people: people)),
             meetingSoFar: meetingSoFar(before),
             ask: "\(threads(meeting))\n\n\(earlier)LAP \(lap.number), \(earlier.isEmpty ? "THE PART TO EXPLAIN" : "NOW, THE PART TO EXPLAIN"):\n\(part)\(newPhotosLine(images))\n\nWrite the brief for lap \(lap.number) as the JSON object.",
             maxTokens: 3000,
@@ -373,7 +378,8 @@ enum BriefPrompt {
         return BriefRequest(
             instructions: rebriefInstructions,
             background: background(past: past, glossary: glossary, people: people, readerName: AppSettings.userName,
-                                    about: lapsText(meeting.laps), focus: live[meeting.id]?.focus ?? ""),
+                                    about: lapsText(meeting.laps), focus: live[meeting.id]?.focus ?? "",
+                                    invite: MeetingInvite.text(meeting, people: people)),
             meetingSoFar: meetingSoFar(before) + lead,
             ask: "\(threads(meeting))\n\n\(label.uppercased()), THE PART TO EXPLAIN:\n\(lapsText(inRange))\(newPhotosLine(images))\n\nWrite one brief covering \(label) as the JSON object.",
             maxTokens: 3000,
@@ -388,7 +394,7 @@ enum BriefPrompt {
                         positions: String = "") -> BriefRequest? {
         guard !meeting.laps.isEmpty else { return nil }
         var bg = background(past: [], glossary: glossary, people: people, readerName: AppSettings.userName,
-                            about: lapsText(meeting.laps))
+                            about: lapsText(meeting.laps), invite: MeetingInvite.text(meeting, people: people))
         let rule = AppSettings.actionRule.trimmingCharacters(in: .whitespacesAndNewlines)
         if !rule.isEmpty {
             bg += "\nTHE READER'S RULE FOR WHAT COUNTS AS AN ACTION (use it to choose ACTIONS or MAYBE; never to leave anything out): " + rule + "\n"

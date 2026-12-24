@@ -71,6 +71,18 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: speakKey) }
     }
 
+    /// Who's invited goes with briefs as first name and last initial (0.9.5). On by default.
+    static var sendInvitees: Bool {
+        get { UserDefaults.standard.object(forKey: "sendInvitees") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "sendInvitees") }
+    }
+
+    /// The calendar invite's description goes with briefs, without links, phone numbers and IDs (0.9.5). On by default.
+    static var sendAgenda: Bool {
+        get { UserDefaults.standard.object(forKey: "sendAgenda") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "sendAgenda") }
+    }
+
     static var model: BriefModel {
         get { BriefModel(rawValue: UserDefaults.standard.string(forKey: modelKey) ?? "") ?? .standard }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: modelKey) }
