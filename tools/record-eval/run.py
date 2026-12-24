@@ -29,7 +29,7 @@ def request(m, model):
 
 def ask(body):
     req = urllib.request.Request("https://api.anthropic.com/v1/messages", json.dumps(body).encode(), {
-        "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01", "content-type": "application/json"})
+        "x-api-key": os.environ["ANTHROPIC_API_KEY"].split()[0], "anthropic-version": "2023-06-01", "content-type": "application/json"})
     for attempt in range(6):
         try:
             with urllib.request.urlopen(req, timeout=180) as r:
