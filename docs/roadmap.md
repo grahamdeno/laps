@@ -1,0 +1,272 @@
+# Laps roadmap
+
+Playbook 1.5.0.
+
+## 0.1.0 prototype (2026-12-21)
+
+A prototype built straight to TestFlight. Decisions that day: the name Recap Laps (Laps from 0.9.4), a public repo, Apple's on-device
+speech to text, and the user's own Claude key pasted in Settings.
+
+Scope built:
+1. Start a meeting with a consent and non-sensitive-use check; live transcript on screen.
+2. Lap: closes the segment and returns a plain-language brief (In plain terms, Why it matters, Worth asking).
+3. Re-brief over the last N laps: hold Lap, the Re-brief button, or the VoiceOver action; stepper picks N.
+4. End: last words become the final lap; Claude writes title and summary; past summaries feed later briefs.
+5. Team glossary: Claude adds new terms; terms feed briefs and the recognizer's contextual strings.
+6. Past meetings list, detail page, share as text, swipe to delete.
+7. Settings: key in Keychain, model (Sonnet or Haiku), number of past meetings used, glossary editor.
+
+## Owed before 1.0
+
+- Stage 0 discovery and Fable go or no-go.
+- Shape items properly (read-backs) and a design system.
+- Speaker labels (laps as speaker turns, or a cloud recognizer).
+- First-use audit, UX and accessibility audit.
+
+## 0.1.1 (2026-12-21)
+
+1. App icon A (Plain words).
+2. Paste a list: add many glossary terms at once, one "Term: meaning" per line; a pasted meaning replaces the old one.
+
+## 0.1.2 (in progress, 2026-12-21)
+
+1. Paste a list: "Let your AI write it" with a copyable prompt that asks any assistant for glossary lines in the paste format, leaving out names, personal information and sensitive content.
+2. Apple's SpeechAnalyzer on iOS 26 and later (built for long meetings and distant voices); the older recognizer stays as the fallback.
+3. A lap finalizes everything heard up to the tap, so no words are lost or counted twice at a lap boundary.
+4. Microphone in default mode, keeping the iPhone's automatic gain for speakers across a desk.
+5. Live screen shows settled words in full ink and draft words in lighter text.
+
+Approved 2026-12-21. Main test setup: a video call on a laptop, with the iPhone beside the speakers.
+
+## 0.1.4 (2026-12-21)
+
+- Focus live screen from the approved mockup: brief on top, hearing box, one bar (Brief me, 5 min, 15 min, All meeting), Undo, ••• menu (note, full thread, end).
+- Understand mode (default): what this is, where it stands, asked of you, how you can add value, terms. Catch up mode: headline, facts, why it matters, asked of you, worth asking. One JSON reply holds both; plain-text replies still show.
+- Your name in Settings so briefs can spot what's asked of you.
+- Black cherry pearl colors, Geist type, no glow; icon in black cherry with Tolstoy ribbon gold.
+- Not in 0.1.4: live speaker names (needs speaker detection), dotted underline on unsure words (the new speech engine gives no per-word confidence).
+
+## 0.1.5 (2026-12-21)
+
+- Story: As a remote worker on video calls, I want a notification a few minutes before each meeting on my iPhone calendar, so that I remember to start recording.
+- Given reminders are on, when a meeting is 2 minutes away (1 to 10 in Settings), then a notification shows its title; tapping it opens the start check with that title.
+- Skips all-day, declined and solo events (unless an online meeting link is in the event). Choose calendars in Settings; none chosen means all.
+- Calendar data stays on the iPhone; guard rule 4 keeps EventKit in CalendarReminders.swift.
+- Limits: reminders are rebuilt when the app opens, when the calendar changes, and on background refresh; iOS decides when background refresh runs.
+- Out of scope: starting to record automatically; the Mac app (0.2).
+- Start check removed (2026-12-21): Start a meeting and a tapped reminder begin listening at once, with no question first.
+
+## 0.2 (approved 2026-12-21, not started)
+
+Epic: Laps on every Apple device. Goal: use it on whichever device is in front of you, with the same meetings and glossary everywhere. Out of scope: Windows, Android, sharing meetings with others.
+
+1. Mac app captures everything the Mac plays plus the microphone, so it hears everyone in a call even with headphones. Given a call on the Mac, when a meeting starts, then other people are transcribed from the Mac's sound output and the user from the microphone.
+2. Sync through the user's private iCloud: meetings, briefs, summaries and glossary appear on iPhone, iPad and Mac within a minute. No account; nothing goes to a server of ours.
+3. iPad layout: meetings list on the left, open meeting on the right.
+4. Claude key is pasted on each device (stays in that device's Keychain).
+
+Steps that can't be undone, each needing the product owner's go: iCloud container `iCloud.com.grahamdeno.recaplaps` (Grok creates; permanent); moving stored meetings into iCloud sync (data migration: Opus reviews, the product owner approves); privacy promise changes to "only on your devices and your private iCloud".
+
+## 0.1.3 (approved 2026-12-21)
+
+1. Look: deep black-purple, frosted cards, less glow, bold rounded headings, monospaced labels and timers; dark by default with light and system options. Running-track app icon (the current lap glowing, a voice in the middle).
+2. Thread layout: what was heard as bubbles by phrase, a lap divider, Claude's brief as a card; older laps fold their lines under the brief.
+3. Notes: the user can add a note to the current lap (right-side bubble); Claude reads it and answers questions in the brief.
+4. Delete with Undo, Recently Deleted for 30 days, Archive (still background and searchable).
+5. Search across meetings and Ask your meetings (Claude answers from summaries, briefs and matching transcripts, naming the meeting and date).
+6. Action items: the summary lists them; checklist per meeting and across meetings.
+7. Read briefs aloud, into headphones only.
+8. Send to Claude: share a meeting as a Markdown file.
+9. People list with roles; tag who was talking on a brief; names reach briefs and summaries.
+10. Lap and Re-brief from Siri, Shortcuts, Back Tap and the Action button.
+
+Moved to 0.2: Lock Screen lap button and Apple Watch (each needs a new app extension and App ID).
+
+## Next big release (approved 2026-12-22)
+
+**Requirement: say where briefs are read aloud.** Read-aloud stays on the recording device only, through
+headphones only (2026-12-22: no read-aloud on a linked device). The app says so:
+- Settings, Briefs, Read briefs aloud: "On the device that's recording, through headphones only."
+- On a linked iPad or Mac, under the brief: "Read aloud plays on the recording device."
+- On the recording device with read-aloud on and no headphones, once, when the first brief arrives:
+  "Connect headphones to hear briefs."
+Checked by: a UI test for the Settings wording; unit tests for when each note shows.
+Ships with the next big enhancement (0.9 "Know my team" if approved), not on its own.
+
+## Privacy rule changes approved (2026-12-23), for the next big release
+
+Each changes the privacy promise in CLAUDE.md and the Settings text, "What leaves this device", when it ships.
+
+1. **Invitee names to Claude:** first name and last initial ("Sam K."), from the calendar invite, the user's own
+   name left out. A switch in Settings, Briefs (on). After a summary, a one-on-one's "other speaker" is filled in on
+   the device with the other invitee.
+2. **Calendar description to Claude:** the invite's description text (agenda, notes) goes with briefs and the
+   summary; links, dial-in numbers and meeting IDs removed on the device first.
+3. **Photos:** sync through the user's iCloud with the meeting, and go into the meeting's Google Doc when Drive is on.
+4. **Claude key:** synced through iCloud Keychain (end-to-end encrypted by Apple), so the iPad and Mac don't need it
+   entered again. Still never in code, logs, UserDefaults or files.
+5. **Transcripts to Drive:** included by default once Drive is connected (a switch turns it off).
+6. **Past context to Claude** (revised 2026-12-23, to keep briefs current and uncluttered):
+   - Every brief: the project's status page (the current, confirmed truth) plus short summaries of the last few
+     related meetings. No past transcripts.
+   - Ask and status updates: the status page plus past transcripts of related meetings (same series or project),
+     within a size budget.
+   - Whenever past text is sent it is newest first and dated, and every prompt says: newer beats older, and the
+     status page beats any transcript.
+7. **Team info ("Know my team"):** names as first name and last initial, plus roles.
+
+## 0.8.4: Rank my open actions (approved 2026-12-23; shipped with 0.8.3 in one build)
+
+Epic. Goal: a program manager can see what to do next and why, without scoring anything by hand.
+
+1. **Ranked list with Top 3.** As a PM, I want my open actions in priority order with the top three called out
+   and a reason for each, so that I know what to do first today. Overdue or waited-on items rank above items with
+   no date and no dependents; Mine ranks only my items (within the same order); no numbers or scores on screen.
+2. **This or that.** As a PM, I want to pick the more important of two items, so that the order reflects my
+   judgement without scoring. A close order settles in about one pick per item; my placements stay when new
+   items arrive; About the same asks again (no tie); Skip keeps the order; every pick can be taken back.
+3. **PICK chart.** As a PM, I want my actions on a PICK chart where every item has its own place, so that I can
+   see quick wins and what to drop. Payoff and effort are strict orders 1 to N; quadrants split at the middle rank:
+   Possible top-left, Implement top-right, Kill bottom-left, Challenge bottom-right (2026-12-23); Rank
+   payoff and Rank effort run This or that on one axis; dots 44 pt to tap, VoiceOver reads quadrant names.
+4. **iPad and Mac.** List and chart side by side, This or that beside
+   the chart with arrow keys, labelled dots, hover text, drag dots and rows.
+
+Data: optional `ActionItem.size`, new `ranking.json` (approved with the epic). Kill only suggests Move to Maybe.
+Out of scope: ranking other people's items for them, team rankings, Jira sync, Top 3 on Home.
+
+## 0.8.5: Discussions and the iPad and Mac desk (approved 2026-12-23)
+
+1. **Discuss my meetings.** As a PM, I want to ask follow-up questions about an answer, so that I can work a
+   question through to a decision without starting over. Thread with a reply box; each follow-up looks again;
+   up to 3 suggested follow-ups; one suggested action, added to my actions in one tap; Add to questions; scope
+   chip (all, project, meeting); discussions kept; live Ask follow-ups. Data: `discussions.json`,
+   `LiveAsk.followUpOf` (approved with the story).
+2. **The desk.** As a PM, I want iPad and Mac to open to my work (what's open, what changed, what to do or report
+   next), so that the bigger screens are for deciding and reporting while the iPhone captures. Sidebar; Today;
+   Inbox triage with keys; project working page; Questions; Discussions; Reports workspace; Meetings with Prep.
+   Data: `RankFile.decided`.
+3. **Bug (2026-12-23):** the "N minutes since your last brief" nudge stayed after briefing. Now it clears
+   when a brief starts, an earlier brief is opened, or Ask is used.
+
+Out of scope: report period choice (reports cover the week), voice back-and-forth, sharing a discussion.
+
+## 0.9: Jira, informed by my meetings (epic and prototype 2 approved 2026-12-23)
+
+Goal: keep a team's Jira backlog true to what the teams actually say, without retyping meetings into Jira.
+
+Context: many teams run Jira where a personal device can't reach it, so data moves by export and import (Word
+"full content" export, which is HTML, or CSV in; CSV out). Hierarchy supported: Initiative › Epic › Story, Task, Bug
+or a story-level Milestone type. Epics name their Initiative in Parent Link; stories name their epic by Epic Name.
+Acceptance criteria have their own field. Empty projects are supported. Jira content goes to the AI only when the
+user asks for help with it. No real Jira data goes in this repo; tests use made-up data.
+
+1. **Import my Jira export.** Word (HTML) and CSV; kept by key; a refresh updates by key and shows new, changed and
+   gone (never deletes); unreadable rows skipped and counted; unknown fields ignored. Empty projects can still be
+   chosen as homes for suggestions.
+2. **See my portfolio.** Initiative › Epic › Story tree per project on the iPad and Mac desk (filters: project,
+   status, type), with the meetings that mention each item; view only on iPhone.
+3. **Link meetings to Jira.** The summary lists the keys a meeting touched, only keys in the import.
+4. **Suggestions with evidence.** After each summary (touched items) and on demand (Review my backlog, one project):
+   new Initiatives with Epics, Stories and ACs; new Epics under Initiatives; new Stories or Milestones under Epics;
+   fixes (missing or untestable ACs, vague stories, duplicates, epics with no Initiative, items with no epic,
+   status the meetings contradict). Each cites its meeting, date and line, or the Jira item it fixes.
+   **ACs stay generic (2026-12-23):** the outcome and how it's checked, in the team's words; technical
+   detail is left to the technical teams; no tools, settings or designs Claude assumed.
+5. **Review in the Inbox.** Jira group; ⏎ accept, E edit, X reject; undo; a rejected suggestion returns only with
+   new evidence.
+6. **Send it back.** Jira import CSV for new items (parents first); a change list by key for fixes.
+
+Data: `jira.json`, `jira-suggestions.json` (approved with the epic). Out of scope: a live Jira connection, writing
+to Jira directly, estimates, sprint planning. Steps: mockups (Opus), data and privacy review (Fable), build
+(Sonnet), code review (Opus).
+
+Built in 0.9, after prototype 2 and an outside review: simplicity over a second backlog. A Jira section on the desk
+(project chips including empty projects, Initiatives with progress, loose epics, health lines, milestones with late
+ones first, since the import before, the export query); item pages (epic: draft ACs for its stories, edit, add to
+the change list; initiative: its epics); a short ranked advice list on Today (components named in an item's own
+words, sprint stories without ACs, epics with no Initiative, late milestones as a status question, owners, empty
+epics, stories with no epic, a starting structure for empty projects) with Not now until the next import; Talk it
+through beside every Jira screen (asks, confirms, then changes the app's copy, e.g. keep a story for one team and add
+a dependent story for another); Check this meeting against Jira (work to the export, decisions to Questions, actions
+to Actions); Send to Jira with the import CSV and the change checklist. One file, `jira.json`
+(`jira-suggestions.json` not needed). Deferred: meeting keys in the summary, a Jira group in the Inbox, links from
+items to the meetings that mention them.
+
+## 0.9.1: Ask about an action (2026-12-23)
+
+From an action item, chat with Claude to think it through or get a draft: an email draft opens in Mail to finish and
+send; a meeting's details (title, length, who, purpose, agenda) open as an email to the user's own work email, so they
+can find a time with their calendar's scheduler. The app never sends mail or touches the calendar. With Google Drive
+on, these chats and discussions are kept in Google Docs: on the meeting's Doc under Follow-ups, or in one "Laps
+discussions" Doc. Out of scope: sending through Gmail, writing calendar events, adding invitees.
+
+## 0.9.2: The meeting desk (2026-12-23)
+
+Goal: in a meeting, the iPhone records and the iPad (or the iPhone alone) is where the user follows, captures and
+looks things up, with the right project's context from the start.
+
+Stories (each testable; built in this order on branch `v092`):
+
+1. **Meeting project at the start.** As a PM starting a meeting, I want the app to know which project it's about,
+   so briefs and lists use the right context. Calendar title, series and known project names decide it; with no
+   calendar event, a row of recent projects and series appears on both devices (one tap names it); after the first
+   brief the app suggests a name and project from what was heard (Use this / Change). Stored on the meeting
+   (optional `Meeting.project`; data migration, approved with this plan).
+2. **Context that fits.** Briefs send the meeting's series (last 2 to 3), the project's status page, open actions
+   and questions with the invitees, and matching Jira items, instead of the most recent N meetings. A line on the
+   live screen says what's used; tap to drop or add. Rechecked once after the first brief.
+3. **Still open.** A chip on the live screen opens the project's open questions (from past meetings, with dates),
+   report gaps and others' open actions, over the meeting. Answered (by a brief or a tap) moves it down and into
+   the summary as answered; Ask it puts it in notes. On iPad and Mac it sits under the brief.
+4. **Notes into actions.** Make this an action on any note (the user's own); the summary turns "I need to / I will"
+   notes into the user's actions.
+5. **Brief timeline.** iPad: a list of every brief, You asked and note by time; tap to read; a "New brief" button
+   instead of jumping; topic filter; search. iPhone: a row of dots above the brief, drag to jump, hold for the list.
+6. **The iPad as the meeting desk.** Over the existing direct link the iPad gets the whole meeting so far and can:
+   add notes, make actions, Still open, Ask (meeting, project, everything), add photos and files, speaker faces,
+   name the meeting and choose its project. It rejoins on its own after a drop (no new code) and sends what was
+   added while apart.
+7. **Speaker tagging.** A row of invitee faces (calendar plus people list) on the live screen: tap who's talking.
+   Names in the words ("Dana, can you…") are matched to the people list. Owners follow; unclear stays "owner unclear".
+8. **Photos and files.** Add: take photo, choose photo, choose file (PDF, image, text; drag on iPad and Mac). Goes
+   with the next brief and can be asked about. Kept on the meeting (Files section) and, with the user's approval in
+   this plan, synced to their devices through their private iCloud and saved to their Laps Drive folder.
+9. **Chat across all app data.** Ask reads everything through lookups the app runs on the device (meetings, status
+   pages, actions, open questions, Jira, discussions, action chats, glossary, people, files), names its sources, and
+   is read-only. In a meeting, Ask gains "This project".
+
+Steps: build (Opus, this chat), independent review (Fable), data review of the stored-data changes (Opus),
+CI, then the product owner's TestFlight go. Out of scope: voice identification, Teams transcript import, Gmail sending.
+
+## 0.9.2 additions: risks, position, context (approved with mockups 2026-12-23)
+
+1. **ROAM board and risk grid.** As a program manager, I want each project's risks on a ROAM board and a likelihood
+   by impact grid, so that I can see which risks nobody owns. The AI suggests a column, owner and scores; the user's
+   choice always wins.
+2. **Your position.** As a program manager, I want to record my own up-to-date position on a project, so that
+   briefs, summaries and reports start from it and leave out risks it rules out.
+3. **What was said.** Tap an ask or a risk to read the transcript around the words it came from.
+4. **Milestones and decisions for focus.** Milestones as a timeline in the order they happen; decisions grouped by
+   meeting with a bold lead.
+5. **Action projects.** Move an action to another project when a meeting covers several.
+6. **Select and copy** text on reading surfaces. **Inbox:** Done (D), and keys that work whatever has focus.
+
+## 0.9.3: Status rules, Jira milestones, Ask these (mockups approved 2026-12-23)
+
+1. **Status rules.** The status call applies written rules and names the rule that decided; signals from the
+   user's own records show on the status card. The user can set the status with a reason; a later suggestion
+   waits for Use it or Keep mine.
+2. **Jira milestones.** Milestones heard in meetings link to Jira items; date differences offer which date reports
+   use; the Jira screen groups milestones by when, flags date problems, exports a fix list and shows a roadmap by
+   initiative. The app still never reaches Jira.
+3. **Ask these.** Each open question can be marked Asked, Answered (with the answer), Not needed or Later;
+   near-identical questions across projects show once.
+
+Data for both: optional fields in `projects.json` and the meeting file (older files load; tested).
+
+## 0.9.4: The app is named Laps (approved 2026-12-23)
+
+Requirement: the app is Laps on the Home Screen, in every screen and in permission text; "Laps: Know Where It Stands"
+on the App Store. New Google Drive folders are named Laps, and a folder made under the earlier name is still found
+and used. Bundle IDs, the iCloud container and stored data are unchanged, so nothing moves on the user's devices.

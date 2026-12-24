@@ -1,0 +1,391 @@
+import SwiftUI
+
+/// Ask, as a discussion (0.8.5): a thread of questions and answers about your meetings, follow-ups that carry the
+/// earlier turns, one-tap suggested follow-ups, a scope you can change mid-thread, and answers you can turn into an
+/// action or a project question. Kept in discussions.json.
+struct DiscussionView: View {
+    @EnvironmentObject private var store: MeetingStore
+    /// An answer came in while this screen was open, so Drive has something new to keep (0.9.1).
+    @State private var answeredHere = false
+    @State private var discussion: Discussion
+    @State private var draft = ""
+    @State private var working = false
+    @State private var startQuestion: String?
+    @State private var added: Set<UUID> = []
+    @FocusState private var typing: Bool
+
+    /// A new discussion, optionally starting with a question.
+    init(start question: String = "", scope: DiscussionScope = .all) {
+        _discussion = State(initialValue: Discussion(scope: scope))
+        _startQuestion = State(initialValue: question.trimmingCharacters(in: .whitespaces).isEmpty ? nil : question)
+    }
+
+    /// An existing discussion.
+    init(discussion: Discussion) {
+        _discussion = State(initialValue: discussion)
+        _startQuestion = State(initialValue: nil)
+    }
+
+    private var scope: DiscussionScope { discussion.scopeValue }
+    private var inScope: [Meeting] { scope.meetings(store.keptMeetings) }
+    private var projectNames: [String] { store.projects.map(\.name).sorted() }
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+                    if discussion.turns.isEmpty && !working {
+                        Text("Ask anything about your meetings. Follow-up questions keep what was said before.")
+                            .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                        starters
+                    }
+                    ForEach(discussion.turns) { turn in
+                        turnView(turn).id(turn.id)
+                    }
+                    Text("Your questions, the earlier turns of this discussion, and the meetings' summaries, briefs and matching transcripts go to the AI to answer.")
+                        .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        .padding(.top, 4)
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .padding()
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .onChange(of: discussion.turns.count) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: working) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+        }
+        .safeAreaInset(edge: .bottom) { replyBar }
+        // Another screen or device answered or changed this discussion: show the newer copy.
+        .onChange(of: store.discussions) { _, list in
+            if !working, let d = list.first(where: { $0.id == discussion.id }), d.updatedAt > discussion.updatedAt { discussion = d }
+        }
+        .onDisappear {
+            // Kept in Google Docs when Drive is on: on the meeting's Doc, or in "Laps discussions" (0.9.1).
+            guard answeredHere, discussion.turns.contains(where: { $0.answer != nil }) else { return }
+            if case .meeting(let id) = scope, let m = store.meeting(id) { GoogleDrive.shared.exportIfOn(m, store: store) }
+            else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
+        }
+        .screenBackground()
+        .navigationTitle(discussion.turns.isEmpty ? "Ask your meetings" : "Discussion")
+        .inlineTitle()
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { scopeMenu }
+        }
+        .onAppear {
+            if let q = startQuestion {
+                startQuestion = nil
+                if q.hasSuffix(": ") || q.trimmingCharacters(in: .whitespaces).isEmpty {
+                    draft = ""
+                    typing = true
+                } else {
+                    send(q)
+                }
+            } else if discussion.turns.isEmpty {
+                typing = true
+            }
+        }
+    }
+
+    // MARK: Pieces
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(inScope.count) MEETINGS · \(scope.words(store.keptMeetings).uppercased())").sectionLabel()
+            Text(discussion.turns.isEmpty ? "Ask your meetings" : discussion.title)
+                .font(Theme.title()).foregroundStyle(Theme.ink)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private var starters: some View {
+        let list: [String] = {
+            switch scope {
+            case .project(let p): return ["Where does \(p) stand?", "What's still open on \(p)?", "What did we decide about \(p)?"]
+            case .meeting: return ["What was decided?", "What do I owe, and to whom?", "What should I follow up on?"]
+            case .all: return ["What do I owe this week?", "What changed since Monday?", "What's at risk right now?"]
+            }
+        }()
+        return VStack(alignment: .leading, spacing: 8) {
+            ForEach(list, id: \.self) { q in chip(q) { send(q) } }
+        }
+    }
+
+    private var scopeMenu: some View {
+        Menu {
+            Picker("Look at", selection: Binding(get: { discussion.scope }, set: { setScope(DiscussionScope(raw: $0)) })) {
+                Text("All meetings").tag(DiscussionScope.all.raw)
+                ForEach(projectNames, id: \.self) { p in Text(p).tag(DiscussionScope.project(p).raw) }
+                if case .meeting(let id) = scope { Text(scope.words(store.keptMeetings)).tag(DiscussionScope.meeting(id).raw) }
+            }
+        } label: {
+            Label(scope.words(store.keptMeetings), systemImage: "line.3.horizontal.decrease.circle")
+                .labelStyle(.titleAndIcon)
+                .font(Theme.caption.weight(.semibold))
+        }
+        .accessibilityLabel("Meetings to look at: \(scope.words(store.keptMeetings))")
+    }
+
+    private func setScope(_ s: DiscussionScope) {
+        guard s.raw != discussion.scope else { return }
+        discussion.scope = s.raw
+        if !discussion.turns.isEmpty { store.saveDiscussion(discussion) }
+        Platform.announce("Looking at \(s.words(store.keptMeetings))")
+    }
+
+    @ViewBuilder private func turnView(_ t: Discussion.Turn) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("YOU ASKED" + (t.scopeWords.map { " · \($0.uppercased())" } ?? "")).sectionLabel()
+                    Text(t.question).font(Theme.heading()).foregroundStyle(Theme.ink).textSelection(.enabled)
+                }
+                Spacer(minLength: 0)
+            }
+            if let a = t.answer {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(BriefCard.markdown(a)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                    if let action = t.action { actionRow(action, turn: t) }
+                    turnMenu(t)
+                }
+                .glassCard()
+                if let f = t.followUps, !f.isEmpty, t.id == discussion.turns.last?.id {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("ASK NEXT").sectionLabel()
+                        ForEach(f, id: \.self) { q in chip(q) { send(q) } }
+                    }
+                }
+            } else if let e = t.error {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(e, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
+                    Button("Try again") { retry(t) }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
+                        .frame(minHeight: 44)
+                }
+            } else if working {
+                HStack(spacing: 8) {
+                    ProgressView().tint(Theme.accentText)
+                    Text("Reading your meetings…").foregroundStyle(Theme.inkSecondary)
+                }
+            } else {
+                // The app closed before the answer came back (Fable, 0.8.5).
+                HStack(spacing: 8) {
+                    Text("No answer yet.").foregroundStyle(Theme.inkSecondary)
+                    Button("Try again") { retry(t) }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
+                        .frame(minHeight: 44)
+                }
+            }
+        }
+    }
+
+    private func actionRow(_ action: String, turn: Discussion.Turn) -> some View {
+        let target = meetingForAction()
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("SUGGESTED ACTION").sectionLabel()
+            Text(action).font(Theme.callout).foregroundStyle(Theme.ink)
+            if added.contains(turn.id) || alreadyAdded(action, to: target) {
+                Label("Added to your actions", systemImage: "checkmark").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            } else if let m = target {
+                Button {
+                    store.addAction(action, to: m.id)
+                    added.insert(turn.id)
+                    Platform.announce("Added to your actions")
+                } label: {
+                    Label("Add to my actions", systemImage: "plus.circle").font(Theme.callout.weight(.semibold))
+                }
+                .foregroundStyle(Theme.accentText)
+                .frame(minHeight: 44)
+                .accessibilityHint("Adds it under \(m.title)")
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+    }
+
+    private func alreadyAdded(_ action: String, to m: Meeting?) -> Bool {
+        guard let m else { return false }
+        let k = MeetingTopics.key(action)
+        return (m.actions ?? []).contains { MeetingTopics.key($0.text) == k }
+    }
+
+    /// Where an added action is kept: the meeting in scope, or the newest meeting in scope.
+    private func meetingForAction() -> Meeting? {
+        inScope.max { $0.startedAt < $1.startedAt }
+    }
+
+    private func turnMenu(_ t: Discussion.Turn) -> some View {
+        HStack(spacing: 14) {
+            Button {
+                Platform.pasteboardString = "Q: \(t.question)\n\n\(t.answer ?? "")"
+                Platform.announce("Copied")
+            } label: { Label("Copy", systemImage: "doc.on.doc") }
+            if !projectNames.isEmpty {
+                Menu {
+                    ForEach(projectNames, id: \.self) { p in
+                        Button(p) { store.addQuestion(t.question, toProject: p); Platform.announce("Added to \(p) questions") }
+                    }
+                } label: { Label("Add to questions", systemImage: "questionmark.bubble") }
+            }
+        }
+        .font(Theme.caption.weight(.semibold))
+        .foregroundStyle(Theme.accentText)
+        .frame(minHeight: 44)
+    }
+
+    private func chip(_ q: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(q).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))
+        }
+        .buttonStyle(.plain)
+        .disabled(working)
+    }
+
+    private var replyBar: some View {
+        HStack(spacing: 8) {
+            TextField(discussion.turns.isEmpty ? "Ask a question" : "Ask a follow-up", text: $draft, axis: .vertical)
+                .lineLimit(1...4)
+                .focused($typing)
+                .submitLabel(.send)
+                .onSubmit { send(draft) }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))
+            Button { send(draft) } label: {
+                Image(systemName: "arrow.up")
+                    .font(Theme.iconLarge)
+                    .foregroundStyle(Theme.onAccent)
+                    .frame(width: 48, height: 48)
+                    .background(Circle().fill(Theme.accent)).platinumRailCircle()
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(working || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel(discussion.turns.isEmpty ? "Ask" : "Ask follow-up")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface)
+    }
+
+    // MARK: Asking
+
+    private func send(_ text: String) {
+        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !working else { return }
+        draft = ""
+        let turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: q, scopeWords: scope.words(store.keptMeetings))
+        discussion.turns.append(turn)
+        discussion.updatedAt = Date()
+        store.saveDiscussion(discussion)
+        run(turn.id)
+    }
+
+    private func retry(_ t: Discussion.Turn) {
+        guard let i = discussion.turns.firstIndex(where: { $0.id == t.id }) else { return }
+        discussion.turns[i].error = nil
+        run(t.id)
+    }
+
+    private func run(_ id: UUID) {
+        guard let i = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
+        let q = discussion.turns[i].question
+        let earlier = Array(discussion.turns[..<i])
+        guard let client = ClaudeClient.current(deep: true) else {
+            discussion.turns[i].error = ClaudeError.noKey.userMessage
+            store.saveDiscussion(discussion)
+            return
+        }
+        guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !inScope.isEmpty else {
+            discussion.turns[i].error = inScope.isEmpty ? "No meetings to look at here. Try All meetings." : "Nothing to ask."
+            store.saveDiscussion(discussion)
+            return
+        }
+        working = true
+        Task {
+            var reply: String?
+            var failure: String?
+            do {
+                // Ask across all app data with lookups on the device (0.9.2).
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client)
+            } catch { failure = ClaudeClient.message(for: error) }
+            if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
+                if let reply {
+                    let p = DiscussionReply.parse(reply)
+                    discussion.turns[j].answer = p.answer
+                    answeredHere = true
+                    discussion.turns[j].followUps = p.followUps.isEmpty ? nil : p.followUps
+                    discussion.turns[j].action = p.action
+                } else {
+                    discussion.turns[j].error = failure
+                }
+                store.saveDiscussion(discussion)
+            }
+            working = false
+        }
+    }
+}
+
+/// Ask from Home or a project shelf: a new discussion. "About COMET: …" scopes it to that project.
+struct AskView: View {
+    let initialQuestion: String
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let names = store.projects.map(\.name) + Set(store.keptMeetings.flatMap(MeetingLibrary.projects(of:))).sorted()
+        let s = DiscussionScope.from(question: initialQuestion, projects: names)
+        DiscussionView(start: s.question.isEmpty && initialQuestion.hasSuffix(": ") ? "" : s.question, scope: s.scope)
+    }
+}
+
+/// Recent discussions, newest first, to pick one up again.
+struct DiscussionListView: View {
+    @EnvironmentObject private var store: MeetingStore
+    let open: (Discussion?) -> Void
+
+    var body: some View {
+        List {
+            Section {
+                Button { open(nil) } label: {
+                    Label("New discussion", systemImage: "plus.bubble").font(Theme.callout.weight(.semibold))
+                        .foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            }
+            .listRowBackground(Theme.surface)
+            if store.askDiscussions.isEmpty {
+                Text("Your discussions appear here, so you can pick one up again.")
+                    .foregroundStyle(Theme.inkSecondary)
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(store.askDiscussions) { d in
+                        Button { open(d) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(d.title).font(Theme.heading()).foregroundStyle(Theme.ink).lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                Text("\(d.turns.count == 1 ? "1 question" : "\(d.turns.count) questions") · \(d.scopeValue.words(store.keptMeetings)) · \(d.updatedAt.formatted(.relative(presentation: .named)))")
+                                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .swipeActions { Button(role: .destructive) { store.deleteDiscussion(d.id) } label: { Label("Delete", systemImage: "trash") } }
+                        .contextMenu { Button(role: .destructive) { store.deleteDiscussion(d.id) } label: { Label("Delete", systemImage: "trash") } }
+                        .accessibilityAction(named: "Delete") { store.deleteDiscussion(d.id) }
+                    }
+                } header: { Text("RECENT · \(store.askDiscussions.count)").sectionLabel() }
+                .listRowBackground(Theme.surface)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .screenBackground()
+        .navigationTitle("Discussions")
+        .inlineTitle()
+    }
+}

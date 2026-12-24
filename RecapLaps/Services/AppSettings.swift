@@ -1,0 +1,84 @@
+import Foundation
+
+enum BriefModel: String, CaseIterable, Identifiable {
+    case standard = "claude-sonnet-5-5"
+    case fast = "claude-haiku-5-5"
+    case deep = "claude-opus-5-5"
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .standard: return "Best briefs (Sonnet)"
+        case .fast: return "Faster, lower cost (Haiku)"
+        case .deep: return "Deepest (Opus)"
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .standard: return "Sonnet"
+        case .fast: return "Haiku"
+        case .deep: return "Opus"
+        }
+    }
+
+    var blurb: String {
+        switch self {
+        case .standard: return "Fast and sharp. Best for live briefs."
+        case .fast: return "Fastest and lowest cost."
+        case .deep: return "Deepest, a few seconds slower."
+        }
+    }
+}
+
+/// Small settings kept in UserDefaults. The Claude key is never stored here.
+enum AppSettings {
+    /// Opus writes the after-meeting summary and answers Ask, where a few extra seconds don't matter. On by default.
+    static var opusForSummaries: Bool {
+        get { UserDefaults.standard.object(forKey: "opusForSummaries") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "opusForSummaries") }
+    }
+
+    private static let modelKey = "briefModel"
+    private static let pastKey = "pastMeetingCount"
+    private static let speakKey = "speakBriefs"
+    private static let nameKey = "userName"
+
+    /// The reader's name, so briefs can tell when something is asked of them.
+    /// The user's own rule for what counts as an action (0.8.3), sent with the summary as a plain instruction.
+    /// It only decides Actions or Maybe; Claude is told never to leave anything out.
+    static var actionRule: String {
+        get { UserDefaults.standard.string(forKey: "actionRule") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "actionRule") }
+    }
+
+    /// The reader's work email, where an action chat's meeting details go so they can schedule it (0.9.1).
+    /// On this device only; never sent to Anthropic or Drive.
+    static var workEmail: String {
+        get { UserDefaults.standard.string(forKey: "workEmail") ?? "" }
+        set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "workEmail") }
+    }
+
+    static var userName: String {
+        get { UserDefaults.standard.string(forKey: nameKey) ?? "" }
+        set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: nameKey) }
+    }
+
+    /// Read each brief aloud into headphones.
+    static var speakBriefs: Bool {
+        get { UserDefaults.standard.bool(forKey: speakKey) }
+        set { UserDefaults.standard.set(newValue, forKey: speakKey) }
+    }
+
+    static var model: BriefModel {
+        get { BriefModel(rawValue: UserDefaults.standard.string(forKey: modelKey) ?? "") ?? .standard }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: modelKey) }
+    }
+
+    /// How many past meeting summaries go with each brief.
+    static var pastMeetingCount: Int {
+        get { UserDefaults.standard.object(forKey: pastKey) as? Int ?? 5 }
+        set { UserDefaults.standard.set(min(max(newValue, 0), 10), forKey: pastKey) }
+    }
+}

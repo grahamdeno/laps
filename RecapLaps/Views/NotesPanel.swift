@@ -1,0 +1,83 @@
+import SwiftUI
+
+/// Notes beside the live meeting on iPad and Mac (and on a companion device). Each note is stamped with the time
+/// and goes out with the next brief, which answers it if it's a question.
+struct NotesPanel: View {
+    let notes: [String]
+    let add: (String) -> Void
+    /// Make this an action (0.9.2): the note becomes the user's own action. Nil hides it.
+    var makeAction: ((String) -> Void)? = nil
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Your notes").sectionLabel()
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if notes.isEmpty {
+                            Text("Notes go with the next brief. A question gets answered.")
+                                .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                        }
+                        ForEach(Array(notes.enumerated()), id: \.offset) { i, n in
+                            HStack(alignment: .top, spacing: 4) {
+                                Text(n).font(Theme.callout).foregroundStyle(Theme.ink)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let makeAction {
+                                    Button { makeAction(n) } label: {
+                                        Image(systemName: "checklist").font(Theme.callout).foregroundStyle(Theme.accentText)
+                                            .frame(width: 44, height: 44)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("Make this an action")
+                                }
+                            }
+                            .contextMenu { if let makeAction { Button { makeAction(n) } label: { Label("Make this an action", systemImage: "checklist") } } }
+                            .accessibilityActions { if let makeAction { Button("Make this an action") { makeAction(n) } } }
+                            .id(i)
+                        }
+                    }
+                }
+                .onChange(of: notes.count) { _, c in withAnimation { proxy.scrollTo(c - 1, anchor: .bottom) } }
+            }
+            HStack(spacing: 8) {
+                TextField("Type a note", text: $text, axis: .vertical)
+                    .lineLimit(1...4)
+                    .focused($focused)
+                    .onSubmit(send)
+                    .padding(10)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .font(Theme.icon.weight(.bold))
+                        .foregroundStyle(Theme.onAccent)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Theme.accent)).platinumRailCircle()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add note")
+                .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(14)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
+    }
+
+    private func send() {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        add(NotesPanel.stamped(t))
+        text = ""
+        focused = true
+    }
+
+    /// "10:14 · Who owns rollback?"
+    static func stamped(_ text: String, at date: Date = Date()) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "h:mm"
+        return "\(f.string(from: date)) · \(text)"
+    }
+}

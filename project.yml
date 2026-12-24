@@ -1,0 +1,186 @@
+name: RecapLaps
+options:
+  bundleIdPrefix: com.grahamdeno
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.9.4"
+    CURRENT_PROJECT_VERSION: "1"
+    # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
+    GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"
+targets:
+  RecapLaps:
+    type: application
+    platform: iOS
+    sources:
+      - RecapLaps
+      - Shared
+    dependencies:
+      - target: RecapLapsWidgets
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.recaplaps
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    entitlements:
+      path: RecapLaps/RecapLaps.entitlements
+      properties:
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.grahamdeno.recaplaps]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.grahamdeno.recaplaps]
+    info:
+      path: RecapLaps/Info.plist
+      properties:
+        CFBundleDisplayName: Laps
+        GoogleClientID: $(GOOGLE_CLIENT_ID)
+        NSSupportsLiveActivities: true
+        NSCameraUsageDescription: Take a photo of a whiteboard, slide or board during a meeting. Claude sees it with your next brief.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSRequiresIPhoneOS: true
+        NSCalendarsFullAccessUsageDescription: Laps reads your calendars on this iPhone to remind you to record a few minutes before each meeting. Calendar details stay on your iPhone.
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.grahamdeno.recaplaps.refresh
+        NSMicrophoneUsageDescription: Laps listens to your meeting so it can write down what is said.
+        NSSpeechRecognitionUsageDescription: Laps turns meeting speech into text with Apple's speech recognition, on your iPhone when it supports it.
+        NSLocalNetworkUsageDescription: Laps connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
+        NSBonjourServices:
+          - _recaplaps._tcp
+          - _recaplaps._udp
+        UILaunchScreen:
+          UIColorName: SmokeGround
+        UIAppFonts:
+          - Geist-Regular.ttf
+          - Geist-Medium.ttf
+          - Geist-SemiBold.ttf
+          - Geist-Bold.ttf
+        UIBackgroundModes:
+          - audio
+          - fetch
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+  RecapLapsMac:
+    type: application
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: RecapLaps
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: Laps
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.recaplaps
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_HARDENED_RUNTIME: YES
+    entitlements:
+      path: RecapLapsMac/RecapLapsMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.device.audio-input: true
+        com.apple.security.network.client: true
+        com.apple.security.network.server: true
+        com.apple.security.personal-information.calendars: true
+        com.apple.security.files.user-selected.read-only: true
+        com.apple.developer.icloud-container-identifiers: [iCloud.com.grahamdeno.recaplaps]
+        com.apple.developer.icloud-services: [CloudDocuments]
+        com.apple.developer.ubiquity-container-identifiers: [iCloud.com.grahamdeno.recaplaps]
+    info:
+      path: RecapLapsMac/Info.plist
+      properties:
+        CFBundleDisplayName: Laps
+        GoogleClientID: $(GOOGLE_CLIENT_ID)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.productivity
+        ATSApplicationFontsPath: "."
+        NSMicrophoneUsageDescription: Laps listens to your meeting so it can write down what is said.
+        NSSpeechRecognitionUsageDescription: Laps turns meeting speech into text with Apple's speech recognition, on your Mac when it supports it.
+        NSLocalNetworkUsageDescription: Laps connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
+        NSBonjourServices:
+          - _recaplaps._tcp
+          - _recaplaps._udp
+        NSAudioCaptureUsageDescription: Laps hears what this Mac plays, like a Teams call, so it can write down what is said. Nothing is recorded to disk.
+        NSCalendarsFullAccessUsageDescription: Laps reads your calendars on this Mac to remind you to record a few minutes before each meeting. Calendar details stay on your Mac.
+  # The Live Activity (0.7): Lock Screen and Dynamic Island while a meeting records. Bundle ID registered by Grok 2026-12-22 (App ID H9382HDWLT, no capabilities).
+  RecapLapsWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - RecapLapsWidgets
+      - Shared
+      - path: RecapLaps/Resources/Fonts
+        buildPhase: resources
+    info:
+      path: RecapLapsWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Laps
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts: [Geist-Regular.ttf, Geist-Medium.ttf, Geist-SemiBold.ttf, Geist-Bold.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.recaplaps.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+  RecapLapsTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - RecapLapsTests
+    dependencies:
+      - target: RecapLaps
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.recaplaps.tests
+  RecapLapsUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - RecapLapsUITests
+    dependencies:
+      - target: RecapLaps
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.recaplaps.uitests
+        TEST_TARGET_NAME: RecapLaps
+schemes:
+  # Screenshots of every screen in demo mode (.github/workflows/screenshots.yml). Not part of CI.
+  RecapLapsScreens:
+    build:
+      targets:
+        RecapLaps: all
+        RecapLapsUITests: [test]
+    test:
+      targets:
+        - RecapLapsUITests
+
+  RecapLapsMac:
+    build:
+      targets:
+        RecapLapsMac: all
+  RecapLaps:
+    build:
+      targets:
+        RecapLaps: all
+        RecapLapsTests: [test]
+    test:
+      targets:
+        - RecapLapsTests

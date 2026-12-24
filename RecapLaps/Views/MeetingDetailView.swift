@@ -1,0 +1,392 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A meeting as a Markdown document, for Send to Claude and Files.
+struct MeetingDocument: Transferable {
+    let meeting: Meeting
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .plainText) { doc in
+            Data(MeetingExport.markdown(doc.meeting).utf8)
+        }
+        .suggestedFileName("Laps meeting.md")
+    }
+}
+
+struct MeetingDetailView: View {
+    let meetingID: UUID
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var summarizing = false
+    @State private var discussing = false
+    @State private var showRename = false
+    @State private var nameText = ""
+    @State private var summaryError: String?
+    @State private var openTopic: TopicRef?
+    @State private var showBriefs = false
+    @State private var confirmProject: ConfirmRef?
+    private struct ConfirmRef: Identifiable { let name: String; var id: String { name } }
+
+    var body: some View {
+        Group {
+            if let m = store.meeting(meetingID) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        header(m)
+                        // Reading text can be selected and copied.
+                        summarySection(m).textSelection(.enabled)
+                        statusRows(m)
+                        topicsSection(m)
+                        if !(m.actions ?? []).isEmpty { actionsSection(m) }
+                        if let r = m.record { recordSection(r, attendees: m.attendees ?? []) }
+                        asksSection(m)
+                        JiraMeetingCheck(meeting: m)
+                        photosSection(m)
+                        MeetingFilesSection(meeting: m)
+                        DisclosureGroup(isExpanded: $showBriefs) {
+                            thread(m).padding(.top, 8)
+                        } label: {
+                            Text("EVERY BRIEF, IN ORDER (\(m.laps.count + m.rebriefs.count))")
+                                .sectionLabel()
+                        }
+                        .tint(Theme.accentText)
+                    }
+                    .padding()
+                }
+                .toolbar {
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        ShareLink(item: MeetingDocument(meeting: m),
+                                  preview: SharePreview(m.title)) {
+                            Label("Send to Claude", systemImage: "square.and.arrow.up")
+                        }
+                        Button { discussing = true } label: { Label("Discuss this meeting", systemImage: "bubble.left.and.bubble.right") }
+                        Menu {
+                            Button { nameText = m.title; showRename = true } label: {
+                                Label("Rename", systemImage: "character.cursor.ibeam")
+                            }
+                            ShareLink(item: MeetingExport.text(m)) { Label("Share as text", systemImage: "text.quote") }
+                            if let earlier = m.earlierSummaries, !earlier.isEmpty {
+                                // Put back a summary from before it was written again (0.8.3).
+                                Menu {
+                                    ForEach(earlier.reversed()) { v in
+                                        Button("Replaced \(v.writtenBefore.formatted(date: .abbreviated, time: .shortened))") {
+                                            let current = m
+                                            store.restoreSummary(meetingID: m.id, version: v.id)
+                                            UndoCenter.shared.record("Put back an earlier summary") { [store] in store.save(current) }
+                                        }
+                                    }
+                                } label: { Label("Earlier summaries", systemImage: "clock.arrow.circlepath") }
+                            }
+                            if m.summary != nil, !m.laps.isEmpty {
+                                // A summary that came back short or wrong can be written again (0.8.1).
+                                Button {
+                                    summarizing = true
+                                    summaryError = nil
+                                    Task {
+                                        summaryError = await Summarizer.summarize(meetingID: meetingID, store: store)
+                                        summarizing = false
+                                    }
+                                } label: { Label("Write the summary again", systemImage: "arrow.clockwise") }
+                                .disabled(summarizing)
+                            }
+                            if GoogleDrive.shared.connected {
+                                Button {
+                                    Task { await GoogleDrive.shared.save(m, glossary: store.glossary, followUps: GoogleDrive.followUps(m, store.discussions)) }
+                                } label: { Label("Save to Google Drive", systemImage: "externaldrive.badge.icloud") }
+                            }
+                            if m.isDeleted {
+                                Button { store.restore(m.id) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
+                            } else {
+                                Button { store.setArchived(m.id, !m.isArchived) } label: {
+                                    Label(m.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox")
+                                }
+                                Button(role: .destructive) {
+                                    store.softDelete(m.id)
+                                    dismiss()
+                                } label: { Label("Delete", systemImage: "trash") }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis.circle")
+                        }
+                        .accessibilityLabel("More")
+                    }
+                }
+                // Ask about this meeting, as a discussion (0.8.5).
+                .navigationDestination(isPresented: $discussing) { DiscussionView(scope: .meeting(m.id)) }
+                .alert("Meeting name", isPresented: $showRename) {
+                    TextField("Meeting name", text: $nameText)
+                    Button("Save") { store.rename(m.id, to: nameText) }
+                    Button("Cancel", role: .cancel) {}
+                }
+            } else {
+                Text("This meeting is no longer here.").foregroundStyle(Theme.inkSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .sheet(item: $confirmProject) { ref in
+            StatusConfirmView(name: ref.name).environmentObject(store).sheetStyle()
+        }
+        .screenBackground()
+        .inlineTitle()
+    }
+
+    private func header(_ m: Meeting) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(MeetingRow.detailLine(m)).sectionLabel()
+            Button { nameText = m.title; showRename = true } label: {
+                Text(m.title).font(Theme.title()).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Renames the meeting.")
+            let projects = MeetingLibrary.projects(of: m)
+            if !projects.isEmpty {
+                // Wraps onto more lines; a single row squeezed long names into one letter per line (0.8.2).
+                FlowLayout(spacing: 6) {
+                    ForEach(projects, id: \.self) { p in
+                        Text(p).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10).padding(.vertical, 4)
+                            .background(Capsule().fill(Theme.line.opacity(0.16)))
+                    }
+                }
+                .padding(.top, 4)
+            }
+            if m.isDeleted {
+                Text("In Recently Deleted. Removed for good 30 days after deleting.")
+                    .font(Theme.caption).foregroundStyle(Theme.warning)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func summarySection(_ m: Meeting) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("SUMMARY").sectionLabel()
+            if let s = m.summary {
+                Text(BriefCard.markdown(s)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                if summarizing {
+                    HStack(spacing: 8) { ProgressView().tint(Theme.accentText); Text("Writing it again…").foregroundStyle(Theme.inkSecondary) }
+                } else if let summaryError {
+                    Label(summaryError, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
+                }
+            } else if summarizing {
+                HStack(spacing: 8) { ProgressView().tint(Theme.accentText); Text("Writing the summary…").foregroundStyle(Theme.inkSecondary) }
+            } else {
+                Text(m.endedAt == nil
+                     ? "This meeting didn't end normally, so it has no summary yet."
+                     : "No summary yet. It may still be on its way.")
+                    .foregroundStyle(Theme.inkSecondary)
+                if let summaryError {
+                    Label(summaryError, systemImage: "exclamationmark.triangle").foregroundStyle(Theme.warning)
+                }
+                Button("Write the summary") {
+                    summarizing = true
+                    summaryError = nil
+                    Task {
+                        if var latest = store.meeting(meetingID), latest.endedAt == nil {
+                            latest.endedAt = latest.laps.last?.endedAt ?? latest.startedAt
+                            store.save(latest)
+                        }
+                        summaryError = await Summarizer.summarize(meetingID: meetingID, store: store)
+                        summarizing = false
+                    }
+                }
+                .buttonStyle(.bordered)
+                .frame(minHeight: 44)
+                .disabled(m.laps.isEmpty)
+            }
+        }
+        .glassCard()
+    }
+
+    /// "Update ORION status · 3 to confirm": the changes this meeting made to a project's status (0.8).
+    @ViewBuilder
+    private func statusRows(_ m: Meeting) -> some View {
+        let pending = store.projects.compactMap { p -> (String, Int)? in
+            let n = p.proposals.filter { $0.meetingID == m.id }.count
+            return n > 0 ? (p.name, n) : nil
+        }
+        ForEach(pending, id: \.0) { name, n in
+            Button { confirmProject = ConfirmRef(name: name) } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "chart.bar.doc.horizontal")
+                    // Two lines, so a long project name never squeezes the count (0.8.2).
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Update \(name) status").font(Theme.callout.weight(.semibold))
+                            .lineLimit(2).multilineTextAlignment(.leading)
+                        Text(n == 1 ? "1 change to confirm" : "\(n) changes to confirm").font(Theme.caption)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(Theme.caption)
+                }
+                .padding(.vertical, 8)
+                .foregroundStyle(Theme.onAccent)
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
+                .platinumRail(cornerRadius: Theme.Radius.control)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func actionsSection(_ m: Meeting) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("ACTION ITEMS").sectionLabel()
+            ForEach((m.actions ?? []).filter { !$0.isDismissed }) { a in
+                ActionRow(item: a, meeting: m)
+            }
+        }
+        .glassCard()
+    }
+
+    /// Decisions, open questions, risks, projects and who was invited.
+    @ViewBuilder
+    private func recordSection(_ r: MeetingRecord, attendees: [String]) -> some View {
+        let parts: [(String, [String])] = [("DECISIONS", r.decisions), ("OPEN QUESTIONS", r.openQuestions), ("RISKS", r.risks),
+                                           ("PROJECTS", r.projects.isEmpty ? [] : [r.projects.joined(separator: ", ")]),
+                                           ("INVITED", attendees.isEmpty ? [] : [attendees.joined(separator: ", ")])]
+        let shown = parts.filter { !$0.1.isEmpty }
+        if !shown.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(shown, id: \.0) { title, items in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title).sectionLabel()
+                        ForEach(items, id: \.self) { Text($0).font(Theme.callout).foregroundStyle(Theme.ink) }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .glassCard()
+        }
+    }
+
+    /// One row per topic with what's on it; tapping opens the topic's thread (0.5).
+    @ViewBuilder
+    private func topicsSection(_ m: Meeting) -> some View {
+        let topics = MeetingTopics.topicsSoFar(m)
+        if !topics.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("TOPICS IN THIS MEETING").sectionLabel()
+                ForEach(topics, id: \.self) { t in
+                    Button { openTopic = TopicRef(name: t) } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(t).font(Theme.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                                Text(MeetingLibrary.topicLine(m, topic: t)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                        .padding(12)
+                        .frame(minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(Theme.hairline, lineWidth: 0.5))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows everything said on this topic.")
+                }
+            }
+            .sheet(item: $openTopic) { t in TopicThreadView(meeting: m, topic: t.name).sheetStyle() }
+        }
+    }
+
+    @ViewBuilder
+    private func asksSection(_ m: Meeting) -> some View {
+        let asks = (m.liveAsks ?? []).filter { $0.answer != nil }
+        if !asks.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("YOU ASKED").sectionLabel()
+                ForEach(asks) { a in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(a.question).font(Theme.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(a.answer?.what ?? "").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.line.opacity(0.08)))
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func photosSection(_ m: Meeting) -> some View {
+        let photos = MeetingTopics.photos(m)
+        if !photos.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("PHOTOS").sectionLabel()
+                ForEach(photos) { p in
+                    VStack(alignment: .leading, spacing: 4) {
+                        PhotoThumb(id: p.id)
+                        Text(p.label + (p.about.map { ": \($0)" } ?? "")).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func thread(_ m: Meeting) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(m.laps) { lap in
+                LapDivider(text: "\(LiveMeetingView.clock(lap.endedAt)) · BRIEF \(lap.number)")
+                BriefCard(title: "BRIEF",
+                          subtitle: nil,
+                          brief: lap.brief,
+                          data: lap.briefData,
+                          error: lap.brief == nil ? (lap.briefError ?? "No brief.") : nil,
+                          pieces: lap.threadPieces,
+                          notes: lap.notes ?? [],
+                          speakers: lap.speakers ?? [],
+                          isWorking: false,
+                          people: store.people,
+                          onTag: { store.tagSpeakers(meetingID: m.id, lapID: lap.id, speakers: $0) })
+            }
+            ForEach(m.rebriefs.filter { $0.text != nil }) { r in
+                BriefCard(title: "RE-BRIEF", subtitle: r.label.uppercased(), brief: r.text, data: r.briefData, error: nil, isWorking: false)
+            }
+        }
+    }
+}
+
+/// A checkbox row for an action item.
+extension MeetingRow {
+    static func detailLine(_ m: Meeting) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "EEE MMM d · h:mm a"
+        let n = m.laps.count + m.rebriefs.count + (m.liveAsks ?? []).count
+        return "\(f.string(from: m.startedAt).uppercased()) · \(n == 1 ? "1 BRIEF" : "\(n) BRIEFS")"
+    }
+}
+
+/// Files added during the meeting (0.9.2): open or share each one. Kept beside the meetings, on every device with sync on.
+struct MeetingFilesSection: View {
+    let meeting: Meeting
+
+    var body: some View {
+        if let files = meeting.files, !files.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("FILES").sectionLabel()
+                ForEach(files) { f in
+                    HStack {
+                        Image(systemName: f.kind == .pdf ? "doc.richtext" : "doc.plaintext").foregroundStyle(Theme.accentText)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(f.name).font(Theme.callout).foregroundStyle(Theme.ink)
+                            Text(f.addedAt.formatted(date: .omitted, time: .shortened)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                        Spacer()
+                        if let url = FileStore.namedCopy(f.id, ext: f.ext, name: f.name) {
+                            ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }
+                                .frame(width: 44, height: 44)
+                                .accessibilityLabel("Open or share \(f.name)")
+                        } else {
+                            Text("Not on this device yet").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                                .onAppear { _ = FileStore.data(f.id, ext: f.ext) }
+                        }
+                    }
+                    .frame(minHeight: 44)
+                }
+            }
+            .glassCard()
+        }
+    }
+}

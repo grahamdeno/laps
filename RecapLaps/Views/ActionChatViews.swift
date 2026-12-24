@@ -1,0 +1,371 @@
+import SwiftUI
+#if os(iOS)
+import MessageUI
+#endif
+#if os(macOS)
+import AppKit
+#endif
+
+/// Talk an action through with Claude, and get an email draft or a meeting's details to finish in Mail (0.9.1).
+/// The app never sends anything: Mail opens with the draft, and the user sends it (or doesn't).
+struct ActionChatView: View {
+    let actionID: UUID
+    let meetingID: UUID
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var discussion: Discussion
+    @State private var text = ""
+    @State private var working = false
+    @State private var composing: Compose?
+    @State private var askingEmail = false
+    @State private var emailText = ""
+    @State private var pendingMeeting: UUID?
+    /// What happened when Mail couldn't open, or after Copy: shown on screen, not only to VoiceOver (Fable).
+    @State private var notice: String?
+    /// Something new to keep in Drive since the chat opened.
+    @State private var changed = false
+    @FocusState private var typing: Bool
+
+    struct Compose: Identifiable {
+        let id = UUID()
+        let turnID: UUID
+        let to: [String]
+        let subject: String
+        let body: String
+    }
+
+    init(actionID: UUID, meetingID: UUID, existing: Discussion?) {
+        self.actionID = actionID
+        self.meetingID = meetingID
+        var d = existing ?? Discussion(scope: .meeting(meetingID))
+        d.actionID = actionID
+        _discussion = State(initialValue: d)
+    }
+
+    private var meeting: Meeting? { store.meeting(meetingID) }
+    private var action: ActionItem? { meeting?.actions?.first { $0.id == actionID } }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if let action, let meeting { header(action, meeting) }
+                            if discussion.turns.isEmpty { starters }
+                            ForEach(discussion.turns) { t in turn(t).id(t.id) }
+                            if working { ProgressView().tint(Theme.accentText).id("working") }
+                        }
+                        .padding(16)
+                        .frame(maxWidth: 760, alignment: .leading)
+                        .frame(maxWidth: .infinity)
+                    }
+                    .onChange(of: discussion.turns.count) { _, _ in
+                        if let id = discussion.turns.last?.id { withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                    }
+                }
+                inputBar
+            }
+            .screenBackground()
+            .navigationTitle("Ask about this")
+            .inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .onDisappear {
+            // The thread and any drafts go onto the meeting's Google Doc when Drive is on, once per change.
+            if changed, let m = meeting, discussion.turns.contains(where: { $0.answer != nil }) {
+                GoogleDrive.shared.exportIfOn(m, store: store)
+            }
+        }
+        #if os(iOS)
+        .sheet(item: $composing) { c in
+            MailComposer(to: c.to, subject: c.subject, body: c.body) { outcome in
+                record(c.turnID, outcome: outcome)
+                composing = nil
+            }
+            .ignoresSafeArea()
+            .interactiveDismissDisabled()
+        }
+        #endif
+        .alert("Your work email", isPresented: $askingEmail) {
+            TextField("you@work.com", text: $emailText)
+                .emailContent()
+            Button("Save") {
+                let e = emailText.trimmingCharacters(in: .whitespacesAndNewlines)
+                let id = pendingMeeting
+                pendingMeeting = nil
+                guard e.contains("@"), !e.contains(" ") else {
+                    notice = "That doesn't look like an email address, so nothing was saved."
+                    return
+                }
+                AppSettings.workEmail = e
+                // Let the alert finish closing before Mail's sheet opens (Fable).
+                if let id { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { open(id) } }
+            }
+            Button("Cancel", role: .cancel) { pendingMeeting = nil }
+        } message: {
+            Text("Meeting details go here so you can find a time with your calendar's scheduler. Kept on this \(Platform.deviceWord) only.")
+        }
+    }
+
+    private func header(_ a: ActionItem, _ m: Meeting) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("THE ACTION").sectionLabel()
+            Text(a.text).font(Theme.heading()).foregroundStyle(Theme.ink)
+            Text([a.owner, a.due.map { "said: \($0)" }, m.title].compactMap { $0 }.joined(separator: " · "))
+                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+        }
+        .glassCard()
+    }
+
+    private var starters: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Talk it through, or get a draft to finish in Mail. Nothing is sent until you send it.")
+                .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            FlowButtons {
+                ForEach(["Draft an email for this", "Set up a meeting for this", "What's the next step?"], id: \.self) { s in
+                    Button(s) { send(s) }.buttonStyle(SecondaryButtonStyle())
+                }
+            }
+            Text("The action, its meeting's record, your glossary, people list and name go to the AI to answer.")
+                .font(Theme.caption).foregroundStyle(Theme.inkFaint)
+        }
+    }
+
+    @ViewBuilder private func turn(_ t: Discussion.Turn) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(t.question)
+                .font(Theme.callout).foregroundStyle(Theme.onAccent)
+                .padding(10)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.accent))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            if let a = t.answer {
+                Text(a).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+            }
+            if let e = t.error {
+                HStack {
+                    Text(e).font(Theme.caption).foregroundStyle(Theme.warning)
+                    Button("Try again") { run(t.id) }.disabled(working)
+                }
+            } else if t.answer == nil, !working {
+                Button("No answer yet. Try again") { run(t.id) }.font(Theme.caption).frame(minHeight: 44)
+            }
+            if let d = t.draft { draftCard(t.id, d) }
+        }
+    }
+
+    private func draftCard(_ id: UUID, _ d: MailDraft) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(d.kind == .meeting ? "MEETING DETAILS" : "EMAIL DRAFT").sectionLabel()
+            if d.kind == .meeting {
+                Text(d.subject).font(Theme.heading()).foregroundStyle(Theme.ink)
+                Text([d.length, d.to.isEmpty ? nil : "With \(d.to.joined(separator: ", "))"].compactMap { $0 }.joined(separator: " · "))
+                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                if let p = d.purpose { Text(p).font(Theme.callout).foregroundStyle(Theme.ink) }
+                ForEach(d.agenda ?? [], id: \.self) { Text("• " + $0).font(Theme.callout).foregroundStyle(Theme.ink) }
+            } else {
+                if !d.to.isEmpty { Text("To: \(d.to.joined(separator: ", "))").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+                Text(d.subject).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(d.body).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+            }
+            FlowButtons {
+                Button(d.kind == .meeting ? "Email it to me" : "Open in Mail") { open(id) }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .accessibilityHint(d.kind == .meeting ? "Opens Mail with these details addressed to your work email" : "Opens Mail with this draft for you to finish and send")
+                Button("Copy") {
+                    Platform.pasteboardString = d.mailSubject + "\n\n" + mailBody(d)
+                    say("Copied. Paste it into Mail.")
+                }
+                .buttonStyle(SecondaryButtonStyle())
+            }
+            if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+            if d.kind == .meeting, !AppSettings.workEmail.isEmpty {
+                Button("Goes to \(AppSettings.workEmail) · Change") {
+                    emailText = AppSettings.workEmail
+                    askingEmail = true
+                }
+                .font(Theme.caption).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+            }
+            if d.kind == .email, !d.to.isEmpty, d.openedAt == nil {
+                Text("Add \(d.to.joined(separator: ", ")) in Mail's To field; Mail finds their addresses.")
+                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            }
+            if d.openedAt != nil {
+                Text(d.record()).font(Theme.caption).foregroundStyle(Theme.live)
+            }
+            Text("To change it, say what to change below.").font(Theme.caption).foregroundStyle(Theme.inkFaint)
+        }
+        .glassCard()
+    }
+
+    private var inputBar: some View {
+        HStack(spacing: 8) {
+            TextField(discussion.turns.isEmpty ? "What do you need?" : "Say what to change, or ask", text: $text, axis: .vertical)
+                .lineLimit(1...4)
+                .focused($typing)
+                .submitLabel(.send)
+                .onSubmit { send(text) }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
+            Button { send(text) } label: {
+                Image(systemName: "arrow.up").font(Theme.iconLarge).foregroundStyle(Theme.onAccent)
+                    .frame(width: 48, height: 48).background(Circle().fill(Theme.accent)).platinumRailCircle()
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.return, modifiers: .command)
+            .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel("Send to Claude")
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface)
+    }
+
+    // MARK: Claude
+
+    private func send(_ raw: String) {
+        let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, !working else { return }
+        text = ""
+        discussion.turns.append(Discussion.Turn(id: UUID(), askedAt: Date(), question: q,
+                                                scopeWords: meeting.map { "Action from \($0.title)" }))
+        store.saveDiscussion(discussion)
+        run(discussion.turns.last!.id)
+    }
+
+    private func run(_ id: UUID) {
+        guard let i = discussion.turns.firstIndex(where: { $0.id == id }), let action, let meeting else { return }
+        guard let client = ClaudeClient.current(deep: true) else {
+            discussion.turns[i].error = ClaudeError.noKey.userMessage
+            store.saveDiscussion(discussion)
+            return
+        }
+        discussion.turns[i].error = nil
+        let request = ActionChatPrompt.request(action: action, meeting: meeting, question: discussion.turns[i].question,
+                                               earlier: Array(discussion.turns[..<i]), glossary: store.glossary,
+                                               people: store.people, readerName: AppSettings.userName)
+        working = true
+        Task {
+            var reply: String?
+            var failure: String?
+            do { reply = try await client.send(request) } catch { failure = ClaudeClient.message(for: error) }
+            if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
+                if let reply {
+                    let p = ActionChatReply.parse(reply)
+                    discussion.turns[j].answer = p.answer
+                    discussion.turns[j].draft = p.draft
+                    changed = true
+                } else {
+                    discussion.turns[j].error = failure
+                }
+                store.saveDiscussion(discussion)
+            }
+            working = false
+        }
+    }
+
+    // MARK: Mail
+
+    private func mailBody(_ d: MailDraft) -> String {
+        d.mailBody(action: action?.text ?? "", meetingTitle: meeting?.title ?? "", meetingDate: meeting?.startedAt ?? Date())
+    }
+
+    private func open(_ turnID: UUID) {
+        guard let d = discussion.turns.first(where: { $0.id == turnID })?.draft else { return }
+        // Email drafts leave To empty: the chat knows names, Mail knows addresses.
+        var to: [String] = []
+        if d.kind == .meeting {
+            guard !AppSettings.workEmail.isEmpty else {
+                emailText = ""
+                pendingMeeting = turnID
+                askingEmail = true
+                return
+            }
+            to = [AppSettings.workEmail]
+        }
+        #if os(iOS)
+        guard MFMailComposeViewController.canSendMail() else {
+            Platform.pasteboardString = d.mailSubject + "\n\n" + mailBody(d)
+            say("Mail isn't set up on this device, so the draft was copied instead. Paste it into a new email.")
+            return
+        }
+        // Kept even if the sheet closes without Mail saying how it ended; Mail's answer replaces it (Fable).
+        record(turnID, outcome: "Opened in Mail")
+        composing = Compose(turnID: turnID, to: to, subject: d.mailSubject, body: mailBody(d))
+        #else
+        let service = NSSharingService(named: .composeEmail)
+        service?.recipients = to
+        service?.subject = d.mailSubject
+        if service?.canPerform(withItems: [mailBody(d)]) == true {
+            service?.perform(withItems: [mailBody(d)])
+            record(turnID, outcome: "Opened in Mail")
+        } else {
+            Platform.pasteboardString = d.mailSubject + "\n\n" + mailBody(d)
+            say("Mail isn't set up on this Mac, so the draft was copied instead. Paste it into a new email.")
+        }
+        #endif
+    }
+
+    private func record(_ turnID: UUID, outcome: String) {
+        guard let i = discussion.turns.firstIndex(where: { $0.id == turnID }), discussion.turns[i].draft != nil else { return }
+        discussion.turns[i].draft?.openedAt = Date()
+        discussion.turns[i].draft?.outcome = outcome
+        store.saveDiscussion(discussion)
+        changed = true
+    }
+
+    private func say(_ s: String) {
+        notice = s
+        Platform.announce(s)
+    }
+}
+
+#if os(iOS)
+/// Apple's mail sheet, filled in. The user edits, sends or cancels; the app is told only which.
+struct MailComposer: UIViewControllerRepresentable {
+    let to: [String]
+    let subject: String
+    let body: String
+    let done: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+
+    func makeUIViewController(context: Context) -> MFMailComposeViewController {
+        let vc = MFMailComposeViewController()
+        vc.mailComposeDelegate = context.coordinator
+        vc.setToRecipients(to)
+        vc.setSubject(subject)
+        vc.setMessageBody(body, isHTML: false)
+        return vc
+    }
+
+    func updateUIViewController(_ vc: MFMailComposeViewController, context: Context) {}
+
+    final class Coordinator: NSObject, MFMailComposeViewControllerDelegate {
+        let done: (String) -> Void
+        init(done: @escaping (String) -> Void) { self.done = done }
+        func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
+            switch result {
+            case .sent: done("Sent")
+            case .saved: done("Saved as a draft in Mail")
+            case .failed: done("Mail couldn't send it")
+            default: done("Not sent")
+            }
+        }
+    }
+}
+#endif
+
+extension View {
+    /// Email fields: the email keyboard and autofill on iPhone and iPad.
+    func emailContent() -> some View {
+        #if os(iOS)
+        return self.keyboardType(.emailAddress).textContentType(.emailAddress).textInputAutocapitalization(.never)
+        #else
+        return self
+        #endif
+    }
+}

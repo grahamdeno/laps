@@ -1,0 +1,431 @@
+import Foundation
+
+/// How big an action is: Claude's estimate from the summary (0.8.4), or a guess on the device from its words for
+/// items written before 0.8.4.
+enum ActionSize: String, CaseIterable {
+    case quick, half, days
+
+    var words: String {
+        switch self {
+        case .quick: return "Quick"
+        case .half: return "Half a day"
+        case .days: return "Days"
+        }
+    }
+
+    /// Effort weight for the WSJF-style order: cost of delay over size.
+    var weight: Double {
+        switch self {
+        case .quick: return 1
+        case .half: return 2
+        case .days: return 3
+        }
+    }
+
+    /// Claude's words ("quick", "half day", "days", "1 hour") to a size; anything else nil.
+    init?(words: String?) {
+        guard let w = words?.lowercased().trimmingCharacters(in: .whitespaces), !w.isEmpty else { return nil }
+        if w.contains("quick") || w.contains("hour") || w.contains("minute") || w.contains("small") { self = .quick }
+        else if w.contains("half") || w.contains("medium") || w.contains("afternoon") || w.contains("morning") { self = .half }
+        else if w.contains("day") || w.contains("week") || w.contains("large") || w.contains("big") { self = .days }
+        else { return nil }
+    }
+
+    /// A guess from the action's words, for items Claude didn't size.
+    static func guess(_ text: String) -> ActionSize {
+        let t = " " + text.lowercased() + " "
+        let quick = [" send ", " email ", " ping ", " ask ", " share ", " forward ", " schedule ", " book ", " invite ",
+                     " reply ", " confirm ", " check ", " add ", " post ", " remind ", " call ", " message "]
+        let days = [" build ", " implement ", " migrate ", " develop ", " set up ", " stand up ", " deploy ", " design ",
+                    " integrate ", " automate ", " rewrite ", " move ", " onboard ", " overhaul "]
+        if days.contains(where: { t.contains($0) }) { return .days }
+        if quick.contains(where: { t.contains($0) }) { return .quick }
+        return .half
+    }
+}
+
+/// The PICK quadrants, by the middle rank on each axis. Possible top-left, Implement top-right, Kill bottom-left,
+/// Challenge bottom-right.
+enum PickQuadrant: String, CaseIterable {
+    case possible, implement, kill, challenge
+
+    var words: String {
+        switch self {
+        case .possible: return "Possible"
+        case .implement: return "Implement"
+        case .kill: return "Kill"
+        case .challenge: return "Challenge"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .possible: return "Small payoff, little effort"
+        case .implement: return "Big payoff, little effort"
+        case .kill: return "Small payoff, big effort"
+        case .challenge: return "Big payoff, big effort"
+        }
+    }
+
+    /// Ranks start at 1 (highest payoff, least effort). The top half on each axis is ceil(n/2).
+    static func of(payoffRank p: Int, effortRank e: Int, count n: Int) -> PickQuadrant {
+        let half = (n + 1) / 2
+        let bigPayoff = p <= half, littleEffort = e <= half
+        switch (bigPayoff, littleEffort) {
+        case (true, true): return .implement
+        case (false, true): return .possible
+        case (true, false): return .challenge
+        case (false, false): return .kill
+        }
+    }
+}
+
+/// The user's orders, kept in ranking.json beside the glossary (synced the same way). An empty list means the
+/// app's order; a list is written only once the user picks or drags on that axis. From 0.8.4.
+struct RankFile: Codable, Equatable {
+    /// The order to do things in (This or that, drag in the list).
+    var list: [UUID] = []
+    /// Payoff, highest first (Rank payoff, or a dot moved left or right).
+    var payoff: [UUID] = []
+    /// Effort, least first (Rank effort, or a dot moved up or down).
+    var effort: [UUID] = []
+    /// Inbox items the user has decided on: actions, Maybe items and terms (0.8.5).
+    var decided: [UUID] = []
+    var updatedAt: Date = .distantPast
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        list = (try? c.decodeIfPresent([UUID].self, forKey: .list)) ?? []
+        payoff = (try? c.decodeIfPresent([UUID].self, forKey: .payoff)) ?? []
+        effort = (try? c.decodeIfPresent([UUID].self, forKey: .effort)) ?? []
+        decided = (try? c.decodeIfPresent([UUID].self, forKey: .decided)) ?? []
+        updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
+    }
+}
+
+/// One open action with everything the ranking reads. Built on the device from the meetings, the people list and
+/// the status pages; nothing is sent anywhere.
+struct RankInput: Identifiable, Equatable {
+    var id: UUID
+    var text: String
+    var due: Date?
+    var size: ActionSize
+    var meetingDate: Date
+    /// Someone named in the item who is likely waiting on it ("send Dana the list").
+    var waitingOn: String?
+    /// "an open question" or "a risk" from its own meeting that it would clear.
+    var clears: String?
+    /// The worst-off project it belongs to, when that project is At risk or Off track.
+    var atRiskProject: String?
+    var offTrack: Bool = false
+    /// How many meetings an item like it came up in (1 when only its own).
+    var heardIn: Int = 1
+}
+
+enum ActionRank {
+    // MARK: Scores
+
+    /// Cost of delay: how soon it's due, who's waiting, what it clears, its project, and repeats.
+    static func payoffScore(_ i: RankInput, now: Date = Date(), calendar: Calendar = .current) -> Double {
+        var s: Double
+        switch ActionDue.bucket(i.due, now: now, calendar: calendar) {
+        case .overdue: s = 10
+        case .today: s = 8
+        case .tomorrow: s = 6
+        case .thisWeek: s = 4
+        case .later: s = 2
+        case .none: s = 1
+        }
+        if i.waitingOn != nil { s += 3 }
+        if i.clears != nil { s += 2 }
+        if i.atRiskProject != nil { s += i.offTrack ? 4 : 3 }
+        if i.heardIn > 1 { s += 2 }
+        return s
+    }
+
+    /// The app's payoff order, highest first. Never tied: earlier due, then older meeting, then the words, then id.
+    static func autoPayoff(_ items: [RankInput], now: Date = Date()) -> [UUID] {
+        items.sorted { a, b in
+            let sa = payoffScore(a, now: now), sb = payoffScore(b, now: now)
+            if sa != sb { return sa > sb }
+            return tiebreak(a, b)
+        }.map(\.id)
+    }
+
+    /// The app's effort order, least first. Never tied: size, then shorter wording, then the payoff tiebreak.
+    static func autoEffort(_ items: [RankInput]) -> [UUID] {
+        items.sorted { a, b in
+            if a.size.weight != b.size.weight { return a.size.weight < b.size.weight }
+            if a.text.count != b.text.count { return a.text.count < b.text.count }
+            return tiebreak(a, b)
+        }.map(\.id)
+    }
+
+    private static func tiebreak(_ a: RankInput, _ b: RankInput) -> Bool {
+        switch (a.due, b.due) {
+        case let (x?, y?) where x != y: return x < y
+        case (_?, nil): return true
+        case (nil, _?): return false
+        default: break
+        }
+        if a.meetingDate != b.meetingDate { return a.meetingDate < b.meetingDate }
+        if a.text != b.text { return a.text < b.text }
+        return a.id.uuidString < b.id.uuidString
+    }
+
+    /// The app's order to do things in: payoff over effort, both read as ranks, so a quick unblocking item rises.
+    /// Never tied: payoff rank breaks it.
+    static func autoList(payoff: [UUID], effort: [UUID]) -> [UUID] {
+        let n = payoff.count
+        guard n > 1 else { return payoff }
+        let p = Dictionary(payoff.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        let e = Dictionary(effort.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        func value(_ id: UUID) -> Double {
+            let pr = Double(p[id] ?? n - 1), er = Double(e[id] ?? n - 1)
+            let costOfDelay = Double(n) - pr                     // n for the top payoff, 1 for the last
+            let size = 1 + 2 * er / Double(max(n - 1, 1))         // 1 for the least effort, 3 for the most
+            return costOfDelay / size
+        }
+        return payoff.sorted { a, b in
+            let va = value(a), vb = value(b)
+            if va != vb { return va > vb }
+            return (p[a] ?? 0) < (p[b] ?? 0)
+        }
+    }
+
+    // MARK: The user's orders win
+
+    /// The user's order for the items that are still open, with each new item placed where it disagrees least with
+    /// the app's order (fewest items before it that the app ranks lower, plus after it that the app ranks higher;
+    /// ties go later), so moving one item far from the app's place never drags new items with it (Fable #7). An
+    /// empty stored list is the app's order.
+    static func merge(stored: [UUID], auto: [UUID]) -> [UUID] {
+        guard !stored.isEmpty else { return auto }
+        let present = Set(auto)
+        var seen = Set<UUID>()
+        var out = stored.filter { present.contains($0) && seen.insert($0).inserted }
+        let autoRank = Dictionary(auto.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        for id in auto where !seen.contains(id) {
+            let r = autoRank[id]!
+            var best = out.count, bestCost = Int.max
+            for at in 0...out.count {
+                let before = out[..<at].filter { (autoRank[$0] ?? .max) > r }.count
+                let after = out[at...].filter { (autoRank[$0] ?? .max) < r }.count
+                if before + after <= bestCost { bestCost = before + after; best = at }
+            }
+            out.insert(id, at: best)
+            seen.insert(id)
+        }
+        return out
+    }
+
+    /// Moves one item to a new place (0 is the top). Used by drag, by moving a dot and by VoiceOver.
+    static func move(_ id: UUID, to index: Int, in order: [UUID]) -> [UUID] {
+        guard let from = order.firstIndex(of: id) else { return order }
+        var out = order
+        out.remove(at: from)
+        out.insert(id, at: min(max(index, 0), out.count))
+        return out
+    }
+
+    /// Puts a new order for some of the items back into the full order, in the places those items held, so ranking
+    /// only your items (or a filtered set) leaves everyone else's places alone.
+    static func reorderSubset(full: [UUID], newOrder: [UUID]) -> [UUID] {
+        let subset = Set(newOrder)
+        var rest = newOrder.makeIterator()
+        var out = full.map { subset.contains($0) ? (rest.next() ?? $0) : $0 }
+        // Items in the new order that the full order didn't have yet go at the end.
+        let have = Set(out)
+        out += newOrder.filter { !have.contains($0) }
+        return out
+    }
+
+    // MARK: Reasons
+
+    /// One line saying why it ranks where it does, built only from what the app knows. Words, never a score.
+    static func reason(_ i: RankInput, now: Date = Date()) -> String {
+        var parts: [String] = []
+        if let w = i.waitingOn { parts.append("\(w) is waiting") }
+        switch ActionDue.bucket(i.due, now: now) {
+        case .overdue: parts.append("overdue")
+        case .today: parts.append("due today")
+        case .tomorrow: parts.append("due tomorrow")
+        default: break
+        }
+        if let p = i.atRiskProject { parts.append("\(p) is \(i.offTrack ? "off track" : "at risk")") }
+        if let c = i.clears { parts.append("clears \(c)") }
+        if i.heardIn > 1 { parts.append("heard in \(i.heardIn) meetings") }
+        if parts.isEmpty {
+            parts.append(i.size == .quick ? "quick to clear" : i.due == nil ? "no date yet" : "on your list")
+        }
+        let line = parts.prefix(3).joined(separator: " · ")
+        return line.prefix(1).uppercased() + line.dropFirst()
+    }
+
+    // MARK: Reading the signals
+
+    /// A known person named in the item, or a name after "to", "for" or "with" ("send Dana the list").
+    static func waitingOn(_ text: String, people: [String], me: String, owner: String? = nil,
+                          notNames: Set<String> = []) -> String? {
+        let mine = me.split(separator: " ").first.map { $0.lowercased() } ?? ""
+        let ownerFirst = owner?.split(separator: " ").first.map { $0.lowercased() } ?? ""
+        let words = text.split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init)
+        let lower = words.map { $0.lowercased() }
+        for p in people {
+            let first = p.split(separator: " ").first.map(String.init) ?? p
+            let f = first.lowercased()
+            if first.count > 2, f != mine, f != ownerFirst, lower.contains(f) { return first }
+        }
+        let cues: Set<String> = ["send", "to", "for", "with", "give", "show", "tell", "ping", "email", "remind", "update"]
+        for (k, w) in words.enumerated() where k > 0 && cues.contains(lower[k - 1]) {
+            let l = w.lowercased()
+            if let c = w.first, c.isUppercase, w.count > 2, l != mine, l != ownerFirst,
+               !stopWords.contains(l), !notNames.contains(l), w != w.uppercased() {
+                return w
+            }
+        }
+        return nil
+    }
+
+    /// Capitalised words that aren't people.
+    static let stopWords: Set<String> = ["the", "this", "that", "these", "those", "jira", "teams", "slack", "outlook",
+        "confluence", "gitlab", "github", "grafana", "monday", "tuesday", "wednesday", "thursday", "friday",
+        "saturday", "sunday", "january", "february", "march", "april", "may", "june", "july", "august", "september",
+        "october", "november", "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct",
+        "nov", "dec", "today", "tomorrow", "next", "everyone", "all", "leadership", "customer", "client"]
+
+    /// Whether the item would clear an open question or risk from its own meeting.
+    static func clears(_ text: String, record: MeetingRecord?) -> String? {
+        guard let r = record else { return nil }
+        if r.openQuestions.contains(where: { ActionLearning.similarity($0, text) >= 0.3 }) { return "an open question" }
+        if r.risks.contains(where: { ActionLearning.similarity($0, text) >= 0.3 }) { return "a risk" }
+        return nil
+    }
+
+    /// Builds the inputs for every open action shown as an action (not Maybe, not dismissed, not done).
+    @MainActor
+    static func inputs(store: MeetingStore, mineOnly: Bool) -> [(input: RankInput, meeting: Meeting, item: ActionItem)] {
+        let learned = ActionLearning.examples
+        let people = store.people.map(\.name)
+        let me = AppSettings.userName
+        var notNames = Set<String>()
+        for p in store.projects { notNames.insert(p.name.lowercased()); for a in p.aliases { notNames.insert(a.lowercased()) } }
+        for t in store.glossary { notNames.insert(t.term.lowercased()) }
+        var seenIDs = Set<UUID>()
+        let open = store.keptMeetings.flatMap { m in (m.actions ?? []).map { (meeting: m, item: $0) } }
+            .filter { !$0.item.done && !$0.item.isDismissed && !ActionLearning.showsAsMaybe($0.item, examples: learned) }
+            .filter { !mineOnly || $0.item.mine == true }
+            .filter { seenIDs.insert($0.item.id).inserted } // a duplicated meeting file must not crash (Fable #11)
+        // Word sets built once, for "heard in N meetings" (Fable #15, #16).
+        func words(_ s: String) -> Set<String> {
+            Set(s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count > 3 })
+        }
+        let sets = open.map { (meeting: $0.meeting.id, words: words($0.item.text)) }
+        return open.enumerated().map { k, p -> (input: RankInput, meeting: Meeting, item: ActionItem) in
+            var worst: ProjectStatus?
+            for name in p.item.projects(in: p.meeting) {
+                guard let page = store.project(named: name), page.level == .atRisk || page.level == .offTrack else { continue }
+                if worst == nil || page.level == .offTrack { worst = page }
+            }
+            let mine = sets[k].words
+            var meetings = Set<UUID>()
+            if !mine.isEmpty {
+                for o in sets where !o.words.isEmpty {
+                    let sim = Double(o.words.intersection(mine).count) / Double(o.words.union(mine).count)
+                    if sim >= 0.5 { meetings.insert(o.meeting) }
+                }
+            }
+            let input = RankInput(
+                id: p.item.id, text: p.item.text,
+                due: ActionDue.date(from: p.item.due, meetingDate: p.meeting.startedAt),
+                size: ActionSize(words: p.item.size) ?? ActionSize.guess(p.item.text),
+                meetingDate: p.meeting.startedAt,
+                waitingOn: waitingOn(p.item.text, people: people, me: me, owner: p.item.owner, notNames: notNames),
+                clears: clears(p.item.text, record: p.meeting.record),
+                atRiskProject: worst?.name, offTrack: worst?.level == .offTrack,
+                heardIn: max(meetings.count, 1))
+            return (input, p.meeting, p.item)
+        }
+    }
+}
+
+/// "This or that": the user's order built from two-at-a-time picks. Starts from the current order and walks each
+/// item up past the ones the user says matter less, so a good order takes about one pick per item. Never makes a
+/// tie: "About the same" asks again in other words; Skip keeps the current order for that pair. From 0.8.4.
+struct PairwiseSort: Equatable {
+    private(set) var order: [UUID]
+    /// The item being placed and the one it's being compared with (just above it).
+    private(set) var index: Int
+    private(set) var position: Int
+    private(set) var picks = 0
+    /// After "About the same", the same pair is asked again in other words.
+    private(set) var askingAgain = false
+    private var history: [PairwiseSort] = []
+
+    init(order: [UUID]) {
+        self.order = order
+        index = 1
+        position = 1
+    }
+
+    var isDone: Bool { index >= order.count }
+
+    /// The pair to show: the item being placed, and the one just above where it sits now.
+    var pair: (upper: UUID, lower: UUID)? {
+        guard !isDone, position > 0 else { return nil }
+        return (order[position - 1], order[position])
+    }
+
+    /// About one pick per item when the order is already close.
+    var estimate: Int { max(order.count - 1, 1) }
+
+    private mutating func remember() {
+        var copy = self
+        copy.history = []
+        history.append(copy)
+    }
+
+    /// The user picked the item that matters more.
+    mutating func pick(_ winner: UUID) {
+        guard let p = pair else { return }
+        remember()
+        picks += 1
+        askingAgain = false
+        if winner == p.lower {
+            order.swapAt(position - 1, position)
+            position -= 1
+            if position == 0 { advance() }
+        } else {
+            advance()
+        }
+    }
+
+    /// "About the same": no tie is ever kept, so the same pair comes back with a sharper question.
+    mutating func aboutTheSame() {
+        remember()
+        askingAgain = true
+    }
+
+    /// Skip: keep the current order for this pair and move to the next item.
+    mutating func skip() {
+        remember()
+        askingAgain = false
+        advance()
+    }
+
+    mutating func undoLast() {
+        guard let last = history.popLast() else { return }
+        let rest = history
+        self = last
+        history = rest
+    }
+
+    var canUndo: Bool { !history.isEmpty }
+
+    private mutating func advance() {
+        index += 1
+        position = index
+    }
+}

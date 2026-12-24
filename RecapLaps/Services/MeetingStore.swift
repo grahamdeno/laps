@@ -1,0 +1,1196 @@
+import Foundation
+
+/// Meetings, the glossary and the people list, as JSON files: in Application Support/Meetings, or in the user's
+/// private iCloud container when sync is on (see CloudSync). A damaged file is skipped, never deleted.
+@MainActor
+final class MeetingStore: ObservableObject {
+    @Published private(set) var meetings: [Meeting] = []
+    @Published private(set) var glossary: [GlossaryTerm] = []
+    @Published private(set) var people: [Person] = []
+    /// Short names for long calendar titles (0.8.2): key(calendar title) -> the user's name for the series.
+    @Published private(set) var seriesNames: [String: String] = [:]
+    /// The user's order for open actions: list, payoff and effort (0.8.4, ranking.json).
+    @Published private(set) var ranking = RankFile()
+    /// Discussions with the meetings, newest first (0.8.5, discussions.json).
+    @Published private(set) var discussions: [Discussion] = []
+    /// The user's Jira, from their export, with the changes they've made in the app (0.9, jira.json).
+    @Published private(set) var jira = JiraBook()
+    private var jiraReadable = true
+    /// discussions.json exists but couldn't be read (mid-sync or damaged): never written over until it reads (Fable).
+    private var discussionsReadable = true
+    /// Discussions saved while the file was still in iCloud, merged back after the next load (Fable).
+    private var unsavedDiscussions: [Discussion] = []
+    /// A very short recording just put aside when it ended (0.8.1); Home offers Undo.
+    @Published var recentlyPutAside: UUID?
+    /// Project status pages (0.8).
+    @Published private(set) var projects: [ProjectStatus] = [] {
+        didSet { Self.publishAliases(projects) }
+    }
+
+    /// Tells the library which names fold into which page, so Home's project list shrinks after a merge (0.8.2).
+    nonisolated static func publishAliases(_ pages: [ProjectStatus]) {
+        var map: [String: String] = [:]
+        for p in pages { for a in p.aliases { map[MeetingLibrary.key(a)] = p.name } }
+        MeetingLibrary.aliases = map
+        MeetingLibrary.notProjects = Set(UserDefaults.standard.stringArray(forKey: notProjectsKey) ?? [])
+    }
+    nonisolated static let notProjectsKey = "notProjects"
+    /// False until projects.json is read, so nothing writes the file over pages not yet loaded.
+    private var projectsLoaded = false
+    /// Meetings deleted for good before the projects were loaded; forgotten once they are.
+    private var pendingForget: [UUID] = []
+    /// Pages to carry over from a previous folder once this folder's projects.json can be read.
+    private var pendingCarry: [ProjectStatus] = []
+    /// Pages deleted on this device, so the merge with the file doesn't bring them back.
+    private var deletedProjectIDs: Set<String> = []
+    /// False while projects.json exists but can't be read yet: status updates wait (Fable re-check #3).
+    var projectsReady: Bool { projectsLoaded }
+
+    /// Deleted meetings stay this long in Recently Deleted.
+    static let keepDeletedFor: TimeInterval = 30 * 24 * 3600
+
+    private(set) var directory: URL
+
+    nonisolated static func defaultDirectory() -> URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("Meetings", isDirectory: true)
+    }
+
+    init(directory: URL = MeetingStore.defaultDirectory()) {
+        self.directory = directory
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        PhotoStore.attachments = directory.appendingPathComponent("Attachments", isDirectory: true)
+        load()
+        // A copy from an earlier folder switch that waited on iCloud downloads (data review 0.9.2 #4).
+        if let from = UserDefaults.standard.string(forKey: Self.attachmentsPendingKey) {
+            let to = self.directory
+            Self.attachmentQueue.async { MeetingStore.copyAttachments(from: URL(fileURLWithPath: from, isDirectory: true), to: to) }
+        }
+    }
+    nonisolated static let attachmentsPendingKey = "attachmentsPendingFrom"
+    /// One copy at a time, off the main thread; a coordinated read may wait on an iCloud download (Fable review).
+    nonisolated static let attachmentQueue = DispatchQueue(label: "recaplaps.attachments", qos: .utility)
+
+    private var glossaryURL: URL { directory.appendingPathComponent("glossary.json") }
+    private var peopleURL: URL { directory.appendingPathComponent("people.json") }
+    private var projectsURL: URL { directory.appendingPathComponent("projects.json") }
+    private var seriesURL: URL { directory.appendingPathComponent("series.json") }
+    private var rankingURL: URL { directory.appendingPathComponent("ranking.json") }
+    private var discussionsURL: URL { directory.appendingPathComponent("discussions.json") }
+    private var jiraURL: URL { directory.appendingPathComponent("jira.json") }
+
+    private func url(for id: UUID) -> URL {
+        directory.appendingPathComponent("meeting-\(id.uuidString).json")
+    }
+
+    static let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        return e
+    }()
+
+    static let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+
+    func load() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        var loaded: [Meeting] = []
+        // iCloud keeps files it hasn't downloaded yet as ".name.icloud" placeholders: ask for them, show them later.
+        for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
+            var name = String(file.lastPathComponent.dropFirst())
+            name.removeLast(".icloud".count)
+            try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
+        }
+        for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: file),
+                  let m = try? Self.decoder.decode(Meeting.self, from: data)
+            else { continue } // damaged: skip, keep the file
+            loaded.append(m)
+        }
+        meetings = loaded.sorted { $0.startedAt > $1.startedAt }
+        purgeExpired()
+        reconcileAttachments(folderFiles: files)
+        // Photos still in the old place move beside the meetings in the background (data review 0.9.2 #8).
+        if let dir = PhotoStore.attachments {
+            let photoIDs = meetings.flatMap { $0.laps.flatMap { ($0.photos ?? []).map(\.id) } }
+            Task.detached(priority: .utility) { PhotoStore.moveLegacy(photoIDs, to: dir) }
+        }
+        if let data = try? Data(contentsOf: peopleURL),
+           let list = try? Self.decoder.decode([Person].self, from: data) {
+            people = list
+        }
+        if let data = try? Data(contentsOf: glossaryURL),
+           let terms = try? Self.decoder.decode([GlossaryTerm].self, from: data) {
+            glossary = terms
+        }
+        if let data = try? Data(contentsOf: seriesURL),
+           let map = try? Self.decoder.decode([String: String].self, from: data) {
+            seriesNames = map
+        }
+        if let data = try? Data(contentsOf: rankingURL),
+           let r = try? Self.decoder.decode(RankFile.self, from: data) {
+            ranking = r
+        }
+        // Discussions: each read on its own, so one damaged entry doesn't lose the rest (0.8.5).
+        let discussionFile = FileManager.default.fileExists(atPath: discussionsURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".discussions.json.icloud").path)
+        if let data = try? Data(contentsOf: discussionsURL),
+           let list = try? Self.decoder.decode([Lossy<Discussion>].self, from: data) {
+            discussions = list.compactMap(\.value).sorted { $0.updatedAt > $1.updatedAt }
+            discussionsReadable = true
+        } else {
+            discussionsReadable = !discussionFile
+        }
+        let jiraFile = FileManager.default.fileExists(atPath: jiraURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".jira.json.icloud").path)
+        if let data = try? Data(contentsOf: jiraURL), let b = try? Self.decoder.decode(JiraBook.self, from: data) {
+            jira = b
+            jiraReadable = true
+        } else {
+            jiraReadable = !jiraFile
+        }
+        if !unsavedDiscussions.isEmpty, discussionsReadable {
+            discussions = Self.mergeDiscussions(discussions, unsavedDiscussions)
+            unsavedDiscussions = []
+            writeDiscussions()
+        }
+        switch Self.readProjects(at: projectsURL, keepCopyIfDamaged: true) {
+        case .pages(let list):
+            projects = list
+            projectsLoaded = true
+            for id in pendingForget { forgetInProjects(id) }
+            pendingForget = []
+            // Pages from the old folder that couldn't be carried over while this file was unreadable (re-check #3).
+            for p in pendingCarry where (project(named: p.name)?.updatedAt ?? .distantPast) < p.updatedAt { saveProject(p) }
+            pendingCarry = []
+        case .notYetReadable:
+            // In iCloud but not downloaded, or unreadable right now: keep what we have and write nothing until a
+            // later load reads it (Fable review #1). CloudSync reloads when the file arrives.
+            try? FileManager.default.startDownloadingUbiquitousItem(at: projectsURL)
+        }
+        Self.removeOldDamagedCopies(in: directory)
+    }
+
+    enum ProjectsRead: Equatable {
+        /// Read (or no file yet: an empty list).
+        case pages([ProjectStatus])
+        /// The file exists, or iCloud has it, but it can't be read now. Nothing may be written over it.
+        case notYetReadable
+    }
+
+    /// Reads projects.json one page at a time. A page or line that can't be read is skipped; if anything was
+    /// skipped, the file is first copied to projects-damaged-<content hash>.json (one copy per content, so repeated
+    /// loads don't pile up copies), and the next save never loses it (data review, 0.8.1; Fable review #2, #3).
+    nonisolated static func readProjects(at url: URL, keepCopyIfDamaged: Bool = false) -> ProjectsRead {
+        let fm = FileManager.default
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+        guard fm.fileExists(atPath: url.path) else {
+            return fm.fileExists(atPath: placeholder.path) ? .notYetReadable : .pages([])
+        }
+        guard let data = try? Data(contentsOf: url) else { return .notYetReadable }
+        let pages = try? decoder.decode([Lossy<ProjectStatus>].self, from: data)
+        let kept = (pages ?? []).compactMap(\.value)
+        let skipped = pages == nil || kept.count < (pages?.count ?? 0) || linesSkipped(raw: data, kept: kept)
+        let copy = url.deletingLastPathComponent().appendingPathComponent("projects-damaged-\(contentHash(data)).json")
+        if keepCopyIfDamaged, skipped, !fm.fileExists(atPath: copy.path) {
+            try? fm.copyItem(at: url, to: copy)
+            // A copy keeps its source's date; date it now so the 30-day cleanup counts from the copy (Fable re-check #2).
+            try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: copy.path)
+        }
+        // A file nothing could be read from is treated as empty only once a copy of it is safely kept.
+        if pages == nil { return fm.fileExists(atPath: copy.path) ? .pages([]) : .notYetReadable }
+        return .pages(kept)
+    }
+
+    /// True when a page lost an item or proposal it couldn't read (an unknown kind or action).
+    nonisolated static func linesSkipped(raw: Data, kept: [ProjectStatus]) -> Bool {
+        guard let list = (try? JSONSerialization.jsonObject(with: raw)) as? [[String: Any]] else { return false }
+        for page in list {
+            guard let name = page["name"] as? String, let k = kept.first(where: { $0.name == name }) else { continue }
+            if ((page["items"] as? [Any])?.count ?? 0) > k.items.count { return true }
+            if ((page["proposals"] as? [Any])?.count ?? 0) > k.proposals.count { return true }
+        }
+        return false
+    }
+
+    /// A short stable name for a file's content (FNV-1a, 64-bit).
+    nonisolated static func contentHash(_ data: Data) -> String {
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in data { h ^= UInt64(b); h = h &* 0x100000001b3 }
+        return String(h, radix: 16)
+    }
+
+    /// Damaged copies older than 30 days are removed, so old quotes don't stay forever (Fable review #5).
+    nonisolated static func removeOldDamagedCopies(in dir: URL, now: Date = Date()) {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for f in files where f.lastPathComponent.hasPrefix("projects-damaged-") {
+            let d = (try? f.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? now
+            if now.timeIntervalSince(d) > keepDeletedFor { try? fm.removeItem(at: f) }
+        }
+    }
+
+    /// Switches to another folder (iCloud on or off), first copying in any file that is missing there or older
+    /// there, and merging the glossary and people lists. Nothing is deleted from either folder.
+    func use(_ newDirectory: URL) {
+        guard newDirectory.standardizedFileURL != directory.standardizedFileURL else { return }
+        try? FileManager.default.createDirectory(at: newDirectory, withIntermediateDirectories: true)
+        let oldGlossary = glossary, oldPeople = people, oldProjects = projects, oldSeries = seriesNames
+        let oldRanking = ranking
+        let oldDiscussions = discussions
+        let oldJira = jira
+        Self.copyNewer(from: directory, to: newDirectory)
+        // Off the main thread: there can be many photos (Fable 0.9.2 #15).
+        let from = directory, to = newDirectory
+        Self.attachmentQueue.async { MeetingStore.copyAttachments(from: from, to: to) }
+        // Switch only if every meeting made it across; otherwise stay where the meetings are.
+        guard Self.hasAllMeetings(of: directory, in: newDirectory) else { return }
+        directory = newDirectory
+        PhotoStore.attachments = newDirectory.appendingPathComponent("Attachments", isDirectory: true)
+        ranking = RankFile() // so the comparison below sees what the new folder holds (Fable #2)
+        discussions = []
+        discussionsReadable = true
+        jira = JiraBook()
+        jiraReadable = true
+        load()
+        if !oldGlossary.isEmpty { importTerms(oldGlossary) }
+        if !oldPeople.isEmpty { importPeople(oldPeople) }
+        // Keep the newer copy of each project page; never drop one.
+        if !oldSeries.isEmpty {
+            seriesNames.merge(oldSeries) { mine, _ in mine }
+            writeSeries()
+        }
+        // The newer ranking wins (0.8.4).
+        if oldRanking.updatedAt > ranking.updatedAt {
+            ranking = oldRanking
+            if !rankingIsPlaceholder { writeRanking() }
+        }
+        // Jira: the copy imported more recently wins; a folder with none takes the old one (0.9).
+        if !oldJira.isEmpty || !oldJira.changes.isEmpty,
+           jira.isEmpty || (oldJira.importedAt ?? .distantPast) > (jira.importedAt ?? .distantPast) {
+            jira = oldJira
+            writeJira()
+        }
+        // Discussions: the newer copy of each, none dropped (0.8.5).
+        let merged = Self.mergeDiscussions(discussions, oldDiscussions)
+        if merged != discussions {
+            discussions = merged
+            writeDiscussions()
+        }
+        if projectsLoaded {
+            for p in oldProjects where (project(named: p.name)?.updatedAt ?? .distantPast) < p.updatedAt { saveProject(p) }
+        } else {
+            pendingCarry = oldProjects
+        }
+    }
+
+    /// Whether every meeting file in `source` also exists in `target` (or is on its way there from iCloud).
+    nonisolated static func hasAllMeetings(of source: URL, in target: URL) -> Bool {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(atPath: source.path)) ?? []
+        return files.filter { $0.hasPrefix("meeting-") && $0.hasSuffix(".json") }.allSatisfy { name in
+            fm.fileExists(atPath: target.appendingPathComponent(name).path)
+                || fm.fileExists(atPath: target.appendingPathComponent(".\(name).icloud").path)
+        }
+    }
+
+    /// Photos and files beside the meetings (0.9.2): any missing at the target are copied; nothing is deleted.
+    /// Ones still in iCloud (".name.icloud" placeholders) are asked for and copied on a later switch.
+    nonisolated static func copyAttachments(from source: URL, to target: URL) {
+        let fm = FileManager.default
+        let src = source.appendingPathComponent("Attachments", isDirectory: true)
+        let dst = target.appendingPathComponent("Attachments", isDirectory: true)
+        guard src.standardizedFileURL != dst.standardizedFileURL else {
+            if UserDefaults.standard.string(forKey: attachmentsPendingKey) == source.path {
+                UserDefaults.standard.removeObject(forKey: attachmentsPendingKey)
+            }
+            return
+        }
+        try? fm.createDirectory(at: dst, withIntermediateDirectories: true)
+        var left = 0
+        for file in (try? fm.contentsOfDirectory(at: src, includingPropertiesForKeys: nil)) ?? [] {
+            var name = file.lastPathComponent
+            let placeholder = name.hasPrefix(".")
+            if placeholder {
+                guard name.hasSuffix(".icloud") else { continue }
+                name = String(name.dropFirst().dropLast(".icloud".count))
+            }
+            let to = dst.appendingPathComponent(name)
+            guard !fm.fileExists(atPath: to.path), !fm.fileExists(atPath: dst.appendingPathComponent(".\(name).icloud").path) else { continue }
+            // A coordinated read downloads a file still in iCloud and waits for it (data review 0.9.2 #4).
+            var error: NSError?
+            var copied = false
+            NSFileCoordinator().coordinate(readingItemAt: src.appendingPathComponent(name), options: [], error: &error) { u in
+                copied = (try? fm.copyItem(at: u, to: to)) != nil
+            }
+            if !copied { left += 1 }
+        }
+        // Anything that couldn't come across is tried again at the next launch, until nothing is left.
+        if left > 0 { UserDefaults.standard.set(source.path, forKey: attachmentsPendingKey) }
+        else if UserDefaults.standard.string(forKey: attachmentsPendingKey) == source.path {
+            UserDefaults.standard.removeObject(forKey: attachmentsPendingKey)
+        }
+    }
+
+    /// Puts a file back on its meeting when an older version saved the meeting without it: only when the meeting's
+    /// file was saved well after the file was added and still lacks it, so a device holding an older copy of the
+    /// meeting never writes it over a newer one. Nothing is ever deleted here: a file whose meeting isn't found may
+    /// belong to a meeting not downloaded or not readable yet (Fable review). Skipped while any meeting is still
+    /// only an iCloud placeholder (data review 0.9.2 #1).
+    private func reconcileAttachments(folderFiles: [URL]) {
+        guard !folderFiles.contains(where: { $0.lastPathComponent.hasPrefix(".meeting-") && $0.pathExtension == "icloud" }) else { return }
+        let dir = directory.appendingPathComponent("Attachments", isDirectory: true)
+        let notes = AttachmentMeta.all(in: dir)
+        guard !notes.isEmpty else { return }
+        let ids = Set(meetings.map(\.id))
+        for (id, note) in notes {
+            if ids.contains(note.meeting) {
+                let saved = (try? url(for: note.meeting).resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+                guard note.kind != "photo", var m = meeting(note.meeting), !(m.files ?? []).contains(where: { $0.id == id }),
+                      let saved, saved > note.addedAt.addingTimeInterval(600),
+                      FileManager.default.fileExists(atPath: dir.appendingPathComponent("\(id.uuidString).\(note.ext)").path) else { continue }
+                var f = MeetingFile(id: id, name: note.name ?? "File", kind: MeetingFile.Kind(rawValue: note.kind) ?? .other,
+                                    addedAt: note.addedAt, seen: true)
+                f.fileExt = note.ext
+                m.files = ((m.files ?? []) + [f]).sorted { $0.addedAt < $1.addedAt }
+                save(m)
+            }
+        }
+    }
+
+    nonisolated static func copyNewer(from source: URL, to target: URL) {
+        let fm = FileManager.default
+        let files = (try? fm.contentsOfDirectory(at: source, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
+            let dest = target.appendingPathComponent(file.lastPathComponent)
+            let srcDate = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if fm.fileExists(atPath: dest.path) {
+                let destDate = (try? dest.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+                guard srcDate > destDate else { continue }
+                try? fm.removeItem(at: dest)
+            }
+            try? fm.copyItem(at: file, to: dest)
+        }
+    }
+
+    func save(_ meeting: Meeting) {
+        if let data = try? Self.encoder.encode(meeting) {
+            try? data.write(to: url(for: meeting.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+        if let i = meetings.firstIndex(where: { $0.id == meeting.id }) {
+            meetings[i] = meeting
+        } else {
+            meetings.insert(meeting, at: 0)
+        }
+        meetings.sort { $0.startedAt > $1.startedAt }
+    }
+
+    func delete(_ id: UUID) {
+        // Its photos go too (Fable review #9: they were kept on the device after a meeting was deleted for good).
+        for p in meeting(id)?.laps.flatMap({ $0.photos ?? [] }) ?? [] { PhotoStore.delete(p.id) }
+        for f in meeting(id)?.files ?? [] { FileStore.delete(f.id, ext: f.ext) }
+        try? FileManager.default.removeItem(at: url(for: id))
+        meetings.removeAll { $0.id == id }
+        if projectsLoaded { forgetInProjects(id) } else { pendingForget.append(id) }
+    }
+
+    /// Takes a meeting's quotes and title out of every status page (it was deleted for good).
+    private func forgetInProjects(_ id: UUID) {
+        for p in projects where p.meetingIDs.contains(id) || p.proposals.contains(where: { $0.meetingID == id }) {
+            saveProject(StatusBook.forget(id, in: p))
+        }
+    }
+
+    func meeting(_ id: UUID) -> Meeting? {
+        meetings.first { $0.id == id }
+    }
+
+    // MARK: Lists, delete, archive
+
+    /// The main list: not deleted, not archived.
+    var activeMeetings: [Meeting] { meetings.filter { !$0.isDeleted && !$0.isArchived } }
+    var archivedMeetings: [Meeting] { meetings.filter { !$0.isDeleted && $0.isArchived } }
+    var deletedMeetings: [Meeting] {
+        meetings.filter(\.isDeleted).sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+    /// Everything not deleted, for search, Ask and action items.
+    var keptMeetings: [Meeting] { meetings.filter { !$0.isDeleted } }
+
+    /// Moves a meeting to Recently Deleted. Undo with `restore`.
+    func softDelete(_ id: UUID, at date: Date = Date()) {
+        guard var m = meeting(id) else { return }
+        m.deletedAt = date
+        save(m)
+    }
+
+    func restore(_ id: UUID) {
+        guard var m = meeting(id) else { return }
+        m.deletedAt = nil
+        save(m)
+    }
+
+    /// The most recent kept meeting with this name and a summary, for "Last time in …" on the home screen.
+    func lastMeeting(named title: String) -> Meeting? {
+        let t = title.lowercased()
+        return keptMeetings
+            .filter { $0.title.lowercased() == t && $0.summary != nil }
+            .max { $0.startedAt < $1.startedAt }
+    }
+
+    // MARK: Series names (0.8.2)
+
+    /// The user's short name for a calendar title, if they gave one.
+    func seriesName(forCalendarTitle title: String) -> String? {
+        seriesNames[MeetingLibrary.key(title)]
+    }
+
+    /// Renames a series: every meeting in it takes the new name (anything after " · " is kept), and later meetings
+    /// from the same calendar title start with it. Giving two series the same name joins them.
+    func renameSeries(_ old: String, to new: String) {
+        let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, MeetingLibrary.key(n) != MeetingLibrary.key(old) else { return }
+        // Undo puts back every title and the name list exactly as they were (0.8.3; a join can't be pulled apart
+        // any other way).
+        let titlesBefore = Dictionary(uniqueKeysWithValues: meetings.map { ($0.id, $0.title) })
+        let namesBefore = seriesNames
+        defer {
+            UndoCenter.shared.record("Renamed series to \(n)") { [weak self] in
+                guard let self else { return }
+                for m in self.meetings where titlesBefore[m.id] != nil && titlesBefore[m.id] != m.title {
+                    var back = m; back.title = titlesBefore[m.id]!; self.save(back)
+                }
+                self.seriesNames = namesBefore
+                self.writeSeries()
+            }
+        }
+        let oldKey = MeetingLibrary.key(old)
+        for m in meetings where MeetingLibrary.seriesName(m).map(MeetingLibrary.key) == oldKey {
+            var copy = m
+            let rest = m.title.components(separatedBy: " · ").dropFirst()
+            copy.title = ([n] + rest).joined(separator: " · ")
+            save(copy)
+        }
+        // Calendar titles that already pointed at the old name now point at the new one; the old name too.
+        for (k, v) in seriesNames where MeetingLibrary.key(v) == oldKey { seriesNames[k] = n }
+        seriesNames[oldKey] = n
+        seriesNames.removeValue(forKey: MeetingLibrary.key(n))
+        writeSeries()
+    }
+
+    // MARK: Discussions (0.8.5)
+
+    private var lookCache: (key: String, terms: [GlossaryTerm])?
+
+    /// Claude's terms heard in 3 or more meetings that the user hasn't confirmed (0.9.1). Worked out once per change.
+    var termsWorthALook: [GlossaryTerm] {
+        let kept = keptMeetings
+        let key = "\(glossary.count)-\(glossary.filter(\.needsCheck).map(\.id).joined(separator: ","))-\(kept.count)-\(kept.map { $0.laps.count }.reduce(0, +))"
+        if let c = lookCache, c.key == key { return c.terms }
+        let t = GlossaryFocus.worthALook(glossary, meetings: kept)
+        lookCache = (key, t)
+        return t
+    }
+
+    /// Discussions started from Ask, plus any action chat whose action no longer exists (a rewritten summary or a
+    /// deleted meeting), so it can still be read and deleted. Chats about a live action live with it. 0.9.1.
+    var askDiscussions: [Discussion] {
+        let live = Set(keptMeetings.flatMap { ($0.actions ?? []).map(\.id) })
+        return discussions.filter { d in d.actionID.map { !live.contains($0) } ?? true }
+    }
+
+    /// Adds or replaces a discussion; keeps the newest 200 Ask discussions and the newest 200 action chats, so one
+    /// never pushes out the other (Fable, 0.9.1).
+    func saveDiscussion(_ d: Discussion) {
+        var d = d
+        d.updatedAt = Date()
+        var list = discussions.filter { $0.id != d.id }
+        list.insert(d, at: 0)
+        let ask = list.filter { $0.actionID == nil }.prefix(200)
+        let chats = list.filter { $0.actionID != nil }.prefix(200)
+        discussions = (Array(ask) + Array(chats)).sorted { $0.updatedAt > $1.updatedAt }
+        writeDiscussions()
+    }
+
+    func deleteDiscussion(_ id: UUID) {
+        guard let d = discussions.first(where: { $0.id == id }) else { return }
+        discussions.removeAll { $0.id == id }
+        writeDiscussions()
+        UndoCenter.shared.record("Deleted a discussion") { [weak self] in
+            guard let self else { return }
+            self.discussions = Self.mergeDiscussions(self.discussions, [d])
+            self.writeDiscussions()
+        }
+    }
+
+    /// Both lists, the newer copy of each discussion, newest first.
+    nonisolated static func mergeDiscussions(_ a: [Discussion], _ b: [Discussion]) -> [Discussion] {
+        var byID: [UUID: Discussion] = [:]
+        for d in a + b {
+            if let have = byID[d.id], have.updatedAt >= d.updatedAt { continue }
+            byID[d.id] = d
+        }
+        return byID.values.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    private func writeDiscussions() {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".discussions.json.icloud").path)
+        guard discussionsReadable, !placeholder else {
+            // Keep what was saved, so the next load can merge it back in (nothing asked or paid for is lost).
+            unsavedDiscussions = Self.mergeDiscussions(unsavedDiscussions, discussions)
+            try? FileManager.default.startDownloadingUbiquitousItem(at: discussionsURL)
+            return
+        }
+        if let data = try? Self.encoder.encode(discussions) {
+            try? data.write(to: discussionsURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    // MARK: Jira (0.9)
+
+    /// Changes the Jira book and records how to put it back.
+    /// Whether Jira can be changed now: not while jira.json is still in iCloud or can't be read (a change then
+    /// would live only in memory and be lost at the next load). Fable, 0.9 review.
+    var jiraChangeable: Bool {
+        jiraReadable && !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".jira.json.icloud").path)
+    }
+
+    private func changeJira(_ label: String, _ change: (inout JiraBook) -> Void) {
+        guard jiraChangeable else {
+            try? FileManager.default.startDownloadingUbiquitousItem(at: jiraURL)
+            Platform.announce("Jira is still coming down from iCloud. Try again in a moment.")
+            return
+        }
+        let before = jira
+        var b = jira
+        change(&b)
+        guard b != before else { return }
+        jira = b
+        writeJira()
+        let after = b
+        // Undo puts back the whole book, so only while nothing has changed since (Recent changes can undo out of
+        // order; a later import or another device's change must not be rolled back with it). Fable, 0.9 review.
+        UndoCenter.shared.record(label) { [weak self] in
+            guard let self else { return }
+            guard self.jira == after else {
+                Platform.announce("Can't undo that: your Jira has changed since.")
+                return
+            }
+            self.jira = before
+            self.writeJira()
+        }
+    }
+
+    /// Puts each epic under one Initiative in one change (one Undo), and puts the advice off. From advice.
+    func jiraLinkAll(_ keys: [String], to parent: String, why: String, snooze: String?) {
+        guard jira.item(parent) != nil else { return }
+        changeJira("Linked \(keys.count) under \(parent)") { b in
+            for k in keys { Self.jiraSet(&b, k, ["Parent Link": parent], why: why) }
+            if let id = snooze, !b.snoozed.contains(id) { b.snoozed.append(id) }
+        }
+    }
+
+    private func writeJira() {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".jira.json.icloud").path)
+        guard jiraReadable, !placeholder else {
+            try? FileManager.default.startDownloadingUbiquitousItem(at: jiraURL)
+            return
+        }
+        if let data = try? Self.encoder.encode(jira) {
+            try? data.write(to: jiraURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// Takes in a Jira export. Returns what changed since the last one.
+    @discardableResult
+    func importJira(_ items: [JiraItem], source: String) -> JiraDiff {
+        var diff = JiraDiff()
+        changeJira("Imported \(source)") { diff = $0.take(items, source: source) }
+        return diff
+    }
+
+    /// Changes fields of an item ("Summary", "Description", "Component/s", "Acceptance Criteria", "Parent Link",
+    /// "Epic Link"). On an existing item each change goes to the change list; a proposed item just changes.
+    func jiraUpdate(_ key: String, _ fields: [String: String], why: String) throws {
+        guard jira.item(key) != nil else { throw JiraToolError.notFound(key) }
+        if let c = fields["Component/s"], !jira.components.isEmpty, !JiraBook.componentList(c).allSatisfy(jira.components.contains) {
+            throw JiraToolError.badComponent(jira.components)
+        }
+        for f in ["Parent Link", "Epic Link"] { if let p = fields[f], !p.isEmpty, jira.item(p) == nil { throw JiraToolError.notFound(p) } }
+        changeJira("Changed \(key)") { b in Self.jiraSet(&b, key, fields, why: why) }
+    }
+
+    /// One item's fields; on an existing item each change goes to the change list ("Now" stays what Jira has).
+    private static func jiraSet(_ b: inout JiraBook, _ key: String, _ fields: [String: String], why: String) {
+        guard let i = b.items.firstIndex(where: { $0.key == key }) else { return }
+        for (field, value) in fields.sorted(by: { $0.key < $1.key }) {
+            let item = b.items[i]
+            let from: String
+            switch field {
+            case "Summary": from = item.summary
+            case "Description": from = item.description
+            case "Component/s": from = item.components.joined(separator: ", ")
+            case "Acceptance Criteria": from = item.acceptance
+            case "Parent Link", "Epic Link": from = item.parent ?? ""
+            default: continue
+            }
+            guard from != value else { continue }
+            let earlier = b.changes.first { $0.kind == .update && $0.key == key && $0.field == field }
+            let change = JiraChange(kind: .update, key: key, field: field, from: earlier?.from ?? from, to: value, why: why)
+            JiraBook.apply(change, to: &b.items[i])
+            if !item.proposed {
+                b.changes.removeAll { $0.kind == .update && $0.key == key && $0.field == field }
+                if change.from != value { b.changes.append(change) }
+            }
+        }
+    }
+
+    /// Proposes a new item: shown as Proposed, goes to the import file.
+    @discardableResult
+    func jiraCreate(project: String, type: String, summary: String, description: String = "", component: String? = nil,
+                    parent: String? = nil, acceptance: String = "") throws -> String {
+        if let p = parent, jira.item(p) == nil { throw JiraToolError.notFound(p) }
+        var key = ""
+        changeJira("Proposed \(type.lowercased())") { b in
+            key = "NEW-\(b.nextNew)"
+            b.nextNew += 1
+            var it = JiraItem(key: key, summary: summary, type: type, status: "Proposed")
+            it.description = description
+            it.components = component.map { [$0] } ?? []
+            it.parent = parent
+            it.acceptance = acceptance
+            it.proposed = true
+            if it.isEpic { it.epicName = summary }
+            // A proposed key's project is the target project, not "NEW".
+            it.projectKey = project
+            b.items.append(it)
+            b.changes.append(JiraChange(kind: .create, key: key, field: project, to: summary))
+        }
+        return key
+    }
+
+    func jiraLink(_ from: String, _ relation: String, _ to: String) throws {
+        guard jira.item(from) != nil else { throw JiraToolError.notFound(from) }
+        guard jira.item(to) != nil else { throw JiraToolError.notFound(to) }
+        changeJira("Linked \(from)") { b in
+            if let i = b.items.firstIndex(where: { $0.key == from }) { b.items[i].links.append(JiraLink(relation: relation, key: to)) }
+            b.changes.append(JiraChange(kind: .link, key: from, field: "Issue link", to: "\(relation) \(to)"))
+        }
+    }
+
+    /// Takes a change off the list and puts the item back as it was.
+    func jiraUndoChange(_ id: UUID) {
+        changeJira("Took back a change") { b in
+            guard let c = b.changes.first(where: { $0.id == id }) else { return }
+            b.changes.removeAll { $0.id == id }
+            switch c.kind {
+            case .create:
+                // The proposal and every proposal under it, at any depth.
+                var gone: Set<String> = [c.key]
+                while true {
+                    let more = b.items.filter { $0.proposed && $0.parent.map(gone.contains) == true && !gone.contains($0.key) }.map(\.key)
+                    if more.isEmpty { break }
+                    gone.formUnion(more)
+                }
+                b.items.removeAll { gone.contains($0.key) }
+                b.changes.removeAll { gone.contains($0.key) }
+                // Existing items moved under it go back where they were.
+                for p in b.changes.filter({ $0.kind == .update && ["Parent Link", "Epic Link"].contains($0.field) && gone.contains($0.to) }) {
+                    b.changes.removeAll { $0.id == p.id }
+                    if let i = b.items.firstIndex(where: { $0.key == p.key }) {
+                        JiraBook.apply(JiraChange(kind: .update, key: p.key, field: p.field, to: p.from), to: &b.items[i])
+                    }
+                }
+                // And links to it.
+                for l in b.changes.filter({ $0.kind == .link && gone.contains(JiraBook.link(from: $0)?.key ?? "") }) {
+                    b.changes.removeAll { $0.id == l.id }
+                    if let i = b.items.firstIndex(where: { $0.key == l.key }), let link = JiraBook.link(from: l),
+                       let j = b.items[i].links.lastIndex(of: link) { b.items[i].links.remove(at: j) }
+                }
+            case .update:
+                if let i = b.items.firstIndex(where: { $0.key == c.key }) {
+                    JiraBook.apply(JiraChange(kind: .update, key: c.key, field: c.field, to: c.from), to: &b.items[i])
+                }
+            case .link:
+                if let i = b.items.firstIndex(where: { $0.key == c.key }), let link = JiraBook.link(from: c),
+                   let j = b.items[i].links.lastIndex(of: link) { b.items[i].links.remove(at: j) }
+            }
+        }
+    }
+
+    func jiraSnooze(_ id: String) { changeJira("Not now") { if !$0.snoozed.contains(id) { $0.snoozed.append(id) } } }
+
+    func jiraSetEmptyProjects(_ keys: [String]) {
+        changeJira("Changed Jira projects") { $0.emptyProjects = keys.map { $0.uppercased() }.filter { !$0.isEmpty } }
+    }
+
+    /// One Initiative, three outcome epics and a first story, all placeholders for the team to rename.
+    func jiraSkeleton(_ project: String) {
+        guard let ini = try? jiraCreate(project: project, type: "Initiative", summary: "[Team to name] \(project) first release",
+                                        description: "Placeholder for the team to rename and describe.") else { return }
+        for (n, t) in ["Set up the environment and access", "Deliver the first working version", "Run and support it"].enumerated() {
+            guard let e = try? jiraCreate(project: project, type: "Epic", summary: t, description: "Outcome epic; the team adds the detail.",
+                                          parent: ini) else { continue }
+            if n == 0 {
+                _ = try? jiraCreate(project: project, type: "Story", summary: "Agree who needs access, and to what", parent: e,
+                                    acceptance: "[ ] The people who need access, and the access each needs, are listed on the story.\n[ ] The environment's owner has agreed the list.")
+            }
+        }
+    }
+
+    // MARK: Inbox (0.8.5)
+
+    /// Marks Inbox items as decided (kept in ranking.json so iPad and Mac agree). Undoable.
+    func decide(_ ids: [UUID], label: String) {
+        changeRanking(label) { r in
+            for id in ids where !r.decided.contains(id) { r.decided.append(id) }
+            if r.decided.count > 2000 { r.decided.removeFirst(r.decided.count - 2000) }
+        }
+    }
+
+    /// Adds an action from a discussion to a meeting's actions, as the reader's own. Undoable.
+    func addAction(_ text: String, to meetingID: UUID) {
+        guard var m = meetings.first(where: { $0.id == meetingID }) else { return }
+        let item = ActionItem(id: UUID(), text: text, done: false, owner: "you", due: nil, mine: true, kind: "action")
+        m.actions = (m.actions ?? []) + [item]
+        save(m)
+        DueReminders.refresh(keptMeetings)
+        UndoCenter.shared.record("Added an action") { [weak self] in
+            guard let self, var back = self.meetings.first(where: { $0.id == meetingID }) else { return }
+            back.actions?.removeAll { $0.id == item.id }
+            self.save(back)
+        }
+    }
+
+    /// Adds a question to a project's "report can't say yet" list. Undoable.
+    func addQuestion(_ text: String, toProject name: String) {
+        guard let page = project(named: name) else { return }
+        var s = page
+        guard !s.gaps.contains(where: { MeetingTopics.key($0) == MeetingTopics.key(text) }) else { return }
+        s.gaps.append(text)
+        saveProject(s)
+        UndoCenter.shared.record("Added a question to \(page.name)") { [weak self] in self?.saveProject(page) }
+    }
+
+    /// Removes a question from a project's list (asked, or no longer needed). Undoable.
+    func removeQuestion(_ text: String, fromProject name: String) {
+        guard let page = project(named: name) else { return }
+        var s = page
+        s.gaps.removeAll { $0 == text }
+        saveProject(s)
+        UndoCenter.shared.record("Removed a question from \(page.name)") { [weak self] in self?.saveProject(page) }
+    }
+
+    // MARK: Ranking (0.8.4)
+
+    /// Changes the user's order. Every change can be undone; the file is only written once the user has ranked.
+    func changeRanking(_ label: String, _ change: (inout RankFile) -> Void) {
+        let before = ranking
+        var r = ranking
+        change(&r)
+        guard r != before else { return }
+        r.updatedAt = Date()
+        ranking = r
+        writeRanking()
+        let after = r
+        // Undo puts back only the axes this change touched and nothing changed since (Fable #12), so undoing an
+        // older entry from Recent changes doesn't wipe later ranking.
+        UndoCenter.shared.record(label) { [weak self] in
+            guard let self else { return }
+            var now = self.ranking
+            if after.list != before.list, now.list == after.list { now.list = before.list }
+            if after.payoff != before.payoff, now.payoff == after.payoff { now.payoff = before.payoff }
+            if after.effort != before.effort, now.effort == after.effort { now.effort = before.effort }
+            if after.decided != before.decided, now.decided == after.decided { now.decided = before.decided }
+            guard now != self.ranking else { return }
+            now.updatedAt = Date()
+            self.ranking = now
+            self.writeRanking()
+        }
+    }
+
+    /// ranking.json is in iCloud but not downloaded yet: don't write over it (Fable #14).
+    private var rankingIsPlaceholder: Bool {
+        FileManager.default.fileExists(atPath: directory.appendingPathComponent(".ranking.json.icloud").path)
+    }
+
+    private func writeRanking() {
+        guard !rankingIsPlaceholder else {
+            try? FileManager.default.startDownloadingUbiquitousItem(at: rankingURL)
+            return
+        }
+        if let data = try? Self.encoder.encode(ranking) {
+            try? data.write(to: rankingURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    private func writeSeries() {
+        if let data = try? Self.encoder.encode(seriesNames) {
+            try? data.write(to: seriesURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// Renames a meeting. An empty name puts back the default.
+    func rename(_ id: UUID, to title: String) {
+        guard var m = meeting(id) else { return }
+        let old = m.title
+        let t = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        m.title = t.isEmpty ? Meeting.defaultTitle(for: m.startedAt) : t
+        guard m.title != old else { return }
+        save(m)
+        UndoCenter.shared.record("Renamed to \(m.title)") { [weak self] in
+            guard var back = self?.meeting(id) else { return }
+            back.title = old
+            self?.save(back)
+        }
+    }
+
+    func setArchived(_ id: UUID, _ archived: Bool) {
+        guard var m = meeting(id) else { return }
+        m.archived = archived ? true : nil
+        save(m)
+        UndoCenter.shared.record(archived ? "Archived \(m.title)" : "Moved \(m.title) back") { [weak self] in
+            guard var back = self?.meeting(id) else { return }
+            back.archived = archived ? nil : true
+            self?.save(back)
+        }
+    }
+
+    /// Removes meetings deleted more than 30 days ago.
+    func purgeExpired(now: Date = Date()) {
+        for m in meetings {
+            if let d = m.deletedAt, now.timeIntervalSince(d) > Self.keepDeletedFor { delete(m.id) }
+        }
+    }
+
+    func setAction(meetingID: UUID, actionID: UUID, done: Bool) {
+        var unlearned = 0
+        updateAction(meetingID: meetingID, actionID: actionID, label: done ? "Marked done" : "Marked not done") { a in
+            // A Maybe that turned out real: forget lessons like it, so similar items show under Actions again.
+            if done, ActionLearning.showsAsMaybe(a) { unlearned = ActionLearning.unlearn(like: a.text); a.kind = "action" }
+            a.done = done
+        }
+        if unlearned > 0 { Platform.announce("Similar items will show under Actions again") }
+    }
+
+    /// Puts back an earlier summary (with its record and actions); the current one becomes an earlier version.
+    func restoreSummary(meetingID: UUID, version: UUID) {
+        guard var m = meeting(meetingID), let v = m.earlierSummaries?.first(where: { $0.id == version }) else { return }
+        var earlier = (m.earlierSummaries ?? []).filter { $0.id != version }
+        if let now = m.summary { earlier.append(SummaryVersion(writtenBefore: Date(), summary: now, record: m.record, actions: m.actions)) }
+        m.earlierSummaries = Array(earlier.suffix(5))
+        m.summary = v.summary
+        m.record = v.record
+        m.actions = v.actions
+        save(m)
+    }
+
+    /// Changes one action item and records how to put it back (0.8.3).
+    func updateAction(meetingID: UUID, actionID: UUID, label: String, _ change: (inout ActionItem) -> Void) {
+        guard var m = meeting(meetingID), var actions = m.actions,
+              let i = actions.firstIndex(where: { $0.id == actionID }) else { return }
+        let before = actions[i]
+        change(&actions[i])
+        guard actions[i] != before else { return }
+        m.actions = actions
+        save(m)
+        DueReminders.refresh(keptMeetings)
+        UndoCenter.shared.record(label) { [weak self] in
+            guard var back = self?.meeting(meetingID), var list = back.actions,
+                  let j = list.firstIndex(where: { $0.id == actionID }) else { return }
+            if before.dismissed == nil, list[j].dismissed == "discussion" { ActionLearning.remove(list[j].text) }
+            list[j] = before
+            back.actions = list
+            self?.save(back)
+        }
+    }
+
+    /// Not an action. Only "just discussion" teaches the sorting; nothing is ever hidden from Claude's list.
+    func dismissAction(meetingID: UUID, actionID: UUID, reason: String) {
+        var text = ""
+        updateAction(meetingID: meetingID, actionID: actionID, label: reason == "done" ? "Marked done" : "Not an action") { a in
+            text = a.text
+            if reason == "done" { a.done = true } else { a.dismissed = reason }
+        }
+        if reason == "discussion", !text.isEmpty { ActionLearning.learn(notAnAction: text) }
+    }
+
+    func tagSpeakers(meetingID: UUID, lapID: UUID, speakers: [String]) {
+        guard var m = meeting(meetingID), let i = m.laps.firstIndex(where: { $0.id == lapID }) else { return }
+        m.laps[i].speakers = speakers.isEmpty ? nil : speakers
+        save(m)
+    }
+
+    /// Meetings whose title, summary, briefs or transcript contain the words, most recent first.
+    func search(_ query: String) -> [Meeting] {
+        MeetingSearch.matches(keptMeetings, query: query)
+    }
+
+    /// Ended meetings with a summary, most recent first, for use as background. Archived ones count; deleted don't.
+    func pastMeetings(excluding id: UUID?, limit: Int) -> [Meeting] {
+        guard limit > 0 else { return [] }
+        return meetings
+            .filter { $0.id != id && !$0.isDeleted && $0.endedAt != nil && !($0.summary ?? "").isEmpty }
+            .sorted { $0.startedAt > $1.startedAt }
+            .prefix(limit)
+            .map { $0 }
+    }
+
+    // MARK: Glossary
+
+    /// A change the user made to the glossary, with Undo (0.8.3).
+    func changeGlossary(_ label: String, _ terms: [GlossaryTerm]) {
+        let before = glossary
+        setGlossary(terms)
+        UndoCenter.shared.record(label) { [weak self] in self?.setGlossary(before) }
+    }
+
+    /// A change the user made to the people list, with Undo (0.8.3).
+    func changePeople(_ label: String, _ list: [Person]) {
+        let before = people
+        setPeople(list)
+        UndoCenter.shared.record(label) { [weak self] in self?.setPeople(before) }
+    }
+
+    func setGlossary(_ terms: [GlossaryTerm]) {
+        glossary = Glossary.merged([], adding: terms)
+        if let data = try? Self.encoder.encode(glossary) {
+            try? data.write(to: glossaryURL, options: [.atomic])
+        }
+    }
+
+    /// Saves one term from the glossary screen, replacing the one it was edited from.
+    func saveTerm(_ term: GlossaryTerm, replacing original: GlossaryTerm?) {
+        var list = glossary.filter { $0.id != original?.id && $0.id != term.id }
+        list.append(term)
+        changeGlossary(original == nil ? "Added \(term.term)" : "Saved \(term.term)", list)
+    }
+
+    func addTerms(_ terms: [GlossaryTerm]) {
+        guard !terms.isEmpty else { return }
+        setGlossary(Glossary.merged(glossary, adding: terms))
+    }
+
+    // MARK: People
+
+    func setPeople(_ list: [Person]) {
+        var seen = Set<String>()
+        people = list.compactMap { p in
+            let name = p.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !seen.contains(name.lowercased()) else { return nil }
+            seen.insert(name.lowercased())
+            return Person(name: name, role: p.role.trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        if let data = try? Self.encoder.encode(people) {
+            try? data.write(to: peopleURL, options: [.atomic])
+        }
+    }
+
+    // MARK: Project status (0.8)
+
+    /// Each page once: the newer copy wins; pages only on disk are kept. Pages merged into another are not
+    /// brought back (their name is now an alias there).
+    nonisolated static func mergedPages(mine: [ProjectStatus], onDisk: [ProjectStatus]) -> [ProjectStatus] {
+        var out = mine
+        for d in onDisk {
+            if let i = out.firstIndex(where: { $0.id == d.id }) {
+                if d.updatedAt > out[i].updatedAt { out[i] = d }
+            } else if !out.contains(where: { $0.matches(d.name) }) {
+                out.append(d)
+            }
+        }
+        return out
+    }
+
+    func project(named name: String) -> ProjectStatus? {
+        projects.first { $0.matches(name) }
+    }
+
+    /// Saves one page. Every change marks the page as changed now, so a folder switch or another device keeps it.
+    func saveProject(_ page: ProjectStatus, touch: Bool = true) {
+        var p = page
+        if touch { p.updatedAt = max(Date(), p.updatedAt) }
+        if let i = projects.firstIndex(where: { $0.id == p.id }) { projects[i] = p } else { projects.append(p) }
+        writeProjects()
+    }
+
+    // MARK: Undo for page changes (0.8.2)
+
+    /// The pages as they were before the last merge, delete, confirm-all or rebuild, and what that change was.
+    @Published private(set) var pagesUndo: (label: String, pages: [ProjectStatus])?
+
+    func rememberPages(_ label: String) {
+        pagesUndo = (label, projects)
+        UndoCenter.shared.record(label) { [weak self] in self?.undoPages() }
+    }
+
+    func undoPages() {
+        guard let u = pagesUndo else { return }
+        // Names brought back by Undo count as projects again.
+        let back = Set(u.pages.map { MeetingLibrary.key($0.name) })
+        let names = Set(UserDefaults.standard.stringArray(forKey: Self.notProjectsKey) ?? []).subtracting(back)
+        UserDefaults.standard.set(Array(names), forKey: Self.notProjectsKey)
+        deletedProjectIDs = Set(projects.map(\.id)).subtracting(u.pages.map(\.id))
+        projects = u.pages.map { var p = $0; p.updatedAt = Date(); return p }
+        pagesUndo = nil
+        writeProjects()
+    }
+
+    /// Copies projects.json aside, then clears every page (Rebuild, 0.8.2). Returns the copy, for Undo.
+    @discardableResult
+    func resetProjects() -> URL? {
+        rememberPages("Rebuilt projects from scratch")
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyyMMdd-HHmmss"
+        let copy = directory.appendingPathComponent("projects-before-rebuild-\(f.string(from: Date())).json")
+        if let data = try? Self.encoder.encode(projects) { try? data.write(to: copy, options: .atomic) }
+        deletedProjectIDs.formUnion(projects.map(\.id))
+        projects = []
+        writeProjects()
+        return FileManager.default.fileExists(atPath: copy.path) ? copy : nil
+    }
+
+    /// Puts back pages saved by resetProjects or kept before a change (Undo).
+    func restoreProjects(from url: URL) {
+        guard let data = try? Data(contentsOf: url),
+              let pages = try? Self.decoder.decode([ProjectStatus].self, from: data) else { return }
+        deletedProjectIDs = []
+        projects = []
+        for var p in pages { p.updatedAt = Date(); projects.append(p) }
+        writeProjects()
+    }
+
+    /// Removes a status page the user doesn't want (a tool or topic listed as a project before 0.8.2). Its meetings
+    /// stay; a later summary naming it again would start a new page.
+    func deleteProject(_ name: String, remember: Bool = true) {
+        guard let p = project(named: name) else { return }
+        if remember {
+            rememberPages("Deleted the \(p.name) page")
+            // A page the user deletes isn't a project: it leaves Home's list too (this device; Undo brings it back).
+            var names = Set(UserDefaults.standard.stringArray(forKey: Self.notProjectsKey) ?? [])
+            names.insert(MeetingLibrary.key(p.name))
+            UserDefaults.standard.set(Array(names), forKey: Self.notProjectsKey)
+        }
+        projects.removeAll { $0.id == p.id }
+        deletedProjectIDs.insert(p.id)
+        writeProjects()
+    }
+
+    /// After summaries are rewritten: pages no meeting names any more and with nothing confirmed were made from a tool
+    /// or topic listed as a project; they go (0.8.2). Returns how many.
+    @discardableResult
+    func removeOrphanPages() -> Int {
+        let named = Set(keptMeetings.flatMap { MeetingLibrary.projects(of: $0) }.map(MeetingLibrary.key))
+        let orphans = projects.filter { p in
+            !([p.name] + p.aliases).contains { named.contains(MeetingLibrary.key($0)) } && !p.items.contains(where: \.confirmed)
+        }
+        if !orphans.isEmpty { rememberPages(orphans.count == 1 ? "Removed 1 page no meeting names" : "Removed \(orphans.count) pages no meeting names") }
+        for p in orphans { deleteProject(p.name, remember: false) }
+        return orphans.count
+    }
+
+    /// Folds one project's page into another: the other name becomes an alias, lines and meetings join. From 0.8.
+    func mergeProject(_ from: String, into to: String) {
+        guard var target = project(named: to), let source = project(named: from), source.id != target.id else { return }
+        rememberPages("Merged \(source.name) into \(target.name)")
+        target.aliases = Array(Set(target.aliases + [source.name] + source.aliases)).sorted()
+        target.items += source.items.filter { it in !target.items.contains { ProjectStatus.key($0.text) == ProjectStatus.key(it.text) } }
+        target.proposals += source.proposals
+        target.gaps = Array((target.gaps + source.gaps).prefix(3))
+        target.meetingIDs = Array(Set(target.meetingIDs + source.meetingIDs))
+        // The user's own words and choices come along (0.9.2, 0.9.3), and a status they set is never replaced.
+        target.position += source.position.filter { n in !target.position.contains { $0.id == n.id } }
+        target.gapStates += source.gapStates.filter { g in !target.gapStates.contains { $0.key == g.key } }
+        if source.updatedAt > target.updatedAt, target.levelSetByUser != true {
+            target.level = source.level; target.note = source.note; target.updatedAt = source.updatedAt
+            if source.levelSetByUser == true { target.levelSetByUser = true; target.levelReason = source.levelReason }
+        }
+        projects.removeAll { $0.id == source.id }
+        saveProject(target)
+    }
+
+    /// Writes the pages, first taking in any page another device saved more recently (iCloud brings the whole file,
+    /// so writing only what this device holds would drop the other device's changes). Data review, 0.8.1.
+    private func writeProjects() {
+        guard projectsLoaded else { return }
+        guard case .pages(let onDisk) = Self.readProjects(at: projectsURL) else { return }
+        projects = Self.mergedPages(mine: projects, onDisk: onDisk.filter { !deletedProjectIDs.contains($0.id) })
+        if let data = try? Self.encoder.encode(projects) {
+            try? data.write(to: projectsURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    /// Adds people; a pasted role replaces the old one for the same name.
+    func importPeople(_ list: [Person]) {
+        setPeople(list + people)
+    }
+
+    /// Adds pasted terms. A pasted meaning replaces an existing one for the same term.
+    func importTerms(_ terms: [GlossaryTerm]) {
+        guard !terms.isEmpty else { return }
+        setGlossary(Glossary.merged(terms, adding: glossary))
+    }
+}
+
+enum MeetingSearch {
+    /// Every word in the query must appear somewhere in the meeting (case-insensitive).
+    static func matches(_ meetings: [Meeting], query: String) -> [Meeting] {
+        let words = query.lowercased().split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        guard !words.isEmpty else { return [] }
+        return meetings.filter { m in
+            let hay = haystack(m)
+            return words.allSatisfy { hay.contains($0) }
+        }
+        .sorted { $0.startedAt > $1.startedAt }
+    }
+
+    static func haystack(_ m: Meeting) -> String {
+        var parts = [m.title, m.summary ?? ""]
+        for lap in m.laps { parts += [lap.brief ?? "", lap.transcript, (lap.speakers ?? []).joined(separator: " ")] }
+        for r in m.rebriefs { parts.append(r.text ?? "") }
+        for a in m.actions ?? [] { parts.append(a.text) }
+        return parts.joined(separator: " ").lowercased()
+    }
+}
+
+enum Glossary {
+    /// Reads pasted lines like "API: Application Programming Interface". Lines without a colon are skipped.
+    /// Splits on the first colon; bullets and bold marks are removed.
+    static func parse(_ text: String) -> [GlossaryTerm] {
+        var out: [GlossaryTerm] = []
+        for raw in text.components(separatedBy: .newlines) {
+            var line = raw.trimmingCharacters(in: .whitespaces)
+            while let first = line.first, "-*•".contains(first) {
+                line = String(line.dropFirst()).trimmingCharacters(in: .whitespaces)
+            }
+            line = line.replacingOccurrences(of: "**", with: "")
+            guard let colon = line.firstIndex(of: ":") else { continue }
+            let term = line[..<colon].trimmingCharacters(in: .whitespaces)
+            let meaning = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            guard !term.isEmpty, term.count <= 60, !meaning.isEmpty else { continue }
+            out.append(GlossaryTerm(term: term, meaning: meaning))
+        }
+        return merged([], adding: out)
+    }
+
+    /// Adds terms not already present (case-insensitive). Existing meanings win.
+    static func merged(_ existing: [GlossaryTerm], adding new: [GlossaryTerm]) -> [GlossaryTerm] {
+        var seen = Set<String>()
+        var out: [GlossaryTerm] = []
+        for t in existing + new {
+            let term = t.term.trimmingCharacters(in: .whitespacesAndNewlines)
+            let meaning = t.meaning.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !term.isEmpty, !seen.contains(term.lowercased()) else { continue }
+            seen.insert(term.lowercased())
+            var kept = t
+            kept.term = term
+            kept.meaning = meaning
+            out.append(kept)
+        }
+        return out
+    }
+}

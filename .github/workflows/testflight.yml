@@ -1,0 +1,235 @@
+# UPLOADS A BUILD TO TESTFLIGHT (internal testing only).
+# Runs only when a commit is pushed to the `testflight` branch.
+# Push there only on the product owner's "Test build [version] from [commit]" go.
+# Never adds external testers, never submits for Beta App Review or App Review.
+name: TestFlight
+
+on:
+  push:
+    branches: [testflight]
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  privacy-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard self-test
+        run: bash scripts/privacy-guard.sh --self-test
+      - name: Guard
+        run: bash scripts/privacy-guard.sh RecapLaps
+
+  upload:
+    needs: privacy-guard
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets are set
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then echo "Missing secret $v"; exit 1; fi
+          done
+
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode 26 is not installed on this runner image"; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+
+      - name: Build number
+        # 20000 + run_number * 10 + attempt: a re-run never reuses a build number, and numbers only go up. The base
+        # keeps numbers above every build already uploaded when the run count starts again in a new repository.
+        run: echo "BUILD_NUMBER=$(( 20000 + ${{ github.run_number }} * 10 + ${{ github.run_attempt }} ))" >> "$GITHUB_ENV"
+
+      - name: Write App Store Connect API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ]; then echo "Missing secret ASC_KEY_P8"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey.p8"
+
+      # Archive unsigned. Each CI machine is new, so development signing fails there.
+      # The export step signs for the App Store with Apple's cloud-managed distribution certificate.
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project RecapLaps.xcodeproj \
+            -scheme RecapLaps \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/RecapLaps.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee archive.log | grep -E '(error:|warning: .*signing|ARCHIVE)' || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+
+      # An unsigned archive carries no entitlements, and export signs with the ones it finds in the app.
+      # Sign it with a placeholder identity and the iCloud entitlements so export keeps them.
+      - name: Add entitlements
+        run: |
+          APP="$RUNNER_TEMP/RecapLaps.xcarchive/Products/Applications/RecapLaps.app"
+          # The Live Activity extension (0.7) is signed first, then the app around it.
+          for X in "$APP"/PlugIns/*.appex; do [ -d "$X" ] && codesign --force --sign - "$X"; done
+          codesign --force --sign - --entitlements RecapLaps/RecapLaps.entitlements "$APP"
+          codesign -d --entitlements - "$APP" | grep -q "iCloud.com.grahamdeno.recaplaps"
+
+      - name: Upload to TestFlight
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>testFlightInternalTestingOnly</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/RecapLaps.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+          grep -q "EXPORT SUCCEEDED" export.log
+          echo "Uploaded build $BUILD_NUMBER. Apple processing usually takes 10 to 30 minutes."
+
+      # Logs are not uploaded as artifacts: this repo is public and artifact files are not masked.
+      - name: Remove key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
+
+  # The Mac app, to the same App Store record (macOS platform). Runs beside the iPhone and iPad upload;
+  # if it fails, the iPhone and iPad build still uploads.
+  upload-mac:
+    needs: privacy-guard
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check secrets are set
+        run: |
+          for v in ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
+            if [ -z "${!v}" ]; then echo "Missing secret $v"; exit 1; fi
+          done
+
+      - name: Select Xcode 26
+        run: |
+          ls -d /Applications/Xcode*.app
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode 26 is not installed on this runner image"; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -version
+      - name: Install XcodeGen and generate project
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          xcodebuild -version
+
+      - name: Build number
+        # 20000 + run_number * 10 + attempt: a re-run never reuses a build number, and numbers only go up. The base
+        # keeps numbers above every build already uploaded when the run count starts again in a new repository.
+        run: echo "BUILD_NUMBER=$(( 20000 + ${{ github.run_number }} * 10 + ${{ github.run_attempt }} ))" >> "$GITHUB_ENV"
+
+      - name: Write App Store Connect API key
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ -z "$ASC_KEY_P8" ]; then echo "Missing secret ASC_KEY_P8"; exit 1; fi
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/keys/AuthKey.p8"
+
+      # Archive unsigned. Each CI machine is new, so development signing fails there.
+      # The export step signs for the App Store with Apple's cloud-managed distribution certificate.
+      - name: Archive
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project RecapLaps.xcodeproj \
+            -scheme RecapLapsMac \
+            -configuration Release \
+            -destination 'generic/platform=macOS' \
+            -archivePath "$RUNNER_TEMP/RecapLapsMac.xcarchive" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee archive.log | grep -E '(error:|warning: .*signing|ARCHIVE)' || true
+          grep -q "ARCHIVE SUCCEEDED" archive.log
+
+      # An unsigned archive carries no entitlements, and export signs with the ones it finds in the app.
+      # Sign it with a placeholder identity and the iCloud entitlements so export keeps them.
+      - name: Add entitlements
+        run: |
+          APP="$RUNNER_TEMP/RecapLapsMac.xcarchive/Products/Applications/Laps.app"
+          codesign --force --options runtime --sign - --entitlements RecapLapsMac/RecapLapsMac.entitlements "$APP"
+          codesign -d --entitlements - "$APP" | grep -q "iCloud.com.grahamdeno.recaplaps"
+
+      - name: Upload to TestFlight
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>testFlightInternalTestingOnly</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/RecapLapsMac.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+          grep -q "EXPORT SUCCEEDED" export.log
+          echo "Uploaded Mac build $BUILD_NUMBER. Apple processing usually takes 10 to 30 minutes."
+
+      - name: Remove key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"

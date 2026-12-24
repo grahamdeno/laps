@@ -1,0 +1,9 @@
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+build/
+.DS_Store
+xcodebuild.log
+RecapLaps/Info.plist
+RecapLaps/RecapLaps.entitlements
+RecapLapsMac/

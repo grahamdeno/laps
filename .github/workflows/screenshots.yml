@@ -1,0 +1,104 @@
+# Screenshots of every screen, in demo mode (sample meetings; no microphone, no Claude, no iCloud, no calendar),
+# on an iPhone and an iPad simulator, dark and light. Uploads the pictures as a GitHub artifact only:
+# nothing goes to TestFlight or the App Store, nothing is signed. The pictures are also committed to the `shots`
+# branch (never merged anywhere) so reviewers can read them with git.
+name: Screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [screenshots]
+
+permissions:
+  contents: write   # only to commit the pictures to the shots branch
+
+jobs:
+  shoot:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select Xcode 26
+        run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode 26 is not installed on this runner image"; exit 1; fi
+          sudo xcode-select -s "$XC/Contents/Developer"
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Pick simulators
+        id: sim
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          names = [d["name"] for rt in json.load(open("devices.json"))["devices"].values() for d in rt]
+          phone = next((n for n in names if n.startswith("iPhone") and "Pro" in n), next(n for n in names if n.startswith("iPhone")))
+          pad = next((n for n in names if n.startswith("iPad Pro")), next(n for n in names if n.startswith("iPad")))
+          print(f"phone={phone}")
+          print(f"pad={pad}")
+          PY
+          cat "$GITHUB_OUTPUT"
+      - name: iPhone screenshots
+        run: |
+          xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.phone }}" \
+            -resultBundlePath phone.xcresult CODE_SIGNING_ALLOWED=NO | tail -40 || true
+      - name: Boot the iPad simulator first (a cold start times out the UI test runner)
+        run: |
+          xcrun simctl boot "${{ steps.sim.outputs.pad }}" || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.pad }}" -b || true
+          sleep 20
+      - name: iPad screenshots
+        run: |
+          xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
+            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.pad }}" \
+            -resultBundlePath pad.xcresult CODE_SIGNING_ALLOWED=NO | tail -40 || true
+          if ! grep -q . <(xcrun xcresulttool get test-results summary --path pad.xcresult 2>/dev/null | grep -i '"passedTests" : [1-9]'); then
+            echo "Retrying the iPad run once"
+            rm -rf pad.xcresult
+            xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
+              -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.pad }}" \
+              -resultBundlePath pad.xcresult CODE_SIGNING_ALLOWED=NO | tail -20 || true
+          fi
+      - name: Export pictures
+        run: |
+          mkdir -p shots/iphone shots/ipad
+          xcrun xcresulttool export attachments --path phone.xcresult --output-path shots/iphone || true
+          xcrun xcresulttool export attachments --path pad.xcresult --output-path shots/ipad || true
+          ls -R shots | head -100
+      - name: Name the pictures
+        run: |
+          python3 - <<'PY'
+          import json, os, shutil
+          for dev in ["iphone", "ipad"]:
+              d = f"shots/{dev}"
+              if not os.path.exists(f"{d}/manifest.json"):
+                  continue
+              os.makedirs(f"out/{dev}", exist_ok=True)
+              for test in json.load(open(f"{d}/manifest.json")):
+                  for a in test.get("attachments", []):
+                      name = a["suggestedHumanReadableName"].split("_0_")[0] + ".png"
+                      shutil.copy(f"{d}/{a['exportedFileName']}", f"out/{dev}/{name}")
+          PY
+          ls -R out
+      - name: Commit pictures to the shots branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          SRC=$(git rev-parse --short HEAD)
+          if git fetch origin shots 2>/dev/null; then
+            git checkout -B shots origin/shots
+          else
+            git checkout --orphan shots
+            git rm -rq --cached . || true
+          fi
+          rm -rf iphone ipad
+          cp -r out/iphone out/ipad . 2>/dev/null || true
+          git add iphone ipad
+          git commit -qm "Screenshots of $SRC" && git push origin shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots

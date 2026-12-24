@@ -1,0 +1,442 @@
+import Foundation
+import CryptoKit
+
+/// Saves each meeting as a Google Doc in a "Laps" folder of the user's own Google Drive, so Claude's Google
+/// Drive connector can find meetings from any device. Ingest only: nothing here starts a chat or talks to Claude.
+/// Uses the narrowest Drive permission (drive.file): the app sees only files it created.
+/// The only other file allowed to use the network (privacy guard rule 2), and the only one allowed Google's hosts.
+@MainActor
+final class GoogleDrive: ObservableObject {
+    static let shared = GoogleDrive()
+
+    static let scope = "https://www.googleapis.com/auth/drive.file"
+    static let authURL = "https://accounts.google.com/o/oauth2/v2/auth"
+    static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
+    static let filesURL = "https://www.googleapis.com/drive/v3/files"
+    static let uploadURL = "https://www.googleapis.com/upload/drive/v3/files"
+    static let folderName = "Laps"
+    /// The folder name before 0.9.4. A folder made under it is still found and used.
+    static let earlierFolderName = "Recap Laps"
+    private static let refreshAccount = "google-refresh-token"
+    private static let onKey = "driveOn"
+    private static let transcriptKey = "driveTranscripts"
+
+    /// The OAuth client for iOS and macOS, set in project.yml. Empty means Drive isn't set up in this build.
+    static var clientID: String {
+        (Bundle.main.object(forInfoDictionaryKey: "GoogleClientID") as? String ?? "").trimmingCharacters(in: .whitespaces)
+    }
+    static var isConfigured: Bool { clientID.hasSuffix(".apps.googleusercontent.com") }
+    /// Google's reversed client ID is the sign-in return address.
+    static var callbackScheme: String {
+        clientID.split(separator: ".").reversed().joined(separator: ".")
+    }
+    static var redirectURI: String { "\(callbackScheme):/oauth2redirect" }
+
+    @Published private(set) var connected = Keychain.read(GoogleDrive.refreshAccount) != nil
+    @Published private(set) var lastSaved: Date?
+    @Published var problem: String?
+
+    static var isOn: Bool {
+        get { UserDefaults.standard.bool(forKey: onKey) }
+        set { UserDefaults.standard.set(newValue, forKey: onKey) }
+    }
+    /// Full transcripts in the Docs too (off by default: long, and they crowd search).
+    static var includeTranscripts: Bool {
+        get { UserDefaults.standard.bool(forKey: transcriptKey) }
+        set { UserDefaults.standard.set(newValue, forKey: transcriptKey) }
+    }
+
+    private var accessToken: String?
+    private var accessExpires = Date.distantPast
+    private var folderID: String?
+    private var verifier = ""
+
+    // MARK: Sign-in (PKCE, no client secret)
+
+    /// The Google sign-in page to open with the system's web sign-in sheet.
+    func signInURL() -> URL? {
+        guard Self.isConfigured else { return nil }
+        verifier = Self.randomVerifier()
+        var c = URLComponents(string: Self.authURL)!
+        c.queryItems = [
+            .init(name: "client_id", value: Self.clientID),
+            .init(name: "redirect_uri", value: Self.redirectURI),
+            .init(name: "response_type", value: "code"),
+            .init(name: "scope", value: Self.scope),
+            .init(name: "code_challenge", value: Self.challenge(for: verifier)),
+            .init(name: "code_challenge_method", value: "S256"),
+            .init(name: "access_type", value: "offline"),
+            .init(name: "prompt", value: "consent"),
+        ]
+        return c.url
+    }
+
+    /// Finishes sign-in with the address Google returned to.
+    func finishSignIn(callback: URL) async {
+        guard let code = URLComponents(url: callback, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "code" })?.value else {
+            problem = "Google sign-in didn't finish."
+            return
+        }
+        do {
+            let t = try await token(["code": code, "code_verifier": verifier, "grant_type": "authorization_code",
+                                     "redirect_uri": Self.redirectURI])
+            guard let refresh = t.refresh_token else { throw DriveError.noRefresh }
+            Keychain.save(refresh, account: Self.refreshAccount)
+            accessToken = t.access_token
+            accessExpires = Date().addingTimeInterval(Double(t.expires_in ?? 3000) - 60)
+            connected = true
+            Self.isOn = true
+            problem = nil
+        } catch {
+            problem = "Google sign-in didn't finish. Try again."
+        }
+    }
+
+    func disconnect() {
+        Keychain.delete(Self.refreshAccount)
+        accessToken = nil
+        folderID = nil
+        connected = false
+        Self.isOn = false
+    }
+
+    // MARK: Saving meetings
+
+    /// After a meeting's summary is written: save it to Drive if that's on. Failures show in Settings, never block.
+    func exportIfOn(_ meeting: Meeting, store: MeetingStore) {
+        guard Self.isOn, connected, meeting.summary != nil else { return }
+        let glossary = store.glossary
+        let followUps = Self.followUps(meeting, store.discussions)
+        Task { await save(meeting, glossary: glossary, followUps: followUps) }
+    }
+
+    /// Chats and discussions about one meeting (an action's chat, or Discuss this meeting), for its Doc. 0.9.1.
+    nonisolated static func followUps(_ m: Meeting, _ all: [Discussion]) -> [Discussion] {
+        all.filter { $0.scopeValue == .meeting(m.id) && $0.turns.contains { $0.answer != nil } }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Discussions that aren't about one meeting, kept together in one "Laps discussions" Doc. 0.9.1.
+    func saveDiscussionsIfOn(_ store: MeetingStore) {
+        guard Self.isOn, connected else { return }
+        let list = store.askDiscussions.filter { d in
+            if case .meeting = d.scopeValue { return false }
+            return d.turns.contains { $0.answer != nil }
+        }
+        guard !list.isEmpty else { return }
+        let meetings = store.keptMeetings
+        Task {
+            do {
+                let token = try await validToken()
+                let folder = try await folder(token: token)
+                let existing = try await findDoc(key: "recapLapsDoc", value: "discussions", token: token)
+                try await upload(html: MeetingDoc.discussionsHTML(list, meetings: meetings), name: "Laps discussions",
+                                 key: "recapLapsDoc", value: "discussions", folder: folder, existing: existing, token: token)
+            } catch DriveError.signedOut {
+                connected = false
+                problem = "Google asked to sign in again. Tap Connect Google Drive."
+            } catch {
+                problem = "Couldn't save discussions to Google Drive just now. They'll be saved after the next one."
+            }
+        }
+    }
+
+    /// Creates or updates the meeting's Doc. Returns false on failure.
+    @discardableResult
+    func save(_ meeting: Meeting, glossary: [GlossaryTerm], followUps: [Discussion] = []) async -> Bool {
+        do {
+            let token = try await validToken()
+            let folder = try await folder(token: token)
+            let html = MeetingDoc.html(meeting, glossary: glossary, transcripts: Self.includeTranscripts, followUps: followUps)
+            let name = MeetingDoc.name(meeting)
+            let existing = try await findDoc(key: "recapLapsMeeting", value: meeting.id.uuidString, token: token)
+            try await upload(html: html, name: name, key: "recapLapsMeeting", value: meeting.id.uuidString,
+                             folder: folder, existing: existing, token: token)
+            await saveAttachments(meeting, folder: folder, token: token)
+            lastSaved = Date()
+            problem = nil
+            return true
+        } catch DriveError.signedOut {
+            connected = false
+            problem = "Google asked to sign in again. Tap Connect Google Drive."
+            return false
+        } catch {
+            problem = "Couldn't save to Google Drive just now. It will try again after the next meeting."
+            return false
+        }
+    }
+
+    /// Saves every kept meeting that has a summary (for turning this on with past meetings).
+    func saveAll(_ meetings: [Meeting], glossary: [GlossaryTerm], discussions: [Discussion] = []) async -> Int {
+        var n = 0
+        for m in meetings where m.summary != nil {
+            if await save(m, glossary: glossary, followUps: Self.followUps(m, discussions)) { n += 1 }
+        }
+        return n
+    }
+
+    // MARK: Drive calls
+
+    enum DriveError: Error { case signedOut, noRefresh, http(Int) }
+
+    private struct TokenReply: Decodable {
+        let access_token: String
+        let expires_in: Int?
+        let refresh_token: String?
+    }
+
+    private func token(_ fields: [String: String]) async throws -> TokenReply {
+        var r = URLRequest(url: Self.tokenURL)
+        r.httpMethod = "POST"
+        r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        var all = fields
+        all["client_id"] = Self.clientID
+        r.httpBody = Self.form(all).data(using: .utf8)
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 400 || code == 401 { throw DriveError.signedOut }
+        guard code == 200 else { throw DriveError.http(code) }
+        return try JSONDecoder().decode(TokenReply.self, from: data)
+    }
+
+    private func validToken() async throws -> String {
+        if let t = accessToken, Date() < accessExpires { return t }
+        guard let refresh = Keychain.read(Self.refreshAccount) else { throw DriveError.signedOut }
+        let t = try await token(["refresh_token": refresh, "grant_type": "refresh_token"])
+        accessToken = t.access_token
+        accessExpires = Date().addingTimeInterval(Double(t.expires_in ?? 3000) - 60)
+        return t.access_token
+    }
+
+    private func send(_ r: URLRequest) async throws -> Data {
+        let (data, resp) = try await URLSession.shared.data(for: r)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if code == 401 { accessToken = nil; throw DriveError.signedOut }
+        guard (200..<300).contains(code) else { throw DriveError.http(code) }
+        return data
+    }
+
+    private struct FileList: Decodable { struct F: Decodable { let id: String }; let files: [F] }
+    private struct FileID: Decodable { let id: String }
+
+    private func search(_ q: String, token: String) async throws -> String? {
+        var c = URLComponents(string: Self.filesURL)!
+        c.queryItems = [.init(name: "q", value: q), .init(name: "fields", value: "files(id)"), .init(name: "pageSize", value: "1")]
+        var r = URLRequest(url: c.url!)
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return try JSONDecoder().decode(FileList.self, from: try await send(r)).files.first?.id
+    }
+
+    /// The "Laps" folder this app made (any device), or a new one.
+    private func folder(token: String) async throws -> String {
+        if let folderID { return folderID }
+        // The folder under today's name, else the one made under the app's earlier name (kept as it is).
+        for name in [Self.folderName, Self.earlierFolderName] {
+            let q = "name = '\(name)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            if let id = try await search(q, token: token) { folderID = id; return id }
+        }
+        var r = URLRequest(url: URL(string: Self.filesURL + "?fields=id")!)
+        r.httpMethod = "POST"
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.httpBody = try JSONSerialization.data(withJSONObject: ["name": Self.folderName,
+                                                                 "mimeType": "application/vnd.google-apps.folder"])
+        let id = try JSONDecoder().decode(FileID.self, from: try await send(r)).id
+        folderID = id
+        return id
+    }
+
+    /// The Doc already saved (by any of the user's devices), found by a private tag: a meeting's id, or the
+    /// discussions Doc.
+    private func findDoc(key: String, value: String, token: String) async throws -> String? {
+        let q = "appProperties has { key='\(key)' and value='\(value)' } and trashed = false"
+        return try await search(q, token: token)
+    }
+
+    /// Photos and files added during the meeting go into the same folder, once each (0.9.2).
+    /// Up to 5 MB each (a simple upload); a file that fails is tried again next time and never fails the Doc's save.
+    /// Uploaded ids are remembered on this device, and Drive is asked only about ones it doesn't know yet.
+    private func saveAttachments(_ meeting: Meeting, folder: String, token: String) async {
+        var done = Set(UserDefaults.standard.stringArray(forKey: Self.uploadedKey) ?? [])
+        var items: [(id: UUID, name: String, mime: String, data: () -> Data?)] = (meeting.files ?? []).map { f in
+            let mime = f.kind == .pdf ? "application/pdf" : "text/plain"
+            let read: () -> Data? = { FileStore.data(f.id, ext: f.ext) }
+            return (id: f.id, name: f.name, mime: mime, data: read)
+        }
+        for p in MeetingTopics.photos(meeting) {
+            let read: () -> Data? = { PhotoStore.jpeg(p.id) }
+            items.append((id: p.id, name: "Photo \(p.number) · \(MeetingDoc.name(meeting)).jpg", mime: "image/jpeg", data: read))
+        }
+        for item in items where !done.contains(item.id.uuidString) {
+            do {
+                if try await findDoc(key: "recapLapsFile", value: item.id.uuidString, token: token) == nil {
+                    guard let data = item.data(), data.count <= Self.maxSimpleUpload else { continue }
+                    try await uploadFile(data, name: item.name, mime: item.mime, id: item.id, folder: folder, token: token)
+                }
+                done.insert(item.id.uuidString)
+            } catch {
+                continue
+            }
+        }
+        UserDefaults.standard.set(Array(done.suffix(2000)), forKey: Self.uploadedKey)
+    }
+    private static let uploadedKey = "driveUploadedAttachments"
+    private static let maxSimpleUpload = 5_000_000
+
+    /// A file as it is (not converted to a Google Doc), tagged so it's found and never uploaded twice.
+    private func uploadFile(_ data: Data, name: String, mime: String, id: UUID, folder: String, token: String) async throws {
+        let boundary = "recaplaps-\(UUID().uuidString)"
+        let meta: [String: Any] = ["name": name, "mimeType": mime, "parents": [folder],
+                                   "appProperties": ["recapLapsFile": id.uuidString]]
+        var body = Data()
+        body.append(Data("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".utf8))
+        body.append(try JSONSerialization.data(withJSONObject: meta))
+        body.append(Data("\r\n--\(boundary)\r\nContent-Type: \(mime)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var r = URLRequest(url: URL(string: "\(Self.uploadURL)?uploadType=multipart&fields=id")!)
+        r.httpMethod = "POST"
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        r.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        _ = try await send(r)
+    }
+
+    private func upload(html: String, name: String, key: String, value: String, folder: String, existing: String?,
+                        token: String) async throws {
+        let boundary = "recaplaps-\(UUID().uuidString)"
+        var meta: [String: Any] = ["name": name, "mimeType": "application/vnd.google-apps.document",
+                                   "appProperties": [key: value]]
+        if existing == nil { meta["parents"] = [folder] }
+        var body = Data()
+        func add(_ s: String) { body.append(Data(s.utf8)) }
+        add("--\(boundary)\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n")
+        body.append(try JSONSerialization.data(withJSONObject: meta))
+        add("\r\n--\(boundary)\r\nContent-Type: text/html; charset=UTF-8\r\n\r\n")
+        add(html)
+        add("\r\n--\(boundary)--\r\n")
+        let url = existing.map { "\(Self.uploadURL)/\($0)?uploadType=multipart&fields=id" } ?? "\(Self.uploadURL)?uploadType=multipart&fields=id"
+        var r = URLRequest(url: URL(string: url)!)
+        r.httpMethod = existing == nil ? "POST" : "PATCH"
+        r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        r.setValue("multipart/related; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        r.httpBody = body
+        _ = try await send(r)
+    }
+
+    // MARK: Helpers
+
+    nonisolated static func randomVerifier() -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        _ = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        return base64url(Data(bytes))
+    }
+
+    nonisolated static func challenge(for verifier: String) -> String {
+        base64url(Data(SHA256.hash(data: Data(verifier.utf8))))
+    }
+
+    nonisolated static func base64url(_ d: Data) -> String {
+        d.base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    nonisolated static func form(_ fields: [String: String]) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        return fields.sorted { $0.key < $1.key }
+            .map { "\($0.key)=\($0.value.addingPercentEncoding(withAllowedCharacters: allowed) ?? "")" }
+            .joined(separator: "&")
+    }
+}
+
+/// One meeting as a Google Doc: written so Claude's Drive search finds it by project, people and date.
+enum MeetingDoc {
+    static func name(_ m: Meeting) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        var parts = [f.string(from: m.startedAt), m.title]
+        if let p = m.record?.projects, !p.isEmpty { parts.append(p.prefix(3).joined(separator: ", ")) }
+        return parts.joined(separator: " · ")
+    }
+
+    static func esc(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    /// A chat or discussion as Doc text: who asked what, Claude's answers, and any drafts with what Mail said.
+    static func thread(_ d: Discussion, heading: String) -> String {
+        var out = "<h3>\(esc(heading))</h3>"
+        for t in d.turns where t.answer != nil {
+            out += "<p><b>\(esc(t.askedAt.formatted(.dateTime.month(.abbreviated).day()))), you asked:</b> \(esc(t.question))</p>"
+            out += (t.answer ?? "").components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                .map { "<p>\(esc($0))</p>" }.joined()
+            if let dr = t.draft {
+                out += "<p><i>\(esc(dr.record()))</i></p>"
+                let text = dr.kind == .meeting ? dr.mailBody(action: "", meetingTitle: "", meetingDate: d.createdAt)
+                    .components(separatedBy: "\nFrom Laps, for the action").first ?? "" : dr.body
+                out += "<blockquote>" + text.components(separatedBy: .newlines).map { "<p>\(esc($0))</p>" }.joined() + "</blockquote>"
+            }
+        }
+        return out
+    }
+
+    /// Discussions not about one meeting, newest first.
+    static func discussionsHTML(_ list: [Discussion], meetings: [Meeting]) -> String {
+        var out = "<html><body><h1>Laps discussions</h1><p>Questions asked of your meetings, with Claude's answers.</p>"
+        for d in list.sorted(by: { $0.updatedAt > $1.updatedAt }) {
+            out += thread(d, heading: "\(d.title) (\(d.scopeValue.words(meetings)))")
+        }
+        return out + "</body></html>"
+    }
+
+    static func html(_ m: Meeting, glossary: [GlossaryTerm], transcripts: Bool, followUps: [Discussion] = []) -> String {
+        func list(_ title: String, _ items: [String]) -> String {
+            guard !items.isEmpty else { return "" }
+            return "<h2>\(esc(title))</h2><ul>" + items.map { "<li>\(esc($0))</li>" }.joined() + "</ul>"
+        }
+        let when = m.startedAt.formatted(date: .complete, time: .shortened)
+        let mins = Int(((m.endedAt ?? m.startedAt).timeIntervalSince(m.startedAt) / 60).rounded())
+        var out = "<html><body><h1>\(esc(m.title))</h1>"
+        out += "<p><b>Meeting record from Laps.</b> \(esc(when)), \(mins) minutes.</p>"
+        if let p = m.record?.projects, !p.isEmpty { out += "<p><b>Projects:</b> \(esc(p.joined(separator: ", ")))</p>" }
+        if let a = m.attendees, !a.isEmpty { out += "<p><b>Invited:</b> \(esc(a.joined(separator: ", ")))</p>" }
+        let topics = MeetingTopics.topicsSoFar(m)
+        if !topics.isEmpty { out += "<p><b>Topics:</b> \(esc(topics.joined(separator: ", ")))</p>" }
+        if let s = m.summary {
+            out += "<h2>Summary</h2>" + s.components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+                .map { "<p>\(esc($0))</p>" }.joined()
+        }
+        out += list("Decisions", m.record?.decisions ?? [])
+        let actions = (m.actions ?? []).map { a -> String in
+            var t = a.text
+            if let o = a.owner { t = "\(o): \(t)" }
+            if let d = a.due { t += " (due \(d))" }
+            if a.done { t += " (done)" }
+            return t
+        }
+        out += list("Actions", actions)
+        out += list("Open questions", m.record?.openQuestions ?? [])
+        out += list("Risks", m.record?.risks ?? [])
+        out += list("Questions asked during the meeting", (m.liveAsks ?? []).compactMap { a in a.answer.map { "\(a.question) \($0.what)" } })
+        out += list("Photos", MeetingTopics.photos(m).map { p in p.label + (p.about.map { ": \($0)" } ?? "") })
+        out += list("Files (in this Drive folder)", (m.files ?? []).map(\.name))
+        out += list("Saved to raise later", m.savedForLater ?? [])
+        let learned = glossary.filter { $0.addedFrom?.hasPrefix(m.title) == true }.map { "\($0.term): \($0.meaning)" }
+        out += list("Terms from this meeting", learned)
+        if !followUps.isEmpty {
+            out += "<h2>Follow-ups</h2>"
+            for d in followUps {
+                let action = d.actionID.flatMap { id in m.actions?.first { $0.id == id }?.text }
+                out += thread(d, heading: action.map { "Action: \($0)" } ?? "Discussion: \(d.title)")
+            }
+        }
+        if transcripts {
+            out += "<h2>Transcript</h2>" + m.laps.map { "<p>\(esc($0.transcript))</p>" }.joined()
+        }
+        out += "</body></html>"
+        return out
+    }
+}

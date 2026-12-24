@@ -1,0 +1,336 @@
+import Foundation
+import EventKit
+import UserNotifications
+#if os(iOS)
+import BackgroundTasks
+import UIKit
+#endif
+
+/// Turns a calendar event's title into a meeting name: drops forwarding and invitation clutter.
+enum MeetingTitle {
+    private static let prefixes = ["fw:", "fwd:", "re:", "invitation:", "updated invitation:", "new event:",
+                                   "accepted:", "tentative:", "copy:", "[external]", "[ext]", "external:"]
+    private static let suffixes = [" - microsoft teams meeting", " | microsoft teams meeting", " (teams)",
+                                   " - teams meeting", " - zoom meeting"]
+
+    nonisolated static func clean(_ raw: String) -> String {
+        var t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var changed = true
+        while changed {
+            changed = false
+            for p in prefixes where t.lowercased().hasPrefix(p) {
+                t = String(t.dropFirst(p.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                changed = true
+            }
+            for s in suffixes where t.lowercased().hasSuffix(s) {
+                t = String(t.dropLast(s.count)).trimmingCharacters(in: .whitespacesAndNewlines)
+                changed = true
+            }
+        }
+        // Updated invitations often end "@ Mon Dec 22, 10am - 11am (EST) (name@company.com)".
+        if let at = t.range(of: " @ ", options: .backwards), t[at.upperBound...].contains(where: \.isNumber) {
+            t = String(t[..<at.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        t = t.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return t.isEmpty ? "Meeting" : t
+    }
+}
+
+/// A calendar event reduced to what the reminder rules need. Keeps the rules testable without EventKit.
+struct CalendarItem: Equatable {
+    var id: String
+    var title: String
+    var start: Date
+    var isAllDay: Bool
+    var declined: Bool
+    var otherAttendees: Int
+    /// Location, notes and URL together, to spot an online meeting link.
+    var details: String
+    var end: Date? = nil
+    var attendeeNames: [String] = []
+}
+
+/// The next meeting, for the home screen.
+struct UpcomingMeeting: Equatable, Hashable {
+    var title: String
+    var start: Date
+    var end: Date?
+    var people: Int
+    /// The other people invited, names only, kept on the device (0.8.5, for Prep).
+    var attendees: [String] = []
+}
+
+/// Notifies a few minutes before each meeting on the iPhone's calendars so the user remembers to record.
+/// Calendar data stays on the iPhone; nothing here touches the network.
+@MainActor
+final class CalendarReminders {
+    static let shared = CalendarReminders()
+    nonisolated static let refreshTaskID = "com.grahamdeno.recaplaps.refresh"
+    nonisolated static let idPrefix = "meeting-"
+    /// iOS keeps at most 64 pending notifications per app; leave room.
+    nonisolated static let maxScheduled = 50
+
+    private let store = EKEventStore()
+    private var observer: NSObjectProtocol?
+
+    // MARK: Settings
+
+    private static let onKey = "remindersOn"
+    private static let leadKey = "remindersLeadMinutes"
+    private static let calendarsKey = "remindersCalendars"
+
+    static var isOn: Bool {
+        get { UserDefaults.standard.bool(forKey: onKey) }
+        set { UserDefaults.standard.set(newValue, forKey: onKey) }
+    }
+
+    static var leadMinutes: Int {
+        get {
+            let v = UserDefaults.standard.integer(forKey: leadKey)
+            return v == 0 ? 2 : min(max(v, 1), 10)
+        }
+        set { UserDefaults.standard.set(min(max(newValue, 1), 10), forKey: leadKey) }
+    }
+
+    /// Calendars to watch, by identifier. Empty means every calendar.
+    static var calendarIDs: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: calendarsKey) ?? []) }
+        set { UserDefaults.standard.set(Array(newValue).sorted(), forKey: calendarsKey) }
+    }
+
+    // MARK: Access
+
+    var hasCalendarAccess: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
+
+    /// Asks for calendar and notification access. Returns true when both are granted.
+    func requestAccess() async -> Bool {
+        let calendar = (try? await store.requestFullAccessToEvents()) ?? false
+        let notify = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
+        return calendar && notify
+    }
+
+    var calendars: [EKCalendar] {
+        guard hasCalendarAccess else { return [] }
+        return store.calendars(for: .event).sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+
+    // MARK: Scheduling
+
+    /// Starts watching for calendar changes. Called once at launch.
+    func startWatching() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
+            Task { @MainActor in await CalendarReminders.shared.reschedule() }
+        }
+    }
+
+    /// Replaces every pending meeting reminder with fresh ones for the next three days.
+    func reschedule(now: Date = Date()) async {
+        let center = UNUserNotificationCenter.current()
+        let pending = await center.pendingNotificationRequests()
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(Self.idPrefix) })
+        guard Self.isOn, hasCalendarAccess else { return }
+
+        let watched = Self.calendarIDs
+        let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return }
+        let predicate = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(3 * 86_400), calendars: cals)
+        let items = store.events(matching: predicate).map(Self.item)
+
+        for plan in Self.plan(items, lead: Self.leadMinutes, now: now) {
+            let content = UNMutableNotificationContent()
+            content.title = plan.title
+            content.body = "Starts in \(Self.leadMinutes) min. Tap to record."
+            content.sound = .default
+            content.userInfo = ["title": plan.title]
+            let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: plan.fireAt)
+            let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: plan.id, content: content, trigger: trigger))
+        }
+        scheduleRefresh()
+    }
+
+    private static func item(_ e: EKEvent) -> CalendarItem {
+        let attendees = e.attendees ?? []
+        let declined = attendees.contains { $0.isCurrentUser && $0.participantStatus == .declined }
+        let others = attendees.filter { !$0.isCurrentUser }.count
+        let details = [e.location, e.notes, e.url?.absoluteString].compactMap { $0 }.joined(separator: " ")
+        return CalendarItem(id: e.calendarItemIdentifier, title: e.title ?? "Meeting", start: e.startDate,
+                            isAllDay: e.isAllDay, declined: declined, otherAttendees: others, details: details,
+                            end: e.endDate,
+                            attendeeNames: attendees.filter { !$0.isCurrentUser }.compactMap { $0.name }.filter { !$0.isEmpty })
+    }
+
+    // MARK: Rules
+
+    struct Plan: Equatable {
+        let id: String
+        let title: String
+        let fireAt: Date
+    }
+
+    /// Whether an event gets a reminder: a real meeting (others invited, or an online meeting link),
+    /// not all-day, not declined.
+    nonisolated static func shouldRemind(_ e: CalendarItem) -> Bool {
+        guard !e.isAllDay, !e.declined else { return false }
+        if e.otherAttendees > 0 { return true }
+        let d = e.details.lowercased()
+        return ["teams.microsoft", "zoom.us", "meet.google", "webex"].contains { d.contains($0) }
+    }
+
+    /// The reminders to schedule: one per meeting, `lead` minutes before it starts, only in the future,
+    /// soonest first, at most `maxScheduled`.
+    nonisolated static func plan(_ items: [CalendarItem], lead: Int, now: Date) -> [Plan] {
+        var seen = Set<String>()
+        return items
+            .filter(shouldRemind)
+            .map { Plan(id: "\(idPrefix)\($0.id)-\(Int($0.start.timeIntervalSince1970))",
+                        title: MeetingTitle.clean($0.title),
+                        fireAt: $0.start.addingTimeInterval(-Double(lead) * 60)) }
+            .filter { $0.fireAt > now }
+            .sorted { $0.fireAt < $1.fireAt }
+            .filter { seen.insert($0.id).inserted }
+            .prefix(maxScheduled)
+            .map { $0 }
+    }
+
+    /// The cleaned name of the meeting happening now (started up to 30 minutes ago or starting within
+    /// 10 minutes), for naming a meeting started by hand. Nil without calendar access or no such event.
+    func currentMeetingTitle(now: Date = Date()) -> String? { currentMeeting(now: now)?.title }
+
+    /// The meeting happening now: its cleaned name and the other people invited (names only, kept on the device).
+    func currentMeeting(now: Date = Date()) -> (title: String, attendees: [String])? {
+        guard hasCalendarAccess else { return nil }
+        let watched = Self.calendarIDs
+        let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return nil }
+        let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-30 * 60),
+                                                 end: now.addingTimeInterval(10 * 60), calendars: cals)
+        let items = store.events(matching: predicate).map(Self.item)
+        return Self.nearest(items, to: now).map { (MeetingTitle.clean($0.title), $0.attendeeNames) }
+    }
+
+    /// The meeting on now or next in the coming 12 hours, for the home screen. Nil without calendar access.
+    func upcomingMeeting(now: Date = Date()) -> UpcomingMeeting? {
+        guard hasCalendarAccess else { return nil }
+        let watched = Self.calendarIDs
+        let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return nil }
+        let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-3 * 3600),
+                                                 end: now.addingTimeInterval(12 * 3600), calendars: cals)
+        return Self.upcoming(store.events(matching: predicate).map(Self.item), now: now)
+    }
+
+    /// Today's real meetings, in order, with the people invited (0.8.5, the iPad and Mac Prep list). Empty without
+    /// calendar access. Names stay on the device.
+    func todaysMeetings(now: Date = Date()) -> [UpcomingMeeting] {
+        guard hasCalendarAccess else { return [] }
+        let watched = Self.calendarIDs
+        let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return [] }
+        let dayStart = Calendar.current.startOfDay(for: now)
+        let dayEnd = dayStart.addingTimeInterval(24 * 3600)
+        let predicate = store.predicateForEvents(withStart: dayStart, end: dayEnd, calendars: cals)
+        return Self.today(store.events(matching: predicate).map(Self.item))
+    }
+
+    nonisolated static func today(_ items: [CalendarItem]) -> [UpcomingMeeting] {
+        var seen = Set<String>()
+        // The same event on two calendars shows once.
+        return items.filter(shouldRemind).sorted { $0.start < $1.start }
+            .filter { seen.insert(MeetingTitle.clean($0.title).lowercased() + "|\($0.start.timeIntervalSince1970)").inserted }
+            .map {
+                UpcomingMeeting(title: MeetingTitle.clean($0.title), start: $0.start, end: $0.end, people: $0.otherAttendees,
+                                attendees: $0.attendeeNames)
+            }
+    }
+
+    /// A real meeting not yet over (or 30 minutes in, without an end time), soonest first.
+    nonisolated static func upcoming(_ items: [CalendarItem], now: Date) -> UpcomingMeeting? {
+        items.filter(shouldRemind)
+            .filter { ($0.end ?? $0.start.addingTimeInterval(30 * 60)) > now }
+            .min { $0.start < $1.start }
+            .map { UpcomingMeeting(title: MeetingTitle.clean($0.title), start: $0.start, end: $0.end, people: $0.otherAttendees,
+                                   attendees: $0.attendeeNames) }
+    }
+
+    /// The real meeting whose start is nearest to `now`, among those already on.
+    nonisolated static func nearest(_ items: [CalendarItem], to now: Date) -> CalendarItem? {
+        items.filter(shouldRemind)
+            .filter { $0.start <= now.addingTimeInterval(10 * 60) && $0.start >= now.addingTimeInterval(-30 * 60) }
+            .min { abs($0.start.timeIntervalSince(now)) < abs($1.start.timeIntervalSince(now)) }
+    }
+
+    // MARK: Background refresh
+
+    /// Asks iOS to wake the app now and then so reminders follow calendar changes while it's closed.
+    func scheduleRefresh() {
+        #if os(iOS)
+        guard Self.isOn else { return }
+        let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
+        request.earliestBeginDate = Date().addingTimeInterval(3600)
+        try? BGTaskScheduler.shared.submit(request)
+        #endif
+    }
+
+    /// Registers the background refresh. Must run before the app finishes launching.
+    nonisolated static func registerBackgroundRefresh() {
+        #if os(iOS)
+        BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskID, using: nil) { task in
+            let work = Task { @MainActor in
+                await CalendarReminders.shared.reschedule()
+                task.setTaskCompleted(success: true)
+            }
+            task.expirationHandler = { work.cancel() }
+        }
+        #endif
+    }
+}
+
+/// A request to start a meeting, from a tapped reminder. HomeView watches it.
+@MainActor
+final class StartRequest: ObservableObject {
+    static let shared = StartRequest()
+    @Published var title: String?
+}
+
+/// Handles taps on reminders and shows them while the app is open.
+final class ReminderNotificationHandler: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    static let shared = ReminderNotificationHandler()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        // A name cue while the app is open shows as the in-app banner instead.
+        if notification.request.content.userInfo["kind"] as? String == SpeakUpCue.notificationKind { completionHandler([]); return }
+        completionHandler([.banner, .sound])
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        // Tapping a name cue just brings the live meeting back; it never starts a new one.
+        if response.notification.request.content.userInfo["kind"] as? String == SpeakUpCue.notificationKind {
+            completionHandler()
+            return
+        }
+        let title = response.notification.request.content.userInfo["title"] as? String ?? "Meeting"
+        Task { @MainActor in StartRequest.shared.title = title }
+        completionHandler()
+    }
+}
+
+#if os(iOS)
+/// Sets up reminders at launch.
+@MainActor
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication,
+                     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = ReminderNotificationHandler.shared
+        Platform.applyTypeface()
+        if Demo.isOn { return true }   // screenshot run: never touch the calendar
+        CalendarReminders.registerBackgroundRefresh()
+        CalendarReminders.shared.startWatching()
+        Task { await CalendarReminders.shared.reschedule() }
+        return true
+    }
+}
+#endif

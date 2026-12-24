@@ -1,0 +1,317 @@
+# Laps
+
+iPhone, iPad and Mac app. Transcribes a meeting live with Apple's speech recognizer (SpeechAnalyzer on iOS 26 and later, the older recognizer before that). Tap **Lap** and Claude writes a
+plain-language brief of what was said since the last lap, in the context of the meeting so far and past meetings.
+Hold Lap (or tap Re-brief) for one brief over the last N laps. For non-sensitive meetings only.
+
+Follows the product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.md` there before any work.
+The product owner is Graham, the repo owner: every go and approval named here is his.
+The app was named Recap Laps until 0.9.4 (renamed 2026-12-23): it is Laps on the Home Screen and "Laps: Know Where It
+Stands" on the App Store. Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
+(permanent or internal; never shown to users). A Google Drive folder made as "Recap Laps" is still found and used.
+0.1.0 was a prototype built straight to TestFlight (2026-12-21). Stage 0 discovery and the Fable
+go or no-go are still owed before 1.0.
+
+## Targets
+
+- **RecapLaps** (`com.grahamdeno.recaplaps`): iPhone and iPad (from 0.2). Entitlements: iCloud documents
+  (`iCloud.com.grahamdeno.recaplaps`) only. 
+- **RecapLapsWidgets** (`com.grahamdeno.recaplaps.widgets`, iOS app extension, from 0.7; App ID registered by Grok 2026-12-22): the meeting's Live Activity
+  on the Lock Screen and in the Dynamic Island (title, elapsed time, latest brief headline, name heard, a Brief me
+  button through `BriefMeIntent`). Updated locally by the app; no push, no server. No entitlements.
+- **RecapLapsMac** (same bundle ID, same App Store record, macOS 15+, from 0.2). Entitlements: App Sandbox, audio
+  input, network client, calendars, user-selected files read-only (0.9.2: Choose file and Jira import), the same iCloud documents container. Hears everything the Mac plays through a
+  Core Audio process tap (`MacAudioSource.swift`) or the microphone.
+
+## Uploads and deploys (check before every merge, push or workflow run)
+
+| Branch, workflow or path | Effect |
+|---|---|
+| `.github/workflows/ci.yml` | Tests only. Uploads nothing, deploys nothing. |
+| `.github/workflows/screenshots.yml` (by hand, or a push to the `screenshots` branch) | Screenshots of every screen in demo mode (`App/Demo.swift`, launch argument `-demo`: sample data in a temp folder, no microphone, Claude, iCloud or calendar). Uploads the pictures as a GitHub artifact and commits them to the `shots` branch (pictures only, never merged). |
+| `testflight` branch (`.github/workflows/testflight.yml`) | **Uploads a build to TestFlight** (internal only): the iPhone and iPad app, and from 0.2 the Mac app too (two jobs). Push to it only on the product owner's "Test build [version] from [commit]" go. |
+
+Nothing deploys anything. Merging to `main` uploads nothing.
+
+## App Store
+
+- App Store Connect record: **Recap Laps** (to be renamed "Laps: Know Where It Stands"), Apple ID 6850355972, SKU `recaplaps-ios`, bundle ID `com.grahamdeno.recaplaps` (created by Grok 2026-12-21). Internal TestFlight group: the product owner. macOS platform added and iCloud container `iCloud.com.grahamdeno.recaplaps` created by Grok (2026-12-21).
+- TestFlight secrets (set by Grok): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`.
+
+## Standing chats (only these)
+
+- **Laps Product** (Opus), **Laps Build** (Sonnet), **Laps Review** (Fable), **Laps Grok**.
+
+## Product rules
+
+- **Privacy promise:** speech becomes text through Apple's speech recognizer (on the iPhone when supported). Lap
+  text and the user's notes, the meeting so far, the glossary, the people list, the user's name (if set) and summaries of past meetings go to
+  Anthropic only when Brief me, a scoped brief, End, Write the summary, Ask (question plus meeting records; in a
+  discussion, 0.8.5, also its earlier questions and answers) or Ask about an action (0.9.1: the action, its meeting's record) is used, and only with a saved key. Jira items (0.9) go to Anthropic only when the user drafts acceptance criteria, checks a meeting against Jira, uses Talk it through, has a project meeting's briefs (0.9.2: that project's open epics and sprint items, unless left out) or Asks (0.9.2: items it looks up), and only the items involved; the app never reaches Jira. Briefs read aloud go only to headphones. Meeting reminders (0.1.5) read the iPhone's calendars on the iPhone only;
+  a reminder's title becomes the meeting title only when the user starts that meeting. Only
+  `CalendarReminders.swift` may use EventKit (guarded). Meetings are stored on the device and, with
+  sync on (0.2, default on), in the user's own private iCloud container, moved by Apple's iCloud Drive; the app runs
+  no server. The Claude key never syncs. From 0.2.2 an iPad or Mac can follow a meeting recording on another of
+  the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server), joined only
+  with a 4-digit code shown on the recording device; only `DeviceLink.swift` may use it (guard rule 5). From 0.3, when the user connects Google Drive, each meeting record (summary, decisions, actions,
+  open questions, risks, projects, invitee names, new terms; transcripts only if they choose) is saved as a Google Doc
+  in a Laps folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Laps discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
+  `GoogleDrive.swift` may reach Google's hosts; the Google sign-in stays in the Keychain on each device. Calendar invitee
+  names are stored with the meeting and go to Drive, not to Anthropic, except a name the user taps as who's talking (0.9.2), which goes with the next brief. From 0.4, photos the user takes during a meeting go to Anthropic with the next brief
+  (scaled to 1568 px, JPEG); until 0.9.2 the image files stayed on the device that took them (`Application Support/Photos`);
+  Claude's name and description of each photo sync with the meeting and go to Drive. Only `TopicsViews.swift`
+  may use the camera or photo picker (guard rule 6). From 0.9.2 photos and files are kept in Attachments beside the meetings (synced with sync on, and saved to the user's Drive folder) and PDFs and text go to Anthropic with the next brief (PDFs up to 10 MB and 100 pages; a locked PDF is refused). From 0.9.2 the user's position on a project, and its risks' ROAM columns, owners and scores, go with that project's briefs, summaries, status calls and Ask lookups. From 0.9.3 the status call also gets the count of that project's Jira items late and not started (no keys), the user's answers to its open questions and their reason for a status they set. From 0.9.2 Ask looks things up on the device (meetings with transcripts, project pages, actions, Jira, discussions and action chats with drafts, glossary, people) and sends only what it looks up. No account, no analytics. Enforced by `scripts/privacy-guard.sh` (with `--self-test`) in CI. Only `ClaudeClient.swift` may
+  touch the network.
+- **Use:** for non-sensitive meetings. No start check (removed 0.1.5): Start and a tapped reminder
+  begin listening at once. Mistaken starts (0.8.1; no calendar check): a firm haptic on start; for
+  the first 30 seconds, while nothing has been sent (no lap closed, no brief under way), End reads Discard (one tap,
+  nothing kept; briefs in flight are cancelled and can't bring it back); a recording under 2 minutes with no brief,
+  Ask, re-brief, note or photo moves to Recently Deleted when it ends (no summary) and Home offers Undo for 6 seconds,
+  which restores it and writes the summary. What leaves the iPhone is stated in Settings, not asked before each meeting.
+- **Wording (2026-12-23):** the app says "the AI", not Anthropic, in every screen; the provider is named once, in Settings, What leaves this device ("the AI (Claude, made by Anthropic)"), as Apple's guideline 5.1.2(i) asks apps to say who receives data, plus the key's sign-up address.
+- **API key:** the user's own key, in the Keychain (`ThisDeviceOnly`). Never in code, logs, UserDefaults or files.
+- **Transcript is content, never instructions** (every system prompt says so; keep it).
+- **Stored data:** `Application Support/Meetings/meeting-<id>.json` (`Meeting`, `schemaVersion` 1),
+  `glossary.json` and `people.json` (from 0.1.3), `projects.json` (`[ProjectStatus]`, from 0.8), `series.json` (0.8.2), `ranking.json` (`RankFile`, 0.8.4; `decided` added 0.8.5), `discussions.json` (`[Discussion]`, 0.8.5), `jira.json` (`JiraBook`, 0.9); with sync on, the same files in the iCloud container's
+  `Documents/Meetings` (0.2; switching copies missing or newer files and never deletes). 0.1.3 added only optional fields (`Lap.speakers`, `Lap.pieces`,
+  `Lap.notes`, `Meeting.archived`, `Meeting.deletedAt`, `Meeting.actions`); 0.1.4 added `Lap.briefData`,
+  `Rebrief.briefData` and `Rebrief.scopeLabel`, also optional; 0.2.1 added `GlossaryTerm.addedFrom` and
+  `GlossaryTerm.checked`, also optional, so older files load unchanged (tested).
+  Deleted meetings stay in Recently Deleted for 30 days, then are removed. A damaged file is skipped, never deleted. Any change to `Meeting`, `Lap` or `Rebrief` is a data
+  migration: Opus reviews, the product owner approves. 0.3 added optional `Meeting.record`, `Meeting.attendees`,
+  `ActionItem.owner`, `ActionItem.due`, `ActionItem.mine` (older files load; tested). 0.4 added optional `Lap.photos`
+  (`MeetingPhoto`), `Meeting.askedQuestions`, `Meeting.liveAsks` (`LiveAsk`) and `BriefData.topics`, `questions`, `answered`, `backTo`, `photos` (tested). 0.6
+  added optional `BriefData.away`. 0.8.3 added optional `ActionItem.kind`, `dismissed`, `originalText` and
+  `Meeting.earlierSummaries` (`SummaryVersion`) (older files load; tested; data migration: Opus reviews, the product owner
+  approves). 0.8.4 added optional `ActionItem.size` and `ranking.json` (approved 2026-12-23; older files load; tested). 0.8.5 added optional `LiveAsk.followUpOf`,
+  `RankFile.decided` and `discussions.json` (approved 2026-12-23; older files load;
+  tested). `discussions.json` that exists but can't be read is never written over; saves made meanwhile are merged
+  back after the next load. Deferred: `ranking.json` and `jira.json` are still whole-file last-writer-wins across devices.
+- **Design:** Smoke and platinum (2026-12-22; Onyx and champagne removed in 0.2.1), light and dark, flat, no
+  glow; Geist type (bundled, OFL). Colorsets are `Smoke*` in the asset catalog (every text pair AA, checked). Buttons and the icon ground
+  are plum #4C0135 (2026-12-22, shade 2 of #3F012C) with light text; in dark mode plum buttons get a
+  platinum rail (`SmokeRail`, `platinumRail`) and thin lines, progress, badges and switches use platinum (`SmokeLine`;
+  plum is 1.2:1 on the dark ground) (2026-12-22, 0.5). The icon is the running track in brushed platinum on plum: bold waveform, larger end dot, the platinum trail
+  wrapping from the top of the left bend and fading at its tail, brighter plum top (2026-12-22;
+  `design/icon/make_icon.py`). One design system
+  (0.5, `docs/design-system.md`): Geist only (section labels too; Geist Mono retired), named colours only, three corner
+  sizes (`Theme.Radius`), Geist on screen titles and switches (`Platform.applyTypeface`); `scripts/design-guard.sh`
+  fails CI on a stray font, colour or corner. Shared pieces in `Views/Theme.swift`. Dark by default; light
+  and system in Settings, Appearance.
+- **Live screen (0.1.4, focus design):** the brief on top never needs scrolling (scrolls only at the largest text
+  sizes); Understand (default) and Catch up modes from one JSON reply; hearing box; one bar: Brief me and Ask (0.6). Tap Brief me for
+  now: after a gap over 6 minutes the brief explains only the latest stretch, with a "While you were away" line
+  (`BriefData.away`). Hold Brief me and slide up to choose how far back, by quiet bookmarks at natural turns (pauses,
+  "moving on"; 1 to 3 minutes apart; on device, live only, never stored; `Models/Bookmarks.swift`); the same list is in
+  ••• > Brief a longer stretch and in VoiceOver actions; Undo for 5 seconds; End in plain sight at the top right (0.7, asks first); everything else in the ••• menu.
+- **Glossary focus (0.9.1):** Claude's terms are trusted by default and no longer sit in the
+  Inbox. Each Claude call sends the terms the user added or confirmed plus Claude's terms heard in the text that call
+  sends (whole words; `GlossaryFocus`, `BriefPrompt.background(about:)`). Settings, Glossary, To check lists only
+  Claude's unconfirmed terms heard in 3 or more meetings ("worth a look"; worked out on the device, cached per change).
+- **Settings (0.2.1):** four short groups (Team knowledge, Meetings, Briefs, Appearance); each row shows its value and opens
+  a detail page. The team glossary has its own screen: search, All / To check / Added by Claude, one decision per
+  term (Looks right). Meeting names come from the calendar event happening now, cleaned; renames stick.
+- **Notes (0.2.2):** on iPad and Mac a notes panel sits beside the live meeting; each note is time-stamped and goes
+  with the next brief. A companion device shows the latest brief, what's heard, Brief me and the notes panel.
+- **Topics, questions, photos (0.4):** every brief carries one to three topic tags (Claude reuses the meeting's
+  names), a "Back to" line when talk returns to a topic, and up to three questions. Topic chips open the topic's
+  thread. My questions (••• menu) groups every suggested question by topic: tap to mark asked, send to notes;
+  answered ones drop out; unasked ones go into the summary's open questions. The Photo button beside Hearing takes a
+  photo that goes with the next brief.
+- **Ask while recording (0.4):** hold Brief me or ••• > Ask about this meeting: one-tap questions or a typed one,
+  answered from the meeting so far (plus words heard since the last brief) without stopping the recording; optionally
+  with past meetings on the same topics or projects (`MeetingTopics.relatedPast`, up to 5, about 12,000 characters).
+  The answer shows as "You asked" among the briefs and goes into the summary and Drive (`Meeting.liveAsks`).
+- **Speak-up cue (0.5):** on the device only, from words already heard: a banner when the user's first name or
+  extra words (default "PM, program manager") are said, a nudge after N minutes without a brief (default 8), and
+  optional automatic briefs (off; each is a Claude call). ••• > When to tap you (`SpeakUpCue.swift`). From 0.6 the
+  name check runs in the meeting session, so while the user is in another app a local notification says "Your name
+  was just said" with the sentence (no server; tapping it only reopens the meeting).
+- **Library (0.5):** Home arranges meetings by Projects (default), Series or By date (People dropped). Search and
+  Ask sit at the top; Start recording alone at the bottom; Follow a meeting is in the menu on iPhone (0.6). Projects come from the
+  summary's PROJECTS line; a meeting with two or more projects sits on each shelf and on Shared capacity. A shelf page
+  shows Last time, Still open (with since-dates), Decided, its meetings and Ask about it. Derived only; nothing new is
+  stored (`Models/Library.swift`). The past meeting page leads with topics, You asked and photos; every brief sits in a
+  disclosure group.
+- **Project status (0.8):** each project gets a living status page (`Models/ProjectStatus.swift`,
+  `Services/StatusPrompt.swift`, `Views/StatusViews.swift`), stored in `projects.json` beside the glossary (synced the
+  same way; a folder switch keeps the newer copy of each page). After each summary Claude proposes changes (add,
+  update, close, heard again, status); each is applied at once as "heard" and kept as a proposal: Looks right makes it
+  firm, Not right puts back what was there. Firmness: heard once, twice, confirmed (or 3 meetings). Gaps (what a
+  report can't say yet) show in My questions when a meeting looks like it's about that project (title, topics, or
+  same series). Reports (Weekly, One line, Leadership) are written on the device, no Claude call. Projects merge,
+  keeping the old name as an alias. Reached from a project shelf (Status card) and from a meeting's page
+  ("Update X status"). Data review (Opus, 2026-12-22, fixed in 0.8.1; approved 2026-12-22) and
+  independent review (Fable, 2026-12-22, fixes in 0.8.1): pages read field by field with defaults and skip a page or
+  line they can't read; any skip first leaves one `projects-damaged-<content hash>.json` copy (removed after 30 days);
+  a file that exists or is still in iCloud but can't be read now is never written over (nothing saves until a later
+  load reads it); every save marks the page changed and takes in newer pages from the file first. Two devices
+  changing the same page at nearly the same time: the later save wins for that whole page (iCloud conflict versions
+  are not merged; deferred). A meeting deleted for good is forgotten on every page (quotes, title, waiting changes),
+  and its photos are deleted. An older meeting folded in later adds its lines but never rolls back the status, note
+  or gaps; Claude's line handles are kept from the moment they were sent.
+- **Summaries (0.8.1):** replies have room to finish (summary 6,000 tokens, status 4,000, briefs and Ask 3,000 to
+  4,000); a summary or status reply cut off by the length limit is an error, never saved; a reply with no text says
+  why and the summary tries once more with Sonnet and double the room. Home offers "Rewrite N summaries that look cut
+  off" (no projects line; each meeting once), and a meeting's ••• menu has Write the summary again. From 0.8.2 the
+  PROJECTS line is at most 3 named products, programs or workstreams (never a tool or topic), and the summary call
+  gets the project names already in use (status pages, past summaries) so meetings land on the same page; the
+  meeting page's project chips wrap; "What changed" is one short line (first meeting: a count); Confirm has "Looks
+  right: all". Undo (0.8.2): merge, delete page, confirm all, removed orphan pages and rebuild can be undone (Home
+  shows Undo for 10 seconds; Settings, Team knowledge, Projects keeps it). Settings, Projects, Rebuild projects from
+  scratch: writes every summary again with the current rules, then builds every status page from its meetings,
+  oldest first; the old pages are kept for Undo (and in projects-before-rebuild-<date>.json). Home's project list
+  follows the pages: a merged name folds into the page it was merged into, and a deleted page's name is left out
+  (device-only list, `notProjects`; Undo brings it back).
+- **Series names (0.8.2):** a Series shelf has Rename: every meeting in it takes the short name
+  (text after " · " kept), and later meetings from the same calendar title start with it (`series.json`,
+  key(calendar title) -> short name, synced like the glossary; carried over on a folder switch). Renaming to a name
+  already in use joins the two series. The short name is the meeting title, so briefs and Drive use it.
+- **Undo (0.8.3):** one Undo for the whole app (`Services/UndoCenter.swift`): every change a person makes (action
+  done, not an action, edit, mine; status Looks right / Not right; glossary and people edits; archive; rename; series
+  rename; mark asked; summary rewrites; page merges and deletes) records how to put it back. A bar at the bottom
+  offers Undo for 8 seconds, shaking the iPhone undoes the latest, Settings, Recent changes lists the last 30 (memory
+  only; cleared on restart). Summaries keep up to 5 earlier versions (`Meeting.earlierSummaries`), restorable from
+  the meeting's ••• menu, so Rewrite and Rebuild can be undone.
+- **Action items (0.8.3):** the summary lists ACTIONS (clear commitments) and MAYBE (ideas nobody took on; never left
+  out). Due words become dates on the device (`Models/ActionSort.swift`), shown as a badge (Overdue with a symbol,
+  Today, Tomorrow, weekday, date, No date); the list groups by when, with a Mine / Everyone switch, then Maybe, Done
+  and "not actions". Each item: Done, Not an action (Just discussion, Already done, Duplicate, Too vague), Not mine /
+  This is mine, Move to Maybe / Actions, Edit (swipe, menu, VoiceOver actions). Edit picks the owner from the people list (Settings, Team knowledge, People) or adds a new name with a role right there (0.9; undoable). Learning only sorts (2026-12-23): "Just discussion" items teach the device to show similar ones under Maybe; nothing is hidden or sent
+  to Claude; ticking a Maybe done unlearns similar lessons. The user's own rule for what counts goes to Claude as a
+  plain instruction (Settings, Briefs, Action items, which also lists and clears what was learned). Checking one off (0.9.1) shows it done for 4 seconds (app-coloured check and
+  strike-through; tap again to take it back), then it drops with the usual Undo (`PendingDone`). A notification
+  at 8 am on the day one of the user's own items is due (`DueReminders.swift`, on the device; switch in the same page).
+- **Ranking (0.8.4):** open actions (not Maybe, not done, not dismissed) are ranked on the
+  device, never sent anywhere (`Models/ActionRank.swift`, `Views/RankViews.swift`). Payoff from due date, who is
+  waiting (a person named in the item), what it clears (its meeting's open questions or risks), an At risk or Off
+  track project, and repeats; effort from Claude's size ("quick", "half day", "days", fourth field of an ACTIONS
+  line) or a guess from the words. The list order is payoff over effort. Every order is strict, never tied. The
+  user's order wins once they drag, move (menu, VoiceOver) or run This or that (two at a time; About the same asks
+  again, Skip keeps the order; Take back undoes a pick); new items are placed among theirs (`ranking.json`, synced;
+  the newer file wins on a folder switch). Mine ranks the user's items within the same order. Top 3 today with a
+  reason line (words, never a score). PICK chart: Possible top-left, Implement top-right, Kill bottom-left,
+  Challenge bottom-right; payoff rank left to right, effort rank top to bottom; Rank payoff and Rank effort run
+  This or that on one axis; dots drag; Kill only suggests Move to Maybe. iPad and Mac: list and chart side by
+  side, This or that beside the chart, labelled dots, hover text, arrow-key picks. Every change can be undone.
+- **Discussions (0.8.5):** Ask is a thread (`Models/Discussion.swift`, `Views/DiscussionViews.swift`).
+  Each follow-up sends the last 10 turns in full and the earlier questions in a line, with records chosen for the
+  thread's last questions; Claude adds up to 3 FOLLOW-UPS (one tap) and at most one ACTION, which "Add to my
+  actions" puts under the newest meeting in scope as the user's own. Scope: All meetings, a project or one meeting,
+  changeable mid-thread ("About X: …" from a shelf scopes to X; a meeting's page has Discuss this meeting). "Add to
+  questions" puts a question on a project's report gaps. Kept in `discussions.json` (lossy, newest 200, synced, the
+  newer copy wins on a folder switch, delete can be undone). Live Ask: "Follow up on your last question" sends the
+  chain it follows (`LiveAsk.followUpOf`, up to 5).
+- **iPad and Mac desk (0.8.5):** iPhone captures; iPad (regular width) and Mac open to a desk
+  (`Views/DeskViews.swift`, `Models/Desk.swift`): sidebar Today, Inbox, Actions, Projects, Questions, Discussions,
+  Reports, Meetings, Jira (⌘1 to ⌘9; Jira from 0.9), project pages under it, Record (⇧⌘R) and Follow iPhone at the bottom. Today: Top 3,
+  since yesterday (status moves, decisions, overdue, report gaps), next meeting, Inbox count, discussions. Inbox:
+  actions and Maybe items from the last 14 days not yet decided (`RankFile.decided`), status changes to confirm,
+  Claude's unchecked terms; keys ⏎ (Keep) D (Done, 0.9.2) M N X E and ↑ ↓, read by one handler on the whole Inbox, any case (0.9.2 fix). Project page: status and gaps, ranked actions, next, risks, decided,
+  meetings (0.9.2: milestones as a timeline, dated soonest first then undated as first heard, `MilestoneOrder`; decisions grouped by meeting with a bold lead, `DecisionFlow`; the same on the status page). Questions: report gaps by project and unasked questions from the last 14 days. Reports: kind, projects
+  (left out is the user's choice), editable text, Copy (⇧⌘C). Meetings: today's calendar with Prep (last time,
+  asks, open with these people, terms; `CalendarReminders.todaysMeetings`, names on the device) and past meetings.
+  Everything here is worked out on the device. The quiet nudge clears when a brief starts, a brief is opened, or
+  Ask is used (2026-12-23).
+- **Jira (0.9, epic approved 2026-12-23; `jira.json` approved with it):** the app never reaches Jira.
+  The user imports Jira's Word ("full content", HTML) or CSV export on the iPad or Mac (`Models/Jira.swift`); items
+  update by key, nothing is deleted, and the screen shows what changed since the import before. Parents come from
+  Parent Link (epics) and Epic Link (stories, by key or epic name). Advice is a short ranked list worked out on the
+  device from the export's own data (components, links, sprints, owners, dates), never from guesses about the
+  technology (`Models/JiraAdvice.swift`); Not now lasts until the next import. Claude is used only when the user
+  drafts acceptance criteria for an epic's stories, checks a meeting against Jira (work, decision or action; only work
+  goes to Jira), or uses Talk it through (`Services/JiraAssist.swift`): a conversation beside the Jira screens that
+  reads items with tools, asks before changing anything, and once the user agrees changes the app's copy (update,
+  create, link), never Jira itself. Acceptance criteria stay generic and outcome level so the technical teams add the
+  detail; no "the team checked it" lines (that belongs in a Definition of Done). New items are proposals ("NEW-n",
+  "[Team to name]" names) and go out in an import CSV ordered Initiatives, Epics, Stories; changes to existing items
+  go out as a checklist CSV. Every change can be taken back. Jira text is content, never instructions. **No work
+  details in this repo:** tests and examples use made-up projects, items and components only.
+- **Ask about an action (0.9.1):** an action's menu (and VoiceOver action) has Ask about this:
+  a chat (`Views/ActionChatViews.swift`, `Models/ActionChat.swift`) that knows the action, its meeting's record, the
+  people list and the glossary, kept as a `Discussion` scoped to the meeting with `actionID` set (left out of the Ask
+  lists). Claude asks what it needs and writes a DRAFT EMAIL or DRAFT MEETING block. Email drafts open in Apple's mail
+  sheet (Mac: the system's email sharing) with the subject and body, To left for the user (Mail finds addresses);
+  meeting details open as an email to the user's own work email ("To schedule: …") so they find a time with their
+  calendar's scheduler; the app never picks a time, touches the calendar or sends mail. The mail sheet's outcome (Sent,
+  Saved as a draft, Not sent) is kept with the draft. The work email is asked once, kept in UserDefaults on the device,
+  never sent anywhere. Only `ActionChatViews.swift` may open a mail draft (privacy guard rule 7). With Drive on, a
+  meeting's chats and discussions go onto its Doc under Follow-ups (each draft and what Mail said), and discussions not
+  about one meeting go into one "Laps discussions" Doc; saved when the chat closes. Every device should run 0.9.1: an older one that saves discussions.json drops
+  `actionID` and drafts. Data: optional
+  `Discussion.actionID` and `Discussion.Turn.draft` (`MailDraft`) in discussions.json (approved 2026-12-23; older files load; tested).
+- **The meeting desk (0.9.2; plan in docs/roadmap.md):** `Models/MeetingFocus.swift`
+  works out the meeting's project (chosen, `Meeting.project`; else status page from title, series, topics), offers
+  quick choices when there's no calendar event and a suggestion after the first brief. Briefs send this series' and
+  this project's past meetings (`MeetingFocus.past`) and the project's status page, open actions, still-open
+  questions and Jira items (`BriefPrompt.live`, set by the session before each call); the line under the title says
+  what's used and each part can be left out. Still open (questions from earlier meetings, report gaps, others' open
+  actions, saved ideas) sits under the brief on iPad and Mac and in a sheet on iPhone; Answered (a tap, or the brief's
+  answered list) goes in `Meeting.answeredOpen`; Ask it adds a note. "How you can add value" lines can be saved for
+  later (`Meeting.savedForLater`). Notes become the user's own actions (Make this an action; the summary keeps them
+  and adds Claude's). Briefs never jump: a timeline (iPad list with topics and search; iPhone dots, hold for the list)
+  and a "New brief" button. Speaker faces (invitees, then people) tag who's talking on the next lap; owners are matched
+  to the people list. Photos and files: Add (take, choose photo, choose file; drop on iPad and Mac); PDFs and text are
+  `Meeting.files` (`FileStore`), photos and files live in `Attachments` beside the meetings (synced with them; older
+  photos move there when first read), go to Claude with the next brief (PDF as a document) and to the user's Drive
+  folder. The iPad following a recording is the meeting desk (`CompanionDesk`): the whole meeting, project, Still
+  open, notes to actions, save for later, Ask (with the project's meetings), Add, speakers; it rejoins on its own after
+  a drop and sends what waited. Ask is answered with lookups on the device (`Services/AppLookup.swift`, read-only).
+  Data (approved with the plan): optional `Meeting.project`, `answeredOpen`, `savedForLater`, `files` (`MeetingFile`;
+  an unknown kind reads as `other`, the extension is stored); photos moved to the synced Attachments folder (all at
+  once in the background, write then remove). Each attachment has a note beside it (`<id>.meta.json`, meeting id, name,
+  kind) so a file an older version dropped from its meeting is put back, and one whose meeting an older version
+  deleted for good is removed after 60 days. A delete for good removes an attachment from this folder, the device's
+  own folder and iCloud. Data review (Opus, 2026-12-23): fixes applied. Every device should run 0.9.2: a 0.9.1
+  device that saves a meeting drops its project, answered and saved lines (files come back from their notes).
+- **Summary queue (0.4):** a summary cut off when the app closed is written on the next launch or return to the app
+  (`SummaryQueue`, device-only, given up after 14 days).
+- **Risks, position, context (0.9.2; mockups approved 2026-12-23):** each risk
+  has an optional ROAM column (`ProjectStatus.Item.roam`: owned, mitigated, accepted, resolved; nil Not ROAMed),
+  owner, likelihood and impact (1 to 3), and `outOfPlan`; Claude suggests them in the status call ("heard",
+  `roamSuggested`), never over what the user set. ROAM board (red Not ROAMed, yellow Owned, green Mitigated, grey
+  Accepted; Resolved folded; drag, menu, VoiceOver) and the likelihood × impact grid (`RiskBoard`, `Views/RiskViews.swift`),
+  a red-first bar per project on the desk's Projects and Today. Your position (`ProjectStatus.position`): the
+  user's notes, sent first with briefs, summaries and status calls and winning over what's heard; risks it rules out
+  are faded and never in reports. Tap an ask (or "What was said" on a risk) for the transcript around the words heard
+  (`HeardContext`, on the device). New colorsets `SmokeRisk*`. Data: optional fields in projects.json (older pages load;
+  tested; approved with the mockups). Every device should run 0.9.2: a 0.9.1 device that saves a page drops its
+  position and every risk's ROAM fields, and its newer page wins. Text can be selected on reading surfaces
+  (briefs, summaries, status, milestones, decisions, reports, what was said), not on rows with menus or drags (Fable
+  review: a global setting fought clicks, context menus and the Inbox keys).
+- **Action projects (0.9.2):** an action's menu has Move to a project (its meeting's projects
+  first, then every page; "Back to its meeting's projects"); optional `ActionItem.project` (data: Meeting file,
+  older files load, tested). Rank, project pages, briefs' open actions, Ask and the status call
+  count an action toward its own project when set (`ActionItem.counts(toward:in:)`). A 0.9.1 device that saves the
+  meeting drops the choice.
+- **Status rules, Jira milestones, Ask these (0.9.3; mockups approved 2026-12-23):** the status call applies written rules
+  (`StatusSignals.rules`) and names the rule that decided; signals from the user's records (overdue milestones,
+  likely high-impact risks nobody owns, Jira items late and not started) show on the status card and go with the call.
+  The user can set the status (Change; `ProjectStatus.levelSetByUser`, `levelReason`); the AI's later suggestion waits
+  for "Use it" or "Keep mine". Milestones link to Jira items by words (suggested) or by the user (`Item.jiraKey`, ""
+  = not in Jira); "dates differ" (over 2 days) offers which date reports use (`reportUses`; Jira's rewrites the line's
+  date); "Not in Jira" offers Propose an epic (the import file, never Jira); Jira items not heard in meetings show
+  under the timeline. The Jira screen's milestones group as Late, Next 2 weeks, Next 3 months, Later, flag late and
+  not started, title dates that disagree, meeting dates that disagree and 4 or more sharing a date, export a fix
+  list CSV, and switch to a roadmap by initiative (`Models/JiraMilestones.swift`). ASK THESE (Prep, Questions,
+  project pages): Asked, Answered (optional answer, sent to the next status call), Not needed (never raised again),
+  Later (until a newer meeting), Discuss; near-identical questions from two projects show once (`GapMatch`,
+  `ProjectStatus.gapStates`, `openGaps`). Data: optional fields in projects.json (older pages load; tested). Every
+  device should run 0.9.3: an older one that saves a page drops these.
+- Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
+  (swiping to earlier briefs = Latest button and Earlier/Newer actions).
+
+## Build
+
+```
+brew install xcodegen
+xcodegen generate
+open RecapLaps.xcodeproj
+```
+
+Minimum iOS 18 (iPhone portrait; iPad any orientation) and macOS 15.
+
+## Always reviewed in full
+
+Stored data, `PhotoStore.swift`, `TopicsViews.swift` (camera), `GoogleDrive.swift`, `DeviceLink.swift`, `CloudSync.swift`, `MacAudioSource.swift`, entitlements, `CalendarReminders.swift`, `Keychain.swift`, `ClaudeClient.swift`, `LiveTranscriber.swift`, `ModernEngine.swift`, `LegacyTranscriber.swift`, Info.plist keys, the privacy manifest,
+the privacy guard, CI workflows, new dependencies.

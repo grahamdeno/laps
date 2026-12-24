@@ -1,0 +1,132 @@
+import Foundation
+
+/// The user's own changes to a project page (0.9.2): their position notes, and each risk's ROAM column, owner,
+/// score and whether it's outside their plan. Every change can be undone.
+extension MeetingStore {
+    func editProject(_ name: String, label: String, _ change: (inout ProjectStatus) -> Void) {
+        guard let before = project(named: name) else { return }
+        var after = before
+        change(&after)
+        guard after != before else { return }
+        saveProject(after)
+        UndoCenter.shared.record(label) { [weak self] in self?.saveProject(before) }
+    }
+
+    func addPosition(_ text: String, to project: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        editProject(project, label: "Added to your position") {
+            $0.position.append(.init(id: UUID(), text: t, addedAt: Date()))
+        }
+    }
+
+    func editPosition(_ id: UUID, text: String, in project: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        editProject(project, label: t.isEmpty ? "Removed from your position" : "Changed your position") { p in
+            if t.isEmpty { p.position.removeAll { $0.id == id } }
+            else if let i = p.position.firstIndex(where: { $0.id == id }) { p.position[i].text = t; p.position[i].addedAt = Date() }
+        }
+    }
+
+    /// A change the user makes to one risk: it's theirs from now on, so Claude's later suggestions don't replace it.
+    func editRisk(_ id: UUID, in project: String, label: String, _ change: (inout ProjectStatus.Item) -> Void) {
+        editProject(project, label: label) { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            change(&p.items[i])
+            p.items[i].roamSuggested = false
+        }
+    }
+
+    func moveRisk(_ id: UUID, to column: RiskBoard.Column, in project: String) {
+        editRisk(id, in: project, label: "Moved to \(column.words)") { it in
+            if column == .resolved { it.closed = true }
+            else {
+                it.closed = false
+                it.roam = column.stored
+            }
+            it.updatedAt = Date()
+        }
+    }
+}
+
+// 0.9.3: setting the status yourself, the questions a report can't answer yet, and milestones linked to Jira.
+extension MeetingStore {
+    /// Jira items for a status page's project (empty when no Jira project matches it).
+    func jiraItems(forPage name: String) -> [JiraItem] {
+        guard let p = jiraProject(forPage: name) else { return [] }
+        return jira.items.filter { $0.project == p }
+    }
+
+    /// The user sets the status; it stays until they change it or say yes to the AI's suggestion.
+    func setStatus(_ level: ProjectStatus.Level?, reason: String, in project: String) {
+        let r = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        editProject(project, label: level.map { "Status set to \($0.words)" } ?? "The AI sets the status again") { p in
+            guard let level else {
+                // Back to the AI: its newest waiting suggestion, if any, takes effect.
+                if let w = p.proposals.last(where: { $0.action == .status }) { p = StatusBook.confirm(w.id, in: p) }
+                p.levelSetByUser = nil
+                p.levelReason = nil
+                return
+            }
+            p.proposals.removeAll { $0.action == .status }
+            if p.level != level {
+                p.previousLevel = p.level
+                p.levelChangedAt = Date()
+                if r.isEmpty { p.note = "" } // the AI's old reason no longer fits
+            }
+            p.level = level
+            p.levelSetByUser = true
+            p.levelReason = r.isEmpty ? nil : r
+            if !r.isEmpty { p.note = r }
+        }
+    }
+
+    /// Asked, Answered (with an optional answer), Not needed or Later for one question; nil clears it.
+    func setGap(_ text: String, _ state: ProjectStatus.GapState.State?, answer: String? = nil, in project: String) {
+        let key = MeetingLibrary.key(text)
+        let label: String
+        switch state {
+        case .asked: label = "Marked asked"
+        case .answered: label = "Answered"
+        case .notNeeded: label = "Not needed"
+        case .later: label = "Later"
+        default: label = "Back to ask"
+        }
+        editProject(project, label: label) { p in
+            p.gapStates.removeAll { $0.key == key }
+            if let state {
+                let a = answer?.trimmingCharacters(in: .whitespacesAndNewlines)
+                p.gapStates.append(.init(key: key, text: text, state: state, answer: (a?.isEmpty ?? true) ? nil : a, at: Date()))
+                p.gapStates = Array(p.gapStates.suffix(200))
+            }
+        }
+    }
+
+    /// Links a milestone to a Jira item ("" says it has none), or clears the link (nil: matched by words again).
+    func linkMilestone(_ id: UUID, to key: String?, in project: String) {
+        editProject(project, label: key.map { $0.isEmpty ? "Not in Jira" : "Linked to \($0)" } ?? "Link cleared") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            p.items[i].jiraKey = key
+        }
+    }
+
+    func useDate(_ which: String?, for id: UUID, in project: String) {
+        editProject(project, label: which == "jira" ? "Reports use Jira's date" : "Reports use the meeting's date") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            p.items[i].reportUses = which
+        }
+    }
+}
+
+extension MeetingStore {
+    /// Marks a question suggested in a past meeting as asked (or no longer needed), so it stops coming back. Undoable.
+    func markAsked(_ question: String, inMeeting id: UUID) {
+        guard var m = meeting(id) else { return }
+        let before = m
+        let k = MeetingTopics.key(question)
+        guard !(m.askedQuestions ?? []).contains(where: { MeetingTopics.key($0) == k }) else { return }
+        m.askedQuestions = (m.askedQuestions ?? []) + [question]
+        save(m)
+        UndoCenter.shared.record("Marked asked") { [weak self] in self?.save(before) }
+    }
+}
