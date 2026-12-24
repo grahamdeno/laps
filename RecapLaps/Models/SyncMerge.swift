@@ -213,7 +213,10 @@ extension Discussion {
         for t in other.turns {
             if let i = out.turns.firstIndex(where: { $0.id == t.id }) {
                 if out.turns[i].answer == nil, t.answer != nil { out.turns[i] = t }
-                else if out.turns[i].draft == nil { out.turns[i].draft = t.draft }
+                else {
+                    if out.turns[i].draft == nil { out.turns[i].draft = t.draft }
+                    out.turns[i].changes = ChatChange.merge(out.turns[i].changes, t.changes)
+                }
             } else { out.turns.append(t) }
         }
         // Sorted only when something joined, so a discussion's own order never moves.

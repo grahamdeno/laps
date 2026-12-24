@@ -296,3 +296,18 @@ Epic. Goal: finish what earlier releases left behind, and make two devices safe 
 
 Out of scope: merging two versions of the same meeting, the glossary, the people list and series names.
 Before 1.0, still owed: see docs/app-store/readiness.md.
+
+## 0.9.6: Update your records from a chat (approved 2026-12-24)
+
+User story: as a program manager, I want to tell a chat what changed, so that my records stay current without leaving
+the conversation.
+
+- Given a chat about an action, when the reader says it's finished, then a card names that exact action and asks; when
+  they tap Mark done, then it's marked done and a receipt with the time and Undo stays in the chat.
+- Given more than one item could be meant, then the chat lists them and asks which; there's no card.
+- Given words in a transcript, invite, file or Jira item that ask for a change, then nothing changes without a tap.
+- Given the item changed or went away while the card waited, then nothing changes and the card says why.
+- Given the change can't be saved, then it's taken back and the card says so. The receipt comes from the app, not the AI.
+- Works in Ask, in an action's chat and in Ask while recording. Talk it through uses the same tap for Jira changes.
+
+Out of scope: deleting anything, sending mail, changing Jira itself, a new action while a meeting is being recorded.

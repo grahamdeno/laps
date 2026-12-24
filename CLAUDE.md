@@ -230,7 +230,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   technology (`Models/JiraAdvice.swift`); Not now lasts until the next import. Claude is used only when the user
   drafts acceptance criteria for an epic's stories, checks a meeting against Jira (work, decision or action; only work
   goes to Jira), or uses Talk it through (`Services/JiraAssist.swift`): a conversation beside the Jira screens that
-  reads items with tools, asks before changing anything, and once the user agrees changes the app's copy (update,
+  reads items with tools, proposes changes, and once the user taps changes the app's copy (update,
   create, link), never Jira itself. Acceptance criteria stay generic and outcome level so the technical teams add the
   detail; no "the team checked it" lines (that belongs in a Definition of Done). New items are proposals ("NEW-n",
   "[Team to name]" names) and go out in an import CSV ordered Initiatives, Epics, Stories; changes to existing items
@@ -316,6 +316,16 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   question to the project, X is Not now until the next import, E opens it. Read aloud says it plays on the recording
   device, and asks once per meeting for headphones. A one-on-one's "other speaker" becomes the other invitee, on the
   device. All worked out on the device; nothing new is sent.
+- **Changes from a chat (0.9.6, approved 2026-12-24):** in Ask, an action's chat and Ask while recording, the user can say
+  what changed ("Dana sent that, so it's done"). The AI only proposes, with CHANGE lines the app reads and never shows
+  (`Models/ChatChange.swift`); the app finds the item itself and shows it on a card (`Views/ChatChangeViews.swift`); only
+  the card's button makes the change (`Services/ChatChanges.swift`), after checking the item is still what the card
+  showed. The receipt says done only once the file is saved (else the change is taken back), with Undo while the app is
+  open. Kinds: action done, reopen, owner, due, wording, move, not an action; answer a gap, status, position, close a
+  line; add an action or question. Never deletes, sends mail or reaches Jira. During a recording, that meeting's own
+  actions can't be changed this way. Talk it through's changes wait for a tap the same way (`JiraChat.Waiting`). Data:
+  optional `Discussion.Turn.changes` and `LiveAsk.changes` (`ChatChange`; older files load; tested). Every device should
+  run 0.9.6: an older one that saves a discussion or meeting drops the receipts, never the change itself.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

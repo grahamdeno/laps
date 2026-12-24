@@ -122,7 +122,7 @@ struct ActionChatView: View {
 
     private var starters: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Talk it through, or get a draft to finish in Mail. Nothing is sent until you send it.")
+            Text("Talk it through, get a draft to finish in Mail, or say it's done. Nothing is sent or changed until you say so.")
                 .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             FlowButtons {
                 ForEach(["Draft an email for this", "Set up a meeting for this", "What's the next step?"], id: \.self) { s in
@@ -152,6 +152,7 @@ struct ActionChatView: View {
             } else if t.answer == nil, !working {
                 Button("No answer yet. Try again") { run(t.id) }.font(Theme.caption).frame(minHeight: 44)
             }
+            if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: keepChange) }
             if let d = t.draft { draftCard(t.id, d) }
         }
     }
@@ -230,10 +231,17 @@ struct ActionChatView: View {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !working else { return }
         text = ""
-        discussion.turns.append(Discussion.Turn(id: UUID(), askedAt: Date(), question: q,
-                                                scopeWords: meeting.map { "Action from \($0.title)" }))
+        let turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: q, scopeWords: meeting.map { "Action from \($0.title)" })
+        discussion.turns.append(turn)
         store.saveDiscussion(discussion)
-        run(discussion.turns.last!.id)
+        // What was confirmed or undone since goes with the question.
+        if let d = store.discussions.first(where: { $0.id == discussion.id }) { discussion = d }
+        run(turn.id)
+    }
+
+    private func keepChange(_ c: ChatChange) {
+        store.keepChange(c)
+        changed = true
     }
 
     private func run(_ id: UUID) {
@@ -254,8 +262,10 @@ struct ActionChatView: View {
             do { reply = try await client.send(request) } catch { failure = ClaudeClient.message(for: error) }
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
-                    let p = ActionChatReply.parse(reply)
+                    let r = ChatProposal.read(reply, in: store.chatRecords(this: actionID, addTo: meetingID))
+                    let p = ActionChatReply.parse(r.text)
                     discussion.turns[j].answer = p.answer
+                    discussion.turns[j].changes = r.changes.isEmpty ? nil : r.changes
                     var draft = p.draft
                     // Names go to the AI short ("Dana R."); the draft gets the full name back, so Mail can find it (0.9.5).
                     draft?.to = (p.draft?.to ?? []).map { MeetingFocus.matchPerson($0, people: store.people)?.name ?? $0 }

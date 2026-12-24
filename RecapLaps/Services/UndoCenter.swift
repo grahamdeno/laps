@@ -15,6 +15,8 @@ final class UndoCenter: ObservableObject {
         let label: String
         let at: Date
         let undo: () -> Void
+        /// Runs after it's undone, from wherever (0.9.6: a receipt in a chat says so).
+        var after: (() -> Void)? = nil
     }
 
     @Published private(set) var recent: [Entry] = []
@@ -33,11 +35,17 @@ final class UndoCenter: ObservableObject {
         }
     }
 
+    func whenUndone(_ id: UUID, _ then: @escaping () -> Void) {
+        guard let i = recent.firstIndex(where: { $0.id == id }) else { return }
+        recent[i].after = then
+    }
+
     func undo(_ id: UUID) {
         guard let i = recent.firstIndex(where: { $0.id == id }) else { return }
         let e = recent.remove(at: i)
         if showing?.id == id { showing = nil }
         e.undo()
+        e.after?()
         Platform.announce("Undone: \(e.label)")
     }
 

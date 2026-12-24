@@ -37,6 +37,8 @@ struct LiveAsk: Codable, Identifiable, Equatable {
     var pastTitles: [String]?
     /// The earlier question this one follows up, so the answer reads the discussion so far (0.8.5).
     var followUpOf: UUID? = nil
+    /// Changes to the user's records this answer proposed, and what became of each (0.9.6).
+    var changes: [ChatChange]? = nil
 }
 
 /// A PDF or text file added during a meeting (0.9.2). The file is kept beside the meetings (synced with them when
@@ -245,6 +247,25 @@ struct ActionItem: Codable, Identifiable, Equatable {
         return projects(in: meeting).contains { MeetingLibrary.key($0) == k }
     }
     var isDismissed: Bool { dismissed != nil }
+
+    /// Undoes one change: each field it changed goes back, unless something later changed that field again (0.9.6).
+    mutating func takeOut(_ after: ActionItem, before: ActionItem) {
+        func back<V: Equatable>(_ field: WritableKeyPath<ActionItem, V>, _ item: inout ActionItem) {
+            if after[keyPath: field] != before[keyPath: field], item[keyPath: field] == after[keyPath: field] {
+                item[keyPath: field] = before[keyPath: field]
+            }
+        }
+        back(\.text, &self)
+        back(\.done, &self)
+        back(\.owner, &self)
+        back(\.due, &self)
+        back(\.mine, &self)
+        back(\.kind, &self)
+        back(\.dismissed, &self)
+        back(\.originalText, &self)
+        back(\.size, &self)
+        back(\.project, &self)
+    }
 }
 
 /// A summary as it was before it was written again (0.8.3), so a rewrite can be undone.

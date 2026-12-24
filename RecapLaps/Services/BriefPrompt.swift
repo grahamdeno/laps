@@ -102,6 +102,14 @@ enum BriefPrompt {
 
     """ + jsonFormat
 
+    /// The live answer is one JSON object; proposals come after it (0.9.6).
+    static let liveChanges: String = "\n" + ChatProposal.instructions + """
+
+    Here the CHANGE lines go after the JSON object: they are the one thing allowed outside it. Say which item you mean \
+    in "what". Only the actions under ACTIONS THE READER CAN CHANGE have ids here. add_action isn't possible during a \
+    meeting; tell the reader to add a note and make it an action.
+    """
+
     static let summaryInstructions = """
     You write a short record of a technical team meeting for a non-technical program manager. You receive an \
     automatic speech-to-text transcript, split into laps, with recognition errors and no speaker names. \
@@ -206,7 +214,8 @@ enum BriefPrompt {
     /// Topics, open questions and photos so far, so a brief can tag consistently and refer back. From 0.4.
     /// The project context and still-open items for a live meeting, set by its session before each call (0.9.2):
     /// worked out on the device from the store, which these static builders can't see.
-    struct LiveContext { var focus = ""; var stillOpen: [String] = [] }
+    /// `changeable`: open actions with their ids, so a question can say one is done (0.9.6).
+    struct LiveContext { var focus = ""; var stillOpen: [String] = []; var changeable = "" }
     nonisolated(unsafe) static var live: [UUID: LiveContext] = [:]
 
     static func threads(_ m: Meeting) -> String {
@@ -303,14 +312,17 @@ enum BriefPrompt {
         guard !q.isEmpty, !(meeting.laps.isEmpty && justNow.isEmpty) else { return nil }
         let heard = justNow.trimmingCharacters(in: .whitespacesAndNewlines)
         let images = newImages(meeting.laps) + recentFiles(meeting, question: q)
+        let changeable: String = live[meeting.id]?.changeable ?? ""
+        let pastText: String = relatedText(related, topics: MeetingTopics.topicsSoFar(meeting))
+        let just: String = heard.isEmpty ? "" : "JUST NOW (heard since the last brief):\n\(heard)\n\n"
+        let ask: String = "THE READER'S QUESTION: \(q)\(newPhotosLine(images))\n\nAnswer it as the JSON object."
+        let parts: [String] = ["\(threads(meeting))\n\n", changeable, pastText, just, ask]
         return BriefRequest(
-            instructions: liveAskInstructions,
+            instructions: liveAskInstructions + liveChanges,
             background: background(past: past, glossary: glossary, people: people, readerName: AppSettings.userName,
                                     about: lapsText(meeting.laps) + " " + heard + " " + q, focus: live[meeting.id]?.focus ?? ""),
             meetingSoFar: MeetingInvite.text(meeting, people: people) + meetingSoFar(meeting.laps),
-            ask: "\(threads(meeting))\n\n" + relatedText(related, topics: MeetingTopics.topicsSoFar(meeting))
-                + (heard.isEmpty ? "" : "JUST NOW (heard since the last brief):\n\(heard)\n\n")
-                + "THE READER'S QUESTION: \(q)\(newPhotosLine(images))\n\nAnswer it as the JSON object.",
+            ask: parts.joined(),
             maxTokens: 3000,
             images: images,
             cacheForAnHour: true)

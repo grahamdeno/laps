@@ -17,6 +17,8 @@ struct Discussion: Codable, Identifiable, Equatable {
         var scopeWords: String?
         /// An email draft or a meeting's details written in an action chat (0.9.1).
         var draft: MailDraft?
+        /// Changes to the user's records this turn proposed, and what became of each (0.9.6).
+        var changes: [ChatChange]? = nil
     }
 
     var id: UUID
@@ -148,6 +150,7 @@ enum DiscussionReply {
         }
         for t in recent {
             out += "\nQ: \(t.question)\nA: \(t.answer ?? "")\n"
+            for c in t.changes ?? [] { out += c.forTheAI + "\n" }
         }
         return out + "\n"
     }

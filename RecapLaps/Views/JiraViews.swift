@@ -586,7 +586,7 @@ struct JiraChatPanel: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         if chat.lines.isEmpty {
-                            Text("Ask about anything on screen. I recommend with reasons, ask before changing anything, and make the change here once you agree. Nothing reaches Jira until you import.")
+                            Text("Ask about anything on screen. I recommend with reasons, and every change waits for your tap. Nothing reaches Jira until you import.")
                                 .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         }
                         ForEach(chat.lines) { l in
@@ -599,13 +599,15 @@ struct JiraChatPanel: View {
                                 .frame(maxWidth: .infinity, alignment: l.role == .user ? .trailing : .leading)
                                 .id(l.id)
                         }
-                        if chat.busy { ProgressView().tint(Theme.accentText).id("busy") }
+                        if let w = chat.waiting { waitingCard(w).id("waiting") }
+                        else if chat.busy { ProgressView().tint(Theme.accentText).id("busy") }
                     }
                     .padding(12)
                 }
                 .onChange(of: chat.lines.count) { _, _ in
                     if let id = chat.lines.last?.id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
                 }
+                .onChange(of: chat.waiting) { _, w in if w != nil { withAnimation { proxy.scrollTo("waiting", anchor: .bottom) } } }
             }
             chips
             HStack(spacing: 8) {
@@ -620,13 +622,34 @@ struct JiraChatPanel: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.return, modifiers: .command)
-                .disabled(chat.busy || text.trimmingCharacters(in: .whitespaces).isEmpty)
+                .disabled((chat.busy && chat.waiting == nil) || text.trimmingCharacters(in: .whitespaces).isEmpty)
                 .accessibilityLabel("Send")
             }
             .padding(12)
             Text("Your messages and the Jira items involved go to the AI.").font(Theme.caption2).foregroundStyle(Theme.inkFaint).padding(.bottom, 8)
         }
         .background(Theme.surface)
+    }
+
+    /// The change, exactly as it will be made, waiting for a tap (0.9.6).
+    private func waitingCard(_ w: JiraChat.Waiting) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(w.title).font(Theme.heading()).foregroundStyle(Theme.ink)
+                ForEach(Array(w.lines.enumerated()), id: \.offset) { _, l in
+                    Text(l).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .accessibilityElement(children: .combine)
+            FlowButtons {
+                Button(w.button) { chat.decide(true) }.buttonStyle(PrimaryButtonStyle())
+                Button("No") { chat.decide(false) }.buttonStyle(SecondaryButtonStyle())
+            }
+            Text("Tap to confirm. Typing a message leaves it unchanged.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
     }
 
     private var chips: some View {
