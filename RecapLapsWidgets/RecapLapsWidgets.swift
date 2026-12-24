@@ -27,7 +27,7 @@ struct MeetingLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("Laps", systemImage: "waveform").font(Look.font("Geist-SemiBold", 13, .caption)).foregroundStyle(Look.platinum)
+                    Label("Jonas", systemImage: "waveform").font(Look.font("Geist-SemiBold", 13, .caption)).foregroundStyle(Look.platinum)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: context.attributes.startedAt...Date.distantFuture, countsDown: false)

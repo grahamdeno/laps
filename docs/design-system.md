@@ -1,4 +1,4 @@
-# Laps design system (0.5)
+# Jonas design system (0.5)
 
 One set of choices, in `RecapLaps/Views/Theme.swift` and the `Smoke*` colorsets. Views use these names only;
 `scripts/design-guard.sh` fails CI when a view writes its own font, colour or corner size.
@@ -30,3 +30,8 @@ the button bar, main buttons). Capsules and circles are fine.
 ## Buttons
 Main action: plum fill, light text, `Theme.Radius.card`, platinum rail. Secondary: surface raised with a hairline.
 Every target at least 44 points.
+
+## The wave (0.9.7)
+
+`JonasWave` draws the icon's wave with `Theme.waveEdge`, `waveRose`, `waveMauve` and `wavePoint`. Use it only where the
+user talks with Jonas and on the empty Ask screen. Decoration only: words beside it say the same.

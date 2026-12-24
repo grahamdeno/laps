@@ -222,7 +222,9 @@ enum ChatProposal {
         var kept: [String] = []
         var raw: [[String: String]] = []
         var found = false
-        for line in reply.components(separatedBy: "\n") {
+        // A proposal that follows a sentence on the same line is still a proposal.
+        let lines = reply.replacingOccurrences(of: #"(?<=[^\s*\-•`])[ \t]+(?=CHANGE\W{0,4}\{\s*")"#, with: "\n", options: .regularExpression)
+        for line in lines.components(separatedBy: "\n") {
             let t = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t\r`*-•"))
             guard t.uppercased().hasPrefix("CHANGE"), let open = t.firstIndex(of: "{"),
                   t[..<open].uppercased().trimmingCharacters(in: CharacterSet(charactersIn: " :*")) == "CHANGE" else {

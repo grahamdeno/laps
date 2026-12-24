@@ -232,7 +232,7 @@ struct LiveMeetingView: View {
             ThreadView(session: session, transcriber: transcriber).environmentObject(store).sheetStyle()
         }
         .sheet(isPresented: $showHeard) { heardSheet.sheetStyle() }
-        .alert("Laps", isPresented: noticeShown) {
+        .alert("Jonas", isPresented: noticeShown) {
             Button("OK") { session.notice = nil }
         } message: {
             Text(session.notice ?? "")

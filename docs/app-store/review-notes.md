@@ -1,6 +1,6 @@
 # Notes for App Review (draft for approval)
 
-- Laps listens through the microphone while the user records a meeting, including when the screen locks (background audio).
+- Jonas listens through the microphone while the user records a meeting, including when the screen locks (background audio).
   A Live Activity shows the whole time it is listening.
 - Briefs need the user's own Claude API key. **A key for review must be supplied in App Store Connect's review notes,
   never in this repository.** Without one, recording and transcription still work.

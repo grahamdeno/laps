@@ -591,10 +591,10 @@ struct JiraChatPanel: View {
                         }
                         ForEach(chat.lines) { l in
                             Text(l.text)
-                                .font(l.role == .done ? Theme.caption.weight(.semibold) : Theme.callout)
-                                .foregroundStyle(l.role == .user ? Theme.onAccent : l.role == .done ? Theme.live : Theme.ink)
+                                .font(isReceipt(l) ? Theme.caption.weight(.semibold) : Theme.callout)
+                                .foregroundStyle(tint(l))
                                 .textSelection(.enabled)
-                                .padding(l.role == .done ? 0 : 10)
+                                .padding(isReceipt(l) ? 0 : 10)
                                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(l.role == .user ? Theme.accent : l.role == .claude ? Theme.surfaceRaised : Color.clear))
                                 .frame(maxWidth: .infinity, alignment: l.role == .user ? .trailing : .leading)
                                 .id(l.id)
@@ -629,6 +629,17 @@ struct JiraChatPanel: View {
             Text("Your messages and the Jira items involved go to the AI.").font(Theme.caption2).foregroundStyle(Theme.inkFaint).padding(.bottom, 8)
         }
         .background(Theme.surface)
+    }
+
+    private func isReceipt(_ l: JiraChat.Line) -> Bool { l.role == .done || l.role == .notSaved }
+
+    private func tint(_ l: JiraChat.Line) -> Color {
+        switch l.role {
+        case .user: return Theme.onAccent
+        case .claude: return Theme.ink
+        case .done: return Theme.live
+        case .notSaved: return Theme.warning
+        }
     }
 
     /// The change, exactly as it will be made, waiting for a tap (0.9.6).

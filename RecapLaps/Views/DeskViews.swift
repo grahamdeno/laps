@@ -153,7 +153,7 @@ struct DeskView: View {
                 } header: { Text("PROJECTS").sectionLabel() }
             }
         }
-        .navigationTitle("Laps")
+        .navigationTitle("Jonas")
         .scrollContentBackground(.hidden)
         .background(Theme.surface)
         .safeAreaInset(edge: .bottom) {

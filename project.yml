@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.9.6"
+    MARKETING_VERSION: "0.9.7"
     CURRENT_PROJECT_VERSION: "1"
     # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
     GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"
@@ -35,7 +35,7 @@ targets:
     info:
       path: RecapLaps/Info.plist
       properties:
-        CFBundleDisplayName: Laps
+        CFBundleDisplayName: Jonas
         GoogleClientID: $(GOOGLE_CLIENT_ID)
         NSSupportsLiveActivities: true
         NSCameraUsageDescription: Take a photo of a whiteboard, slide or board during a meeting. Claude sees it with your next brief.
@@ -43,12 +43,12 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        NSCalendarsFullAccessUsageDescription: Laps reads your calendars on this iPhone to remind you to record a few minutes before each meeting. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
+        NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this iPhone to remind you to record a few minutes before each meeting. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
         BGTaskSchedulerPermittedIdentifiers:
           - com.grahamdeno.recaplaps.refresh
-        NSMicrophoneUsageDescription: Laps listens to your meeting so it can write down what is said.
-        NSSpeechRecognitionUsageDescription: Laps turns meeting speech into text with Apple's speech recognition, on your iPhone when it supports it.
-        NSLocalNetworkUsageDescription: Laps connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
+        NSMicrophoneUsageDescription: Jonas listens to your meeting so it can write down what is said, and to you when you talk to it.
+        NSSpeechRecognitionUsageDescription: Jonas turns speech into text with Apple's speech recognition, on your iPhone when it supports it.
+        NSLocalNetworkUsageDescription: Jonas connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
         NSBonjourServices:
           - _recaplaps._tcp
           - _recaplaps._udp
@@ -79,7 +79,7 @@ targets:
           - Info.plist
     settings:
       base:
-        PRODUCT_NAME: Laps
+        PRODUCT_NAME: Jonas
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.recaplaps
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -99,21 +99,21 @@ targets:
     info:
       path: RecapLapsMac/Info.plist
       properties:
-        CFBundleDisplayName: Laps
+        CFBundleDisplayName: Jonas
         GoogleClientID: $(GOOGLE_CLIENT_ID)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.productivity
         ATSApplicationFontsPath: "."
-        NSMicrophoneUsageDescription: Laps listens to your meeting so it can write down what is said.
-        NSSpeechRecognitionUsageDescription: Laps turns meeting speech into text with Apple's speech recognition, on your Mac when it supports it.
-        NSLocalNetworkUsageDescription: Laps connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
+        NSMicrophoneUsageDescription: Jonas listens to your meeting so it can write down what is said, and to you when you talk to it.
+        NSSpeechRecognitionUsageDescription: Jonas turns speech into text with Apple's speech recognition, on your Mac when it supports it.
+        NSLocalNetworkUsageDescription: Jonas connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
         NSBonjourServices:
           - _recaplaps._tcp
           - _recaplaps._udp
-        NSAudioCaptureUsageDescription: Laps hears what this Mac plays, like a Teams call, so it can write down what is said. Nothing is recorded to disk.
-        NSCalendarsFullAccessUsageDescription: Laps reads your calendars on this Mac to remind you to record a few minutes before each meeting. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
+        NSAudioCaptureUsageDescription: Jonas hears what this Mac plays, like a Teams call, so it can write down what is said. Nothing is recorded to disk.
+        NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this Mac to remind you to record a few minutes before each meeting. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
   # The Live Activity (0.7): Lock Screen and Dynamic Island while a meeting records. Bundle ID registered by Grok 2026-12-22 (App ID H9382HDWLT, no capabilities).
   RecapLapsWidgets:
     type: app-extension
@@ -127,7 +127,7 @@ targets:
     info:
       path: RecapLapsWidgets/Info.plist
       properties:
-        CFBundleDisplayName: Laps
+        CFBundleDisplayName: Jonas
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UIAppFonts: [Geist-Regular.ttf, Geist-Medium.ttf, Geist-SemiBold.ttf, Geist-Bold.ttf]

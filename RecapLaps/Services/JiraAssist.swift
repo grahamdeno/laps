@@ -101,7 +101,7 @@ enum JiraPrompt {
 @MainActor
 final class JiraChat: ObservableObject {
     struct Line: Identifiable, Equatable {
-        enum Role { case user, claude, done }
+        enum Role { case user, claude, done, notSaved }
         let id = UUID()
         let role: Role
         let text: String
@@ -274,7 +274,11 @@ final class JiraChat: ObservableObject {
 
     /// Says done only for what's in the file; otherwise says it's waiting to be saved.
     private func receipt(_ what: String, _ store: MeetingStore) {
-        lines.append(Line(role: .done, text: store.jiraSaved ? "✓ \(what)" : "Not saved yet: \(what). The app saves it as soon as it can."))
+        if store.jiraSaved {
+            lines.append(Line(role: .done, text: "✓ \(what)"))
+        } else {
+            lines.append(Line(role: .notSaved, text: "Not saved yet: \(what). The app saves it as soon as it can."))
+        }
     }
 
     /// Runs a tool on the device. Returns text for Claude, and whether it failed.

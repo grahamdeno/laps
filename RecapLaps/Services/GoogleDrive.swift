@@ -1,7 +1,7 @@
 import Foundation
 import CryptoKit
 
-/// Saves each meeting as a Google Doc in a "Laps" folder of the user's own Google Drive, so Claude's Google
+/// Saves each meeting as a Google Doc in a "Jonas" folder of the user's own Google Drive, so Claude's Google
 /// Drive connector can find meetings from any device. Ingest only: nothing here starts a chat or talks to Claude.
 /// Uses the narrowest Drive permission (drive.file): the app sees only files it created.
 /// The only other file allowed to use the network (privacy guard rule 2), and the only one allowed Google's hosts.
@@ -14,9 +14,10 @@ final class GoogleDrive: ObservableObject {
     static let tokenURL = URL(string: "https://oauth2.googleapis.com/token")!
     static let filesURL = "https://www.googleapis.com/drive/v3/files"
     static let uploadURL = "https://www.googleapis.com/upload/drive/v3/files"
-    static let folderName = "Laps"
-    /// The folder name before 0.9.4. A folder made under it is still found and used.
-    static let earlierFolderName = "Recap Laps"
+    static let folderName = "Jonas"
+    /// The app's earlier names (Laps until 0.9.7, Recap Laps until 0.9.4), newest first. A folder made under one is
+    /// still found and used.
+    static let earlierFolderNames = ["Laps", "Recap Laps"]
     private static let refreshAccount = "google-refresh-token"
     private static let onKey = "driveOn"
     private static let transcriptKey = "driveTranscripts"
@@ -117,7 +118,7 @@ final class GoogleDrive: ObservableObject {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
-    /// Discussions that aren't about one meeting, kept together in one "Laps discussions" Doc. 0.9.1.
+    /// Discussions that aren't about one meeting, kept together in one "Jonas discussions" Doc. 0.9.1.
     func saveDiscussionsIfOn(_ store: MeetingStore) {
         guard Self.isOn, connected else { return }
         let list = store.askDiscussions.filter { d in
@@ -131,7 +132,7 @@ final class GoogleDrive: ObservableObject {
                 let token = try await validToken()
                 let folder = try await folder(token: token)
                 let existing = try await findDoc(key: "recapLapsDoc", value: "discussions", token: token)
-                try await upload(html: MeetingDoc.discussionsHTML(list, meetings: meetings), name: "Laps discussions",
+                try await upload(html: MeetingDoc.discussionsHTML(list, meetings: meetings), name: "Jonas discussions",
                                  key: "recapLapsDoc", value: "discussions", folder: folder, existing: existing, token: token)
             } catch DriveError.signedOut {
                 connected = false
@@ -228,11 +229,11 @@ final class GoogleDrive: ObservableObject {
         return try JSONDecoder().decode(FileList.self, from: try await send(r)).files.first?.id
     }
 
-    /// The "Laps" folder this app made (any device), or a new one.
+    /// The "Jonas" folder this app made (any device), or a new one.
     private func folder(token: String) async throws -> String {
         if let folderID { return folderID }
-        // The folder under today's name, else the one made under the app's earlier name (kept as it is).
-        for name in [Self.folderName, Self.earlierFolderName] {
+        // The folder under today's name, else the one made under an earlier name (kept as it is).
+        for name in [Self.folderName] + Self.earlierFolderNames {
             let q = "name = '\(name)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
             if let id = try await search(q, token: token) { folderID = id; return id }
         }
@@ -375,8 +376,7 @@ enum MeetingDoc {
                 .map { "<p>\(esc($0))</p>" }.joined()
             if let dr = t.draft {
                 out += "<p><i>\(esc(dr.record()))</i></p>"
-                let text = dr.kind == .meeting ? dr.mailBody(action: "", meetingTitle: "", meetingDate: d.createdAt)
-                    .components(separatedBy: "\nFrom Laps, for the action").first ?? "" : dr.body
+                let text = dr.kind == .meeting ? dr.meetingDetails : dr.body
                 out += "<blockquote>" + text.components(separatedBy: .newlines).map { "<p>\(esc($0))</p>" }.joined() + "</blockquote>"
             }
         }
@@ -385,7 +385,7 @@ enum MeetingDoc {
 
     /// Discussions not about one meeting, newest first.
     static func discussionsHTML(_ list: [Discussion], meetings: [Meeting]) -> String {
-        var out = "<html><body><h1>Laps discussions</h1><p>Questions asked of your meetings, with Claude's answers.</p>"
+        var out = "<html><body><h1>Jonas discussions</h1><p>Questions asked of your meetings, with Claude's answers.</p>"
         for d in list.sorted(by: { $0.updatedAt > $1.updatedAt }) {
             out += thread(d, heading: "\(d.title) (\(d.scopeValue.words(meetings)))")
         }
@@ -400,7 +400,7 @@ enum MeetingDoc {
         let when = m.startedAt.formatted(date: .complete, time: .shortened)
         let mins = Int(((m.endedAt ?? m.startedAt).timeIntervalSince(m.startedAt) / 60).rounded())
         var out = "<html><body><h1>\(esc(m.title))</h1>"
-        out += "<p><b>Meeting record from Laps.</b> \(esc(when)), \(mins) minutes.</p>"
+        out += "<p><b>Meeting record from Jonas.</b> \(esc(when)), \(mins) minutes.</p>"
         if let p = m.record?.projects, !p.isEmpty { out += "<p><b>Projects:</b> \(esc(p.joined(separator: ", ")))</p>" }
         if let a = m.attendees, !a.isEmpty { out += "<p><b>Invited:</b> \(esc(a.joined(separator: ", ")))</p>" }
         let topics = MeetingTopics.topicsSoFar(m)

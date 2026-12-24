@@ -1,6 +1,6 @@
-# Laps
+# Jonas
 
-Know where it stands. Laps listens to your meetings and keeps each project current: what was decided, what's at
+Know where it stands. Jonas listens to your meetings and keeps each project current: what was decided, what's at
 risk, who owes what, and what to do or ask next. It keeps the running picture across meetings. During a meeting, a tap
 (a lap) explains what was just said in plain language.
 

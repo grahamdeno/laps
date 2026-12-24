@@ -36,7 +36,7 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Understand any meeting, as it happens").font(Theme.title()).foregroundStyle(Theme.ink)
             Text(Platform.isMac
-                 ? "Laps hears your call on this Mac. When the talk gets technical, tap Brief me for what it means and how you can add value."
+                 ? "Jonas hears your call on this Mac. When the talk gets technical, tap Brief me for what it means and how you can add value."
                  : "Put your iPhone by the speakers. When the talk gets technical, tap Brief me for what it means and how you can add value.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             Spacer()

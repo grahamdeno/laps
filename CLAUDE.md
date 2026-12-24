@@ -1,4 +1,4 @@
-# Laps
+# Jonas
 
 iPhone, iPad and Mac app. Transcribes a meeting live with Apple's speech recognizer (SpeechAnalyzer on iOS 26 and later, the older recognizer before that). Tap **Lap** and Claude writes a
 plain-language brief of what was said since the last lap, in the context of the meeting so far and past meetings.
@@ -6,9 +6,10 @@ Hold Lap (or tap Re-brief) for one brief over the last N laps. For non-sensitive
 
 Follows the product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.md` there before any work.
 The product owner is Graham, the repo owner: every go and approval named here is his.
-The app was named Recap Laps until 0.9.4 (renamed 2026-12-23): it is Laps on the Home Screen and "Laps: Know Where It
-Stands" on the App Store. Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
-(permanent or internal; never shown to users). A Google Drive folder made as "Recap Laps" is still found and used.
+The app was named Recap Laps until 0.9.4 (renamed 2026-12-23): it was Laps until 0.9.7 (renamed
+2026-12-24) and is Jonas on the Home Screen; the App Store name "Jonas: Know Where It Stands" is not set yet. Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
+(permanent or internal; never shown to users). A Google Drive folder made as "Laps" or "Recap Laps" is still found and used.
+The repo (grahamdeno/laps) and the standing chats keep their names.
 0.1.0 was a prototype built straight to TestFlight (2026-12-21). Stage 0 discovery and the Fable
 go or no-go are still owed before 1.0.
 
@@ -47,7 +48,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 - **Privacy promise:** speech becomes text through Apple's speech recognizer (on the iPhone when supported). Lap
   text and the user's notes, the meeting so far, the glossary, the people list, the user's name (if set) and summaries of past meetings go to
   Anthropic only when Brief me, a scoped brief, End, Write the summary, Ask (question plus meeting records; in a
-  discussion, 0.8.5, also its earlier questions and answers) or Ask about an action (0.9.1: the action, its meeting's record) is used, and only with a saved key. Jira items (0.9) go to Anthropic only when the user drafts acceptance criteria, checks a meeting against Jira, uses Talk it through, has a project meeting's briefs (0.9.2: that project's open epics and sprint items, unless left out) or Asks (0.9.2: items it looks up), and only the items involved; the app never reaches Jira. Briefs read aloud go only to headphones. Meeting reminders (0.1.5) read the iPhone's calendars on the iPhone only;
+  discussion, 0.8.5, also its earlier questions and answers) or Ask about an action (0.9.1: the action, its meeting's record) is used, and only with a saved key. Jira items (0.9) go to Anthropic only when the user drafts acceptance criteria, checks a meeting against Jira, uses Talk it through, has a project meeting's briefs (0.9.2: that project's open epics and sprint items, unless left out) or Asks (0.9.2: items it looks up), and only the items involved; the app never reaches Jira. Briefs read aloud go only to headphones. From 0.9.7 the user can talk to Jonas in Ask and in a chat about an action: speech becomes text the same way, the sound is not kept, the text goes like a typed question, and Apple's voices speak the answer on the device; never while a meeting records. Meeting reminders (0.1.5) read the iPhone's calendars on the iPhone only;
   a reminder's title becomes the meeting title only when the user starts that meeting. Only
   `CalendarReminders.swift` may use EventKit (guarded). Meetings are stored on the device and, with
   sync on (0.2, default on), in the user's own private iCloud container, moved by Apple's iCloud Drive; the app runs
@@ -55,7 +56,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server), joined only
   with a 4-digit code shown on the recording device; only `DeviceLink.swift` may use it (guard rule 5). From 0.3, when the user connects Google Drive, each meeting record (summary, decisions, actions,
   open questions, risks, projects, invitee names, new terms; transcripts unless they turn them off, from 0.9.5) is saved as a Google Doc
-  in a Laps folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Laps discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
+  in a Jonas folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Jonas discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
   `GoogleDrive.swift` may reach Google's hosts; the Google sign-in stays in the Keychain on each device. Calendar invitee
   names are stored in full with the meeting and go to Drive; from 0.9.5 they go to Anthropic as first name and last initial (`TeamName`), with roles from the people list, with briefs, live Ask and the summary, and so does the invite's description without links, phone numbers and meeting IDs (`MeetingInvite`; `Meeting.agenda`); each has a switch in Settings, From the calendar invite. The people list and tagged speakers go in the same short form. A full transcript is saved to Drive by default from 0.9.5 (switch). After a new meeting's summary the status call also gets transcripts of up to 3 earlier meetings on the project or series (30,000 characters in all; not when pages are built from past meetings). From 0.4, photos the user takes during a meeting go to Anthropic with the next brief
   (scaled to 1568 px, JPEG); until 0.9.2 the image files stayed on the device that took them (`Application Support/Photos`);
@@ -101,9 +102,11 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   glow; Geist type (bundled, OFL). Colorsets are `Smoke*` in the asset catalog (every text pair AA, checked). Buttons and the icon ground
   are plum #4C0135 (2026-12-22, shade 2 of #3F012C) with light text; in dark mode plum buttons get a
   platinum rail (`SmokeRail`, `platinumRail`) and thin lines, progress, badges and switches use platinum (`SmokeLine`;
-  plum is 1.2:1 on the dark ground) (2026-12-22, 0.5). The icon is the running track in brushed platinum on plum: bold waveform, larger end dot, the platinum trail
-  wrapping from the top of the left bend and fading at its tail, brighter plum top (2026-12-22;
-  `design/icon/make_icon.py`). One design system
+  plum is 1.2:1 on the dark ground) (2026-12-22, 0.5). The icon (0.9.7) is the voices in a meeting as ribbons of
+  light on deep plum; the top edge is the project's timeline with a bright point for now, and faint threads link it
+  (the product owner's icon pack, 2026-12-24, in the asset catalog: regular, dark, tinted and Mac sizes; change it by
+  replacing the pack). Until 0.9.6 it was the running track in brushed platinum on plum: bold waveform, larger end dot, the platinum trail
+  wrapping from the top of the left bend and fading at its tail, brighter plum top (2026-12-22). One design system
   (0.5, `docs/design-system.md`): Geist only (section labels too; Geist Mono retired), named colours only, three corner
   sizes (`Theme.Radius`), Geist on screen titles and switches (`Platform.applyTypeface`); `scripts/design-guard.sh`
   fails CI on a stray font, colour or corner. Shared pieces in `Views/Theme.swift`. Dark by default; light
@@ -246,7 +249,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   Saved as a draft, Not sent) is kept with the draft. The work email is asked once, kept in UserDefaults on the device,
   never sent anywhere. Only `ActionChatViews.swift` may open a mail draft (privacy guard rule 7). With Drive on, a
   meeting's chats and discussions go onto its Doc under Follow-ups (each draft and what Mail said), and discussions not
-  about one meeting go into one "Laps discussions" Doc; saved when the chat closes. Every device should run 0.9.1: an older one that saves discussions.json drops
+  about one meeting go into one "Jonas discussions" Doc; saved when the chat closes. Every device should run 0.9.1: an older one that saves discussions.json drops
   `actionID` and drafts. Data: optional
   `Discussion.actionID` and `Discussion.Turn.draft` (`MailDraft`) in discussions.json (approved 2026-12-23; older files load; tested).
 - **The meeting desk (0.9.2; plan in docs/roadmap.md):** `Models/MeetingFocus.swift`
@@ -326,6 +329,17 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   actions can't be changed this way. Talk it through's changes wait for a tap the same way (`JiraChat.Waiting`). Data:
   optional `Discussion.Turn.changes` and `LiveAsk.changes` (`ChatChange`; older files load; tested). Every device should
   run 0.9.6: an older one that saves a discussion or meeting drops the receipts, never the change itself.
+- **Talking with Jonas (0.9.7, approved 2026-12-24):** hold the microphone in Ask or an action's chat to talk, let go to
+  send, slide up to cancel; a quick tap keeps listening until the next tap, so holding is never needed. A spoken question
+  gets a spoken answer (`Services/VoiceTalk.swift`), said sentence by sentence as it streams (`StreamedReply` in
+  `ClaudeClient.swift`), with the briefs model for speed; pressing the button interrupts it. Listen on any answer says it.
+  Only the answer is said, never follow-ups, CHANGE lines, drafts or ids (`SpokenStream`). A change still needs its tap.
+  **Never during a meeting:** `VoiceTalk` refuses while one records, and `LiveTranscriber.start` stops it and waits for the
+  microphone first. Voices are Apple's, best downloaded one first (`VoiceList`, from Tolstoy); Settings, Voice. Ask is a
+  conversation: facts about the user's work come only from lookups; beyond them it may think, advise and disagree, saying
+  which is which. No stored data changed. The icon's wave (`Views/JonasWave.swift`, drawn live, colorsets `SmokeWave*`)
+  rises with the user's voice and Jonas's words while talking, and rests on the empty Ask screen; still with Reduce
+  Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow".
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
@@ -341,5 +355,5 @@ Minimum iOS 18 (iPhone portrait; iPad any orientation) and macOS 15.
 
 ## Always reviewed in full
 
-Stored data, `PhotoStore.swift`, `TopicsViews.swift` (camera), `GoogleDrive.swift`, `DeviceLink.swift`, `CloudSync.swift`, `MacAudioSource.swift`, entitlements, `CalendarReminders.swift`, `Keychain.swift`, `ClaudeClient.swift`, `LiveTranscriber.swift`, `ModernEngine.swift`, `LegacyTranscriber.swift`, Info.plist keys, the privacy manifest,
+Stored data, `PhotoStore.swift`, `TopicsViews.swift` (camera), `GoogleDrive.swift`, `DeviceLink.swift`, `CloudSync.swift`, `MacAudioSource.swift`, entitlements, `CalendarReminders.swift`, `Keychain.swift`, `ClaudeClient.swift`, `LiveTranscriber.swift`, `VoiceTalk.swift`, `ModernEngine.swift`, `LegacyTranscriber.swift`, Info.plist keys, the privacy manifest,
 the privacy guard, CI workflows, new dependencies.

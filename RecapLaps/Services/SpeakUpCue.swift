@@ -40,7 +40,7 @@ enum SpeakUpCue {
         }
     }
 
-    /// "Your name was just said" with the sentence, shown only while Laps isn't on screen.
+    /// "Your name was just said" with the sentence, shown only while Jonas isn't on screen.
     static func notify(quote: String) {
         let content = UNMutableNotificationContent()
         content.title = "Your name was just said"

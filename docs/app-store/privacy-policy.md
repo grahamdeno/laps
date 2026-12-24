@@ -1,15 +1,16 @@
-# Laps privacy policy (draft for approval)
+# Jonas privacy policy (draft for approval)
 
 Not published. The product owner approves the wording, then it goes on the app's site and its address goes in App Store
 Connect. The code it describes is checked by `scripts/privacy-guard.sh`.
 
-**Laps has no server, no account and no analytics.** The developer never receives your meetings, your key or anything
+**Jonas has no server, no account and no analytics.** The developer never receives your meetings, your key or anything
 else from the app.
 
 ## What stays on your devices
 
 - Speech is turned into text by Apple's speech recognizer, on the device when it supports it. When it doesn't, Apple's
-  service does it under Apple's privacy policy. Laps keeps the text, not a recording of the sound.
+  service does it under Apple's privacy policy. Jonas keeps the text, not a recording of the sound. The same goes for what
+  you say when you talk to Jonas; answers are spoken by Apple's voices on the device.
 - Meetings, projects, actions, the glossary, people, photos and files are kept on your device and, with sync on, in your
   own iCloud account, under Apple's terms.
 - Your AI key is kept in your Keychain. With iCloud Keychain on, Apple carries it to your other devices, end-to-end
@@ -17,7 +18,7 @@ else from the app.
 
 ## What goes to the AI, and when
 
-Laps uses Claude, made by Anthropic, with your own key. Nothing goes there without a saved key. With one, text, photos
+Jonas uses Claude, made by Anthropic, with your own key. Nothing goes there without a saved key. With one, text, photos
 and files go when:
 
 - you ask for a brief, or have turned on automatic briefs, or a device you let join the meeting asks for one;
@@ -40,7 +41,7 @@ Anthropic handles it under its commercial terms and privacy policy, on your own 
 
 ## If you connect Google Drive
 
-Laps saves each meeting as a document in a Laps folder of your own Drive, with invited people's full names and, unless
+Jonas saves each meeting as a document in a Jonas folder of your own Drive, with invited people's full names and, unless
 you turn it off, the full transcript. Its photos and files, your discussions and any email drafts written in them are
 saved there too. It can see only the files it created. Disconnecting stops saving; documents already there stay until you delete them.
 

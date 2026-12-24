@@ -51,6 +51,8 @@ final class LegacyTranscriber: ObservableObject {
     /// Team terms that help the recognizer spell jargon.
     var contextualStrings: [String] = []
 
+    /// The microphone even when the Mac is set to hear what it plays (0.9.7).
+    var microphoneOnly = false
     private let engine = AVAudioEngine()
     private let box = RequestBox()
     private var recognizer: SFSpeechRecognizer?
@@ -105,7 +107,7 @@ final class LegacyTranscriber: ObservableObject {
 
     private func startEngine() throws {
         #if os(macOS)
-        try MacAudioSource.shared.attach(to: engine)
+        if !microphoneOnly { try MacAudioSource.shared.attach(to: engine) }
         #endif
         let input = engine.inputNode
         input.removeTap(onBus: 0)

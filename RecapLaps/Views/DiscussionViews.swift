@@ -13,6 +13,8 @@ struct DiscussionView: View {
     @State private var startQuestion: String?
     @State private var added: Set<UUID> = []
     @FocusState private var typing: Bool
+    @StateObject private var voice = VoiceTalk()
+    @State private var queued: String?
 
     /// A new discussion, optionally starting with a question.
     init(start question: String = "", scope: DiscussionScope = .all) {
@@ -36,6 +38,7 @@ struct DiscussionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if discussion.turns.isEmpty && !working {
+                        if voice.phase == .idle { JonasWave().frame(height: 132) }
                         Text("Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
@@ -61,7 +64,9 @@ struct DiscussionView: View {
             if !working, let d = list.first(where: { $0.id == discussion.id }), d.updatedAt > discussion.updatedAt { discussion = d }
         }
         .onDisappear {
-            // Kept in Google Docs when Drive is on: on the meeting's Doc, or in "Laps discussions" (0.9.1).
+            queued = nil
+            voice.cancel()
+            // Kept in Google Docs when Drive is on: on the meeting's Doc, or in "Jonas discussions" (0.9.1).
             guard answeredHere, discussion.turns.contains(where: { $0.answer != nil }) else { return }
             if case .meeting(let id) = scope, let m = store.meeting(id) { GoogleDrive.shared.exportIfOn(m, store: store) }
             else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
@@ -220,6 +225,9 @@ struct DiscussionView: View {
                 Platform.pasteboardString = "Q: \(t.question)\n\n\(t.answer ?? "")"
                 Platform.announce("Copied")
             } label: { Label("Copy", systemImage: "doc.on.doc") }
+            if let a = t.answer {
+                Button { voice.say(a) } label: { Label("Listen", systemImage: "speaker.wave.2") }
+            }
             if !projectNames.isEmpty {
                 Menu {
                     ForEach(projectNames, id: \.self) { p in
@@ -246,6 +254,14 @@ struct DiscussionView: View {
     }
 
     private var replyBar: some View {
+        VStack(spacing: 0) {
+            VoiceStatus(voice: voice)
+            typeBar
+        }
+        .background(Theme.surface)
+    }
+
+    private var typeBar: some View {
         HStack(spacing: 8) {
             TextField(discussion.turns.isEmpty ? "Ask a question" : "Ask a follow-up", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
@@ -255,6 +271,7 @@ struct DiscussionView: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))
+            TalkButton(voice: voice, terms: heardTerms, send: spoke)
             Button { send(draft) } label: {
                 Image(systemName: "arrow.up")
                     .font(Theme.iconLarge)
@@ -273,9 +290,24 @@ struct DiscussionView: View {
         .background(Theme.surface)
     }
 
+    // MARK: Talking (0.9.7)
+
+    private func heardTerms() -> [String] { store.projects.map(\.name) + store.people.map(\.name) + store.glossary.map(\.term) }
+
+    /// Something said out loud. When an answer is still coming, it's asked next.
+    private func spoke(_ said: String) {
+        if working { queued = [queued, said].compactMap { $0 }.joined(separator: " ") } else { send(said, spoken: true) }
+    }
+
+    private func askQueued() {
+        guard let q = queued else { return }
+        queued = nil
+        send(q, spoken: true)
+    }
+
     // MARK: Asking
 
-    private func send(_ text: String) {
+    private func send(_ text: String, spoken: Bool = false) {
         let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !working else { return }
         draft = ""
@@ -285,7 +317,7 @@ struct DiscussionView: View {
         store.saveDiscussion(discussion)
         // What was confirmed or undone since goes with the question.
         if let d = store.discussions.first(where: { $0.id == discussion.id }) { discussion = d }
-        run(turn.id)
+        run(turn.id, spoken: spoken)
     }
 
     private func retry(_ t: Discussion.Turn) {
@@ -294,11 +326,12 @@ struct DiscussionView: View {
         run(t.id)
     }
 
-    private func run(_ id: UUID) {
+    private func run(_ id: UUID, spoken: Bool = false) {
         guard let i = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
         let q = discussion.turns[i].question
         let earlier = Array(discussion.turns[..<i])
-        guard let client = ClaudeClient.current(deep: true) else {
+        // A spoken answer uses the quicker model, so it starts sooner.
+        guard let client = ClaudeClient.current(deep: !spoken) else {
             discussion.turns[i].error = ClaudeError.noKey.userMessage
             store.saveDiscussion(discussion)
             return
@@ -309,12 +342,17 @@ struct DiscussionView: View {
             return
         }
         working = true
+        let voice = self.voice
+        let aloud: Int? = spoken ? voice.startReply() : nil
+        var onText: (@MainActor @Sendable (String) -> Void)?
+        if let aloud { onText = { voice.hear(aloud, $0) } }
+        let heard = onText
         Task {
             var reply: String?
             var failure: String?
             do {
                 // Ask across all app data with lookups on the device (0.9.2).
-                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client)
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, onText: heard)
             } catch { failure = ClaudeClient.message(for: error) }
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
@@ -331,7 +369,12 @@ struct DiscussionView: View {
                 }
                 store.saveDiscussion(discussion)
             }
+            if let aloud {
+                let cards = !(discussion.turns.first { $0.id == id }?.changes ?? []).isEmpty
+                voice.finish(aloud, extra: failure ?? (cards ? "Tap the card to confirm." : nil))
+            }
             working = false
+            askQueued()
         }
     }
 }

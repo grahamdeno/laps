@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Privacy guard for Laps.
+# Privacy guard for Jonas.
 # Promise: meetings stay on the iPhone; only meeting text, the glossary and past summaries go to Anthropic
 # for briefs, and only with a saved key.
 # Enforced here:

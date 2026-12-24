@@ -197,7 +197,7 @@ jobs:
       # Sign it with a placeholder identity and the iCloud entitlements so export keeps them.
       - name: Add entitlements
         run: |
-          APP="$RUNNER_TEMP/RecapLapsMac.xcarchive/Products/Applications/Laps.app"
+          APP="$RUNNER_TEMP/RecapLapsMac.xcarchive/Products/Applications/Jonas.app"
           codesign --force --options runtime --sign - --entitlements RecapLapsMac/RecapLapsMac.entitlements "$APP"
           codesign -d --entitlements - "$APP" | grep -q "iCloud.com.grahamdeno.recaplaps"
 

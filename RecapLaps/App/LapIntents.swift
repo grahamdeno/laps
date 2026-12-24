@@ -10,7 +10,7 @@ struct LapIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let session = ActiveMeeting.shared.session, session.isListening else {
-            return .result(dialog: "No meeting is listening. Start one in Laps.")
+            return .result(dialog: "No meeting is listening. Start one in Jonas.")
         }
         let ok = await session.lap()
         return .result(dialog: IntentDialog(stringLiteral: ok ? "Lap taken." : "Nothing heard since the last lap."))
@@ -26,7 +26,7 @@ struct RebriefIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let session = ActiveMeeting.shared.session, session.isListening else {
-            return .result(dialog: "No meeting is listening. Start one in Laps.")
+            return .result(dialog: "No meeting is listening. Start one in Jonas.")
         }
         await session.rebrief(lastN: 3)
         return .result(dialog: "Re-brief on its way.")

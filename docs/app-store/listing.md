@@ -1,6 +1,6 @@
 # App Store listing (draft for approval)
 
-- **Name (26 of 30):** Laps: Know Where It Stands
+- **Name (27 of 30):** Jonas: Know Where It Stands
 - **Subtitle (28 of 30):** Meeting briefs, clear status
 - **Category:** Productivity. **Price and storefronts:** the product owner decides.
 
@@ -8,10 +8,10 @@
 Understand the meeting while it's happening, and walk out knowing what was decided, what's at risk and what's yours.
 
 **Description**
-Laps is for people who run technical work without being the engineer in the room.
+Jonas is for people who run technical work without being the engineer in the room.
 
 Start it when the meeting starts. When the talk gets dense, tap Brief me for what it means, where it stands and what you
-could ask. When it ends, Laps writes the summary and keeps each project current.
+could ask. When it ends, Jonas writes the summary and keeps each project current.
 
 - Brief me: plain-language briefs while people are still talking
 - Actions with owners and dates, ranked so you see your top three
@@ -21,7 +21,7 @@ could ask. When it ends, Laps writes the summary and keeps each project current.
 - Ask your meetings anything, and follow up
 - iPhone listens; iPad and Mac are your desk
 
-Laps has no server, no account and no analytics. It uses your own Claude API key, which Anthropic bills separately.
+Jonas has no server, no account and no analytics. It uses your own Claude API key, which Anthropic bills separately.
 Record only with the agreement of the people in the meeting.
 
 **Keywords (under 100 characters)**

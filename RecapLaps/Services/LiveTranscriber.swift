@@ -32,6 +32,12 @@ final class LiveTranscriber: ObservableObject {
     @Published private(set) var level: Float?
     private var levelTimer: Timer?
 
+    /// The loudness right now, for the wave (0.9.7). `level` is read once a second. Nil on the older engine.
+    var levelNow: Float? {
+        if #available(iOS 26.0, macOS 26.0, *), let engine = modern as? ModernEngine { return engine.level }
+        return nil
+    }
+
     enum Hearing: Equatable { case clear, quiet, soundNoWords }
 
     /// Plain hearing state for the live screen: words in the last 15 seconds means all is well.
@@ -67,13 +73,32 @@ final class LiveTranscriber: ObservableObject {
         return status == .authorized
     }
 
-    func start() async throws {
+    /// `forVoice`: the user talking to Jonas (0.9.7), always through the microphone. A meeting stops that first.
+    func start(forVoice: Bool = false) async throws {
         guard !isRunning else { return }
+        self.forVoice = forVoice
+        guard !forVoice else { return try await open() }
+        // From here the microphone is the meeting's: talking can't start, and a talk that ends late leaves it alone.
+        Self.meetingOwnsAudio = true
+        await VoiceTalk.stopAll()
+        do {
+            try await open()
+        } catch {
+            Self.meetingOwnsAudio = false
+            throw error
+        }
+    }
+
+    /// True from the moment a meeting starts to open the microphone until it has let go of it (0.9.7).
+    static var meetingOwnsAudio = false
+    private var forVoice = false
+
+    private func open() async throws {
         #if os(iOS)
         let session = AVAudioSession.sharedInstance()
         // Default mode keeps the iPhone's automatic gain, which helps with speakers across a desk.
         // Reading briefs aloud needs playback too; output goes only to headphones (see BriefSpeaker).
-        if AppSettings.speakBriefs {
+        if AppSettings.speakBriefs, !forVoice {
             try session.setCategory(.playAndRecord, mode: .default, options: [.allowBluetoothA2DP])
         } else {
             try session.setCategory(.record, mode: .default, options: [])
@@ -83,6 +108,7 @@ final class LiveTranscriber: ObservableObject {
 
         if #available(iOS 26.0, macOS 26.0, *), await ModernEngine.supportedLocale() != nil {
             let engine = ModernEngine()
+            engine.microphoneOnly = forVoice
             engine.onUpdate = { [weak self] in self?.refresh() }
             engine.onProblem = { [weak self] message in self?.problem = message }
             do {
@@ -106,10 +132,11 @@ final class LiveTranscriber: ObservableObject {
 
         guard await Self.requestSpeech() else {
             throw NSError(domain: "RecapLaps", code: 1, userInfo: [
-                NSLocalizedDescriptionKey: "Laps needs Speech Recognition on this iPhone. Turn it on in Settings, Privacy, Speech Recognition."])
+                NSLocalizedDescriptionKey: "Jonas needs Speech Recognition on this iPhone. Turn it on in Settings, Privacy, Speech Recognition."])
         }
         let l = LegacyTranscriber()
         l.contextualStrings = contextualStrings
+        l.microphoneOnly = forVoice
         try l.start()
         legacy = l
         legacyWatch = l.objectWillChange.sink { [weak self] _ in
@@ -164,10 +191,13 @@ final class LiveTranscriber: ObservableObject {
         settled = ""
         settledPieces = []
         #if os(iOS)
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !forVoice || !Self.meetingOwnsAudio {
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
         #else
-        MacAudioSource.shared.release()
+        if !forVoice { MacAudioSource.shared.release() }
         #endif
+        if !forVoice { Self.meetingOwnsAudio = false }
         return rest
     }
 

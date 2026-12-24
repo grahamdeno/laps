@@ -9,7 +9,7 @@ struct ShowOnDeviceSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Text("On your other device, open Laps and tap Follow a meeting on another device. Then type this code.")
+                Text("On your other device, open Jonas and tap Follow a meeting on another device. Then type this code.")
                     .font(Theme.body).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 Text(link.code)
                     .font(Theme.code(56))

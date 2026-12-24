@@ -5,7 +5,7 @@ enum Palette {
     static let prefix = "Smoke"
 }
 
-/// Laps design: smoke and platinum. Quiet, flat, no glow.
+/// Jonas design: smoke and platinum. Quiet, flat, no glow.
 enum Theme {
     private static func c(_ name: String) -> Color { Color(Palette.prefix + name) }
     static var ground: Color { c("Ground") }
@@ -35,6 +35,12 @@ enum Theme {
     /// Switches: the system green, which reads as "on" in light and dark (platinum looked off in dark, 0.6.1).
     static var switchOn: Color { Color.green }
     static var warning: Color { c("Warning") }
+
+    /// The icon's wave, only in `JonasWave` (0.9.7). Decoration: never text, never the only signal.
+    static var waveEdge: Color { c("WaveEdge") }
+    static var waveRose: Color { c("WaveRose") }
+    static var waveMauve: Color { c("WaveMauve") }
+    static var wavePoint: Color { c("WavePoint") }
 
     /// Three corner sizes only (0.5 design system). Never write a number for a corner.
     enum Radius {

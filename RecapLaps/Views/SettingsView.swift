@@ -59,6 +59,9 @@ struct SettingsView: View {
                     NavigationLink { NameSettings() } label: {
                         value("Your name", AppSettings.userName.isEmpty ? "Not set" : AppSettings.userName)
                     }
+                    NavigationLink { DetailPage(title: "Voice") { VoicePicker() } } label: {
+                        value("Voice", VoiceList.chosen().map(VoiceList.label) ?? "Apple's voice")
+                    }
                     NavigationLink { InviteSettings() } label: {
                         value("From the calendar invite", InviteSettings.line)
                     }
@@ -84,7 +87,7 @@ struct SettingsView: View {
                     }
                     NavigationLink { PrivacyNote() } label: { Text("What leaves this \(Platform.deviceWord)") }
                 } footer: {
-                    Text("Laps \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
+                    Text("Jonas \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                         .frame(maxWidth: .infinity)
                         .padding(.top, 8)
                 }
@@ -147,7 +150,7 @@ struct DriveSettings: View {
     var body: some View {
         DetailPage(title: "Your meetings in Claude") {
             Section {
-                Text("Laps saves each meeting as a Google Doc in a Laps folder in your Google Drive (Recap Laps, if you connected before 0.9.4). Discussions and chats about an action are saved too: on the meeting's Doc, or in one Laps discussions Doc. Then, in the Claude app, turn on the Google Drive connector, and Claude can look up your meetings in any chat, on any device. Nothing starts a chat by itself.")
+                Text("Jonas saves each meeting as a Google Doc in a Jonas folder in your Google Drive (or the Laps or Recap Laps folder you already have). Discussions and chats about an action are saved too: on the meeting's Doc, or in one Jonas discussions Doc. Then, in the Claude app, turn on the Google Drive connector, and Claude can look up your meetings in any chat, on any device. Nothing starts a chat by itself.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             }
             if !GoogleDrive.isConfigured {
@@ -157,7 +160,7 @@ struct DriveSettings: View {
                     Button("Connect Google Drive") { Task { await connect() } }
                         .font(Theme.body.weight(.semibold))
                 } footer: {
-                    Text("Laps asks only for the files it creates. It can't see anything else in your Drive.")
+                    Text("Jonas asks only for the files it creates. It can't see anything else in your Drive.")
                 }
             } else {
                 Section {
@@ -372,7 +375,7 @@ struct RemindersSettings: View {
                 }
             } footer: {
                 Text(remindersBlocked
-                     ? "Laps needs Full Access to calendars and permission to notify. Turn them on in the Settings app, under Laps."
+                     ? "Jonas needs Full Access to calendars and permission to notify. Turn them on in the Settings app, under Jonas."
                      : "A notification before each meeting on this \(Platform.deviceWord)'s calendars. Tap it to start recording. Meetings started by hand take the name of the calendar event happening now. Who's invited and the agenda go with briefs only if you leave them on in Settings, From the calendar invite.")
             }
         }
@@ -433,13 +436,14 @@ struct PrivacyNote: View {
         DetailPage(title: "What leaves this \(Platform.deviceWord)") {
             Section {
                 Text("Speech is turned into text by Apple's speech recognizer, on this \(Platform.deviceWord) when it supports it.")
+                Text("When you talk to Jonas, your words are turned into text the same way and sent like a typed question; the sound isn't kept. Answers are spoken by Apple's voices on this \(Platform.deviceWord).")
                 Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
                 Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so Claude can suggest status changes.")
                 Text("In a discussion with your meetings, each follow-up question goes to the AI with the earlier questions and answers of that discussion and the meetings' records. Discussions are kept on this \(Platform.deviceWord) and in your own iCloud.")
                 Text("Asking about an action sends the action, its meeting's record and matching transcript, your glossary, people list and name to the AI, like a discussion. Drafts open in Mail for you to finish; the app never sends email. Your work email stays on this \(Platform.deviceWord).")
                 Text("A Jira export you import stays on this \(Platform.deviceWord) and in your own iCloud; the app never reaches Jira. Jira items go to the AI only when you draft acceptance criteria, check a meeting against Jira, use Talk it through, have briefs in a meeting about that project (its open epics and sprint items, unless you leave Jira out), or ask a question Claude looks them up for, and then only the items involved.")
                 Text("Ranking, the Inbox, Prep and reports are worked out on this \(Platform.deviceWord); nothing is sent for them.")
-                Text("Photos and files (PDFs, pictures, plain text) you add during a meeting go to the AI with the next brief, and with a question about the meeting, so Claude can read them. They're kept beside your meetings: with sync on, in your own private iCloud and on your other devices, and with Google Drive connected, in your Laps Drive folder.")
+                Text("Photos and files (PDFs, pictures, plain text) you add during a meeting go to the AI with the next brief, and with a question about the meeting, so Claude can read them. They're kept beside your meetings: with sync on, in your own private iCloud and on your other devices, and with Google Drive connected, in your Jonas Drive folder.")
                 Text("Asking your meetings lets Claude look things up in the app (meetings and their transcripts, project pages, actions, Jira, earlier discussions and action chats with their drafts, the glossary and people); only what it looks up goes to the AI, and it can't change anything: it can only suggest a change, which happens when you tap to confirm.")
                 Text("Your position on a project goes to the AI with every brief, summary, status update and question about that project, so it reads your view first. Risk columns, owners and scores go with the project's status.")
                 Text("After a summary, the status update also gets how many of that project's Jira items are late and not started (a count, no keys), your answers to its open questions, and your reason for a status you set.")

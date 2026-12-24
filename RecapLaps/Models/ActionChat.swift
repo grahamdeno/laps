@@ -29,14 +29,19 @@ struct MailDraft: Codable, Equatable {
     /// The text Mail gets. A meeting becomes a note to self with everything the scheduler needs.
     func mailBody(action: String, meetingTitle: String, meetingDate: Date) -> String {
         guard kind == .meeting else { return body }
+        let day = meetingDate.formatted(.dateTime.month(.abbreviated).day())
+        // "The Jonas app": the name alone would read as a person.
+        return meetingDetails + "\nWritten with the Jonas app, for the action \u{201C}\(action)\u{201D} (\(meetingTitle), \(day))."
+    }
+
+    /// What the meeting is, without the line about where it came from.
+    var meetingDetails: String {
         var out = "Title: \(subject)\n"
         if let length { out += "Length: \(length)\n" }
         if !to.isEmpty { out += "Who: \(to.joined(separator: ", "))\n" }
         if let purpose, !purpose.isEmpty { out += "\nPurpose:\n\(purpose)\n" }
         if let agenda, !agenda.isEmpty { out += "\nAgenda:\n" + agenda.map { "- \($0)" }.joined(separator: "\n") + "\n" }
         if !body.isEmpty { out += "\n\(body)\n" }
-        let day = meetingDate.formatted(.dateTime.month(.abbreviated).day())
-        out += "\nFrom Laps, for the action \u{201C}\(action)\u{201D} (\(meetingTitle), \(day))."
         return out
     }
 
@@ -171,7 +176,7 @@ enum ActionChatPrompt {
                 // The whole draft, so "make it 45 minutes" has everything to rewrite (Fable).
                 let text: String
                 if d.kind == .meeting {
-                    text = d.mailBody(action: "", meetingTitle: "", meetingDate: t.askedAt).components(separatedBy: "\nFrom Laps, for the action").first ?? ""
+                    text = d.meetingDetails
                 } else {
                     let to = d.to.isEmpty ? "" : "To: \(d.to.map(TeamName.short).joined(separator: ", "))\n"
                     text = to + "Subject: \(d.subject)\n\(d.body)"

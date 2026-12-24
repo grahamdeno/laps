@@ -130,6 +130,8 @@ final class ModernEngine {
     var onUpdate: (() -> Void)?
     var onProblem: ((String?) -> Void)?
 
+    /// The microphone even when the Mac is set to hear what it plays (0.9.7).
+    var microphoneOnly = false
     private let engine = AVAudioEngine()
     private var analyzer: SpeechAnalyzer?
     private var feeder: AudioFeeder?
@@ -227,7 +229,7 @@ final class ModernEngine {
     private func startAudio() throws {
         guard let feeder else { return }
         #if os(macOS)
-        try MacAudioSource.shared.attach(to: engine)
+        if !microphoneOnly { try MacAudioSource.shared.attach(to: engine) }
         #endif
         let input = engine.inputNode
         input.removeTap(onBus: 0)

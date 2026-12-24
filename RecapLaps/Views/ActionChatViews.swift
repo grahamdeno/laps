@@ -25,6 +25,8 @@ struct ActionChatView: View {
     /// Something new to keep in Drive since the chat opened.
     @State private var changed = false
     @FocusState private var typing: Bool
+    @StateObject private var voice = VoiceTalk()
+    @State private var queued: String?
 
     struct Compose: Identifiable {
         let id = UUID()
@@ -74,6 +76,8 @@ struct ActionChatView: View {
             }
         }
         .onDisappear {
+            queued = nil
+            voice.cancel()
             // The thread and any drafts go onto the meeting's Google Doc when Drive is on, once per change.
             if changed, let m = meeting, discussion.turns.contains(where: { $0.answer != nil }) {
                 GoogleDrive.shared.exportIfOn(m, store: store)
@@ -202,6 +206,14 @@ struct ActionChatView: View {
     }
 
     private var inputBar: some View {
+        VStack(spacing: 0) {
+            VoiceStatus(voice: voice)
+            typeBar
+        }
+        .background(Theme.surface)
+    }
+
+    private var typeBar: some View {
         HStack(spacing: 8) {
             TextField(discussion.turns.isEmpty ? "What do you need?" : "Say what to change, or ask", text: $text, axis: .vertical)
                 .lineLimit(1...4)
@@ -210,6 +222,7 @@ struct ActionChatView: View {
                 .onSubmit { send(text) }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
+            TalkButton(voice: voice, terms: heardTerms, send: spoke)
             Button { send(text) } label: {
                 Image(systemName: "arrow.up").font(Theme.iconLarge).foregroundStyle(Theme.onAccent)
                     .frame(width: 48, height: 48).background(Circle().fill(Theme.accent)).platinumRailCircle()
@@ -225,9 +238,24 @@ struct ActionChatView: View {
         .background(Theme.surface)
     }
 
+    // MARK: Talking (0.9.7)
+
+    private func heardTerms() -> [String] { store.projects.map(\.name) + store.people.map(\.name) + store.glossary.map(\.term) }
+
+    /// Something said out loud. When an answer is still coming, it's asked next.
+    private func spoke(_ said: String) {
+        if working { queued = [queued, said].compactMap { $0 }.joined(separator: " ") } else { send(said, spoken: true) }
+    }
+
+    private func askQueued() {
+        guard let q = queued else { return }
+        queued = nil
+        send(q, spoken: true)
+    }
+
     // MARK: Claude
 
-    private func send(_ raw: String) {
+    private func send(_ raw: String, spoken: Bool = false) {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty, !working else { return }
         text = ""
@@ -236,7 +264,7 @@ struct ActionChatView: View {
         store.saveDiscussion(discussion)
         // What was confirmed or undone since goes with the question.
         if let d = store.discussions.first(where: { $0.id == discussion.id }) { discussion = d }
-        run(turn.id)
+        run(turn.id, spoken: spoken)
     }
 
     private func keepChange(_ c: ChatChange) {
@@ -244,22 +272,29 @@ struct ActionChatView: View {
         changed = true
     }
 
-    private func run(_ id: UUID) {
+    private func run(_ id: UUID, spoken: Bool = false) {
         guard let i = discussion.turns.firstIndex(where: { $0.id == id }), let action, let meeting else { return }
-        guard let client = ClaudeClient.current(deep: true) else {
+        guard let client = ClaudeClient.current(deep: !spoken) else {
             discussion.turns[i].error = ClaudeError.noKey.userMessage
             store.saveDiscussion(discussion)
             return
         }
         discussion.turns[i].error = nil
-        let request = ActionChatPrompt.request(action: action, meeting: meeting, question: discussion.turns[i].question,
+        var asked = ActionChatPrompt.request(action: action, meeting: meeting, question: discussion.turns[i].question,
                                                earlier: Array(discussion.turns[..<i]), glossary: store.glossary,
                                                people: store.people, readerName: AppSettings.userName)
+        if spoken { asked.instructions += VoicePrompt.text }
+        let request = asked
         working = true
+        let voice = self.voice
+        let aloud: Int? = spoken ? voice.startReply() : nil
+        var onText: (@MainActor @Sendable (String) -> Void)?
+        if let aloud { onText = { voice.hear(aloud, $0) } }
+        let heard = onText
         Task {
             var reply: String?
             var failure: String?
-            do { reply = try await client.send(request) } catch { failure = ClaudeClient.message(for: error) }
+            do { reply = try await client.send(request, onText: heard) } catch { failure = ClaudeClient.message(for: error) }
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
                     let r = ChatProposal.read(reply, in: store.chatRecords(this: actionID, addTo: meetingID))
@@ -276,7 +311,16 @@ struct ActionChatView: View {
                 }
                 store.saveDiscussion(discussion)
             }
+            if let aloud {
+                let t = discussion.turns.first { $0.id == id }
+                let cards = !(t?.changes ?? []).isEmpty
+                var extra: String? = failure
+                if extra == nil, cards { extra = "Tap the card to confirm." }
+                if extra == nil, t?.draft != nil { extra = "The draft is on your screen." }
+                voice.finish(aloud, extra: extra)
+            }
             working = false
+            askQueued()
         }
     }
 

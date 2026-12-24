@@ -407,7 +407,7 @@ final class MeetingSession: ObservableObject {
             return true
         }
         guard await LiveTranscriber.requestMicrophone() else {
-            notice = "Laps needs the microphone. Turn it on in Settings, Privacy, Microphone."
+            notice = "Jonas needs the microphone. Turn it on in Settings, Privacy, Microphone."
             return false
         }
         transcriber.contextualStrings = store.glossary.map(\.term)
@@ -887,6 +887,11 @@ final class MeetingSession: ObservableObject {
             notice = "Claude couldn't read \(names.joined(separator: ", ")). It's kept with the meeting; try the brief again without it."
         }
     }
+
+    #if DEBUG
+    /// Tests only: as if a meeting were recording, without the microphone.
+    func pretendListening() { isListening = true }
+    #endif
 
     private func persist() {
         // A discarded recording never comes back, even if a brief lands afterwards (Fable review #4).
