@@ -110,7 +110,9 @@ extension ProjectStatus {
         // The status that changed last wins, whichever page was saved last; one the user set beats the AI's.
         let mu = mine.levelSetByUser == true, tu = theirs.levelSetByUser == true
         let ma = mine.levelChangedAt ?? .distantPast, ta = theirs.levelChangedAt ?? .distantPast
-        let lv = SyncMerge.pick(mine, theirs, base, preferMine: mu != tu ? mu : ma == ta ? preferMine : ma > ta) { LevelPart($0) }
+        var levelMine = preferMine
+        if mu != tu { levelMine = mu } else if ma != ta { levelMine = ma > ta }
+        let lv = SyncMerge.pick(mine, theirs, base, preferMine: levelMine) { LevelPart($0) }
         out.level = lv.level; out.note = lv.note; out.previousLevel = lv.previous; out.levelChangedAt = lv.at
         out.levelSetByUser = lv.byUser; out.levelReason = lv.reason
 
@@ -246,8 +248,9 @@ extension ProjectStatus.Item {
         // Heard again leaves the line's date alone, so on a tie the same words heard in more meetings win. Different
         // words on a tie: a change was put back on the page saved last.
         let same = mine.text == theirs.text && mine.closed == theirs.closed
-        let later = mine.updatedAt != theirs.updatedAt ? mine.updatedAt > theirs.updatedAt
-            : same && mine.sources.count != theirs.sources.count ? mine.sources.count > theirs.sources.count : preferMine
+        var later = preferMine
+        if mine.updatedAt != theirs.updatedAt { later = mine.updatedAt > theirs.updatedAt }
+        else if same, mine.sources.count != theirs.sources.count { later = mine.sources.count > theirs.sources.count }
         let h = SyncMerge.pick(mine, theirs, base, preferMine: later) { Heard($0) }
         out.kind = h.kind; out.text = h.text; out.heardCount = h.count; out.closed = h.closed; out.sources = h.sources
         out.updatedAt = h.at; out.previousText = h.previous
@@ -261,7 +264,8 @@ extension ProjectStatus.Item {
         // With no common version, a choice the user made on one device beats none on the other.
         func keep(_ get: (Self) -> String?) -> String? {
             let m = get(mine), t = get(theirs)
-            let prefer = base == nil && (m == nil) != (t == nil) ? m != nil : preferMine
+            let onlyOne: Bool = (m == nil) != (t == nil)
+            let prefer: Bool = (base == nil && onlyOne) ? (m != nil) : preferMine
             return SyncMerge.pick(mine, theirs, base, preferMine: prefer, get)
         }
         out.jiraKey = keep { $0.jiraKey }

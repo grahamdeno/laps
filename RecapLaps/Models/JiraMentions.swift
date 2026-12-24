@@ -22,8 +22,14 @@ enum JiraMentions {
 
         init(_ m: Meeting) {
             // Words from the record only: a whole transcript shares words with everything.
-            let record = ([m.title, m.summary ?? ""] + (m.actions ?? []).map(\.text) + (m.record?.decisions ?? [])
-                + (m.record?.risks ?? []) + (m.record?.openQuestions ?? [])).joined(separator: " ")
+            var parts: [String] = [m.title, m.summary ?? ""]
+            for a in m.actions ?? [] { parts.append(a.text) }
+            if let r = m.record {
+                parts += r.decisions
+                parts += r.risks
+                parts += r.openQuestions
+            }
+            let record = parts.joined(separator: " ")
             words = JiraMilestones.words(record)
             keys = JiraMentions.keys(in: record + " " + m.allTranscript)
         }
