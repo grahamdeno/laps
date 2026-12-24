@@ -14,14 +14,14 @@ permissions:
 
 jobs:
   shoot:
-    runs-on: macos-15-intel
+    runs-on: xcode-27
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 26
+      - name: Select Xcode 27
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo "Xcode 26 is not installed on this runner image"; exit 1; fi
+          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode 27 is not installed on this runner image"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
       - name: Install XcodeGen
         run: brew install xcodegen
