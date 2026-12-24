@@ -15,12 +15,12 @@ jobs:
         run: |
           python3 - <<'P'
           import json, os, re, urllib.error, urllib.request
-          raw = os.environ["KEY"]; key = raw.strip().strip("\"'")
-          print("saved:", bool(raw), "| spaces or line breaks around it:", raw != raw.strip(), "| quotes:", raw.strip() != key,
+          raw = os.environ["KEY"]; parts = raw.split(); key = "".join(parts)
+          print("saved:", bool(raw), "| spaces or line breaks around it:", raw != raw.strip(), "| pieces:", len(parts), "piece lengths:", [len(x) for x in parts], "pieces that start like a key:", sum(x.startswith("sk-ant-") for x in parts),
                 "| spaces inside:", bool(re.search(r"\s", key)), "| starts with sk-ant-:", key.startswith("sk-ant-"),
                 "| only expected characters:", bool(re.fullmatch(r"[A-Za-z0-9_-]+", key)))
           body = json.dumps({"model": "claude-haiku-5-5", "max_tokens": 5, "messages": [{"role": "user", "content": "Say ok"}]}).encode()
-          for name, h in (("x-api-key, as the apps send it", {"x-api-key": key}), ("Authorization: Bearer", {"Authorization": "Bearer " + key})):
+          for name, h in (*((f"piece {i + 1} alone", {"x-api-key": x}) for i, x in enumerate(parts) if x.isascii()), ("x-api-key, as the apps send it", {"x-api-key": key}), ("Authorization: Bearer", {"Authorization": "Bearer " + key})):
               for url, data in (("https://api.anthropic.com/v1/models", None), ("https://api.anthropic.com/v1/messages", body)):
                   try:
                       with urllib.request.urlopen(urllib.request.Request(url, data, {**h, "anthropic-version": "2023-06-01", "content-type": "application/json"}), timeout=30) as r:
