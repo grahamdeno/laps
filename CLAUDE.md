@@ -104,9 +104,9 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   platinum rail (`SmokeRail`, `platinumRail`) and thin lines, progress, badges and switches use platinum (`SmokeLine`;
   plum is 1.2:1 on the dark ground) (2026-12-22, 0.5). The icon (0.9.7) is the voices in a meeting as ribbons of
   light on deep plum; the top edge is the project's timeline with a bright point for now, and faint threads link it
-  (`design/icon/make_icon.py`; regular, dark, tinted and Mac sizes). Until 0.9.6 it was the running track in brushed platinum on plum: bold waveform, larger end dot, the platinum trail
-  wrapping from the top of the left bend and fading at its tail, brighter plum top (2026-12-22;
-  `design/icon/make_icon.py`). One design system
+  (the product owner's icon pack, 2026-12-24, in the asset catalog: regular, dark, tinted and Mac sizes; change it by
+  replacing the pack). Until 0.9.6 it was the running track in brushed platinum on plum: bold waveform, larger end dot, the platinum trail
+  wrapping from the top of the left bend and fading at its tail, brighter plum top (2026-12-22). One design system
   (0.5, `docs/design-system.md`): Geist only (section labels too; Geist Mono retired), named colours only, three corner
   sizes (`Theme.Radius`), Geist on screen titles and switches (`Platform.applyTypeface`); `scripts/design-guard.sh`
   fails CI on a stray font, colour or corner. Shared pieces in `Views/Theme.swift`. Dark by default; light
