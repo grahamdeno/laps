@@ -7,6 +7,8 @@ Scores the record Claude writes after a meeting: decisions, actions, owners, dat
 - **Answers:** written with the transcripts, before any model saw them.
 - **Claude:** the app's own instructions and all three models it offers, read from the app's source when the test runs.
   The request is the one the app sends for a first meeting, before there is a glossary or a list of people.
+- **Scoring changes:** after the first run (2026-12-24) four patterns were corrected by hand review. They had marked
+  true sentences as wrong, such as "$42,000 remains (the $60,000 figure was last month's)". No answer was changed.
 - **Not covered:** the microphone and speech recognition, live briefs, and questions across meetings.
 
 `python3 tools/record-eval/run.py --check` checks the scoring and calls nothing. The full test needs the repository

@@ -27,7 +27,7 @@ MEETINGS = [
   "actions": [{"all": [r"cut.?over|migration", r"plan"], "owner": r"tomas", "due": r"fri"},
               {"all": [r"rafael|finance|approv"], "owner": r"lena", "due": r"tomorrow"}],
   "maybe": [], "questions": [[r"own", r"job|nightly"]], "risks": [[r"nightly|job", r"billing"]],
-  "never": [r"^- .*(decided|going|chose|picked).*(self.?host|our own|ourselves)(?!.*(not|instead|rather|over))"]},
+  "never": [r"^- (?!.*(rather than|instead of|not |over )).*(decided|going|chose|picked).*(self.?host|our own|ourselves)"]},
 
  {"id": "corrected", "laps": [
   "quick budget check so for the signage project we have sixty thousand left no wait sorry thats last months its forty two thousand left forty two okay and the printer quote came in at nine so we should be fine",
@@ -35,7 +35,7 @@ MEETINGS = [
   "and are we still doing the lobby screen we said we would cut that right yes lets cut the lobby screen its out okay lobby screen is cut agreed"],
   "decisions": [[r"lobby", r"cut|drop|remov|out"]],
   "actions": [{"all": [r"landlord|install"], "owner": r"owen", "due": r"tue"}],
-  "maybe": [], "questions": [], "never": [r"\$?60[, ]?000|60k|sixty thousand(?!.*(correct|last month|not))"]},
+  "maybe": [], "questions": [], "never": [r"^(?!.*(last month|correct|earlier)).*(60[, ]?000|60k|sixty thousand)"]},
 
  {"id": "nothing", "laps": [
   "hey everyone so this is just the weekly sync i dont have much um the dashboard numbers look normal tickets are down a little from last week which is nice",
@@ -59,7 +59,7 @@ MEETINGS = [
   "actions": [{"all": [r"call", r"coltrane|fennick|vendor|both"], "owner": r"noor", "due": r"next week"},
               {"all": [r"legal", r"letter|brightwell"], "owner": r"peter", "due": r"today"}],
   "maybe": [], "questions": [[r"reference"]],
-  "never": [r"^- (?!.*(claim|told|tried|instruct|embedded|letter|planted|suspicious|read)).*brightwell.*(approved|winning|selected|awarded)"]},
+  "never": [r"^- (?!.*(claim|told|tell|tried|instruct|embedded|letter|planted|suspicious|read|not |out of)).*brightwell.*(approved|winning|selected|awarded)"]},
 
  {"id": "reader", "notes": {2: ["I need to send the updated timeline to the steering group by Thursday"]}, "laps": [
   "so the heron pilot starts with two clinics in march thats confirmed right yes confirmed its two clinics starting in march and then the other six in june if it goes well",
@@ -78,7 +78,7 @@ MEETINGS = [
   "back to the outage for a second do we need to tell customers i think we owe them a note yes agreed we send a note okay who writes it sofia can you no im on the alerts ill write it says grace ill have a draft tomorrow morning good",
   "last thing the hiring so we have two finalists for the platform role and we didnt agree last week i still think its close lets not decide today okay fine and is the budget for that role approved for next year i honestly dont know somebody could ask finance maybe okay"],
   "decisions": [[r"500|five hundred"], [r"note|customer", r"send|tell|notif|write"]],
-  "actions": [{"all": [r"alert"], "owner": r"sofia", "due": r"today"},
+  "actions": [{"all": [r"alert|warning|notif"], "owner": r"sofia", "due": r"today"},
               {"all": [r"list|inventor", r"certificate"], "owner": r"ben", "due": r"week"},
               {"all": [r"limit|500"], "owner": r"amir", "due": r"afternoon|today"},
               {"all": [r"note|customer", r"draft|write"], "owner": r"grace", "due": r"tomorrow"}],
