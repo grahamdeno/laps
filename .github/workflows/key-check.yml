@@ -1,0 +1,30 @@
+# Finds out why Claude refuses the saved key. Prints no part of the key. Runs only on the key-check branch.
+name: Key check
+on:
+  push:
+    branches: [key-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          python3 - <<'P'
+          import json, os, re, urllib.error, urllib.request
+          raw = os.environ["KEY"]; key = raw.strip().strip("\"'")
+          print("saved:", bool(raw), "| spaces or line breaks around it:", raw != raw.strip(), "| quotes:", raw.strip() != key,
+                "| spaces inside:", bool(re.search(r"\s", key)), "| starts with sk-ant-:", key.startswith("sk-ant-"),
+                "| only expected characters:", bool(re.fullmatch(r"[A-Za-z0-9_-]+", key)))
+          body = json.dumps({"model": "claude-haiku-5-5", "max_tokens": 5, "messages": [{"role": "user", "content": "Say ok"}]}).encode()
+          for name, h in (("x-api-key, as the apps send it", {"x-api-key": key}), ("Authorization: Bearer", {"Authorization": "Bearer " + key})):
+              for url, data in (("https://api.anthropic.com/v1/models", None), ("https://api.anthropic.com/v1/messages", body)):
+                  try:
+                      with urllib.request.urlopen(urllib.request.Request(url, data, {**h, "anthropic-version": "2023-06-01", "content-type": "application/json"}), timeout=30) as r:
+                          print(name, url.rsplit("/", 1)[1], r.status, "works")
+                  except urllib.error.HTTPError as e:
+                      print(name, url.rsplit("/", 1)[1], e.code, json.loads(e.read())["error"]["message"])
+          P
