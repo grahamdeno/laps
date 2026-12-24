@@ -332,6 +332,39 @@ final class SyncMergeTests: XCTestCase {
     }
 
     @MainActor
+    func testJiraChangesUndoOneAfterTheOther() throws {
+        let store = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        store.importJira([item("ACME-1", "Water the beds")], source: "a.doc")
+        try store.jiraUpdate("ACME-1", ["Acceptance Criteria": "[ ] Beds are wet"], why: "")
+        _ = try store.jiraCreate(project: "ACME", type: "Epic", summary: "Build a shed")
+        UndoCenter.shared.undoLatest()
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(store.jira.items.map(\.key), ["ACME-1"])
+        XCTAssertEqual(store.jira.item("ACME-1")?.acceptance, "")
+        XCTAssertTrue(store.jira.changes.isEmpty)
+    }
+
+    @MainActor
+    func testAnOpenDiscussionKeepsAQuestionThatArrivedMeanwhile() {
+        let store = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        var open = Discussion(scope: .all, now: t0)
+        open.turns = [Discussion.Turn(id: UUID(), askedAt: t0, question: "First", answer: "Yes.")]
+        var arrived = open
+        arrived.turns.append(Discussion.Turn(id: UUID(), askedAt: t0 + 5, question: "From the Mac", answer: "Yes."))
+        store.saveDiscussion(arrived)
+        open.turns.append(Discussion.Turn(id: UUID(), askedAt: t0 + 9, question: "From the iPad", answer: "Yes."))
+        store.saveDiscussion(open)
+        XCTAssertEqual(store.discussions.first?.turns.map(\.question), ["First", "From the Mac", "From the iPad"])
+    }
+
+    func testAMilestonesJiraLinkSurvivesAConflict() {
+        var ipad = page(); ipad.items[0].jiraKey = "ACME-1"
+        var iphone = page(); iphone.updatedAt = t0 + 50
+        iphone.items[0].updatedAt = t0 + 50
+        XCTAssertEqual(ProjectStatus.merge(mine: iphone, theirs: ipad, base: nil).items.first?.jiraKey, "ACME-1")
+    }
+
+    @MainActor
     func testUndoingAnOlderPageChangeKeepsLaterOnes() {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let store = MeetingStore(directory: dir)

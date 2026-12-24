@@ -258,8 +258,14 @@ extension ProjectStatus.Item {
         let r = SyncMerge.pick(mine, theirs, base, preferMine: mineSet == theirsSet ? preferMine : mineSet) { Risk($0) }
         out.roam = r.roam; out.roamOwner = r.owner; out.roamSuggested = r.suggested; out.likelihood = r.likelihood
         out.impact = r.impact; out.outOfPlan = r.out
-        out.jiraKey = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.jiraKey }
-        out.reportUses = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.reportUses }
+        // With no common version, a choice the user made on one device beats none on the other.
+        func keep(_ get: (Self) -> String?) -> String? {
+            let m = get(mine), t = get(theirs)
+            let prefer = base == nil && (m == nil) != (t == nil) ? m != nil : preferMine
+            return SyncMerge.pick(mine, theirs, base, preferMine: prefer, get)
+        }
+        out.jiraKey = keep { $0.jiraKey }
+        out.reportUses = keep { $0.reportUses }
         return out
     }
 }

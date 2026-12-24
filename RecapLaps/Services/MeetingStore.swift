@@ -596,6 +596,8 @@ final class MeetingStore: ObservableObject {
     func saveDiscussion(_ d: Discussion) {
         var d = d
         d.updatedAt = Date()
+        // The open screen may hold a copy from before another device's question arrived: keep that question too.
+        if let have = discussions.first(where: { $0.id == d.id }) { d = Discussion.merge(d, have) }
         var list = discussions.filter { $0.id != d.id }
         list.insert(d, at: 0)
         let ask = list.filter { $0.actionID == nil }.prefix(200)
@@ -727,8 +729,15 @@ final class MeetingStore: ObservableObject {
         // order; a later import or another device's change must not be rolled back with it). Fable, 0.9 review.
         UndoCenter.shared.record(label) { [weak self] in
             guard let self else { return }
-            // Compared as stored: a reload after the save rounds the dates.
-            guard self.jira == after || SyncMerge.asStored(self.jira) == SyncMerge.asStored(after) else {
+            // Compared as stored (a reload rounds the dates) and without the book's own bookkeeping, which undoing a
+            // later change moves on.
+            func content(_ j: JiraBook) -> JiraBook {
+                var x = SyncMerge.asStored(j)
+                x.updatedAt = nil
+                x.nextNew = 0
+                return x
+            }
+            guard content(self.jira) == content(after) else {
                 Platform.announce("Can't undo that: your Jira has changed since.")
                 return
             }
@@ -1212,6 +1221,7 @@ final class MeetingStore: ObservableObject {
 
     /// A change to several pages: how they were before and after it. `after` nil: a rebuild, undone as a whole.
     struct PagesChange {
+        let id = UUID()
         let label: String
         let before: [ProjectStatus]
         let after: [ProjectStatus]?
@@ -1219,6 +1229,8 @@ final class MeetingStore: ObservableObject {
 
     /// The last merge, delete, confirm-all or rebuild.
     @Published private(set) var pagesUndo: PagesChange?
+    /// Changes already taken back, so the same one in Recent changes does nothing.
+    private var undonePages: Set<UUID> = []
 
     private func recordPages(_ label: String, before: [ProjectStatus], after: [ProjectStatus]?) {
         let c = PagesChange(label: label, before: before, after: after)
@@ -1228,7 +1240,7 @@ final class MeetingStore: ObservableObject {
 
     /// Takes back one change to the pages and leaves everything that came after it (0.9.5).
     func undoPages(_ change: PagesChange? = nil) {
-        guard let u = change ?? pagesUndo else { return }
+        guard let u = change ?? pagesUndo, undonePages.insert(u.id).inserted else { return }
         let now = projects
         var target: [ProjectStatus]
         if let after = u.after {
@@ -1245,7 +1257,7 @@ final class MeetingStore: ObservableObject {
         let ids = Set(target.map(\.id))
         deletedProjectIDs = deletedProjectIDs.union(now.map(\.id)).subtracting(ids)
         projects = target
-        pagesUndo = nil
+        if pagesUndo?.id == u.id { pagesUndo = nil }
         writeProjects()
     }
 
