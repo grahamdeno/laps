@@ -1,0 +1,21 @@
+Test Case '-[RecapLapsUITests.WalkTests testC1PadDay]' started.
+WALK|pad-today|2|tapped|Yes, it's done|44pt
+WALK|pad-today|3|tapped|Sprint review|0pt
+WALK|pad-today-list|2|tapped|See today as a list|21pt
+Test Case '-[RecapLapsUITests.WalkTests testC1PadDay]' passed (95.138 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC2PadWork]' started.
+WALK|pad-inbox|2|tapped|Keep|52pt
+WALK|pad-actions|2|tapped|This or that|16pt
+WALK|pad-questions|2|tapped|?|45pt
+WALK|pad-people|2|tapped|Security|87pt
+WALK|pad-people|3|tapped|Owen Clark|87pt
+Test Case '-[RecapLapsUITests.WalkTests testC2PadWork]' passed (57.216 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC3PadProjects]' started.
+WALK|pad-projects|2|tapped|ORION|44pt
+WALK|pad-projects|4|DEAD END|Full status page
+WALK|pad-reports|2|tapped|Leadership|32pt
+Test Case '-[RecapLapsUITests.WalkTests testC3PadProjects]' passed (72.109 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC4PadMeeting]' started.
+WALK|pad-meeting|2|tapped|Ask about this meeting|64pt
+Test Case '-[RecapLapsUITests.WalkTests testC4PadMeeting]' passed (36.347 seconds).
+** TEST SUCCEEDED **
