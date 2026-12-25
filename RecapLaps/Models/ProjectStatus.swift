@@ -554,8 +554,9 @@ enum StatusReport {
         var s = page
         s.items.removeAll { $0.outOfPlan == true }
         let weekAgo = now.addingTimeInterval(-7 * 24 * 3600)
+        let stands = why(s, signals: signals) ?? firstSentence(s.note)
         let statusLine = s.level.words + (s.previousLevel.map { $0 != s.level && $0 != .unknown ? " (was \($0.words))" : "" } ?? "")
-            + ((why(s, signals: signals) ?? firstSentence(s.note)).isEmpty ? "." : ". " + (why(s, signals: signals) ?? firstSentence(s.note)) + ".")
+            + (stands.isEmpty ? "." : ". " + stands + ".")
         // Deciding something isn't doing it: decisions have their own part (0.9.8).
         let done = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && ($0.kind == .milestone || $0.kind == .ask) }.map(\.text)
         let closedRisks = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && $0.kind == .risk }.map { "No longer a risk: \($0.text)" }

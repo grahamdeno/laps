@@ -334,7 +334,10 @@ Out of scope: always listening, talking during a meeting, confirming a change by
 ## 0.9.8: Easier to read, and built with Xcode 27 (approved 2026-12-24)
 
 1. **Discussions list.** Bug: the open discussion's title was black on dark grey. Its words stay readable, light and dark.
-2. **Sidebar.** Bug: on iPad, once hidden, nothing brought the sidebar back. There is always a Show sidebar button.
+2. **Sidebar.** Bug: on iPad, once hidden, nothing brought the sidebar back. Requirement: Apple's own sidebar, open on a
+   wide window; when it's away, the bar has Show sidebar and a menu named for the section you're in ("Inbox 4") that goes
+   to any section or project. Choosing the section you're in goes back to its first page. A strip of icons was considered
+   and left out: icons alone don't tell projects or sections apart, and it isn't Apple's pattern.
 3. **One Record button.** Requirement: while the sidebar shows, its Record button is the only one; with it hidden, Record is
    in the bar. Record never uses the microphone picture that means talking to Jonas.
 4. **Honest weekly report.** As a program manager, I want done and decided kept apart, so that I never report a decision as

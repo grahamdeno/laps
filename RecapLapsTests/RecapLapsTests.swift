@@ -1945,61 +1945,45 @@ final class DiscussionAndDeskTests: XCTestCase {
         XCTAssertEqual(MeetingStore(directory: other).discussions.count, 1, "carried to the new folder")
     }
 
-    // Inbox: undecided recent items, waiting status changes and unchecked terms; decided ones leave.
-    func testInboxGroups() {
-        let keep = action("Send Dana the vendor list")
-        let maybe = action("Look at containers", mine: false, kind: "maybe")
-        let done = action("Old thing", done: true)
-        let decided = action("Already decided")
-        let m = meeting("COMET weekly", daysAgo: 1, actions: [maybe, keep, done, decided])
-        let old = meeting("Long ago", daysAgo: 40, actions: [action("Ancient")])
-        var page = ProjectStatus(name: "COMET", updatedAt: Date())
-        page.proposals = [ProjectStatus.Proposal(id: UUID(), action: .status, itemID: nil, kind: nil, text: "On track → At risk",
-                                                 heard: nil, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)]
-        let term = GlossaryTerm(term: "SUBS", meaning: "Subscriptions service", addedFrom: "COMET weekly", checked: nil)
-        let g = Inbox.groups(meetings: [m, old], projects: [page], glossary: [term, GlossaryTerm(term: "CDN", meaning: "x")],
-                             decided: [decided.id])
-        XCTAssertEqual(g.count, 1, "Claude's terms no longer wait in the Inbox (0.9.1)")
-        XCTAssertEqual(g[0].title, "COMET weekly")
-        XCTAssertEqual(g[0].entries.map(\.kindWords), ["ACTION", "MAYBE", "STATUS"], "actions, then Maybe, then status")
-        XCTAssertEqual(Inbox.count(g), 3)
-    }
-
-    // 0.9.8: the user's own first, one line per project, every Maybe still there, the rest folded but counted.
+    // Inbox (0.9.8): the user's own first, one line per project, every Maybe in sight, the rest folded but counted;
+    // finished, decided and old items leave.
     func testInboxSections() {
         let mine = action("Send Dana the vendor list")
         let maybe = action("Look at containers", mine: false, kind: "maybe")
-        var ravis = action("Rerun the copy test", mine: false); ravis.owner = "Ravi S."
-        var nobodys = action("Check the logs", mine: false); nobodys.owner = nil
-        let m = meeting("COMET weekly", daysAgo: 1, actions: [maybe, mine, ravis, nobodys])
-        func change(_ a: ProjectStatus.Proposal.Action, _ t: String) -> ProjectStatus.Proposal {
-            .init(id: UUID(), action: a, itemID: nil, kind: .risk, text: t, heard: nil, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)
+        let ravis = action("Rerun the copy test", mine: false, owner: "Ravi S.")
+        let nobodys = action("Check the logs", mine: false)
+        let done = action("Old thing", done: true), decided = action("Already decided")
+        let m = meeting("COMET weekly", daysAgo: 1, actions: [maybe, mine, ravis, nobodys, done, decided])
+        let old = meeting("Long ago", daysAgo: 40, actions: [action("Ancient")])
+        func change(_ a: ProjectStatus.Proposal.Action, _ text: String) -> ProjectStatus.Proposal {
+            .init(id: UUID(), action: a, itemID: nil, kind: .risk, text: text, heard: nil, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)
         }
-        var comet = ProjectStatus(name: "COMET", updatedAt: Date()); comet.proposals = [change(.add, "Rain")]
-        var orion = ProjectStatus(name: "ORION", updatedAt: Date()); orion.proposals = [change(.add, "Wind"), change(.status, "On track → At risk")]
-        let g = Inbox.groups(meetings: [m], projects: [comet, orion], glossary: [], decided: [])
-        let s = Inbox.sections(g)
+        var comet = ProjectStatus(name: "COMET", updatedAt: Date())
+        comet.proposals = [change(.add, "Rain")]
+        var orion = ProjectStatus(name: "ORION", updatedAt: Date())
+        orion.proposals = [change(.add, "Wind"), change(.status, "On track → At risk")]
+        let quiet = ProjectStatus(name: "BEACON", updatedAt: Date())
+
+        let s = Inbox.sections(meetings: [old, m], projects: [comet, orion, quiet], decided: [decided.id])
         XCTAssertEqual(s.map(\.kind), [.yours, .projects, .maybe, .unowned, .others])
-        XCTAssertEqual(s[1].entries.map(\.text), ["ORION", "COMET"], "a status change is news, so it comes first")
-        XCTAssertEqual(s[2].entries.map(\.text), ["Look at containers"])
-        XCTAssertFalse(s[2].foldable, "Maybe ideas stay in sight")
-        XCTAssertTrue(s[3].foldable && s[4].foldable)
+        XCTAssertEqual(s.map { $0.entries.map(\.text) }, [["Send Dana the vendor list"], ["ORION", "COMET"], ["Look at containers"],
+                                                          ["Check the logs"], ["Rerun the copy test"]], "a status move comes first")
+        XCTAssertEqual(s[2].groups.map(\.title), ["COMET weekly"], "ideas keep their meeting")
+        XCTAssertEqual(s.map(\.foldable), [false, false, false, true, true])
         XCTAssertEqual(Inbox.needYou(s), 3, "one action and two projects")
-        // Nothing is lost on the way: every action and every change is somewhere.
-        let changes = s[1].entries.reduce(0) { n, e in if case .project(_, let c) = e { return n + c.count } else { return n } }
-        XCTAssertEqual(changes + s.filter { $0.kind != .projects }.reduce(0) { $0 + $1.entries.count }, Inbox.count(g))
-        XCTAssertEqual(Inbox.changeLine(orion.proposals.reversed()), "On track → At risk, and 1 more")
+        guard case .project(_, let changes)? = s[1].entries.first else { return XCTFail("No project line") }
+        XCTAssertEqual(Inbox.changeLine(changes), "On track → At risk, and 1 more")
     }
 
     func testLooksRightAllLeavesTheStatusYouSet() {
-        let status = ProjectStatus.Proposal(id: UUID(), action: .status, itemID: nil, kind: nil, text: "On track → At risk", heard: nil,
-                                            meetingID: UUID(), meetingTitle: "Sync", date: Date())
-        let line = ProjectStatus.Proposal(id: UUID(), action: .add, itemID: nil, kind: .risk, text: "Rain", heard: nil,
-                                          meetingID: UUID(), meetingTitle: "Sync", date: Date())
+        func change(_ a: ProjectStatus.Proposal.Action) -> ProjectStatus.Proposal {
+            .init(id: UUID(), action: a, itemID: nil, kind: nil, text: "x", heard: nil, meetingID: UUID(), meetingTitle: "Sync", date: Date())
+        }
+        let status = change(.status), line = change(.add)
         var page = ProjectStatus(name: "ORION", updatedAt: Date())
-        XCTAssertEqual(DeskInboxView.together([status, line], on: page), [status.id, line.id])
+        XCTAssertEqual(Inbox.together([status, line], on: page), [status.id, line.id])
         page.levelSetByUser = true
-        XCTAssertEqual(DeskInboxView.together([status, line], on: page), [line.id])
+        XCTAssertEqual(Inbox.together([status, line], on: page), [line.id])
     }
 
     // Prep: last time, gaps to ask, what's open with these people, terms that came up.

@@ -340,12 +340,12 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   which is which. No stored data changed. The icon's wave (`Views/JonasWave.swift`, drawn live, colorsets `SmokeWave*`)
   rises with the user's voice and Jonas's words while talking, and rests on the empty Ask screen; still with Reduce
   Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow".
-- **Easier to read (0.9.8, approved 2026-12-24):** the iPad desk's sidebar button is the app's own (`DeskView.columns`), always
-  there; Record shows once (sidebar, or the bar when the sidebar is hidden) as `record.circle`, never the talk microphone.
+- **Easier to read (0.9.8, approved 2026-12-24):** the desk uses Apple's own sidebar; with it hidden the bar
+  carries Show sidebar (iPad), the section menu ("Inbox 4") and Record. Record shows once, as `record.circle`, never the talk microphone.
   Weekly reports keep "Done this week" (closed milestones and asks, risks gone) apart from "Decided this week". At risk and
   Off track give a reason first (`StatusReport.reason`: the user's, else `StatusSignals`, else the top open risk; never made
   up). `ActionRank.waitingOn` counts only someone an action goes to ("For Dana"). Risk bars beside each other scale to the
-  most open risks (`RiskBoard.mostOpen`). The Inbox (`Inbox.sections`): Yours, Project changes (one row per project,
+  most open risks (`RiskBoard.mostOpen`). The Inbox (`Models/Inbox.swift`, `Views/InboxViews.swift`): Yours, Project changes (one row per project,
   `Entry.project`), every Maybe by meeting (always in sight until the product owner decides, 2026-12-31), then folded with
   counts: Nobody named, Other people's actions, Jira dates. The badge is `Inbox.needYou`. "Looks right: all" confirms only
   what was on screen and never the AI's status over the user's own. No stored data changed.

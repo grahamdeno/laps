@@ -523,9 +523,9 @@ final class JiraMeetingLinkTests: XCTestCase {
         let n = JiraNudge.build(b, pages: [page], now: now)
         XCTAssertEqual(n.map(\.key), ["ACME-3"])
         XCTAssertEqual(n.first?.page, "ACME")
-        let g = Inbox.groups(meetings: [], projects: [], glossary: [], decided: [], jira: n, now: now)
-        XCTAssertEqual(g.last?.title, "Jira")
-        XCTAssertEqual(Inbox.count(g), 1)
+        let s = Inbox.sections(meetings: [], projects: [], decided: [], jira: n, now: now)
+        XCTAssertEqual(s.map(\.kind), [.jira])
+        XCTAssertEqual(s[0].entries.count, 1)
         b.snoozed = [n[0].id]
         XCTAssertTrue(JiraNudge.build(b, pages: [page], now: now).isEmpty)
     }

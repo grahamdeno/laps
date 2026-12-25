@@ -19,7 +19,7 @@ final class ScreensTests: XCTestCase {
         app.terminate()
     }
 
-    /// The iPad desk, on its side as it's used, and the sidebar put away and brought back (0.9.8).
+    /// The iPad desk, on its side as it's used, and the sidebar put away (0.9.8).
     private func shootDesk(_ section: String, _ appearance: String, then: ((XCUIApplication) -> Void)? = nil, name: String? = nil) {
         let app = XCUIApplication()
         app.launchArguments = ["-demo", "-demoScreen", "home", "-appearance", appearance, "-setupDone", "YES", "-deskSection", section]
@@ -47,10 +47,14 @@ final class ScreensTests: XCTestCase {
             }, name: "discussion-open")
         }
         shootDesk("today", "light", then: { app in
-            let hide = app.buttons["Hide sidebar"].firstMatch
-            XCTAssertTrue(hide.waitForExistence(timeout: 5), "No button to hide the sidebar")
-            hide.tap()
-            XCTAssertTrue(app.buttons["Show sidebar"].firstMatch.waitForExistence(timeout: 5), "No way to bring the sidebar back")
+            let toggles = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'"))
+            XCTAssertTrue(toggles.firstMatch.waitForExistence(timeout: 5), "No button to hide the sidebar")
+            toggles.firstMatch.tap()
+            XCTAssertTrue(app.buttons["Show sidebar"].waitForExistence(timeout: 5), "No way to bring the sidebar back")
+            XCTAssertEqual(toggles.count, 1, "One sidebar button, ours or the system's, never both")
+            let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Section:'")).firstMatch
+            XCTAssertTrue(menu.exists, "No section menu")
+            menu.tap()
         }, name: "sidebar-hidden")
     }
 

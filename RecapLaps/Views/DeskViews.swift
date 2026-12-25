@@ -58,7 +58,6 @@ struct DeskView: View {
     @AppStorage("deskSection") private var selection = DeskSection.today.rawValue
     @State private var path = NavigationPath()
     @StateObject private var jira = JiraChat()
-    /// Whether the sidebar shows. Kept here so there is always a button to bring it back (0.9.8).
     @State private var columns: NavigationSplitViewVisibility = .automatic
     private var sidebarHidden: Bool { columns == .detailOnly }
 
@@ -66,9 +65,6 @@ struct DeskView: View {
         NavigationSplitView(columnVisibility: $columns) {
             sidebar
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 300)
-                #if os(iOS)
-                .toolbar(removing: .sidebarToggle)
-                #endif
         } detail: {
             NavigationStack(path: $path) {
                 detail
@@ -96,16 +92,16 @@ struct DeskView: View {
                 JiraChatPanel().inspectorColumnWidth(min: 320, ideal: 380, max: 520)
             }
             .toolbar {
-                #if os(iOS)
-                // Our own button, always here: the system's went away with the sidebar (0.9.8).
-                ToolbarItem(placement: .topBarLeading) {
-                    if sidebarHidden { sidebarButton }
-                }
-                #endif
-                // Record is in reach with the sidebar hidden too (Fable, 0.8.5). While the sidebar shows, its own
-                // Record button is the only one, so it can't be taken for the microphone that talks to Jonas (0.9.8).
-                ToolbarItem(placement: .primaryAction) {
-                    if sidebarHidden {
+                // With the sidebar away, the bar carries what it held: where you are, what waits, and Record (0.9.8).
+                if sidebarHidden {
+                    #if os(iOS)
+                    // The Mac always shows the system's own button; on iPad it left with the sidebar.
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { withAnimation { columns = .all } } label: { Label("Show sidebar", systemImage: "sidebar.leading") }
+                    }
+                    #endif
+                    ToolbarItem(placement: .navigation) { sectionMenu }
+                    ToolbarItem(placement: .primaryAction) {
                         Button(action: record) { Label("Record", systemImage: "record.circle") }
                             .accessibilityHint("Starts listening at once")
                     }
@@ -113,13 +109,8 @@ struct DeskView: View {
             }
         }
         #if os(iOS)
-        // Say plainly whether the sidebar shows, so the button above always knows: beside the page on a wide window,
-        // hidden on a narrow one.
-        .background {
-            GeometryReader { geo in
-                Color.clear.onAppear { if columns == .automatic { columns = geo.size.width >= 1000 ? .all : .detailOnly } }
-            }
-        }
+        // Beside the page on a wide window, away on a narrow one. Said outright, so `sidebarHidden` is always true to it.
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 } action: { wide in columns = wide ? .all : .detailOnly }
         #endif
         .environmentObject(jira)
         .onAppear { jira.open = { key in path.append(DeskRoute.jiraItem(key)) } }
@@ -140,45 +131,64 @@ struct DeskView: View {
         }
     }
 
-    #if os(iOS)
-    private var sidebarButton: some View {
-        Button { withAnimation { columns = sidebarHidden ? .all : .detailOnly } } label: { Image(systemName: "sidebar.leading") }
-            .accessibilityLabel(sidebarHidden ? "Show sidebar" : "Hide sidebar")
+    /// The sidebar's sections in a menu, named for the one you're in ("Inbox 4"). A word, not an icon to work out.
+    private var sectionMenu: some View {
+        let waiting = Inbox.needYou(store.inbox)
+        func name(_ s: DeskSection) -> String { s == .inbox && waiting > 0 ? "\(s.title) \(waiting)" : s.title }
+        let here = DeskSection(rawValue: selection).map(name) ?? String(selection.dropFirst(Self.projectPrefix.count))
+        return Menu {
+            ForEach(DeskSection.allCases) { s in
+                Button { go(s) } label: { Label(name(s), systemImage: s.symbol) }
+            }
+            if !projects.isEmpty {
+                Menu("Projects by name") {
+                    ForEach(projects) { p in Button(p.name) { openProject(p.name) } }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(here).font(Theme.callout.weight(.semibold)).lineLimit(1)
+                Image(systemName: "chevron.down").font(Theme.caption2.weight(.semibold)).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.ink)
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("Section: \(here)")
+        .accessibilityHint("Goes to another section or project")
     }
-    #endif
+
+    private static let projectPrefix = "project:"
+    private var projects: [ProjectStatus] {
+        store.projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
 
     private func push(_ r: DeskRoute) { path.append(r) }
     private func go(_ s: DeskSection) { select(s.rawValue) }
+    private func openProject(_ name: String) { select(Self.projectPrefix + name) }
     /// Clears the old screen's path in the same change, so a route can't be rebuilt and sent twice (Fable, 0.8.5).
     private func select(_ v: String) {
-        guard v != selection else { return }
-        path = NavigationPath()
-        selection = v
+        path = NavigationPath()   // the section you're already in goes back to its first page (0.9.8)
+        if v != selection { selection = v }
     }
 
     // MARK: Sidebar
 
-    private var inboxCount: Int {
-        Inbox.needYou(Inbox.sections(Inbox.groups(meetings: store.keptMeetings, projects: store.projects, glossary: store.glossary,
-                                                  decided: Set(store.ranking.decided), jira: store.jiraNudges)))
-    }
-
     private var sidebar: some View {
-        List(selection: Binding<String?>(get: { selection }, set: { if let v = $0 { select(v) } })) {
+        List(selection: Binding<String?>(get: { selection }, set: { if let v = $0, v != selection { select(v) } })) {
             Section {
                 ForEach(DeskSection.allCases) { s in
                     Label(s.title, systemImage: s.symbol)
-                        .badge(s == .inbox ? inboxCount : 0)
+                        .badge(s == .inbox ? Inbox.needYou(store.inbox) : 0)
                         .tag(s.rawValue)
                 }
             }
-            if !store.projects.isEmpty {
+            if !projects.isEmpty {
                 Section {
-                    ForEach(store.projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { p in
+                    ForEach(projects) { p in
                         Label { Text(p.name) } icon: {
                             Image(systemName: p.level.symbol).foregroundStyle(DeskStyle.color(p.level))
                         }
-                        .tag("project:" + p.name)
+                        .tag(Self.projectPrefix + p.name)
                         .accessibilityLabel("\(p.name), \(p.level.words)")
                     }
                 } header: { Text("PROJECTS").sectionLabel() }
@@ -214,23 +224,20 @@ struct DeskView: View {
                 Button(action: settings) { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
             }
-            #if os(iOS)
-            ToolbarItem(placement: .primaryAction) { sidebarButton }
-            #endif
         }
     }
 
     // MARK: Detail
 
     @ViewBuilder private var detail: some View {
-        if selection.hasPrefix("project:") {
-            DeskProjectPage(name: String(selection.dropFirst(8)), push: push)
+        if selection.hasPrefix(Self.projectPrefix) {
+            DeskProjectPage(name: String(selection.dropFirst(Self.projectPrefix.count)), push: push)
         } else {
             switch DeskSection(rawValue: selection) ?? .today {
-            case .today: DeskTodayView(go: go, openProject: { select("project:" + $0) }, push: push, record: record)
+            case .today: DeskTodayView(go: go, openProject: openProject, push: push, record: record)
             case .inbox: DeskInboxView(push: push)
             case .actions: ActionItemsView()
-            case .projects: DeskProjectsView(open: { select("project:" + $0) })
+            case .projects: DeskProjectsView(open: openProject)
             case .questions: DeskQuestionsView(push: push)
             case .discussions: DeskDiscussionsView()
             case .reports: DeskReportsView()
@@ -294,7 +301,18 @@ struct DeskColumns<A: View, B: View>: View {
     }
 }
 
-private func deskTitle(_ title: String, _ sub: String? = nil) -> some View {
+/// Buttons that wrap onto more lines when there isn't room.
+struct FlowButtons<Content: View>: View {
+    @ViewBuilder var content: Content
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { content }.fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 8) { content }
+        }
+    }
+}
+
+func deskTitle(_ title: String, _ sub: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
         Text(title).font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
         if let sub { Text(sub).font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
@@ -322,8 +340,7 @@ struct DeskTodayView: View {
         let mine = r.list.filter { r.rows[$0]?.item.mine == true }
         let top = Array((mine.isEmpty ? r.list : mine).prefix(3))
         let changes = DeskToday.changes(projects: store.projects, meetings: store.keptMeetings)
-        let inbox = Inbox.sections(Inbox.groups(meetings: store.keptMeetings, projects: store.projects, glossary: store.glossary,
-                                                decided: Set(store.ranking.decided), jira: store.jiraNudges))
+        let inbox = store.inbox
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 deskTitle("Today", Date().formatted(.dateTime.weekday(.wide).month(.wide).day()))
@@ -436,535 +453,6 @@ struct DeskTodayView: View {
         case .overdue: return Theme.warning
         case .gap: return Theme.inkSecondary
         case .decided: return Theme.live
-        }
-    }
-}
-
-// MARK: Inbox
-
-/// Everything meetings produced that needs a decision, one at a time, with a key for each choice.
-///
-/// Keys (0.9.2 fix: ⏎ M N E worked only sometimes). One handler on the whole Inbox reads every key,
-/// whatever has focus, so nothing else takes them first:
-/// - The list used to be a `List`: once clicked it held focus, and it took Return (open) and letters (jump to a row
-///   starting with that letter) before the buttons' shortcuts saw them.
-/// - Each shortcut sat inside `FlowButtons`, which builds its buttons twice (a row and a column, to see which fits),
-///   so every key was registered twice and could go to the copy that isn't shown.
-/// - Letters were matched exactly, so Caps Lock or Shift stopped them.
-/// - After the edit sheet closed, nothing had focus.
-struct DeskInboxView: View {
-    let push: (DeskRoute) -> Void
-    @EnvironmentObject private var store: MeetingStore
-    @State private var selected: String?
-    @State private var editing: EditTarget?
-    /// Folded sections the user opened, for as long as the Inbox is on screen.
-    @State private var opened: Set<String> = []
-    @FocusState private var keysFocused: Bool
-
-    struct EditTarget: Identifiable { var id: UUID { item.id }; let item: ActionItem; let meetingID: UUID }
-
-    private var sections: [Inbox.Section] {
-        Inbox.sections(Inbox.groups(meetings: store.keptMeetings, projects: store.projects, glossary: store.glossary,
-                                    decided: Set(store.ranking.decided), jira: store.jiraNudges))
-    }
-
-    private func isOpen(_ s: Inbox.Section) -> Bool { !s.foldable || opened.contains(s.id) }
-
-    var body: some View {
-        let all = sections
-        // The keys move through what shows; a folded section is passed over until it's opened.
-        let flat = all.filter(isOpen).flatMap(\.entries)
-        let need = Inbox.needYou(all)
-        let current = flat.first(where: { $0.id == selected }) ?? flat.first
-        HStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        deskTitle("Inbox", all.isEmpty ? "Nothing to decide" : need == 0 ? "Nothing needs you now. The rest can wait."
-                                    : "\(need) \(need == 1 ? "needs" : "need") you. The rest can wait.")
-                        ForEach(all) { s in section(s, current: current?.id) }
-                    }
-                    .padding(20)
-                }
-                .onChange(of: selected) { _, id in if let id { withAnimation { proxy.scrollTo(id) } } }
-            }
-            .frame(minWidth: 300, idealWidth: 400, maxWidth: 460)
-            Rectangle().fill(Theme.hairline).frame(width: 0.5)
-            ScrollView {
-                Group {
-                    if let e = current {
-                        detail(e, index: (flat.firstIndex(of: e) ?? 0) + 1, of: flat.count, next: next(after: e, in: flat))
-                    } else {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(all.isEmpty ? "All decided" : "Nothing needs you").font(Theme.title()).foregroundStyle(Theme.ink)
-                            Text(all.isEmpty ? "Every action and status change from your recent meetings has a place. New ones arrive here after each summary."
-                                    : "Open a section on the left to go through the rest.")
-                                .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                        }
-                    }
-                }
-                .padding(24)
-                .frame(maxWidth: 720, alignment: .leading)
-            }
-            .frame(maxWidth: .infinity)
-        }
-        // A click anywhere in the Inbox gives the keys back to it (the sidebar list would otherwise keep them).
-        .simultaneousGesture(TapGesture().onEnded { keysFocused = true })
-        .focusable()
-        .focusEffectDisabled()
-        .focused($keysFocused)
-        .defaultFocus($keysFocused, true)
-        .onKeyPress(phases: .down) { press in
-            // ⌘, ⌃ and ⌥ combinations belong to the menus, not to the Inbox (Fable review).
-            guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
-            guard editing == nil, let key = InboxKey(characters: press.characters, key: press.key) else { return .ignored }
-            return handle(key, flat: flat) ? .handled : .ignored
-        }
-        .screenBackground()
-        .deskPageTitle("Inbox")
-        .onAppear { if selected == nil { selected = flat.first?.id } }
-        // A moment after arriving, so the sidebar list the user just clicked lets go of the keyboard (Fable review).
-        .task {
-            try? await Task.sleep(nanoseconds: 80_000_000)
-            keysFocused = true
-        }
-        .onChange(of: flat.count) { _, _ in keysFocused = true }
-        .onChange(of: editing == nil) { _, closed in if closed { keysFocused = true } }
-        .disabled(editing != nil)
-        .sheet(item: $editing) { t in ActionEditSheet(item: t.item, meetingID: t.meetingID).environmentObject(store).sheetStyle() }
-    }
-
-    @ViewBuilder private func section(_ s: Inbox.Section, current: String?) -> some View {
-        let count = s.entries.count
-        let words = "\(s.title.uppercased()) · \(count)\(s.kind == .projects ? (count == 1 ? " PROJECT" : " PROJECTS") : "")"
-        VStack(alignment: .leading, spacing: 8) {
-            if s.foldable {
-                Button {
-                    if opened.contains(s.id) { opened.remove(s.id) } else { opened.insert(s.id) }
-                    keysFocused = true
-                } label: {
-                    HStack {
-                        Text(words).sectionLabel()
-                        Spacer()
-                        Image(systemName: isOpen(s) ? "chevron.down" : "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                    }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(s.title), \(count)")
-                .accessibilityValue(isOpen(s) ? "Open" : "Folded")
-            } else {
-                Text(words).sectionLabel().accessibilityAddTraits(.isHeader)
-            }
-            if isOpen(s) {
-                ForEach(s.groups) { g in
-                    if !g.title.isEmpty {
-                        Text(g.title + (g.date.map { " · " + $0.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) } ?? ""))
-                            .font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                            .padding(.top, 4)
-                    }
-                    // Lazy, so a long list of ideas draws only what shows.
-                    LazyVStack(spacing: 0) {
-                        ForEach(g.entries) { e in
-                            row(e, isCurrent: e.id == current).id(e.id)
-                            if e.id != g.entries.last?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-                        }
-                    }
-                    .background(Theme.surface)
-                    .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
-                }
-            }
-        }
-    }
-
-    /// The small line under an entry: where it came from, who has it, when it's due.
-    private func subline(_ e: Inbox.Entry) -> String? {
-        switch e {
-        case .action(let mid, let a):
-            if a.isMaybe { return nil }   // its meeting is the heading above
-            let m = store.meeting(mid)
-            return [a.mine == true ? nil : a.owner, m?.title, a.due].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        case .project(_, let changes): return Inbox.changeLine(changes)
-        case .jira(let n): return n.problem
-        case .status, .term: return nil
-        }
-    }
-
-    private func row(_ e: Inbox.Entry, isCurrent: Bool) -> some View {
-        Button {
-            selected = e.id
-            keysFocused = true
-        } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title(e)).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(3).multilineTextAlignment(.leading)
-                    if let line = subline(e), !line.isEmpty {
-                        Text(line).font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if case .project(_, let changes) = e {
-                    Text("\(changes.count)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        .accessibilityLabel(changes.count == 1 ? "1 change" : "\(changes.count) changes")
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .frame(minHeight: 48)
-            .background(isCurrent ? Theme.hairline : Theme.surface)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isCurrent ? .isSelected : [])
-    }
-
-    private func title(_ e: Inbox.Entry) -> String {
-        if case .jira(let n) = e { return "\(n.key) \(n.summary)" }
-        return e.text
-    }
-
-    private func next(after e: Inbox.Entry, in flat: [Inbox.Entry]) -> String? {
-        guard let i = flat.firstIndex(of: e) else { return nil }
-        if i + 1 < flat.count { return flat[i + 1].id }
-        return i > 0 ? flat[i - 1].id : nil
-    }
-
-    /// One key on the entry showing. Returns false when the key means nothing for it.
-    private func handle(_ key: InboxKey, flat: [Inbox.Entry]) -> Bool {
-        guard let e = flat.first(where: { $0.id == selected }) ?? flat.first else { return false }
-        let i = flat.firstIndex(of: e) ?? 0
-        switch key {
-        case .up:
-            guard i > 0 else { return true }
-            selected = flat[i - 1].id
-            return true
-        case .down:
-            guard i + 1 < flat.count else { return true }
-            selected = flat[i + 1].id
-            return true
-        default:
-            return perform(key, on: e, next: next(after: e, in: flat))
-        }
-    }
-
-    /// What each choice does; the buttons and the keys both come here.
-    @discardableResult
-    private func perform(_ key: InboxKey, on e: Inbox.Entry, next: String?) -> Bool {
-        switch (e, key) {
-        case (.action(_, let a), .keep):
-            store.decide([a.id], label: "Kept: \(a.text)")
-        case (.action(let mid, let a), .done):
-            // Already finished by the time it's reviewed: ticked done, with the usual Undo.
-            store.setAction(meetingID: mid, actionID: a.id, done: true)
-            store.decide([a.id], label: "Done: \(a.text)")
-            Platform.announce("Done")
-        case (.action(let mid, let a), .maybe):
-            store.updateAction(meetingID: mid, actionID: a.id, label: a.isMaybe ? "Moved to Actions" : "Moved to Maybe") {
-                $0.kind = a.isMaybe ? "action" : "maybe"
-            }
-            store.decide([a.id], label: "Decided")
-        case (.action(let mid, let a), .mine):
-            store.updateAction(meetingID: mid, actionID: a.id, label: a.mine == true ? "Not mine" : "This is mine") {
-                $0.mine = !(a.mine == true)
-            }
-            store.decide([a.id], label: "Decided")
-        case (.action(let mid, let a), .notAction):
-            store.dismissAction(meetingID: mid, actionID: a.id, reason: "discussion")
-        case (.action(let mid, let a), .edit):
-            editing = EditTarget(item: a, meetingID: mid)
-            return true   // stays on this one
-        case (.project(let name, let changes), .keep):
-            guard let page = store.project(named: name) else { return false }
-            let ids = Self.together(changes, on: page)
-            guard !ids.isEmpty else { return false }
-            store.confirmAll(page, only: ids)
-            Platform.announce("\(ids.count) confirmed")
-            // A status the user set themselves still waits for its own answer: stay on the project.
-            if ids.count < changes.count { keysFocused = true; return true }
-        case (.status(let p, let prop), .keep):
-            act(p, prop, confirm: true)
-        case (.status(let p, let prop), .notAction):
-            act(p, prop, confirm: false)
-        case (.term(let t), .keep):
-            store.changeGlossary("Checked \(t.term)", store.glossary.map { g -> GlossaryTerm in
-                var x = g
-                if x.id == t.id { x.checked = true }
-                return x
-            })
-        case (.term(let t), .notAction):
-            store.changeGlossary("Removed \(t.term)", store.glossary.filter { $0.id != t.id })
-        case (.jira(let n), .keep):
-            // The question goes where it will be asked: the project's questions, or the clipboard when it has no page.
-            if let page = n.page {
-                store.addQuestion(n.question, toProject: page)
-                Platform.announce("Added to \(page) questions")
-            } else {
-                Platform.pasteboardString = n.question
-                Platform.announce("Question copied")
-            }
-            store.jiraSnooze(n.id)
-        case (.jira(let n), .notAction):
-            store.jiraSnooze(n.id)
-        case (.jira(let n), .edit):
-            push(.jiraItem(n.key))
-            return true
-        default:
-            return false
-        }
-        selected = next
-        keysFocused = true
-        return true
-    }
-
-    @ViewBuilder private func detail(_ e: Inbox.Entry, index: Int, of total: Int, next: String?) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("\(heading(e)) · \(index) OF \(total)").sectionLabel()
-            switch e {
-            case .action(let mid, let a):
-                actionDetail(e, a, meetingID: mid, next: next)
-            case .status(let p, let prop):
-                statusDetail(e, project: p, prop, next: next)
-            case .term(let t):
-                termDetail(e, t, next: next)
-            case .jira(let n):
-                jiraDetail(e, n, next: next)
-            case .project(let name, let changes):
-                projectDetail(e, name: name, changes, next: next)
-            }
-            Text("↑ ↓ to move · every choice can be undone").font(Theme.caption).foregroundStyle(Theme.inkFaint)
-        }
-    }
-
-    private func heading(_ e: Inbox.Entry) -> String {
-        switch e {
-        case .action(_, let a): return a.isMaybe ? "MAYBE" : a.mine == true ? "YOUR ACTION" : "ACTION"
-        case .project: return "PROJECT CHANGES"
-        default: return e.kindWords
-        }
-    }
-
-    /// What "Looks right: all" covers. When the user set the status themselves, the AI's idea of it is left for its own
-    /// tap, so one button never replaces their choice (0.9.8).
-    nonisolated static func together(_ changes: [ProjectStatus.Proposal], on page: ProjectStatus?) -> Set<UUID> {
-        Set(changes.filter { !($0.action == .status && page?.levelSetByUser == true) }.map(\.id))
-    }
-
-    private func projectDetail(_ e: Inbox.Entry, name: String, _ changes: [ProjectStatus.Proposal], next: String?) -> some View {
-        let page = store.project(named: name)
-        let all = Self.together(changes, on: page).count
-        return VStack(alignment: .leading, spacing: 14) {
-            Text(name).font(Theme.title()).foregroundStyle(Theme.ink)
-            if let from = changes.first {
-                let meetings = Set(changes.map(\.meetingID)).count
-                Text(meetings == 1 ? "\(from.meetingTitle), \(from.date.formatted(date: .abbreviated, time: .omitted))" : "From \(meetings) meetings")
-                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            }
-            if all > 1 {
-                Button { perform(.keep, on: e, next: next) } label: { Text("Looks right: all \(all)  ⏎").accessibilityLabel("Looks right: all \(all)") }
-                    .buttonStyle(PrimaryButtonStyle())
-            }
-            DeskCard {
-                ForEach(changes) { p in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(p.label).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                        Text(p.text).font(Theme.callout).foregroundStyle(Theme.ink)
-                        if let h = p.heard, !h.isEmpty {
-                            Text("\u{201C}\(h)\u{201D}").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        if p.action == .status, page?.levelSetByUser == true {
-                            Text("You set this project's status yourself. Looks right uses the AI's instead.")
-                                .font(Theme.caption).foregroundStyle(Theme.warning)
-                        }
-                        HStack(spacing: 8) {
-                            Button("Looks right") { answer(name, p, confirm: true, last: changes.count == 1, next: next) }
-                                .buttonStyle(SmallButtonStyle(primary: false))
-                                .accessibilityLabel("Looks right: \(p.text)")
-                            Button("Not right") { answer(name, p, confirm: false, last: changes.count == 1, next: next) }
-                                .buttonStyle(SmallButtonStyle(primary: false))
-                                .accessibilityLabel("Not right: \(p.text)")
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    if p.id != changes.last?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-                }
-            }
-        }
-    }
-
-    /// One line of a project's changes. The project stays open until its last line is answered.
-    private func answer(_ name: String, _ p: ProjectStatus.Proposal, confirm: Bool, last: Bool, next: String?) {
-        act(name, p, confirm: confirm)
-        if last { selected = next }
-        keysFocused = true
-    }
-
-    private func actionDetail(_ e: Inbox.Entry, _ a: ActionItem, meetingID: UUID, next: String?) -> some View {
-        let m = store.meeting(meetingID)
-        let r = RankedActions(store: store, mineOnly: false)
-        let due = m.flatMap { ActionDue.date(from: a.due, meetingDate: $0.startedAt) }
-        return VStack(alignment: .leading, spacing: 14) {
-            Text(a.text).font(Theme.title()).foregroundStyle(Theme.ink).textSelection(.enabled)
-            HStack(spacing: 8) {
-                DueBadge(due: due)
-                Text((ActionSize(words: a.size) ?? ActionSize.guess(a.text)).words).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                Text(a.mine == true ? "Yours" : "Owner: \(a.owner ?? "unknown")").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            }
-            if let m {
-                DeskCard(title: "FROM") {
-                    Button { push(.meeting(m.id)) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(m.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(m.startedAt.formatted(date: .abbreviated, time: .shortened)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        .frame(minHeight: 44, alignment: .leading)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            if let m { SaidNearby(meeting: m, text: a.originalText ?? a.text).id(a.id) }
-            if let row = r.rows[a.id], r.list.contains(a.id) {
-                DeskCard(title: "WHERE IT GOES") {
-                    Text("Ranked \(r.listRank(a.id)) of \(r.list.count) · \(r.quadrant(a.id).words)").font(Theme.callout).foregroundStyle(Theme.ink)
-                    Text(ActionRank.reason(row.input)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                }
-            } else if a.isMaybe {
-                DeskCard(title: "WHERE IT GOES") {
-                    Text("Maybe: an idea nobody took on. Keep it there, or move it to Actions.").font(Theme.callout).foregroundStyle(Theme.ink)
-                }
-            }
-            // Two even columns: every choice is as easy to hit as the next (0.9.8).
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                Button { perform(.keep, on: e, next: next) } label: { Text("Keep  ⏎").frame(maxWidth: .infinity).accessibilityLabel("Keep") }
-                    .buttonStyle(PrimaryButtonStyle())
-                Button { perform(.done, on: e, next: next) } label: { Text("Done  D").accessibilityLabel("Done") }
-                    .buttonStyle(SecondaryButtonStyle())
-                Button { perform(.maybe, on: e, next: next) } label: {
-                    Text(a.isMaybe ? "To Actions  M" : "Maybe  M").accessibilityLabel(a.isMaybe ? "To Actions" : "Maybe")
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                Button { perform(.mine, on: e, next: next) } label: {
-                    Text(a.mine == true ? "Not mine  N" : "Mine  N").accessibilityLabel(a.mine == true ? "Not mine" : "Mine")
-                }
-                .buttonStyle(SecondaryButtonStyle())
-                Button { perform(.notAction, on: e, next: next) } label: { Text("Not an action  X").accessibilityLabel("Not an action") }
-                    .buttonStyle(SecondaryButtonStyle())
-                Button { perform(.edit, on: e, next: next) } label: { Text("Edit  E").accessibilityLabel("Edit") }
-                    .buttonStyle(SecondaryButtonStyle())
-            }
-        }
-    }
-
-    private func statusDetail(_ e: Inbox.Entry, project: String, _ p: ProjectStatus.Proposal, next: String?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(p.label).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.warning)
-            Text("\(project): \(p.text)").font(Theme.title()).foregroundStyle(Theme.ink)
-            if let h = p.heard {
-                DeskCard(title: "HEARD") { Text("\u{201C}\(h)\u{201D}").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-            }
-            Text("\(p.meetingTitle), \(p.date.formatted(date: .abbreviated, time: .omitted))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            FlowButtons {
-                Button { perform(.keep, on: e, next: next) } label: { Text("Looks right  ⏎").accessibilityLabel("Looks right") }
-                    .buttonStyle(PrimaryButtonStyle())
-                Button { perform(.notAction, on: e, next: next) } label: { Text("Not right  X").accessibilityLabel("Not right") }
-                    .buttonStyle(SecondaryButtonStyle())
-            }
-        }
-    }
-
-    private func act(_ project: String, _ p: ProjectStatus.Proposal, confirm: Bool) {
-        guard let s = store.project(named: project) else { return }
-        store.changeProject(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)", from: s,
-                            to: confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
-        Platform.announce(confirm ? "Confirmed" : "Put back")
-    }
-
-    private func jiraDetail(_ e: Inbox.Entry, _ n: JiraNudge, next: String?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(n.problem).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.warning)
-            Text("\(n.key) \(n.summary)").font(Theme.title()).foregroundStyle(Theme.ink)
-            Text(n.detail).font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-            DeskCard(title: "ASK") { Text(n.question).font(Theme.callout).foregroundStyle(Theme.ink) }
-            FlowButtons {
-                Button { perform(.keep, on: e, next: next) } label: {
-                    Text(n.page.map { "Add to \($0) questions  ⏎" } ?? "Copy the question  ⏎")
-                        .accessibilityLabel(n.page.map { "Add to \($0) questions" } ?? "Copy the question")
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                Button { perform(.notAction, on: e, next: next) } label: { Text("Not now  X").accessibilityLabel("Not now") }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .accessibilityHint("Hides this until your next import")
-                Button { perform(.edit, on: e, next: next) } label: { Text("Open \(n.key)  E").accessibilityLabel("Open \(n.key)") }
-                    .buttonStyle(SecondaryButtonStyle())
-            }
-        }
-    }
-
-    private func termDetail(_ e: Inbox.Entry, _ t: GlossaryTerm, next: String?) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(t.term).font(Theme.title()).foregroundStyle(Theme.ink)
-            Text(t.meaning).font(Theme.body).foregroundStyle(Theme.ink)
-            if let from = t.addedFrom { Text("Added by Claude · \(from)").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-            FlowButtons {
-                Button { perform(.keep, on: e, next: next) } label: { Text("Looks right  ⏎").accessibilityLabel("Looks right") }
-                    .buttonStyle(PrimaryButtonStyle())
-                Button { perform(.notAction, on: e, next: next) } label: { Text("Remove  X").accessibilityLabel("Remove") }
-                    .buttonStyle(SecondaryButtonStyle())
-            }
-        }
-    }
-}
-
-/// The words around where an action seems to have come up, found on the device by its wording (0.9.8). Shows nothing when
-/// nothing in the transcript is close enough.
-private struct SaidNearby: View {
-    let meeting: Meeting
-    let text: String
-    @State private var lines: [HeardContext.Line] = []
-
-    var body: some View {
-        Group {
-            if !lines.isEmpty {
-                DeskCard(title: "SAID AROUND THEN") {
-                    Text(lines.map(\.text).joined(separator: " "))
-                        .font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(6).textSelection(.enabled)
-                }
-            }
-        }
-        .task {
-            let m = meeting, t = text
-            lines = await Task.detached { HeardContext.window(m, heard: t, before: 1, after: 1).lines }.value
-        }
-    }
-}
-
-/// The Inbox's keys, read the same with Caps Lock or Shift on.
-enum InboxKey: Equatable {
-    case keep, done, maybe, mine, notAction, edit, up, down
-
-    init?(characters: String, key: KeyEquivalent) {
-        if key == .return || key == .init("\r") || characters == "\r" || characters == "\n" { self = .keep; return }
-        if key == .upArrow { self = .up; return }
-        if key == .downArrow { self = .down; return }
-        switch characters.lowercased() {
-        case "d": self = .done
-        case "m": self = .maybe
-        case "n": self = .mine
-        case "x": self = .notAction
-        case "e": self = .edit
-        default: return nil
-        }
-    }
-}
-
-/// Buttons that wrap onto more lines when there isn't room.
-struct FlowButtons<Content: View>: View {
-    @ViewBuilder var content: Content
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { content }.fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 8) { content }
         }
     }
 }
@@ -1218,14 +706,14 @@ struct DeskDiscussionsView: View {
                     // Buttons, not a list selection: the system's dark selection made the words unreadable (0.9.8).
                     ForEach(store.askDiscussions) { d in
                         Button { selected = d.id } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(d.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                                .multilineTextAlignment(.leading)
-                            Text("\(d.turns.count == 1 ? "1 question" : "\(d.turns.count) questions") · \(d.scopeValue.words(store.keptMeetings))")
-                                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(d.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                                    .multilineTextAlignment(.leading)
+                                Text("\(d.turns.count == 1 ? "1 question" : "\(d.turns.count) questions") · \(d.scopeValue.words(store.keptMeetings))")
+                                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .listRowBackground(selected == d.id ? Theme.hairline : Theme.surface)
