@@ -7,13 +7,13 @@ final class ScreensTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    private func shoot(_ screen: String, _ appearance: String) {
+    private func shoot(_ screen: String, _ appearance: String, newLayout: Bool = false) {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-demoScreen", screen, "-appearance", appearance, "-setupDone", screen == "setup" ? "NO" : "YES"]
+        app.launchArguments = ["-demo", "-demoScreen", screen, "-appearance", appearance, "-setupDone", screen == "setup" ? "NO" : "YES", "-newLayout", newLayout ? "YES" : "NO"]
         app.launch()
         sleep(4)
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "\(screen)-\(appearance)"
+        shot.name = "\(newLayout ? "new-" : "")\(screen)-\(appearance)"
         shot.lifetime = .keepAlways
         add(shot)
         app.terminate()
@@ -22,7 +22,7 @@ final class ScreensTests: XCTestCase {
     /// The iPad desk, on its side as it's used, and the sidebar put away (0.9.8).
     private func shootDesk(_ section: String, _ appearance: String, then: ((XCUIApplication) -> Void)? = nil, name: String? = nil, soon: Bool = false) {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-demoScreen", "home", "-appearance", appearance, "-setupDone", "YES", "-deskSection", section, "-demoSoon", soon ? "YES" : "NO"]
+        app.launchArguments = ["-demo", "-demoScreen", "home", "-appearance", appearance, "-setupDone", "YES", "-deskSection", section, "-demoSoon", soon ? "YES" : "NO", "-newLayout", "NO"]
         app.launch()
         sleep(3)
         then?(app)
@@ -67,6 +67,14 @@ final class ScreensTests: XCTestCase {
             putAway(app).tap()
             XCTAssertTrue(app.buttons["Follow iPhone"].waitForExistence(timeout: 5), "The section menu doesn't open")
         }, name: "section-menu")
+    }
+
+    /// The new layout (0.12), on iPhone and iPad.
+    static let places = ["home", "brief", "work", "risks", "tasks", "projects", "project", "find", "update", "report", "settle", "summary", "live"]
+    @MainActor func testPlaces() {
+        if UIDevice.current.userInterfaceIdiom == .pad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for look in ["dark", "light"] { for s in Self.places { shoot(s, look, newLayout: true) } }
     }
 
     func testDarkScreens() { for s in Self.screens { shoot(s, "dark") } }

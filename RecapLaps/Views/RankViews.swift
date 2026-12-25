@@ -22,7 +22,8 @@ struct RankedActions {
     let places: PickPlaces
     let rows: [UUID: Row]
 
-    init(store: MeetingStore, mineOnly: Bool) {
+    /// `include`: one person's or one area's (0.12).
+    init(store: MeetingStore, mineOnly: Bool, include: ((ActionItem) -> Bool)? = nil) {
         let all = ActionRank.inputs(store: store, mineOnly: false)
         var map: [UUID: Row] = [:]
         for r in all { map[r.input.id] = Row(input: r.input, meeting: r.meeting, item: r.item) }
@@ -31,7 +32,7 @@ struct RankedActions {
         let e = ActionRank.merge(stored: store.ranking.effort, auto: ActionRank.autoEffort(inputs))
         let l = ActionRank.merge(stored: store.ranking.list, auto: ActionRank.autoList(payoff: p, effort: e))
         fullPayoff = p; fullEffort = e; fullList = l
-        let shown = Set(all.filter { !mineOnly || $0.item.mine == true }.map { $0.input.id })
+        let shown = Set(all.filter { (!mineOnly || $0.item.mine == true) && (include?($0.item) ?? true) }.map { $0.input.id })
         payoff = p.filter(shown.contains)
         effort = e.filter(shown.contains)
         places = PickPlaces(payoff: payoff, effort: effort)
@@ -91,6 +92,10 @@ struct ActionItemsView: View {
     @State private var showDismissed = false
     @State private var selection: UUID?
     @State private var ranking: RankAxis?
+    /// The new layout (0.12): whose work, by person and area; on iPhone the PICK chart is gone, on iPad and Mac it can be put away.
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
+    @AppStorage("showPick") private var showPick = true
+    @State private var filter = WorkFilter.all
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -104,13 +109,21 @@ struct ActionItemsView: View {
     }
     private var mode: Mode {
         let m = Mode(rawValue: modeRaw) ?? .ranked
-        return isWide && m == .pick ? .ranked : m
+        return (isWide || newLayout) && m == .pick ? .ranked : m
+    }
+
+    /// Whether an item is this person's and this area's.
+    private func included(_ item: ActionItem) -> Bool {
+        guard newLayout, filter != .all else { return true }
+        return filter.includes(item, area: filter.area == nil ? nil : store.knowHow.area(for: item.text, tagged: item.area)?.id)
     }
 
     var body: some View {
-        let r = RankedActions(store: store, mineOnly: mineOnly)
+        let r = RankedActions(store: store, mineOnly: mineOnly, include: newLayout && filter != .all ? { included($0) } : nil)
         Group {
-            if isWide {
+            if isWide && newLayout && !showPick && ranking == nil {
+                listPane(r)
+            } else if isWide {
                 HStack(spacing: 0) {
                     listPane(r)
                         .frame(minWidth: 320, idealWidth: 420, maxWidth: 520)
@@ -156,13 +169,67 @@ struct ActionItemsView: View {
                 Text("Everyone").tag(false)
             }
             .pickerStyle(.segmented)
+            if newLayout { whoAndArea }
             Picker("View", selection: Binding(get: { mode.rawValue }, set: { modeRaw = $0 })) {
                 Text("Ranked").tag(Mode.ranked.rawValue)
                 Text("By date").tag(Mode.byDate.rawValue)
-                if !isWide { Text("PICK").tag(Mode.pick.rawValue) }
+                if !isWide && !newLayout { Text("PICK").tag(Mode.pick.rawValue) }
             }
             .pickerStyle(.segmented)
         }
+    }
+
+    @ViewBuilder private var whoAndArea: some View {
+        HStack(spacing: 8) {
+            if !mineOnly {
+                Menu {
+                    Button("Anyone") { filter.who = .everyone }
+                    Button("Nobody yet") { filter.who = .noOne }
+                    Divider()
+                    let open = store.keptMeetings.flatMap { $0.actions ?? [] }.filter { !$0.done && !$0.isDismissed && !$0.isMaybe }
+                    ForEach(WorkFilter.people(open.map { (name: $0.owner, mine: $0.mine == true) }).prefix(30), id: \.name) { p in
+                        Button("\(p.name) (\(p.count))") { filter.who = .person(p.name) }
+                    }
+                } label: { filterLabel(whoWords, on: filter.who != .everyone) }
+                .accessibilityLabel("Person: \(whoWords)")
+            }
+            if !store.knowHow.areas.isEmpty {
+                Menu {
+                    Button("Every area") { filter.area = nil }
+                    Divider()
+                    ForEach(store.knowHow.areas) { a in Button(a.name) { filter.area = a.id } }
+                } label: { filterLabel(areaWords, on: filter.area != nil) }
+                .accessibilityLabel("Area: \(areaWords)")
+            }
+            Spacer(minLength: 0)
+            if isWide {
+                Button(showPick ? "Hide PICK chart" : "PICK chart") { withAnimation { showPick.toggle() } }
+                    .buttonStyle(SmallButtonStyle(primary: false))
+            }
+        }
+        // "Mine" is already a person: a name left over from Everyone would show an empty list.
+        .onChange(of: mineOnly) { _, mine in if mine { filter.who = .everyone } }
+    }
+
+    private var whoWords: String {
+        switch filter.who {
+        case .everyone, .me: return "Anyone"
+        case .noOne: return "Nobody yet"
+        case .person(let p): return p
+        }
+    }
+    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every area" }
+
+    private func filterLabel(_ words: String, on: Bool) -> some View {
+        HStack(spacing: 4) {
+            Text(words).lineLimit(1)
+            Image(systemName: "chevron.down").font(Theme.caption2).accessibilityHidden(true)
+        }
+        .font(Theme.callout.weight(on ? .semibold : .regular))
+        .foregroundStyle(on ? Theme.accentText : Theme.ink)
+        .padding(.horizontal, 12)
+        .frame(minHeight: 44)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
     }
 
     @ViewBuilder private func widePane(_ r: RankedActions) -> some View {
@@ -184,7 +251,7 @@ struct ActionItemsView: View {
     private func listPane(_ r: RankedActions) -> some View {
         let learned = ActionLearning.examples
         let all = store.keptMeetings.flatMap { m in (m.actions ?? []).map { (meeting: m, item: $0) } }
-            .filter { !mineOnly || $0.item.mine == true }
+            .filter { (!mineOnly || $0.item.mine == true) && included($0.item) }
         let open = all.filter { !$0.item.done && !$0.item.isDismissed }
         let maybe = open.filter { ActionLearning.showsAsMaybe($0.item, examples: learned) }
         let done = all.filter { $0.item.done && !$0.item.isDismissed }
@@ -196,7 +263,7 @@ struct ActionItemsView: View {
                 Text("\(r.list.count) open · \(done.count) done · \(dismissed.count) not actions").sectionLabel()
             }
             if r.list.isEmpty && maybe.isEmpty {
-                Text(mineOnly ? "Nothing of yours yet." : "Claude lists action items when it writes a meeting's summary.")
+                Text(newLayout && filter != .all ? "Nothing open for this choice." : mineOnly ? "Nothing of yours yet." : "Claude lists action items when it writes a meeting's summary.")
                     .foregroundStyle(Theme.inkSecondary)
             }
             if mode == .byDate { byDate(r) } else { ranked(r) }

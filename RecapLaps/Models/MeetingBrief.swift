@@ -128,7 +128,7 @@ struct MeetingBrief: Equatable {
 
     /// Without the AI's line: the first question, else the first thing owed, in the records' own words.
     var opening: String {
-        if let a = asks.first { return "Ask: " + a.text }
+        if let a = asks.first { return (a.text.hasSuffix("?") ? "Ask: " : "Still open: ") + a.text }
         if let o = between.first(where: \.late) ?? between.first { return Self.ended(o.text) + " " + o.detail }
         if let p = plan.first(where: \.late) ?? plan.first { return Self.ended(p.text) + " " + p.detail }
         return isEmpty ? "Nothing is open for this meeting." : "Here is what moved since last time."

@@ -52,6 +52,20 @@ enum DeskRoute: Hashable {
     case jiraItem(String)
     case jiraProject(String)
     case jiraSend
+    // The new layout (0.12).
+    case project(String)
+    case find
+    case askAbout(String)
+    case inbox
+    case settle
+    case update(String)
+    case allMeetings
+    case shelf(String, String)
+    case prep
+    case people
+    case questions
+    case discussions
+    case jira
 }
 
 struct DeskView: View {
@@ -90,6 +104,7 @@ struct DeskView: View {
                         case .jiraItem(let key): JiraItemView(key: key, push: push)
                         case .jiraProject(let p): DeskJiraView(push: push, initialProject: p)
                         case .jiraSend: JiraSendView(push: push)
+                        default: EmptyView()   // the new layout's own places
                         }
                     }
                     .navigationDestination(for: HomeView.Route.self) { route in

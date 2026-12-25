@@ -142,6 +142,7 @@ struct RiskBoardView: View {
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var view = 0
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     @State private var showResolved = false
     @State private var context: ProjectStatus.Item?
     @State private var cell: (Int, Int)?
@@ -152,14 +153,17 @@ struct RiskBoardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Picker("View", selection: $view) {
-                        Text("ROAM board").tag(0)
-                        Text("Likelihood × impact").tag(1)
+                    // The grid left with the new layout (0.12); the scores stay on the cards.
+                    if !newLayout {
+                        Picker("View", selection: $view) {
+                            Text("ROAM board").tag(0)
+                            Text("Likelihood × impact").tag(1)
+                        }
+                        .pickerStyle(.segmented)
                     }
-                    .pickerStyle(.segmented)
                     if let s = status {
                         RoamBar(status: s)
-                        if view == 0 { board(s) } else { grid(s) }
+                        if view == 0 || newLayout { board(s) } else { grid(s) }
                     }
                 }
                 .padding()
@@ -219,72 +223,7 @@ struct RiskBoardView: View {
         .accessibilityLabel("\(col.words), \(items.count) risks")
     }
 
-    private func card(_ it: ProjectStatus.Item, _ s: ProjectStatus) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(it.text).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-            Text(cardLine(it))
-                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            if it.roamSuggested == true {
-                Button("Claude suggested this · Looks right") {
-                    store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in }
-                }
-                .buttonStyle(SmallButtonStyle(primary: false))
-            }
-            Menu {
-                ForEach(RiskBoard.Column.allCases) { c in
-                    if c != (it.closed ? .resolved : RiskBoard.Column(stored: it.roam)) {
-                        Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
-                    }
-                }
-                Menu("Owner") {
-                    let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
-                    ForEach(ask) { p in
-                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.editRisk(it.id, in: s.name, label: "Owner: \(p.name)") { $0.roamOwner = p.name } }
-                    }
-                    if !ask.isEmpty { Divider() }
-                    ForEach(store.people.map(\.name), id: \.self) { n in
-                        Button(n) { store.editRisk(it.id, in: s.name, label: "Owner: \(n)") { $0.roamOwner = n } }
-                    }
-                    if it.roamOwner != nil { Button("No owner") { store.editRisk(it.id, in: s.name, label: "No owner") { $0.roamOwner = nil } } }
-                }
-                Menu("Likelihood") {
-                    ForEach([(3, "Likely"), (2, "Possible"), (1, "Unlikely")], id: \.0) { v in
-                        Button(v.1) { store.editRisk(it.id, in: s.name, label: "Likelihood: \(v.1)") { $0.likelihood = v.0 } }
-                    }
-                }
-                Menu("Impact") {
-                    ForEach([(3, "High"), (2, "Medium"), (1, "Low")], id: \.0) { v in
-                        Button(v.1) { store.editRisk(it.id, in: s.name, label: "Impact: \(v.1)") { $0.impact = v.0 } }
-                    }
-                }
-                Button("What was said") { context = it }
-                MoveRiskMenu(ids: [it.id], project: s.name)
-                Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
-            } label: {
-                Text("More").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 32)
-            }
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
-        .draggable(it.id.uuidString)
-        .accessibilityElement(children: .combine)
-        .accessibilityActions {
-            ForEach(RiskBoard.Column.allCases) { c in
-                Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
-            }
-        }
-    }
-
-    private func cardLine(_ it: ProjectStatus.Item) -> String {
-        let parts: [String?] = [it.roamOwner ?? "No owner", RiskSection.openFor(it), score(it)]
-        return parts.compactMap { $0 }.joined(separator: " · ")
-    }
-
-    private func score(_ it: ProjectStatus.Item) -> String? {
-        guard let l = it.likelihood, let i = it.impact, (1...3).contains(l), (1...3).contains(i) else { return nil }
-        return "\(["", "unlikely", "possible", "likely"][l]), \(["", "low", "medium", "high"][i]) impact"
-    }
+    private func card(_ it: ProjectStatus.Item, _ s: ProjectStatus) -> some View { RiskCard(it: it, s: s) { context = it } }
 
     // MARK: Grid
 
@@ -331,6 +270,83 @@ struct RiskBoardView: View {
                 ForEach(shown) { it in card(it, s) }
             }
         }
+    }
+}
+
+/// One risk: what it is, who has it, and everything that can be done with it. On a project's board, and across projects (0.12).
+struct RiskCard: View {
+    let it: ProjectStatus.Item
+    let s: ProjectStatus
+    var showProject = false
+    let said: () -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if showProject { Text(s.name.uppercased()).sectionLabel() }
+            Text(it.text).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(cardLine(it))
+                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            if it.roamSuggested == true {
+                Button("Claude suggested this · Looks right") {
+                    store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in }
+                }
+                .buttonStyle(SmallButtonStyle(primary: false))
+            }
+            Menu {
+                ForEach(RiskBoard.Column.allCases) { c in
+                    if c != (it.closed ? .resolved : RiskBoard.Column(stored: it.roam)) {
+                        Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
+                    }
+                }
+                Menu("Owner") {
+                    let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
+                    ForEach(ask) { p in
+                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.editRisk(it.id, in: s.name, label: "Owner: \(p.name)") { $0.roamOwner = p.name } }
+                    }
+                    if !ask.isEmpty { Divider() }
+                    ForEach(store.people.map(\.name), id: \.self) { n in
+                        Button(n) { store.editRisk(it.id, in: s.name, label: "Owner: \(n)") { $0.roamOwner = n } }
+                    }
+                    if it.roamOwner != nil { Button("No owner") { store.editRisk(it.id, in: s.name, label: "No owner") { $0.roamOwner = nil } } }
+                }
+                Menu("Likelihood") {
+                    ForEach([(3, "Likely"), (2, "Possible"), (1, "Unlikely")], id: \.0) { v in
+                        Button(v.1) { store.editRisk(it.id, in: s.name, label: "Likelihood: \(v.1)") { $0.likelihood = v.0 } }
+                    }
+                }
+                Menu("Impact") {
+                    ForEach([(3, "High"), (2, "Medium"), (1, "Low")], id: \.0) { v in
+                        Button(v.1) { store.editRisk(it.id, in: s.name, label: "Impact: \(v.1)") { $0.impact = v.0 } }
+                    }
+                }
+                Button("What was said", action: said)
+                MoveRiskMenu(ids: [it.id], project: s.name)
+                Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
+            } label: {
+                Text("More").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+        .draggable(it.id.uuidString)
+        .accessibilityElement(children: .combine)
+        .accessibilityActions {
+            ForEach(RiskBoard.Column.allCases) { c in
+                Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
+            }
+        }
+    }
+
+    private func cardLine(_ it: ProjectStatus.Item) -> String {
+        let parts: [String?] = [it.roamOwner ?? "No owner", RiskSection.openFor(it), score(it)]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+
+    private func score(_ it: ProjectStatus.Item) -> String? {
+        guard let l = it.likelihood, let i = it.impact, (1...3).contains(l), (1...3).contains(i) else { return nil }
+        return "\(["", "unlikely", "possible", "likely"][l]), \(["", "low", "medium", "high"][i]) impact"
     }
 }
 

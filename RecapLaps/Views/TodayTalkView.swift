@@ -39,6 +39,11 @@ struct TodayTalkView: View {
     let showList: () -> Void
     /// Something typed or said, answered in Ask.
     let ask: (String) -> Void
+    /// In the new layout (0.12) the bar at the bottom is the place's own, so saying it your way opens on the card it's about.
+    var embedded = false
+    /// The new layout's own cards, under the conversation.
+    var extra: AnyView? = nil
+    @State private var saying: String?
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var log = TodayLog.shared
     @StateObject private var voice = VoiceTalk()
@@ -77,12 +82,13 @@ struct TodayTalkView: View {
         let early = opened.flatMap { now < $0.start.addingTimeInterval(600) ? $0 : nil }
         if let m = early ?? MeetingBrief.focus(today, now: now), early != nil || aside != MeetingBrief.id(m.title, m.start) {
             ScrollView {
-                MeetingBriefView(meeting: m, wide: wide, now: now, close: { aside = MeetingBrief.id(m.title, m.start); opened = nil }, voice: voice)
+                MeetingBriefView(meeting: m, wide: wide, recordHere: !wide && !embedded, now: now, close: { aside = MeetingBrief.id(m.title, m.start); opened = nil }, voice: voice)
                     .padding(wide ? 24 : 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(MeetingBrief.id(m.title, m.start))
+                if embedded { ownWords("brief", nil, about: m.title).padding(.horizontal, wide ? 24 : 16).padding(.bottom, 16) }
             }
-            .safeAreaInset(edge: .bottom) { bar(nil, about: m.title) }
+            .safeAreaInset(edge: .bottom) { if !embedded { bar(nil, about: m.title) } }
         } else {
             day(now: now)
         }
@@ -101,16 +107,18 @@ struct TodayTalkView: View {
                     } right: {
                         if let topic { DeskCard(title: "WHAT I'M GOING ON") { basis(topic) } }
                         ahead(now)
+                        if let extra { extra }
                     }
                 } else {
                     talk(opening, topic, topics.count, now)
                     ahead(now)
+                    if let extra { extra }
                 }
             }
             .padding(wide ? 24 : 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .safeAreaInset(edge: .bottom) { bar(topic) }
+        .safeAreaInset(edge: .bottom) { if !embedded { bar(topic) } }
     }
 
     @ViewBuilder private func talk(_ opening: String, _ topic: TodayTalk.Topic?, _ count: Int, _ now: Date) -> some View {
@@ -143,6 +151,7 @@ struct TodayTalkView: View {
                 Text(topic.say).font(Theme.heading()).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if !wide { basis(topic) }
                 if answering == topic.id { answerBox(topic) } else { FlowButtons { options(topic, now) } }
+                if embedded, answering != topic.id { ownWords(topic.id, topic) }
             }
             .glassCard()
             .id(topic.id)
@@ -250,6 +259,30 @@ struct TodayTalkView: View {
     private func bar(_ topic: TodayTalk.Topic?, about meeting: String? = nil) -> some View {
         let send = { (text: String) in self.send(text, topic, about: meeting) }
         return VStack(spacing: 0) {
+            sayRow(send).padding(.horizontal, 16).padding(.top, 10)
+            Button(listTitle, action: showList)
+                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+        }
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .background(Theme.surface)
+    }
+
+    /// On the card itself: "Say it your way", then the field and the microphone.
+    @ViewBuilder private func ownWords(_ id: String, _ topic: TodayTalk.Topic?, about meeting: String? = nil) -> some View {
+        if saying == id {
+            sayRow { self.send($0, topic, about: meeting) }
+        } else {
+            Button { withAnimation(.easeOut(duration: 0.2)) { saying = id }; typing = true } label: {
+                Label(meeting == nil ? "Say it your way" : "Ask about this meeting", systemImage: "text.bubble")
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func sayRow(_ send: @escaping (String) -> Void) -> some View {
+        VStack(spacing: 0) {
             VoiceStatus(voice: voice)
             HStack(spacing: 8) {
                 TextField("Or say it your way", text: $draft, axis: .vertical)
@@ -270,13 +303,7 @@ struct TodayTalkView: View {
                     .accessibilityLabel("Send")
                 }
             }
-            .padding(.horizontal, 16).padding(.top, 10)
-            Button(listTitle, action: showList)
-                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
         }
-        .frame(maxWidth: 760)
-        .frame(maxWidth: .infinity)
-        .background(Theme.surface)
     }
 
     private func send(_ text: String, _ topic: TodayTalk.Topic?, about meeting: String? = nil) {
@@ -284,6 +311,7 @@ struct TodayTalkView: View {
         guard !said.isEmpty else { return }
         draft = ""
         typing = false
+        saying = nil
         voice.cancel()
         ask(meeting.map { "Before \u{201C}\($0)\u{201D}: \(said)" } ?? TodayTalk.question(said, about: topic))
     }

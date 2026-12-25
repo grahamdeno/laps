@@ -97,7 +97,7 @@ enum TodayTalk {
         let time = m.start.formatted(date: .omitted, time: .shortened)
         let more = m.questions.count - 1
         return Topic(id: questionID(q, m.project), kind: .question(text: q, project: m.project, meeting: m.title), subject: q,
-                     say: "\(m.title) is at \(time). I would ask: \(quoted(q))",
+                     say: "\(m.title) is at \(time). " + (q.hasSuffix("?") ? "I would ask: \(quoted(q))" : "This is still open: \(quoted(q))"),
                      why: "Your \(m.project) page can't answer this yet." + (more == 1 ? " 1 more question is open." : more > 1 ? " \(more) more questions are open." : ""),
                      source: "From your calendar and the \(m.project) page")
     }

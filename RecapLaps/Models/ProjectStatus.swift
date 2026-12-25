@@ -617,7 +617,7 @@ enum StatusReport {
         if let r = Self.topRisk(s).flatMap({ clean($0.text) }) { return "Top risk: " + r }
         // Nobody scored them, so none is "top": say how many wait instead.
         let waiting = RiskBoard.counts(s).notRoamed
-        return waiting == 0 ? nil : waiting == 1 ? "1 open risk not ROAMed" : "\(waiting) open risks not ROAMed"
+        return waiting == 0 ? nil : waiting == 1 ? "1 open risk nobody is handling yet" : "\(waiting) open risks nobody is handling yet"
     }
 
     /// The heaviest open risk by likelihood and impact; the first of equals, so the line doesn't change by itself. Nil
@@ -654,7 +654,8 @@ enum StatusReport {
         let done = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && ($0.kind == .milestone || $0.kind == .ask) }.map(\.text)
         let closedRisks = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && $0.kind == .risk }.map { "No longer a risk: \($0.text)" }
         let decided = s.items.filter { $0.updatedAt >= weekAgo && !$0.closed && $0.kind == .decision }.map(\.text)
-        let next = s.open(.milestone).map(\.text)
+        // Soonest first (0.12): they were in the order first heard.
+        let next = MilestoneOrder.rows(s.open(.milestone)).map(\.item.text)
         let risks = s.open(.risk).map(\.text) + s.open(.ask).map { "Ask: \($0.text)" }
         switch format {
         case .oneLine:
@@ -717,12 +718,22 @@ enum MilestoneOrder {
 
     /// The part of a milestone that says when: after its last semicolon, or the whole line. "No date" says none.
     static func dateWords(_ text: String) -> String? {
-        // Only the part after the last semicolon says when ("…; Jan 9"): the line itself can hold month-like words
-        // ("Decommission 2 servers"), so a line without one has no date (Fable review).
-        guard text.contains(";"), let tail = text.split(separator: ";").last.map(String.init) else { return nil }
+        // The part after the last semicolon says when ("…; Jan 9"). Without one, only a month and a day written out counts
+        // ("Database cutover Jan 9"; 0.12): the line itself can hold month-like words ("Decommission 2 servers").
+        guard text.contains(";"), let tail = text.split(separator: ";").last.map(String.init) else { return writtenDate(text) }
         let t = tail.lowercased()
         if t.contains("no date") || t.contains("not given") || t.contains("unknown") || t.contains("tbd") { return nil }
         return tail
+    }
+
+    /// The last "Jan 9", "January 9th" or "9 January" in a line, as whole words with a capital, or nil.
+    static func writtenDate(_ text: String) -> String? {
+        let month = "(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)"
+        let day = "(?:3[01]|[12][0-9]|0?[1-9])(?:st|nd|rd|th)?"
+        let pattern = "\\b\(month)\\.? \(day)\\b(?![:.]?[0-9])|\\b\(day) \(month)\\b"
+        guard let re = try? NSRegularExpression(pattern: pattern),
+              let m = re.matches(in: text, range: NSRange(text.startIndex..., in: text)).last, let r = Range(m.range, in: text) else { return nil }
+        return String(text[r])
     }
 }
 

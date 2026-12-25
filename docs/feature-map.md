@@ -1,0 +1,39 @@
+# Feature map: every feature and where it is
+
+For the new layout (0.12). Rule from the product owner (2026-12-25): **nothing the app can do disappears without his yes.** Check this list before each release.
+Settings, Appearance, New layout turned off brings back every earlier screen; both layouts use the same information.
+
+| Feature | Before | New layout |
+|---|---|---|
+| Today as a conversation, answers that do the work, Undo, Listen | Today | Today |
+| Say it your way, by typing or voice | Bar at the bottom of Today | On the card it's about ("Say it your way") |
+| Meeting brief, 30 minutes before; any meeting still ahead | Today | Today |
+| Status changes to confirm | Inbox | Today, What changed; a project's page, Check changes |
+| The user's own new actions | Inbox | Today, What changed |
+| Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Find or ask, To check (the whole Inbox, with its keys) |
+| Notes and answers that differ, serious risks nobody owns, who isn't invited | Inbox | Today, and To check |
+| Record; Follow a meeting | Home, sidebar | On every place; Find or ask (iPhone), sidebar (iPad, Mac) |
+| Live meeting, briefs, slide back, Ask, notes, photos, files, speakers | Recording screen | The same; brief style is in ••• |
+| After a meeting: summary, keep or drop actions | End screen | The settling, with the whole summary one tap away |
+| Actions ranked, by date, Mine or Everyone, drag, This or that, top 3 | Actions | Work, Actions; new: by person and by area |
+| PICK chart | Actions | Work, Actions on iPad and Mac (can be put away). **Left iPhone (approved)** |
+| Action menu: done, not an action, mine, maybe, project, ask, note, schedule, edit | Actions | The same menu everywhere an action shows |
+| New action with Email, Teams or a meeting | none | Work (+), a project's page |
+| Questions one at a time, who to ask, saved answers | Questions | Work, Questions |
+| Risks: ROAM board, drag, owner, likelihood, impact, move, what was said | A project's risks | Work, Risks across projects; a project's page, All risks |
+| Likelihood × impact grid | A project's risks | **Left (approved)**; the scores stay on the cards |
+| Projects, status and why, set the status | Projects | Projects; a project's page |
+| Dates, Jira links, date differences, closed items, merge, delete, add past meetings | Status page | A project's page, Everything on the page (the same status page) |
+| Decisions, position, snapshot, status report, discuss | Status page, desk page | A project's page |
+| Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
+| Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Find or ask); new: morning and evening, by project or person |
+| People, areas, who covers what, addresses, area notes | People | Find or ask, People |
+| Discussions, follow-ups, scope, delete | Discussions | Find or ask |
+| Search | Home, Meetings | Find or ask: also people, actions, questions, risks, dates, decisions and Jira |
+| Meetings by date, series or project; rename a series; archive; delete; rewrite summaries | Home | Find or ask, Meetings (now on iPad and Mac too) |
+| Archived, Recently Deleted | Home menu, Meetings | Find or ask |
+| Today's calendar and prep | Meetings (iPad, Mac) | Find or ask, Today's calendar (iPad, Mac) |
+| Jira: import, plan, milestones, roadmap, advice, acceptance criteria, check a meeting, Talk it through, files | Jira (iPad, Mac) | Projects, Jira; a project's page, Jira plan |
+| Today as a list: top 3, since yesterday, discussions | Today (iPad, Mac) | **Left (approved)**; its parts are in Work, Projects and Find or ask |
+| Keys ⌘1 to ⌘0, ⇧⌘R, ⌘, | Desk | The same keys open the same things; new: ⌘F Find or ask, ⌘N New action in Work |
+| Glossary, people list, briefs, voice, reminders, Drive, sync, key, recent changes | Settings | Settings |

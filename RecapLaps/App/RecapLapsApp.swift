@@ -23,10 +23,9 @@ struct RecapLapsApp: App {
             ZStack {
                 Theme.ground.ignoresSafeArea()
                 // iPhone: Home. iPad and Mac: the desk, full width (0.8.5); screens keep their own reading widths.
-                HomeView()
-            }
                 // One Undo bar for the whole app (0.8.3); shake to undo on iPhone.
-                .overlay(alignment: .bottom) { UndoBar() }
+                WithUndoBar { HomeView() }
+            }
                 #if os(iOS)
                 .onReceive(NotificationCenter.default.publisher(for: .deviceShaken)) { _ in UndoCenter.shared.undoLatest() }
                 #endif

@@ -482,3 +482,11 @@ Added 2026-12-25 (mockups on iPhone and iPad):
     device except the first line, one AI call per meeting when the brief opens (approved): title, short names, and what the brief shows.
 
 Data: how an action was asked for, and when.
+
+## 0.12: the whole app, one map (approved 2026-12-25)
+
+What was said becomes where things stand. Built in 0.12 behind a switch (Settings, Appearance, New layout), with nothing changed in how information is saved:
+three places, the settling after a meeting, the project line, Find or ask, updates, new action, actions by person and area, risks across projects.
+
+Waits for a yes, because each saves something new: related actions, an action linked to a Jira item, how an action was asked for, who finished what in a meeting
+(the morning and evening updates count what was ticked off on the device), heard again, a notice at 10:30 and 16:00.
