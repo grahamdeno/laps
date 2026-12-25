@@ -449,3 +449,14 @@ actions put a date at risk.
 Data (approved with the design): on an action, its related actions, its linked Jira item and whether it was confirmed, the answer to
 the Jira check, and past due dates. Sent to the AI only when Check against Jira is tapped: the actions being checked, the words behind them, and that
 project's open Jira items with their acceptance criteria.
+6. **Heard again (approved 2026-12-25).** Given a later meeting mentions an action, risk or question already there, then Jonas offers to
+   link it, with the words said and what they change; nothing changes until I say so. Each item shows its story: what was said, my
+   notes, and where it stands now.
+7. **Morning and evening briefs (approved 2026-12-25).** As a program manager, I want a status update twice a workday, so that I can read
+   it or pass it on. Each says what was done, what is being done, what that enables, and the blockers; by topic (project) or by person;
+   ready to copy. Requirement: 10:30 AM and 4:00 PM on weekdays unless I change the times or days; a notification at the time, and the
+   brief is put together on the device when opened. It says "Nothing heard" rather than that nothing was done.
+
+Data (approved 2026-12-25): with each meeting, who finished what, what's next, what it enables and what blocks it, by person and project;
+on an action, risk or question, the later words linked to it and a line on where it stands; brief times and days in settings. Sent to the AI:
+that project's open actions, risks and questions with each summary. The briefs themselves send nothing.
