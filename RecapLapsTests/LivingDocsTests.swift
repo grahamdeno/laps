@@ -107,6 +107,9 @@ final class LivingDocsTests: XCTestCase {
         XCTAssertTrue(LivingDocs.plan([here, old], saved: saved, checked: [:], missing: first.missing, now: day + 60).missing.isEmpty)
         let later = LivingDocs.plan([here], saved: saved, checked: [here.id: day], missing: first.missing, now: day + 86_400)
         XCTAssertEqual(later.retire.map(\.id), [old.id])
+        XCTAssertFalse(later.retire[0].html().contains("this is right"))
+        // After signing in to Google again nothing counts as saved, but a page that's gone is still marked.
+        XCTAssertEqual(LivingDocs.plan([here], saved: [old.id: "", here.id: ""], checked: [:], missing: first.missing, now: day + 86_400).retire.map(\.id), [old.id])
         saved[old.id] = later.retire.first?.fingerprint
         XCTAssertTrue(LivingDocs.plan([here], saved: saved, checked: [:], missing: later.missing, now: day + 90_000).retire.isEmpty)
         XCTAssertTrue(LivingDocs.plan([here, old], saved: saved, checked: [old.id: day], missing: [:], now: day + 60).save.contains(old))

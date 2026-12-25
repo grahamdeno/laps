@@ -115,7 +115,7 @@ final class GoogleDrive: ObservableObject {
         Self.isOn = false
     }
 
-    /// A sign-in or disconnect: work under way stops, and nothing remembered about one account is used for another.
+    /// A sign-in or disconnect: work under way stops, and nothing saved to one account counts as saved to another.
     private func startFresh() {
         connection += 1
         keeping?.cancel()
@@ -123,9 +123,12 @@ final class GoogleDrive: ObservableObject {
         folderSearch?.cancel()
         folderSearch = nil
         folderID = nil
-        for key in [Self.livingKey, Self.livingCheckedKey, Self.livingMissingKey, Self.uploadedKey] {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
+        // Every document is saved again, but which projects had one is kept, so a page removed meanwhile is still marked.
+        let d = UserDefaults.standard
+        let known = d.dictionary(forKey: Self.livingKey) as? [String: String] ?? [:]
+        d.set(known.mapValues { _ in "" }, forKey: Self.livingKey)
+        d.removeObject(forKey: Self.livingCheckedKey)
+        d.removeObject(forKey: Self.uploadedKey)
     }
 
     // MARK: Saving meetings
@@ -257,7 +260,7 @@ final class GoogleDrive: ObservableObject {
 
     /// Whether what's in memory is everything. Saving while pages or meetings are still arriving, being rebuilt, or read
     /// from an old copy because iCloud is away would empty good documents.
-    private func canSaveCurrent(_ store: MeetingStore) -> Bool {
+    func canSaveCurrent(_ store: MeetingStore) -> Bool {
         guard Self.isOn, connected, store.projectsReady, !store.stillArriving, !store.rebuildingProjects,
               !store.keptMeetings.isEmpty else { return false }
         switch CloudSync.shared.status {
@@ -338,7 +341,7 @@ final class GoogleDrive: ObservableObject {
             guard connection == mine else { return false }
             if !failed { lastSaved = Date() }
             problem = failed ? Self.livingProblem : nil
-            return !failed
+            return true   // a change made meanwhile still gets its turn
         } catch DriveError.signedOut {
             guard connection == mine else { return false }
             connected = false

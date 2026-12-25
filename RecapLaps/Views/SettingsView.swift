@@ -186,6 +186,10 @@ struct DriveSettings: View {
                     }
                     .disabled(savingPast)
                     if let n = savedCount { Text(n == 1 ? "1 meeting saved." : "\(n) meetings saved.").foregroundStyle(Theme.inkSecondary) }
+                    if on, !store.keptMeetings.isEmpty, !drive.canSaveCurrent(store) {
+                        Text(store.rebuildingProjects ? "Project documents wait until your projects are rebuilt." : "Project documents are waiting for iCloud.")
+                            .foregroundStyle(Theme.inkSecondary)
+                    }
                     if let d = drive.lastSaved {
                         Text("Last saved \(d.formatted(date: .omitted, time: .shortened))").foregroundStyle(Theme.inkSecondary)
                     }
@@ -790,7 +794,6 @@ struct ProjectsSettings: View {
 
     private func rebuild() async {
         store.rebuildingProjects = true   // the documents in Drive wait until the pages are back
-        defer { store.rebuildingProjects = false }
         backup = store.resetProjects()
         let list = meetings
         for (i, m) in list.enumerated() {
@@ -802,6 +805,8 @@ struct ProjectsSettings: View {
             await StatusUpdater.update(meetingID: m.id, store: store)
         }
         progress = nil
+        store.rebuildingProjects = false
+        await GoogleDrive.shared.saveCurrent(store)
     }
 }
 

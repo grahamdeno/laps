@@ -376,4 +376,6 @@ that Claude doesn't work from what a meeting said weeks ago.
 5. **Nothing emptied by mistake.** Requirement: while project pages or meetings are still arriving from iCloud, iCloud is away, or pages are
    being rebuilt, nothing is saved.
 
+Known limit: if the only project left is removed, its document isn't marked.
+
 Out of scope: reading Drive back, Jira items, changing anything in Jonas from Claude.

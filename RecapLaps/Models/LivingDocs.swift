@@ -9,13 +9,16 @@ struct LivingDoc: Equatable, Identifiable {
     var id: String
     var name: String
     var body: String
+    /// False for a page that only says it's no longer used.
+    var isCurrent = true
 
     /// Changes only when the words do, so a Doc isn't saved again for a new "last updated".
     var fingerprint: String { Self.fingerprint(name + body) }
 
     /// `reader`: the user's name if they set one; Claude, outside the app, doesn't know whose documents these are.
     func html(now: Date = Date(), reader: String = "") -> String {
-        "<html><body><h1>\(MeetingDoc.esc(name))</h1><p><b>Kept current by Jonas.</b> Last updated "
+        guard isCurrent else { return "<html><body><h1>\(MeetingDoc.esc(name))</h1>\(body)</body></html>" }
+        return "<html><body><h1>\(MeetingDoc.esc(name))</h1><p><b>Kept current by Jonas.</b> Last updated "
             + MeetingDoc.esc(now.formatted(date: .complete, time: .shortened))
             + ". Where this differs from an older meeting document, this is right. \"The reader\" is "
             + MeetingDoc.esc(reader.isEmpty ? "the owner of this Drive" : reader) + ".</p>" + body + "</body></html>"
@@ -67,11 +70,11 @@ enum LivingDocs {
 
     /// The second of two Docs made for the same thing by two devices at once. Its tag means no search finds it again.
     static let spare = LivingDoc(id: "spare", name: "Jonas · extra copy, no longer used",
-                                 body: "<p>This is an extra copy. Don't use it; the current one has the same kind of name in this folder.</p>")
+                                 body: "<p>This is an extra copy. Don't use it; the current one has the same kind of name in this folder.</p>", isCurrent: false)
 
     static func retired(_ id: String) -> LivingDoc {
         LivingDoc(id: id, name: "Jonas project page · no longer used",
-                  body: "<p>This project was merged into another or removed in Jonas. Don't use this page.</p>")
+                  body: "<p>This project was merged into another or removed in Jonas. Don't use this page.</p>", isCurrent: false)
     }
 
     // MARK: One project
