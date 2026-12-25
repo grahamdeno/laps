@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jonas Privacy</title>
+<meta name="description" content="What Jonas keeps on your devices, what goes to the AI and when, and what it saves to Google Drive.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/site.css">
+</head>
+<body>
+<div class="wrap">
+  <nav aria-label="Jonas"><a class="brand" href="/"><img src="/img/icon.png" alt="" width="36" height="36">Jonas</a><a href="/support">Support</a><a href="/privacy" aria-current="page">Privacy</a></nav>
+  <main>
+  <h1>Privacy</h1>
+  <p class="updated">Last updated 25 December 2026. Jonas is made by Graham D. This covers the app for iPhone, iPad and Mac, and this website.</p>
+  <p><strong>Jonas has no server, no account and no analytics.</strong> The developer never receives your meetings, your key or anything else from the app.</p>
+  <h2>What stays on your devices</h2>
+  <ul><li>Speech is turned into text by Apple's speech recognizer, on the device when it supports it. When it doesn't, Apple's service does it under Apple's privacy policy. Jonas keeps the text, not a recording of the sound. The same goes for what you say when you talk to Jonas; answers are spoken by Apple's voices on the device.</li><li>Meetings, projects, actions, the glossary, people, photos and files are kept on your device and, with sync on, in your own iCloud account, under Apple's terms.</li><li>Your AI key is kept in your Keychain. With iCloud Keychain on, Apple carries it to your other devices, end-to-end encrypted.</li></ul>
+  <h2>What goes to the AI, and when</h2>
+  <p>Jonas uses Claude, made by Anthropic, with your own key. Nothing goes there without a saved key. With one, text, photos and files go when:</p>
+  <ul><li>you ask for a brief, or have turned on automatic briefs, or a device you let join the meeting asks for one;</li><li>you ask a question, about your meetings or about one action;</li><li>a meeting ends: its summary is written, then the status of each of its projects. One cut off when the app closed is finished the next time the app opens;</li><li>you write a summary again, or rebuild your projects;</li><li>you draft acceptance criteria, check a meeting against Jira, or talk Jira through.</li></ul>
+  <p>Depending on what you ask for, it can include:</p>
+  <ul><li>the meeting's transcript, your notes, and the photos and files you add;</li><li>summaries of earlier meetings and, for a status update, transcripts of up to three on the same project or series;</li><li>your name, your glossary, and people as first name, last initial and role;</li><li>the invite's list of people, in the same short form, and its description with links, phone numbers and meeting IDs removed. Each can be turned off;</li><li>the project's status page, open actions and imported Jira items that fit the meeting or your question.</li></ul>
+  <p>Anthropic handles it under its <a href="https://www.anthropic.com/legal/commercial-terms">commercial terms</a> and <a href="https://www.anthropic.com/legal/privacy">privacy policy</a>, on your own account with them. Those say how long it is kept.</p>
+  <h2>If you connect Google Drive</h2>
+  <p>Jonas saves each meeting as a document in a Jonas folder of your own Drive, with invited people's full names and, unless you turn it off, the full transcript. Its photos and files, your discussions and any email drafts written in them are saved there too. It can see only the files it created. Disconnecting stops saving; documents already there stay until you delete them.</p>
+  <p>Jonas asks Google only for permission to use files it creates. It uses that permission to save and update those documents, and for nothing else: not for advertising, not sold, not shared, and nothing is read from your Drive to send to the AI.</p>
+  <h2>Permissions</h2>
+  <p>Microphone and speech recognition, to write down what is said. Calendars, to remind you, to name a meeting, and for who was invited and the agenda. Camera and photos, only when you add one. Notifications, for reminders. Local network, only to let a device with the code on your screen follow a meeting. On the Mac, system audio, to hear a call you're in. Each can be turned off in the Settings app.</p>
+  <h2>Other people in your meetings</h2>
+  <p>You decide when to record. Many places require everyone's agreement first; getting it is your responsibility.</p>
+  <h2>Deleting</h2>
+  <p>Delete a meeting and it leaves for good after 30 days, or at once from Recently Deleted. Deleting the app removes what is on that device; copies in your iCloud and Google Drive stay until you delete them, and so does your key in iCloud Keychain unless you remove it in Settings first. Removing your key stops everything that goes to the AI. What was already sent is deleted on the provider's own schedule.</p>
+  <h2>This website</h2>
+  <p>No cookies, no analytics and no scripts. It's hosted by Cloudflare, which sees each visit as any host does (your IP address and kind of device), and nothing from the app.</p>
+  <h2>Children</h2>
+  <p>Jonas is not directed at children under 13.</p>
+  <h2>Changes and contact</h2>
+  <p>A changed policy is posted here with a new date. Questions: <a href="mailto:support@tangomike.app?subject=Jonas%20privacy">support@tangomike.app</a>, with "Jonas" in the subject.</p>
+  </main>
+  <footer><span>A <a href="https://tangomike.app">Tango Mike</a> app, made by Graham D.</span><a href="/support">Support</a><a href="/privacy">Privacy</a><a href="mailto:support@tangomike.app?subject=Jonas">support@tangomike.app</a></footer>
+</div>
+</body>
+</html>

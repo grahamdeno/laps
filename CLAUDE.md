@@ -31,8 +31,9 @@ go or no-go are still owed before 1.0.
 | `.github/workflows/ci.yml` | Tests only. Uploads nothing, deploys nothing. |
 | `.github/workflows/screenshots.yml` (by hand, or a push to the `screenshots` branch) | Screenshots of every screen in demo mode (`App/Demo.swift`, launch argument `-demo`: sample data in a temp folder, no microphone, Claude, iCloud or calendar). Uploads the pictures as a GitHub artifact and commits them to the `shots` branch (pictures only, never merged). |
 | `testflight` branch (`.github/workflows/testflight.yml`) | **Uploads a build to TestFlight** (internal only): the iPhone and iPad app, and from 0.2 the Mac app too (two jobs). Push to it only on the product owner's "Test build [version] from [commit]" go. |
+| `site/**` or `.github/workflows/site.yml` reaching `main` | **Publishes jonas.tangomike.app** (Cloudflare Pages project `tangomike-jonas`): home, support and privacy. Needs the product owner's go. Marked noindex until the public launch. |
 
-Nothing deploys anything. Merging to `main` uploads nothing.
+Merging anything else to `main` uploads and deploys nothing.
 
 ## App Store
 
