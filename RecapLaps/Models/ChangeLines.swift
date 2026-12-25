@@ -86,22 +86,35 @@ struct ChangeLines: Equatable {
         return lines
     }
 
-    /// One line's words are all in the other, with nearly nothing added. A swapped word (another person, team, number,
-    /// date or outcome) keeps them apart, and so does an added "not", "until" or "if".
+    /// One line's words all appear in the other, in the same order, with nearly nothing added. A swapped word (another
+    /// person, team, number, date or outcome) keeps them apart, and so do an added date, number, "not", "until" or "if".
     static func sameThing(_ a: String, _ b: String) -> Bool {
         if MeetingLibrary.key(a) == MeetingLibrary.key(b) { return true }
         // "a" only in lower case: "Team A" isn't "Team B".
         let filler: Set<String> = ["a", "an", "the", "The", "An", "is", "are", "be", "to", "of", "that"]
-        let turns: Set<String> = ["no", "not", "never", "without", "until", "before", "after", "cannot", "if", "unless", "pending", "only", "except"]
-        func words(_ s: String) -> Set<String> {
-            Set(s.replacingOccurrences(of: "\u{2019}", with: "'").split { !$0.isLetter && !$0.isNumber && $0 != "'" }
-                .map(String.init).filter { !filler.contains($0) }.map { $0.lowercased() })
+        func words(_ s: String) -> [String] {
+            s.replacingOccurrences(of: "\u{2019}", with: "'").split { !$0.isLetter && !$0.isNumber && $0 != "'" }
+                .map(String.init).filter { !filler.contains($0) }.map { $0.lowercased() }
         }
         let x = words(a), y = words(b)
         let few = x.count <= y.count ? x : y, many = x.count <= y.count ? y : x
-        guard few.count >= 3, few.isSubset(of: many), Double(few.count) / Double(many.count) >= 0.7 else { return false }
-        return !many.subtracting(few).contains { w in turns.contains(w) || w.hasSuffix("n't") || w.contains(where: \.isNumber) }
+        guard few.count >= 3, Double(few.count) / Double(many.count) >= 0.7 else { return false }
+        var added: [String] = []
+        var at = 0
+        for w in many {
+            if at < few.count, few[at] == w { at += 1 } else { added.append(w) }
+        }
+        return at == few.count && !added.contains { turns.contains($0) || $0.hasSuffix("n't") || $0.contains(where: \.isNumber) }
     }
+
+    /// Words that change what a line says when only one of the two has them.
+    private static let turns: Set<String> = [
+        "no", "not", "never", "without", "until", "before", "after", "cannot", "if", "unless", "pending", "only", "except",
+        "today", "tomorrow", "yesterday", "tonight", "next", "this", "last", "week", "month", "quarter", "year",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "mon", "tue", "tues", "wed", "thu", "thur", "thurs",
+        "fri", "sat", "sun", "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november",
+        "december", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec",
+    ]
 }
 
 extension StatusBook {

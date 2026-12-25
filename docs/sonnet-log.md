@@ -18,4 +18,4 @@
 | 2026-12-24 | 0.9.7 named Jonas, new icon, talk with Jonas in Ask and action chats | Opus | Fable, 2026-12-24: 10 findings, fixed; re-checks: ship, small ones fixed | CI | |
 | 2026-12-24 | 0.9.8 honest reports, calmer Inbox, section menu, Xcode 27 tests, unused code removed | Opus | Independent review, 2026-12-24: 6 findings and small ones, all fixed; re-check: ship after one label, fixed | CI | |
 | 2026-12-24 | 0.9.9 project, open now and team documents kept current in Drive | Opus | Independent review, 2026-12-24: 12 findings, all fixed; re-check: ship after 4 small ones, fixed; 1 noted as a known limit | CI | |
-| 2026-12-24 | 0.9.9 a project's changes, what matters first; Undo bar; one Drive folder name | Opus | Independent review, 2026-12-24: 8 findings, all fixed | CI | |
+| 2026-12-24 | 0.9.9 a project's changes, what matters first; Undo bar; one Drive folder name | Opus | Independent review, 2026-12-24: 8 findings, all fixed; re-check: ship after 1 on joining lines, fixed | CI | |
