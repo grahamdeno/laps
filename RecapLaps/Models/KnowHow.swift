@@ -1,12 +1,12 @@
 import Foundation
 
-// How the team works (0.10): the user's standing notes, email addresses from their own calendar, and the people they
-// confirmed for a topic. One file, knowhow.json, beside the glossary. Notes go to the AI where they apply; addresses
+// How the team works (0.10): the user's standing notes, email addresses from their own calendar, and their
+// functional areas. One file, knowhow.json, beside the glossary. Notes go to the AI where they apply; addresses
 // never do.
 
-/// Something the user wrote down once so it's used again: on one action, a project, a topic, or everywhere.
+/// Something the user wrote down once so it's used again: on one action, a project, a functional area, a subject, or everywhere.
 struct StandingNote: Codable, Identifiable, Equatable {
-    enum Scope: String, Codable, CaseIterable { case action, project, topic, everything }
+    enum Scope: String, Codable, CaseIterable { case action, project, area, topic, everything }
 
     /// Something said in a meeting that doesn't match the note, until the user answers it.
     struct Differs: Codable, Identifiable, Equatable {
@@ -20,7 +20,7 @@ struct StandingNote: Codable, Identifiable, Equatable {
     var id = UUID()
     var text: String
     var scope: Scope
-    /// The project or topic it's about; nil for one action or everything.
+    /// The project, functional area or subject it's about; nil for one action or everything.
     var about: String? = nil
     var actionID: UUID? = nil
     /// The meeting it was written from, when there is one.
@@ -64,21 +64,15 @@ struct Contact: Codable, Equatable, Identifiable {
     var id: String { email.lowercased() }
 }
 
-/// The user's answer about who handles a topic: yes, or not them.
-struct TopicPerson: Codable, Equatable {
-    var topic: String
-    var name: String
-    var handles: Bool
-    var key: String { TopicBook.key(topic) + "|" + name.lowercased() }
-}
-
 struct KnowHow: Codable, Equatable {
     var notes: [StandingNote] = []
     var contacts: [Contact] = []
-    var people: [TopicPerson] = []
+    /// The user's functional areas, and who covers what (OrgBook.swift).
+    var areas: [FunctionalArea] = []
+    var covers: [Cover] = []
     var updatedAt: Date = .distantPast
 
-    var isEmpty: Bool { notes.isEmpty && contacts.isEmpty && people.isEmpty }
+    var isEmpty: Bool { notes.isEmpty && contacts.isEmpty && areas.isEmpty && covers.isEmpty }
 
     init() {}
 
@@ -86,7 +80,8 @@ struct KnowHow: Codable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         notes = ((try? c.decodeIfPresent([Lossy<StandingNote>].self, forKey: .notes)) ?? []).compactMap(\.value)
         contacts = ((try? c.decodeIfPresent([Lossy<Contact>].self, forKey: .contacts)) ?? []).compactMap(\.value)
-        people = ((try? c.decodeIfPresent([Lossy<TopicPerson>].self, forKey: .people)) ?? []).compactMap(\.value)
+        areas = ((try? c.decodeIfPresent([Lossy<FunctionalArea>].self, forKey: .areas)) ?? []).compactMap(\.value)
+        covers = ((try? c.decodeIfPresent([Lossy<Cover>].self, forKey: .covers)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -101,8 +96,10 @@ struct KnowHow: Codable, Equatable {
         })
         out.contacts = SyncMerge.list(mine.contacts, theirs.contacts, base?.contacts, preferMine: preferMine, key: { $0.id },
                                       both: { m, t, _ in m.byUser == t.byUser ? (preferMine ? m : t) : (m.byUser ? m : t) })
-        out.people = SyncMerge.list(mine.people, theirs.people, base?.people, preferMine: preferMine, key: { $0.key },
-                                    both: { m, t, _ in preferMine ? m : t })
+        out.areas = SyncMerge.list(mine.areas, theirs.areas, base?.areas, preferMine: preferMine, key: { $0.id },
+                                   both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: preferMine) { $0 } })
+        out.covers = SyncMerge.list(mine.covers, theirs.covers, base?.covers, preferMine: preferMine, key: { $0.key },
+                                    both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: preferMine) { $0 } })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out
     }
@@ -110,13 +107,14 @@ struct KnowHow: Codable, Equatable {
     // MARK: Notes
 
     /// The notes that apply to some words: everywhere, on one of the projects, on a topic the words name, or on the action.
-    func notes(about words: String, projects: [String] = [], action: UUID? = nil) -> [StandingNote] {
+    func notes(about words: String, projects: [String] = [], action: UUID? = nil, area: String? = nil) -> [StandingNote] {
         let keys = Set(projects.map(ProjectStatus.key))
         return notes.filter { n in
             switch n.scope {
             case .everything: return true
-            case .project: return n.about.map { keys.contains(ProjectStatus.key($0)) || TopicBook.names($0, in: words) } ?? false
-            case .topic: return n.about.map { TopicBook.names($0, in: words) } ?? false
+            case .project: return n.about.map { keys.contains(ProjectStatus.key($0)) || Subject.names($0, in: words) } ?? false
+            case .area: return n.about.map { n in area.map { Subject.key($0) == Subject.key(n) } == true || Subject.names(n, in: words) } ?? false
+            case .topic: return n.about.map { Subject.names($0, in: words) } ?? false
             case .action: return action != nil && n.actionID == action
             }
         }

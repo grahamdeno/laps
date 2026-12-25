@@ -31,19 +31,21 @@ struct GapRow: View {
                 }
             }
             if let why { Text(why).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+            // One button in sight and the rest in a menu (0.10): a list of questions is for reading.
             FlowButtons {
-                if !projects.isEmpty {
-                    if state?.state != .asked {
-                        Button("Asked") { set(.asked) }.buttonStyle(SmallButtonStyle(primary: false))
+                if !projects.isEmpty { Button("Answer") { answer = ""; answering = true }.buttonStyle(SmallButtonStyle(primary: false)) }
+                Menu {
+                    if !projects.isEmpty {
+                        if state?.state != .asked { Button("I've asked it") { set(.asked) } }
+                        Button("Not needed") { set(.notNeeded) }
+                        Button("Hide until the next meeting") { set(.later) }
+                    } else if let id = meetingID {
+                        Button("I've asked it") { store.markAsked(text, inMeeting: id) }
+                        Button("Not needed") { store.markAsked(text, inMeeting: id) }
                     }
-                    Button("Answered") { answer = ""; answering = true }.buttonStyle(SmallButtonStyle(primary: false))
-                    Button("Not needed") { set(.notNeeded) }.buttonStyle(SmallButtonStyle(primary: false))
-                    Button("Later") { set(.later) }.buttonStyle(SmallButtonStyle(primary: false))
-                } else if let id = meetingID {
-                    Button("Asked") { store.markAsked(text, inMeeting: id) }.buttonStyle(SmallButtonStyle(primary: false))
-                    Button("Not needed") { store.markAsked(text, inMeeting: id) }.buttonStyle(SmallButtonStyle(primary: false))
-                }
-                if let discuss { Button("Discuss", action: discuss).buttonStyle(SmallButtonStyle(primary: false)) }
+                    if let discuss { Button("Discuss it", action: discuss) }
+                } label: { Text("More").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
+                .accessibilityLabel("More for this question")
             }
         }
         .padding(.vertical, 4)
@@ -53,7 +55,7 @@ struct GapRow: View {
             Button("Save") { set(.answered, answer: answer) }
             Button("Cancel", role: .cancel) { }
         } message: {
-            Text("The answer goes to \(projects.joined(separator: " and "))'s status, and the question stops showing.")
+            Text("Jonas uses it in \(projects.joined(separator: " and "))'s status, in briefs and when you ask. The question stops showing.")
         }
     }
 

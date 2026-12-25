@@ -45,7 +45,7 @@ enum AppLookup {
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "lookup_terms", "description": "Glossary meanings and people's roles matching a word.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
-         {"name": "how_we_work", "description": "The reader's standing notes on how they do things, and who usually handles a topic. Look here before advising how something should be done or who to ask. Leave query empty for everything.",
+         {"name": "how_we_work", "description": "The reader's standing notes on how they do things, their functional areas with who leads and covers each, and answers they saved. Look here before advising how something should be done or who to ask. Leave query empty for everything.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}}}
         ]
         """
@@ -134,7 +134,8 @@ enum AppLookup {
                 if i.kind != .decision { line += " [id \(i.id.uuidString)]" }
                 out += line + "\n"
             }
-            if !p.gaps.isEmpty { out += "Not known yet: " + p.gaps.joined(separator: "; ") + "\n" }
+            out += p.answersText
+            if !p.openGaps.isEmpty { out += "Not known yet: " + p.openGaps.joined(separator: "; ") + "\n" }
             let open = MeetingFocus.stillOpen(project: p.name, page: p, meetings: store.keptMeetings, excluding: UUID())
             if !open.isEmpty { out += "Still open:\n" + open.prefix(20).map { "- \($0.text)" }.joined(separator: "\n") + "\n" }
             let ms = store.keptMeetings.filter { MeetingFocus.isAbout($0, project: p.name) }.prefix(15)
@@ -163,16 +164,14 @@ enum AppLookup {
             }.joined(separator: "\n\n").ifBlank("No discussions match."))
         case "how_we_work":
             let q = s("query")
-            let book = store.topicBook
-            let topics = q.isEmpty ? book.topics : book.topics.filter { TopicBook.names($0.name, in: q) || TopicBook.names(q, in: $0.name) }
-            let notes = q.isEmpty ? store.knowHow.notes.filter { $0.scope != .action } : store.knowHow.notes(about: q + " " + topics.map(\.name).joined(separator: " . "))
-            let who = topics.filter { !$0.handlers.isEmpty }.prefix(30).map { t -> String in
-                let names = t.handlers.prefix(4).map { h -> String in
-                    "\(TeamName.short(h.name)) (\(h.confirmed == true ? "confirmed" : "a pattern, not confirmed"))"
-                }
-                return "\(t.name): " + names.joined(separator: ", ")
-            }
-            return cap(KnowHow.text(notes) + (who.isEmpty ? "" : "WHO USUALLY HANDLES IT:\n" + who.joined(separator: "\n"))).ifBlank("Nothing written down about that yet.")
+            let k = store.knowHow
+            let named = q.isEmpty ? nil : k.area(for: q, tagged: nil)?.name
+            let notes = q.isEmpty ? k.notes.filter { $0.scope != .action } : k.notes(about: q, area: named)
+            let words = GapMatch.words(q)
+            let answers = store.answers().filter { a in words.isEmpty || !words.isDisjoint(with: GapMatch.words(a.gap.text + " " + (a.gap.answer ?? ""))) }.prefix(15)
+                .map { "- \($0.project): \($0.gap.text) \($0.gap.answer ?? "")" }
+            return cap(KnowHow.text(notes) + k.orgText + (answers.isEmpty ? "" : "THE READER'S OWN ANSWERS:\n" + answers.joined(separator: "\n")))
+                .ifBlank("Nothing written down about that yet.")
         case "lookup_terms":
             let q = s("query").lowercased()
             let terms = store.glossary.filter { $0.term.lowercased().contains(q) || $0.meaning.lowercased().contains(q) }.prefix(10)

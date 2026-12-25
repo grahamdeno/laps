@@ -4,9 +4,9 @@ import Foundation
 /// private iCloud container when sync is on (see CloudSync). A damaged file is skipped, never deleted.
 @MainActor
 final class MeetingStore: ObservableObject {
-    @Published private(set) var meetings: [Meeting] = [] { didSet { topicsMade = nil } }
+    @Published private(set) var meetings: [Meeting] = [] { didSet { noticedMade = nil } }
     @Published private(set) var glossary: [GlossaryTerm] = []
-    @Published private(set) var people: [Person] = [] { didSet { topicsMade = nil } }
+    @Published private(set) var people: [Person] = [] { didSet { noticedMade = nil } }
     /// Short names for long calendar titles (0.8.2): key(calendar title) -> the user's name for the series.
     @Published private(set) var seriesNames: [String: String] = [:]
     /// The user's order for open actions: list, payoff and effort (0.8.4, ranking.json).
@@ -24,21 +24,23 @@ final class MeetingStore: ObservableObject {
     @Published var recentlyPutAside: UUID?
     /// Project status pages (0.8).
     @Published private(set) var projects: [ProjectStatus] = [] {
-        didSet { Self.publishAliases(projects); topicsMade = nil }
+        didSet { Self.publishAliases(projects); noticedMade = nil }
     }
 
     /// Standing notes, addresses and who handles what (0.10, knowhow.json).
-    @Published private(set) var knowHow = KnowHow() { didSet { topicsMade = nil } }
+    @Published private(set) var knowHow = KnowHow() { didSet { noticedMade = nil } }
     /// False while knowhow.json is there but can't be read, so it's never written over.
     private var knowHowReadable = true
-    private var topicsMade: TopicBook?
-    /// Topics and who handles them, worked out again only when something they come from changes.
-    var topicBook: TopicBook {
-        if let topicsMade { return topicsMade }
-        let made = TopicBook(meetings: meetings, projects: projects, knowHow: knowHow, people: people, me: AppSettings.userName)
-        topicsMade = made
+    private var noticedMade: [Noticed]?
+    /// Who seems to cover what, worked out again only when something it comes from changes.
+    var noticed: [Noticed] {
+        if let noticedMade { return noticedMade }
+        let made = Noticed.find(meetings: meetings, knowHow: knowHow, me: AppSettings.userName, people: people)
+        noticedMade = made
         return made
     }
+    /// Asked once after the user gives someone an area's work: is that who to go to next time? (0.10; memory only)
+    @Published var coverQuestion: CoverQuestion?
 
     /// Tells the library which names fold into which page, so Home's project list shrinks after a merge (0.8.2).
     nonisolated static func publishAliases(_ pages: [ProjectStatus]) {

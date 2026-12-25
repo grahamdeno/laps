@@ -27,6 +27,13 @@ enum Demo {
             GlossaryTerm(term: "Cutover", meaning: "The moment the app switches to the new system", addedFrom: "Sprint review, Dec 18"),
         ])
         store.setPeople([Person(name: "Ravi S.", role: "Database lead"), Person(name: "Priya", role: "Scrum Master")])
+        // Functional areas, one of them empty, and what someone covers (0.10).
+        store.saveOrg(OrgDraft(areas: [
+            FunctionalArea(name: "Security", lead: "Marcus Lee", members: ["Owen Clark"]),
+            FunctionalArea(name: "Database", lead: "Ravi S.", members: []),
+            FunctionalArea(name: "Training", lead: nil, members: [])]))
+        store.setCover("Owen Clark", area: "Security", project: "ORION", true)
+        store.saveNote(StandingNote(text: "Bring security in before the design review, not after.", scope: .area, about: "Security"))
         store.saveProject(projectStatus())
         // A second page with one risk, so the risk bars can be compared, and one discussion (0.9.8).
         store.saveProject(StatusBook.apply(
@@ -87,6 +94,8 @@ enum Demo {
                                  risks: ["Copy test not yet run"], projects: ["ORION"])
         a.actions = [ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi S.", due: "Thursday"),
                      ActionItem(id: UUID(), text: "Put the cutover on the CAB agenda", done: false, owner: "Pat", due: nil, mine: true),
+                     ActionItem(id: UUID(), text: "Set up a session on the rollback plan", done: false, owner: "Pat", mine: true),
+                     ActionItem(id: UUID(), text: "Check the login rule before the cutover", done: false, area: "Security"),
                      ActionItem(id: UUID(), text: "Try the copy on a smaller table first", done: false, kind: "maybe"),
                      ActionItem(id: UUID(), text: "Ask whether the demo can move a day", done: false, kind: "maybe")]
         var lap = Lap(id: UUID(), number: 1, startedAt: a.startedAt, endedAt: a.startedAt.addingTimeInterval(600),

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Inbox on iPhone (0.10): the same sections as the iPad and Mac, each item with its most likely next step.
 struct PhoneInboxView: View {
-    let openTopic: (String) -> Void
+    let openArea: (String) -> Void
     let openStatus: (String) -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var opened: Set<String> = []
@@ -25,6 +25,7 @@ struct PhoneInboxView: View {
         .screenBackground()
         .navigationTitle("Inbox")
         .inlineTitle()
+        .asksWhoCovers(store)
         .task { store.finishScheduled() }
         .sheet(item: $scheduling) { ScheduleSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
         .sheet(item: $noting) { NoteSheet(action: $0.item, meetingID: $0.meetingID, moves: $0.item.isMaybe).environmentObject(store).sheetStyle() }
@@ -89,7 +90,7 @@ struct PhoneInboxView: View {
             Text(handed?.words ?? [a.mine == true ? nil : a.owner, store.meeting(mid)?.title, a.due].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             ForEach(store.notes(on: a.id)) { NoteRow(note: $0) }
-            if kind == .unowned { WhoHandlesCard(item: a, meetingID: mid, openTopic: openTopic) }
+            if kind == .unowned { WhoToAskCard(item: a, meetingID: mid, openArea: openArea) }
             FlowButtons {
                 if handed != nil {
                     Button("Done") { store.setAction(meetingID: mid, actionID: a.id, done: true) }.buttonStyle(SmallButtonStyle(primary: true))

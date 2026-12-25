@@ -52,8 +52,10 @@ struct HomeView: View {
         case ask(String)
         case actions
         case inbox
-        case topics
-        case topic(String)
+        case people
+        case area(String)
+        case person(String)
+        case questions
         case archived
         case deleted
         case shelf(String, String)
@@ -119,6 +121,11 @@ struct HomeView: View {
                 case "settings": showSettings = true
                 case "meeting": path.append(Route.meeting(Demo.pastID))
                 case "status", "snapshot": path.append(Route.status("ORION"))
+                case "inbox": path.append(Route.inbox)
+                case "people": path.append(Route.people)
+                case "area": path.append(Route.area(Subject.key("Security")))
+                case "person": path.append(Route.person("Owen Clark"))
+                case "tasks": path.append(Route.questions)
                 case "report": path.append(Route.status("ORION")); Demo.openReport = true
                 case "live", "questions", "ask", "topic", "summary", "answer": session = MeetingSession(store: store)
                 default: break
@@ -290,7 +297,8 @@ struct HomeView: View {
                         Button { showJoin = true } label: { Label("Follow a meeting on another device", systemImage: "ipad.and.iphone") }
                         Button { path.append(Route.actions) } label: { Label("Action items", systemImage: "checklist") }
                         Button { path.append(Route.inbox) } label: { Label("Inbox", systemImage: "tray.and.arrow.down") }
-                        Button { path.append(Route.topics) } label: { Label("Topics", systemImage: "person.2.wave.2") }
+                        Button { path.append(Route.questions) } label: { Label("Questions", systemImage: "questionmark.bubble") }
+                        Button { path.append(Route.people) } label: { Label("People", systemImage: "person.2") }
                         Button { path.append(Route.discussions) } label: { Label("Discussions", systemImage: "bubble.left.and.bubble.right") }
                         Button { path.append(Route.archived) } label: { Label("Archived", systemImage: "archivebox") }
                         Button { path.append(Route.deleted) } label: { Label("Recently Deleted", systemImage: "trash") }
@@ -308,9 +316,11 @@ struct HomeView: View {
                 case .meeting(let id): MeetingDetailView(meetingID: id)
                 case .ask(let q): AskView(initialQuestion: q)
                 case .actions: ActionItemsView()
-                case .inbox: PhoneInboxView(openTopic: { path.append(Route.topic($0)) }, openStatus: { path.append(Route.status($0)) })
-                case .topics: TopicsView(open: { path.append(Route.topic($0)) })
-                case .topic(let name): TopicView(name: name)
+                case .inbox: PhoneInboxView(openArea: { path.append(Route.area($0)) }, openStatus: { path.append(Route.status($0)) })
+                case .people: OrgView(openArea: { path.append(Route.area($0)) }, openPerson: { path.append(Route.person($0)) })
+                case .area(let id): AreaView(id: id) { path.append(Route.person($0)) }
+                case .person(let name): PersonView(name: name)
+                case .questions: QuestionsHome(discuss: { path.append(Route.ask($0.text)) })
                 case .archived: MeetingListView(kind: .archived)
                 case .deleted: MeetingListView(kind: .deleted)
                 case .shelf(let k, let name):

@@ -85,6 +85,7 @@ enum MeetingFocus {
             out += "Status: \(page.level.words)\(page.note.isEmpty ? "" : ". \(page.note)")\n"
             let open = page.items.filter { !$0.closed && $0.outOfPlan != true }.prefix(12)
             for i in open { out += "- \(i.kind.single.capitalized): \(i.text)\n" }
+            out += page.answersText
             if !page.openGaps.isEmpty { out += "Not known yet: " + page.openGaps.prefix(5).joined(separator: "; ") + "\n" }
         }
         if !off.contains(.actions), !actions.isEmpty {

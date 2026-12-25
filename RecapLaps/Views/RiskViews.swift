@@ -237,6 +237,11 @@ struct RiskBoardView: View {
                     }
                 }
                 Menu("Owner") {
+                    let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
+                    ForEach(ask) { p in
+                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.editRisk(it.id, in: s.name, label: "Owner: \(p.name)") { $0.roamOwner = p.name } }
+                    }
+                    if !ask.isEmpty { Divider() }
                     ForEach(store.people.map(\.name), id: \.self) { n in
                         Button(n) { store.editRisk(it.id, in: s.name, label: "Owner: \(n)") { $0.roamOwner = n } }
                     }

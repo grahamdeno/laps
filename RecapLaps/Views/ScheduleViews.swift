@@ -179,7 +179,7 @@ struct ScheduleView: View {
         let projects = item.projects(in: meeting)
         let request = ActionChatPrompt.request(action: item, meeting: meeting, question: ask, earlier: [], glossary: store.glossary,
                                                people: store.people, readerName: AppSettings.userName,
-                                               standing: store.standingText(about: item.text, projects: projects, action: item.id))
+                                               standing: store.standingText(about: item.text, projects: projects, action: item.id, area: item.area))
         do {
             let reply = ActionChatReply.parse(ChatProposal.read(try await client.send(request), in: store.chatRecords(this: item.id, addTo: meetingID)).text)
             guard var d = reply.draft, d.kind == .meeting else {
@@ -199,7 +199,8 @@ struct ScheduleView: View {
         draft = d
         if let l = d.length, Self.lengths.contains(l), sentTurn == nil, people.isEmpty { length = l }
         let me = KnowHow.plain(AppSettings.userName)
-        let known = store.topicBook.whoHandles(item.text + " " + d.subject)
+        let area = store.knowHow.area(for: item.text + " " + d.subject, tagged: item.area)
+        let known = area.map { store.knowHow.whoToAsk($0, projects: meeting.map { item.projects(in: $0) } ?? []) } ?? []
         var out: [Choice] = []
         func add(_ name: String?, _ why: String, on: Bool) {
             guard let name, !name.isEmpty, !["you", "unknown", "none"].contains(name.lowercased()) else { return }
@@ -209,7 +210,7 @@ struct ScheduleView: View {
         }
         for n in d.to { add(n, "Named for this", on: true) }
         add(item.mine == true ? nil : item.owner, "Owns the action", on: true)
-        if let known { for p in known.people { add(p.name, "Usually handles \(known.topic.name)", on: true) } }
+        for p in known { add(p.name, p.why, on: true) }
         for n in (meeting?.attendees ?? []).prefix(12) {
             add(MeetingFocus.matchPerson(n, people: store.people)?.name ?? n, "Was invited to \(meeting?.title ?? "that meeting")", on: false)
         }

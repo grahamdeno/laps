@@ -414,14 +414,17 @@ there instead of only filing it.
    title, reason, agenda, who and their addresses. I pick the time and send the invite.
 2. **Addresses.** Requirement: filled in from my own calendar invites; never sent to the AI or Drive; one is used only when it's clear whose it is.
 3. **Under way.** Given I handed something off, then it stays in sight until it's done; a meeting is done when it's on my calendar.
-4. **Who handles a topic.** Given an action nobody took, or a meeting today without the person who handles its topic, then I'm
-   told who, with the evidence. Being invited never counts. My yes or no wins.
+4. **Who to ask.** As a program manager, I want Jonas to use my organization's own functional areas, so that it names the right
+   person. Given an action or serious risk nobody took, or a meeting today without the person whose area it is, then I'm told who
+   and why. Given nobody is listed, then it says so and never guesses. My yes or no wins, per project.
 5. **How we do it.** As a program manager, I want to attach a note to an action and say where it applies, so that advice follows
    how we work. Given a meeting contradicts a note, then I'm shown both and decide.
-6. **How we work, in Drive.** One document by topic: the rule, who handles it and what happened, in order, so processes can be mapped.
+6. **How we work, in Drive.** One document by functional area: the rule, who does it and what happened, in order, so processes can be mapped.
 7. **An Inbox on iPhone**, with the same sections.
 8. **Move a risk.** As a program manager, I want to put a risk on the project it belongs to, so that each project's risks are
    right. Given I moved it, then its owner, scores and history go along, and a later meeting doesn't put it back.
+9. **One question at a time.** Given open questions, then the list shows only them, and one opens alone with a place for the answer
+   and who to ask. Answers are used in status, briefs and Ask, and I'm shown when a meeting contradicts one.
 
 Next: emails I owe and follow-ups on what others owe; then Jira items. Later: notes started from a decision or a risk; counting who hasn't been
 offered something a note calls for.

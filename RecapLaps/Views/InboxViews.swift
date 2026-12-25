@@ -81,7 +81,7 @@ struct DeskInboxView: View {
         .onKeyPress(phases: .down) { press in
             // ⌘, ⌃ and ⌥ combinations belong to the menus, not to the Inbox (Fable review).
             guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
-            guard editing == nil, noting == nil, chatting == nil, let key = InboxKey(characters: press.characters, key: press.key) else { return .ignored }
+            guard editing == nil, noting == nil, chatting == nil, store.coverQuestion == nil, let key = InboxKey(characters: press.characters, key: press.key) else { return .ignored }
             return handle(key, flat: flat) ? .handled : .ignored
         }
         .screenBackground()
@@ -95,6 +95,7 @@ struct DeskInboxView: View {
         .onChange(of: flat.count) { _, _ in keysFocused = true }
         .onChange(of: editing == nil) { _, closed in if closed { keysFocused = true } }
         .disabled(editing != nil)
+        .asksWhoCovers(store)
         .task { store.finishScheduled() }
         .sheet(item: $noting) { t in NoteSheet(action: t.item, meetingID: t.meetingID, moves: t.item.isMaybe).environmentObject(store).sheetStyle() }
         .sheet(item: $chatting) { t in
@@ -463,7 +464,7 @@ struct DeskInboxView: View {
             } else if !a.isMaybe, NextStep.needsMeeting(a.text) {
                 ScheduleView(item: a, meetingID: meetingID).id(a.id)
             } else if !a.isMaybe, a.mine != true, (a.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
-                WhoHandlesCard(item: a, meetingID: meetingID) { push(.topic($0)) }
+                WhoToAskCard(item: a, meetingID: meetingID) { push(.area($0)) }
             }
             if let row = r.rows[a.id], r.list.contains(a.id) {
                 DeskCard(title: "WHERE IT GOES") {

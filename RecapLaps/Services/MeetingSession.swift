@@ -965,9 +965,14 @@ enum Summarizer {
     @MainActor
     static func summarize(meetingID: UUID, store: MeetingStore, foldStatus: Bool = true) async -> String? {
         guard let meeting = store.meeting(meetingID) else { return nil }
-        let notes = Array(store.knowHow.notes(about: meeting.title + " " + meeting.laps.map(\.transcript).joined(separator: " "),
-                                              projects: (meeting.project.map { [$0] } ?? []) + MeetingLibrary.projects(of: meeting)).prefix(40))
-        let standing = notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule
+        let about = (meeting.project.map { [$0] } ?? []) + MeetingLibrary.projects(of: meeting)
+        let own = Array(store.knowHow.notes(about: meeting.title + " " + meeting.laps.map(\.transcript).joined(separator: " "), projects: about).prefix(30))
+        // The user's saved answers go numbered with the notes, so a meeting that says otherwise is caught (0.10).
+        let pages = StatusBook.related(meeting, projects: store.projects, past: store.keptMeetings).map(\.name) + about
+        let answers = store.answers(on: Set(pages.map(ProjectStatus.key))).prefix(10)
+        let notes = own + answers.map { a in StandingNote(text: "\(a.gap.text) \(a.gap.answer ?? "")", scope: .project, about: a.project) }
+        let org = store.knowHow.orgText
+        let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
         guard let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
                                                 knownProjects: Self.knownProjects(store, except: meetingID),
                                                 chosenProject: meeting.project,
@@ -1005,7 +1010,7 @@ enum Summarizer {
                 let firstName = me.split(separator: " ").first.map(String.init) ?? me
                 let userName = AppSettings.userName.isEmpty ? "You" : AppSettings.userName
                 let people = store.people
-                let pairs: [(item: (owner: String?, text: String, due: String?, size: String?), maybe: Bool)] = parsed.actionItems.map { (item: $0, maybe: false) }
+                let pairs: [(item: (owner: String?, text: String, due: String?, size: String?, area: String?), maybe: Bool)] = parsed.actionItems.map { (item: $0, maybe: false) }
                     + parsed.maybeItems.map { (item: $0, maybe: true) }
                 var claude: [ActionItem] = []
                 for (a, maybe) in pairs {
@@ -1016,13 +1021,15 @@ enum Summarizer {
                     let mine: Bool? = a.owner.map { o in isYou || (!me.isEmpty && o.lowercased().hasPrefix(firstName)) }
                     let owner: String? = isYou ? userName : said.map { MeetingFocus.matchPerson($0, people: people)?.name ?? $0 }
                     claude.append(ActionItem(id: UUID(), text: a.text, done: false, owner: owner,
-                                             due: a.due, mine: mine, kind: maybe ? "maybe" : nil, size: a.size))
+                                             due: a.due, mine: mine, kind: maybe ? "maybe" : nil, size: a.size,
+                                             area: store.knowHow.area(named: a.area)?.name))
                 }
                 latest.actions = MeetingSession.keepMade(made, adding: claude)
             }
             latest.record = parsed.record
             store.save(latest)
-            if !notes.isEmpty { store.recordDiffers(read.found, among: notes, meeting: latest) }
+            store.recordDiffers(read.found.filter { $0.note <= own.count }, among: own, meeting: latest)
+            store.recordAnswerDiffers(read.found.compactMap { f in answers.indices.contains(f.note - own.count - 1) ? (answers[f.note - own.count - 1], f.said) : nil }, meeting: latest)
             if let replaced {
                 UndoCenter.shared.record("Wrote the summary of \(latest.title) again") { [store] in
                     store.restoreSummary(meetingID: meetingID, version: replaced.id)

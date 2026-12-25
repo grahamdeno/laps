@@ -36,8 +36,8 @@ extension MeetingStore {
     func notes(on action: UUID) -> [StandingNote] { knowHow.notes.filter { $0.actionID == action } }
 
     /// Notes for the AI about some words, or "" when none apply.
-    func standingText(about words: String, projects: [String] = [], action: UUID? = nil) -> String {
-        KnowHow.text(knowHow.notes(about: words, projects: projects, action: action))
+    func standingText(about words: String, projects: [String] = [], action: UUID? = nil, area: String? = nil) -> String {
+        KnowHow.text(knowHow.notes(about: words, projects: projects, action: action, area: area))
     }
 
     /// What a meeting said against a note, waiting for the user.
@@ -69,20 +69,126 @@ extension MeetingStore {
         UndoCenter.shared.record("Kept your note") { set(false) }
     }
 
-    // MARK: Who handles what
+    // MARK: The organization
 
-    func setHandles(_ name: String, topic: String, _ handles: Bool) {
-        let answer = TopicPerson(topic: topic, name: name, handles: handles)
-        let before = knowHow.people.first { $0.key == answer.key }
+    /// Whether someone covers an area on a project (nil: every project).
+    func setCover(_ person: String, area: String, project: String?, _ yes: Bool) {
+        let answer = Cover(person: person, area: area, project: project, yes: yes)
+        let before = knowHow.covers.first { $0.key == answer.key }
         changeKnowHow { k in
-            k.people.removeAll { $0.key == answer.key }
-            k.people.append(answer)
+            k.covers.removeAll { $0.key == answer.key }
+            k.covers.append(answer)
         }
-        UndoCenter.shared.record(handles ? "\(name) handles \(topic)" : "\(name) doesn't handle \(topic)") { [weak self] in
+        let on = project.map { " on \($0)" } ?? " on every project"
+        UndoCenter.shared.record(yes ? "\(person) covers \(area)\(on)" : "\(person) doesn't cover \(area)\(on)") { [weak self] in
             self?.changeKnowHow { k in
-                k.people.removeAll { $0.key == answer.key }
-                if let before { k.people.append(before) }
+                k.covers.removeAll { $0.key == answer.key }
+                if let before { k.covers.append(before) }
             }
+        }
+    }
+
+    func removeCover(_ c: Cover) {
+        changeKnowHow { $0.covers.removeAll { $0.key == c.key } }
+        UndoCenter.shared.record("Removed what \(c.person) covers") { [weak self] in
+            self?.changeKnowHow { k in if !k.covers.contains(where: { $0.key == c.key }) { k.covers.append(c) } }
+        }
+    }
+
+    /// Takes in what was read and checked: an area read again is replaced, others stay; new people join the people list.
+    /// One change, one Undo.
+    func saveOrg(_ draft: OrgDraft) {
+        let areasBefore = knowHow.areas, peopleBefore = people
+        let read = draft.areas.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard !read.isEmpty else { return }
+        changeKnowHow { k in
+            for a in read { if let i = k.areas.firstIndex(where: { $0.id == a.id }) { k.areas[i] = a } else { k.areas.append(a) } }
+        }
+        var list = people
+        for a in read {
+            for name in a.everyone {
+                let role = draft.role(of: name)
+                if let i = list.firstIndex(where: { KnowHow.plain($0.name) == KnowHow.plain(name) }) {
+                    if list[i].role.isEmpty { list[i].role = role ?? a.name }
+                } else { list.append(Person(name: name, role: role ?? a.name)) }
+            }
+        }
+        if list != people { setPeople(list) }
+        let peopleAfter = people
+        UndoCenter.shared.record("Saved your organization") { [weak self] in
+            guard let self else { return }
+            self.changeKnowHow { k in
+                for a in read where k.areas.contains(a) {
+                    k.areas.removeAll { $0.id == a.id }
+                    if let was = areasBefore.first(where: { $0.id == a.id }) { k.areas.append(was) }
+                }
+            }
+            if self.people == peopleAfter { self.setPeople(peopleBefore) }
+        }
+    }
+
+    func changeArea(_ id: String, label: String, _ change: (inout FunctionalArea) -> Void) {
+        guard let was = knowHow.areas.first(where: { $0.id == id }) else { return }
+        var now = was
+        change(&now)
+        guard now != was else { return }
+        changeKnowHow { k in if let i = k.areas.firstIndex(where: { $0.id == id }) { k.areas[i] = now } }
+        UndoCenter.shared.record(label) { [weak self] in
+            self?.changeKnowHow { k in if let i = k.areas.firstIndex(of: now) { k.areas[i] = was } }
+        }
+    }
+
+    func deleteArea(_ id: String) {
+        guard let was = knowHow.areas.first(where: { $0.id == id }) else { return }
+        changeKnowHow { $0.areas.removeAll { $0.id == id } }
+        UndoCenter.shared.record("Deleted \(was.name)") { [weak self] in
+            self?.changeKnowHow { k in if !k.areas.contains(where: { $0.id == id }) { k.areas.append(was) } }
+        }
+    }
+
+    /// Makes someone an action's owner, then asks once whether to go to them next time.
+    func give(_ item: ActionItem, meetingID: UUID, to person: String) {
+        updateAction(meetingID: meetingID, actionID: item.id, label: "\(person) owns it") { $0.owner = person; $0.mine = false }
+        guard let m = meeting(meetingID) else { return }
+        askCover(person, area: knowHow.area(for: item.text, tagged: item.area), project: item.projects(in: m).first)
+    }
+
+    func askCover(_ person: String, area: FunctionalArea?, project: String?) {
+        // The lead, or someone already answered for, needs no question.
+        guard let area, area.lead.map(KnowHow.plain) != KnowHow.plain(person),
+              !knowHow.covers.contains(where: { Subject.key($0.area) == area.id && KnowHow.plain($0.person) == KnowHow.plain(person)
+                  && ($0.project == nil || $0.project.map(ProjectStatus.key) == project.map(ProjectStatus.key)) }) else { return }
+        coverQuestion = CoverQuestion(person: person, area: area.name, project: project)
+    }
+
+    // MARK: Saved answers
+
+    typealias Answer = (project: String, gap: ProjectStatus.GapState)
+
+    /// The user's saved answers, newest first; on some projects (by key) or all.
+    func answers(on keys: Set<String>? = nil) -> [Answer] {
+        projects.filter { p in keys.map { !$0.isDisjoint(with: ([p.name] + p.aliases).map(ProjectStatus.key)) } ?? true }
+            .flatMap { p in p.answered.map { (project: p.name, gap: $0) } }
+            .sorted { $0.gap.at > $1.gap.at }
+    }
+
+    /// Answers a meeting contradicted, waiting for the user.
+    var answersThatDiffer: [(answer: Answer, said: StandingNote.Differs)] {
+        answers().compactMap { a in a.gap.differs.flatMap { $0.answered ? nil : (answer: a, said: $0) } }
+    }
+
+    func recordAnswerDiffers(_ found: [(Answer, String)], meeting: Meeting) {
+        for (a, said) in found {
+            guard var page = project(named: a.project), let i = page.gapStates.firstIndex(where: { $0.key == a.gap.key }),
+                  page.gapStates[i].differs?.meetingID != meeting.id, page.gapStates[i].answer == a.gap.answer else { continue }
+            page.gapStates[i].differs = .init(said: String(said.prefix(300)), meetingID: meeting.id, date: meeting.startedAt)
+            saveProject(page)
+        }
+    }
+
+    func keepAnswer(_ a: Answer) {
+        editProject(a.project, label: "Kept your answer") { p in
+            if let i = p.gapStates.firstIndex(where: { $0.key == a.gap.key }) { p.gapStates[i].differs?.answered = true }
         }
     }
 
@@ -127,4 +233,12 @@ extension MeetingStore {
             setAction(meetingID: h.meetingID, actionID: h.item.id, done: true)
         }
     }
+}
+
+/// "Go to Owen for security next time?"
+struct CoverQuestion: Identifiable, Equatable {
+    var person: String
+    var area: String
+    var project: String?
+    var id: String { person + area + (project ?? "") }
 }

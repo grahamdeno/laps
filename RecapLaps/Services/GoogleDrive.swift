@@ -295,7 +295,7 @@ final class GoogleDrive: ObservableObject {
         let d = UserDefaults.standard
         var docs = LivingDocs.all(projects: store.projects, meetings: store.keptMeetings, people: store.people,
                                   glossary: store.glossary, signals: { store.statusSignals($0) },
-                                  knowHow: store.knowHow, topics: store.topicBook.topics)
+                                  knowHow: store.knowHow)
         if !store.teamReadable { docs.removeAll { $0.id == LivingDocs.teamID } }
         var saved = d.dictionary(forKey: Self.livingKey) as? [String: String] ?? [:]
         var checked = d.dictionary(forKey: Self.livingCheckedKey) as? [String: Date] ?? [:]

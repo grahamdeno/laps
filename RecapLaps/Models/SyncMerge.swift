@@ -154,6 +154,7 @@ extension ProjectStatus {
                                        both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: m.at >= t.at) { $0 } })
         out.movedAway = SyncMerge.list(mine.movedAway, theirs.movedAway, base?.movedAway, preferMine: preferMine, key: { $0.id },
                                        both: { m, t, _ in m.at >= t.at ? m : t })
+        out.gapAreas = (preferMine ? mine : theirs).gapAreas.merging((preferMine ? theirs : mine).gapAreas) { a, _ in a }
         // A risk moved off this page on either device is off it (0.10).
         let left = Set(out.movedAway.map(\.id))
         out.items.removeAll { left.contains($0.id) }
@@ -280,6 +281,7 @@ extension ProjectStatus.Item {
         }
         out.jiraKey = keep { $0.jiraKey }
         out.reportUses = keep { $0.reportUses }
+        out.area = keep { $0.area }
         return out
     }
 }
