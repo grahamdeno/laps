@@ -71,7 +71,8 @@ final class UndoCenter: ObservableObject {
 struct InlineUndo: View {
     @ObservedObject private var center = UndoCenter.shared
     var body: some View {
-        Group {
+        // A stack, not a group: it has to be there with nothing to undo, to say it's here.
+        VStack(spacing: 0) {
             if let e = center.showing {
                 HStack(spacing: 12) {
                     Text(e.label).font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(1)
