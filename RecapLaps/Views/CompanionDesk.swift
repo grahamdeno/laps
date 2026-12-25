@@ -250,7 +250,7 @@ struct CompanionDesk: View {
                                     .strikethrough(o.answered, color: Theme.accentText)
                                 FlowButtons {
                                     Button(o.answered ? "Not answered" : "Answered") { link.setAnswered(o.text, !o.answered) }
-                                        .buttonStyle(SmallButtonStyle(primary: !o.answered))
+                                        .buttonStyle(SmallButtonStyle(primary: false))
                                     if !o.answered, o.kind != "action" {
                                         Button("Ask it") { link.addNote("Ask: " + o.text) }.buttonStyle(SmallButtonStyle(primary: false))
                                     }

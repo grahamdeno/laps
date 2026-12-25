@@ -109,6 +109,17 @@ extension View {
         #endif
     }
 
+    /// For a desk page that shows its own big title: the bar keeps the name for the back button and the Mac window, and
+    /// doesn't say it twice on iPad (0.9.8).
+    func deskPageTitle(_ title: String) -> some View {
+        #if os(iOS)
+        return self.navigationTitle(title).inlineTitle()
+            .toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+        #else
+        return self.navigationTitle(title)
+        #endif
+    }
+
     #if os(iOS)
     /// iOS 26 fades whatever is near the top edge while scrolling, titles and buttons included. A hard edge keeps
     /// them at full strength (0.9.5).

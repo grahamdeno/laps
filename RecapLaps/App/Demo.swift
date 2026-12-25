@@ -28,6 +28,15 @@ enum Demo {
         ])
         store.setPeople([Person(name: "Ravi S.", role: "Database lead"), Person(name: "Priya", role: "Scrum Master")])
         store.saveProject(projectStatus())
+        // A second page with one risk, so the risk bars can be compared, and one discussion (0.9.8).
+        store.saveProject(StatusBook.apply(
+            StatusBook.Update(level: .onTrack, note: "Search is being tuned.", changes: [
+                .init(action: .add, ref: nil, kind: .risk, text: "Vendor demo may move again", heard: nil)], gaps: ["When is the vendor demo?"]),
+            to: ProjectStatus(name: "BEACON", updatedAt: Date()), meetingID: UUID(), meetingTitle: "BEACON standup", date: Date()))
+        var talk = Discussion(scope: .project("ORION"))
+        talk.turns = [Discussion.Turn(id: UUID(), askedAt: Date(), question: "Where does ORION stand?",
+                                      answer: "**At risk.** The copy test failed, so the cutover moved to Jan 9.\n\nThe new date still needs CAB approval.")]
+        store.saveDiscussion(talk)
         return store
     }
 
@@ -77,9 +86,11 @@ enum Demo {
         a.record = MeetingRecord(decisions: ["Cutover Friday night"], openQuestions: ["Who owns the rollback plan?"],
                                  risks: ["Copy test not yet run"], projects: ["ORION"])
         a.actions = [ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi S.", due: "Thursday"),
-                     ActionItem(id: UUID(), text: "Put the cutover on the CAB agenda", done: false, owner: "Pat", due: nil, mine: true)]
+                     ActionItem(id: UUID(), text: "Put the cutover on the CAB agenda", done: false, owner: "Pat", due: nil, mine: true),
+                     ActionItem(id: UUID(), text: "Try the copy on a smaller table first", done: false, kind: "maybe"),
+                     ActionItem(id: UUID(), text: "Ask whether the demo can move a day", done: false, kind: "maybe")]
         var lap = Lap(id: UUID(), number: 1, startedAt: a.startedAt, endedAt: a.startedAt.addingTimeInterval(600),
-                      transcript: "We plan to copy the database Friday night and switch Monday.")
+                      transcript: "We plan to copy the database Friday night and switch Monday. Pat, can you put the cutover on the CAB agenda?")
         lap.briefData = brief("A plan to copy the database to a new server overnight, then switch the app to it.",
                               stands: "Agreed for Friday. Who owns the rollback is open.",
                               value: ["Ask who owns the rollback plan.", "Put the cutover on the CAB agenda."],

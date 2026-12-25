@@ -7,7 +7,7 @@ Hold Lap (or tap Re-brief) for one brief over the last N laps. For non-sensitive
 Follows the product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.md` there before any work.
 The product owner is Graham, the repo owner: every go and approval named here is his.
 The app was named Recap Laps until 0.9.4 (renamed 2026-12-23): it was Laps until 0.9.7 (renamed
-2026-12-24) and is Jonas on the Home Screen; the App Store name "Jonas: Know Where It Stands" is not set yet. Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
+2026-12-24) and is Jonas on the Home Screen; the App Store Connect record is "Jonas: Know Where It Stands" (2026-12-24). Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
 (permanent or internal; never shown to users). A Google Drive folder made as "Laps" or "Recap Laps" is still found and used.
 The repo (grahamdeno/laps) and the standing chats keep their names.
 0.1.0 was a prototype built straight to TestFlight (2026-12-21). Stage 0 discovery and the Fable
@@ -36,7 +36,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 
 ## App Store
 
-- App Store Connect record: **Laps: Know Where It Stands** (renamed from Recap Laps 2026-12-23), Apple ID 6850355972, SKU `recaplaps-ios`, bundle ID `com.grahamdeno.recaplaps` (created by Grok 2026-12-21). Internal TestFlight group: the product owner. macOS platform added and iCloud container `iCloud.com.grahamdeno.recaplaps` created by Grok (2026-12-21).
+- App Store Connect record: **Jonas: Know Where It Stands**, subtitle "Meeting notes that remember" (renamed by Grok 2026-12-24; Laps, and Recap Laps before that), Apple ID 6850355972, SKU `recaplaps-ios`, bundle ID `com.grahamdeno.recaplaps` (created by Grok 2026-12-21). Internal TestFlight group: the product owner. macOS platform added and iCloud container `iCloud.com.grahamdeno.recaplaps` created by Grok (2026-12-21).
 - TestFlight secrets (set by Grok): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`.
 
 ## Standing chats (only these)
@@ -196,7 +196,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   at 8 am on the day one of the user's own items is due (`DueReminders.swift`, on the device; switch in the same page).
 - **Ranking (0.8.4):** open actions (not Maybe, not done, not dismissed) are ranked on the
   device, never sent anywhere (`Models/ActionRank.swift`, `Views/RankViews.swift`). Payoff from due date, who is
-  waiting (a person named in the item), what it clears (its meeting's open questions or risks), an At risk or Off
+  waiting (someone the item goes to; 0.9.8), what it clears (its meeting's open questions or risks), an At risk or Off
   track project, and repeats; effort from Claude's size ("quick", "half day", "days", fourth field of an ACTIONS
   line) or a guess from the words. The list order is payoff over effort. Every order is strict, never tied. The
   user's order wins once they drag, move (menu, VoiceOver) or run This or that (two at a time; About the same asks
@@ -218,8 +218,8 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   (`Views/DeskViews.swift`, `Models/Desk.swift`): sidebar Today, Inbox, Actions, Projects, Questions, Discussions,
   Reports, Meetings, Jira (⌘1 to ⌘9; Jira from 0.9), project pages under it, Record (⇧⌘R) and Follow iPhone at the bottom. Today: Top 3,
   since yesterday (status moves, decisions, overdue, report gaps), next meeting, Inbox count, discussions. Inbox:
-  actions and Maybe items from the last 14 days not yet decided (`RankFile.decided`), status changes to confirm,
-  Claude's unchecked terms; keys ⏎ (Keep) D (Done, 0.9.2) M N X E and ↑ ↓, read by one handler on the whole Inbox, any case (0.9.2 fix). Project page: status and gaps, ranked actions, next, risks, decided,
+  actions and Maybe items from the last 14 days not yet decided (`RankFile.decided`), status changes to confirm
+  (laid out again in 0.9.8, below); keys ⏎ (Keep) D (Done, 0.9.2) M N X E and ↑ ↓, read by one handler on the whole Inbox, any case (0.9.2 fix). Project page: status and gaps, ranked actions, next, risks, decided,
   meetings (0.9.2: milestones as a timeline, dated soonest first then undated as first heard, `MilestoneOrder`; decisions grouped by meeting with a bold lead, `DecisionFlow`; the same on the status page). Questions: report gaps by project and unasked questions from the last 14 days. Reports: kind, projects
   (left out is the user's choice), editable text, Copy (⇧⌘C). Meetings: today's calendar with Prep (last time,
   asks, open with these people, terms; `CalendarReminders.todaysMeetings`, names on the device) and past meetings.
@@ -340,6 +340,15 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   which is which. No stored data changed. The icon's wave (`Views/JonasWave.swift`, drawn live, colorsets `SmokeWave*`)
   rises with the user's voice and Jonas's words while talking, and rests on the empty Ask screen; still with Reduce
   Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow".
+- **Easier to read (0.9.8, approved 2026-12-24):** the desk uses Apple's own sidebar; with it hidden the bar
+  carries Show sidebar (iPad), the section menu ("Inbox 4") and Record. Record shows once, as `record.circle`, never the talk microphone.
+  Weekly reports keep "Done this week" (closed milestones and asks, risks gone) apart from "Decided this week". At risk and
+  Off track give a reason first (`StatusReport.reason`: the user's, else `StatusSignals`, else the top open risk; never made
+  up). `ActionRank.waitingOn` counts only someone an action goes to ("For Dana"). Risk bars beside each other scale to the
+  most open risks (`RiskBoard.mostOpen`). The Inbox (`Models/Inbox.swift`, `Views/InboxViews.swift`): Yours, Project changes (one row per project,
+  `Entry.project`), every Maybe by meeting (always in sight until the product owner decides, 2026-12-31), then folded with
+  counts: Nobody named, Other people's actions, Jira dates. The badge is `Inbox.needYou`. "Looks right: all" confirms only
+  what was on screen and never the AI's status over the user's own. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

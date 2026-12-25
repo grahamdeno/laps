@@ -129,7 +129,7 @@ struct StillOpenList: View {
                 .strikethrough(answered, color: Theme.accentText)
             FlowButtons {
                 Button(answered ? "Not answered" : "Answered") { session.setAnswered(i, !answered) }
-                    .buttonStyle(SmallButtonStyle(primary: !answered))
+                    .buttonStyle(SmallButtonStyle(primary: false))
                 if !answered, i.kind != .action {
                     Button("Ask it") {
                         session.addNote("Ask: " + i.text)

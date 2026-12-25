@@ -300,16 +300,19 @@ struct StatusConfirmView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if (status?.proposals.count ?? 0) > 1 {
+                // Not the AI's status when the user set their own: that one waits for its own tap (0.9.8).
+                let ids = StatusBook.together(status?.proposals ?? [], on: status)
+                if ids.count > 1 {
                     VStack(spacing: 2) {
                         // Many changes at once (a first meeting): one tap for all (0.8.2).
                         Button {
                             guard let s = status else { return }
-                            store.confirmAll(s)
-                            Platform.announce("All confirmed")
-                            dismiss()
+                            let left = s.proposals.count - ids.count
+                            store.confirmAll(s, only: ids)
+                            Platform.announce("\(ids.count) confirmed")
+                            if left == 0 { dismiss() }
                         } label: {
-                            Text("Looks right: all \(status?.proposals.count ?? 0)")
+                            Text("Looks right: all \(ids.count)")
                                 .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
@@ -386,7 +389,7 @@ struct StatusReportView: View {
                         }
                         .pickerStyle(.segmented)
                         VStack(alignment: .leading, spacing: 12) {
-                            ForEach(StatusReport.sections(s, format: format), id: \.title) { sec in
+                            ForEach(StatusReport.sections(s, format: format, signals: store.statusSignals(s)), id: \.title) { sec in
                                 VStack(alignment: .leading, spacing: 3) {
                                     if !sec.title.isEmpty { Text(sec.title).sectionLabel() }
                                     ForEach(sec.lines, id: \.self) { Text($0).font(Theme.subheadline).foregroundStyle(Theme.ink) }
@@ -418,7 +421,7 @@ struct StatusReportView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 if let s = status {
                     ToolbarItem(placement: .primaryAction) {
-                        ShareLink(item: StatusReport.text(s, format: format)) { Image(systemName: "square.and.arrow.up") }
+                        ShareLink(item: StatusReport.text(s, format: format, signals: store.statusSignals(s))) { Image(systemName: "square.and.arrow.up") }
                             .accessibilityLabel("Share report")
                     }
                 }
@@ -426,7 +429,7 @@ struct StatusReportView: View {
             .safeAreaInset(edge: .bottom) {
                 if let s = status {
                     Button {
-                        Platform.pasteboardString = StatusReport.text(s, format: format)
+                        Platform.pasteboardString = StatusReport.text(s, format: format, signals: store.statusSignals(s))
                         copied = true
                         Platform.announce("Report copied")
                     } label: {

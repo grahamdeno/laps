@@ -91,12 +91,21 @@ enum WaveDrawing {
         return r.size * envelope * (main + ripple)
     }
 
+    /// The widest the wave gets for its height, near the icon's own shape: on a wide iPad it stays a wave in the middle
+    /// instead of being pulled flat (0.9.8).
+    static let widest: CGFloat = 3
+    static func span(_ size: CGSize) -> (start: CGFloat, width: CGFloat) {
+        let w = min(size.width, size.height * widest)
+        return ((size.width - w) / 2, w)
+    }
+
     static func draw(_ frame: WaveFrame, in canvas: GraphicsContext, size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
+        let (start, width) = span(size)
         let middle = size.height * 0.5
         let reach = size.height * 0.40 * frame.height
         func at(_ v: Double, _ i: Int, _ edge: Double) -> CGPoint {
-            CGPoint(x: size.width * v, y: middle + reach * height(v, ribbon: i, edge: edge, time: frame.time))
+            CGPoint(x: start + width * v, y: middle + reach * height(v, ribbon: i, edge: edge, time: frame.time))
         }
         let colors: [Color] = [Theme.waveEdge, Theme.waveRose, Theme.waveMauve]
         let steps = 72
@@ -108,7 +117,7 @@ enum WaveDrawing {
             body.closeSubpath()
             let c = colors[i]
             let fade = Gradient(colors: [c.opacity(0), c.opacity(0.30), c.opacity(0.42), c.opacity(0.30), c.opacity(0)])
-            canvas.fill(body, with: .linearGradient(fade, startPoint: .zero, endPoint: CGPoint(x: size.width, y: 0)))
+            canvas.fill(body, with: .linearGradient(fade, startPoint: CGPoint(x: start, y: 0), endPoint: CGPoint(x: start + width, y: 0)))
             var edge = Path()
             edge.addLines(top)
             canvas.stroke(edge, with: .color(c.opacity(0.10)), lineWidth: 9)
@@ -116,7 +125,7 @@ enum WaveDrawing {
             canvas.stroke(edge, with: .color(c.opacity(0.95)), lineWidth: 1.6)
         }
         var points: [CGPoint] = milestones.map { at($0, 0, 1) }
-        for p in inside { points.append(CGPoint(x: size.width * p.x, y: middle + reach * p.y)) }
+        for p in inside { points.append(CGPoint(x: start + width * p.x, y: middle + reach * p.y)) }
         for (a, b) in threads {
             var line = Path()
             line.move(to: points[a])

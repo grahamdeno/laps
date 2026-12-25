@@ -1,18 +1,6 @@
 import XCTest
 @testable import RecapLaps
 
-final class LapTextTests: XCTestCase {
-    func testJoinsSegmentsSinceLapStartAndPartial() {
-        let text = LapText.join(["one", "two", " three "], from: 1, partial: " four ")
-        XCTAssertEqual(text, "two three four")
-    }
-
-    func testOutOfRangeStartGivesOnlyPartial() {
-        XCTAssertEqual(LapText.join(["a"], from: 5, partial: "b"), "b")
-        XCTAssertEqual(LapText.join([], from: 0, partial: "   "), "")
-    }
-}
-
 final class LapSlicerTests: XCTestCase {
     private let finals = [
         TimedText(start: 0.0, end: 4.0, text: "first part"),
@@ -1129,6 +1117,59 @@ final class ProjectStatusTests: XCTestCase {
         XCTAssertEqual(StatusReport.text(s, format: .oneLine, now: d1), "ORION: On track. Cutover set for Jan 2.")
         let weekly = StatusReport.sections(s, format: .weekly, now: d1).map(\.title)
         XCTAssertEqual(weekly, ["STATUS", "NEXT", "RISKS AND ASKS"])
+    }
+
+    // 0.9.8: deciding isn't doing, and a project in trouble says why.
+    func testWeeklyReportKeepsDecisionsApartFromWorkDone() {
+        var s = ProjectStatus(name: "ORION", updatedAt: d1)
+        let u = StatusBook.Update(level: .onTrack, note: nil, changes: [
+            .init(action: .add, ref: nil, kind: .decision, text: "Pat sets up the call after new year", heard: nil),
+            .init(action: .add, ref: nil, kind: .milestone, text: "Test copy finished", heard: nil)], gaps: [])
+        s = StatusBook.apply(u, to: s, meetingID: m1, meetingTitle: "Sync", date: d1)
+        s.items[s.items.firstIndex { $0.kind == .milestone }!].closed = true
+        let secs = StatusReport.sections(s, format: .weekly, now: d1)
+        XCTAssertEqual(secs.first { $0.title == "DONE THIS WEEK" }?.lines, ["Test copy finished"])
+        XCTAssertEqual(secs.first { $0.title == "DECIDED THIS WEEK" }?.lines, ["Pat sets up the call after new year"])
+        XCTAssertTrue(StatusReport.text(s, format: .weekly, now: d1).contains("\nDecided this week\n"))
+    }
+
+    func testAtRiskSaysWhy() {
+        var s = ProjectStatus(name: "ORION", level: .atRisk, note: "The plan is agreed. More follows.", updatedAt: d1)
+        XCTAssertNil(StatusReport.why(s), "nothing to say why: no made-up reason")
+        var unscored = first()
+        unscored.level = .atRisk
+        XCTAssertEqual(StatusReport.reason(unscored), "1 open risk not ROAMed", "without scores, none is called the top risk")
+        XCTAssertNil(StatusReport.topRisk(unscored))
+        let u = StatusBook.Update(level: .atRisk, note: nil, changes: [
+            .init(action: .add, ref: nil, kind: .risk, text: "Small thing", heard: nil, likelihood: 1, impact: 1),
+            .init(action: .add, ref: nil, kind: .risk, text: "Approval could take a month.", heard: nil, likelihood: 3, impact: 3)], gaps: [])
+        s = StatusBook.apply(u, to: s, meetingID: m1, meetingTitle: "Sync", date: d1)
+        s.note = "The plan is agreed. More follows."
+        XCTAssertEqual(StatusReport.why(s), "Top risk: Approval could take a month. The plan is agreed")
+        XCTAssertEqual(StatusReport.why(s, signals: ["2 milestones overdue"]), "2 milestones overdue. The plan is agreed")
+        s.levelSetByUser = true
+        s.levelReason = "We lost the only DBA."
+        XCTAssertEqual(StatusReport.why(s, signals: ["2 milestones overdue"]), "We lost the only DBA. The plan is agreed")
+        s.level = .onTrack
+        XCTAssertNil(StatusReport.why(s, signals: ["2 milestones overdue"]))
+
+        // A reason the user types is stored as the note too: it's said once, and both reports name the same top risk.
+        s.level = .atRisk
+        s.note = "We lost the only DBA."
+        XCTAssertEqual(StatusReport.why(s), "We lost the only DBA")
+        XCTAssertEqual(StatusReport.sections(s, format: .weekly, now: d1).first?.lines, ["At risk. We lost the only DBA."])
+        let leaders = StatusReport.sections(s, format: .leadership, now: d1)
+        XCTAssertEqual(leaders.first?.lines, ["At risk. We lost the only DBA."])
+        XCTAssertEqual(leaders.first { $0.title == "TOP RISK" }?.lines, ["Approval could take a month."])
+    }
+
+    func testRiskWordsAndBarLength() {
+        XCTAssertEqual(RiskBoard.mostOpen([]), 0)
+        XCTAssertEqual(RiskBoard.mostOpen([first()]), first().open(.risk).count)
+    }
+
+    func testReportsNameLines() {
+        let s = first()
         XCTAssertTrue(StatusReport.text(s, format: .weekly, now: d1).contains("- Database cutover Jan 2"))
     }
 
@@ -1729,14 +1770,17 @@ final class RankingTests: XCTestCase {
     func testReasonsAreWordsNotScores() {
         let i = input("Send Dana the vendor list", due: day(12, 22), waiting: "Dana")
         let r = ActionRank.reason(i, now: now)
-        XCTAssertTrue(r.hasPrefix("Dana is waiting"))
+        XCTAssertTrue(r.hasPrefix("For Dana"))
         XCTAssertTrue(r.contains("overdue"))
         XCTAssertFalse(r.contains(where: \.isNumber))
     }
 
     func testWaitingOnFindsPeople() {
         XCTAssertEqual(ActionRank.waitingOn("Send Dana the vendor list", people: [], me: "Pat Morgan"), "Dana")
-        XCTAssertEqual(ActionRank.waitingOn("Check the logs with ravi", people: ["Ravi Shah"], me: "Pat"), "Ravi")
+        XCTAssertEqual(ActionRank.waitingOn("Prepare the list for ravi", people: ["Ravi Shah"], me: "Pat"), "Ravi")
+        XCTAssertNil(ActionRank.waitingOn("Check the logs with ravi", people: ["Ravi Shah"], me: "Pat"), "working together isn't waiting")
+        XCTAssertNil(ActionRank.waitingOn("Submit the request to Acme, with Dana Cole's review (Ravi has the thread)", people: ["Dana Cole", "Ravi Shah"], me: "Pat"),
+                     "a reviewer isn't waiting, and a company isn't a person")
         XCTAssertNil(ActionRank.waitingOn("Update the Jira board", people: [], me: "Pat"))
         XCTAssertNil(ActionRank.waitingOn("Send Pat the notes", people: [], me: "Pat Morgan"), "never yourself")
     }
@@ -1902,24 +1946,45 @@ final class DiscussionAndDeskTests: XCTestCase {
         XCTAssertEqual(MeetingStore(directory: other).discussions.count, 1, "carried to the new folder")
     }
 
-    // Inbox: undecided recent items, waiting status changes and unchecked terms; decided ones leave.
-    func testInboxGroups() {
-        let keep = action("Send Dana the vendor list")
+    // Inbox (0.9.8): the user's own first, one line per project, every Maybe in sight, the rest folded but counted;
+    // finished, decided and old items leave.
+    func testInboxSections() {
+        let mine = action("Send Dana the vendor list")
         let maybe = action("Look at containers", mine: false, kind: "maybe")
-        let done = action("Old thing", done: true)
-        let decided = action("Already decided")
-        let m = meeting("COMET weekly", daysAgo: 1, actions: [maybe, keep, done, decided])
+        let ravis = action("Rerun the copy test", mine: false, owner: "Ravi S.")
+        let nobodys = action("Check the logs", mine: false)
+        let done = action("Old thing", done: true), decided = action("Already decided")
+        let m = meeting("COMET weekly", daysAgo: 1, actions: [maybe, mine, ravis, nobodys, done, decided])
         let old = meeting("Long ago", daysAgo: 40, actions: [action("Ancient")])
-        var page = ProjectStatus(name: "COMET", updatedAt: Date())
-        page.proposals = [ProjectStatus.Proposal(id: UUID(), action: .status, itemID: nil, kind: nil, text: "On track → At risk",
-                                                 heard: nil, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)]
-        let term = GlossaryTerm(term: "SUBS", meaning: "Subscriptions service", addedFrom: "COMET weekly", checked: nil)
-        let g = Inbox.groups(meetings: [m, old], projects: [page], glossary: [term, GlossaryTerm(term: "CDN", meaning: "x")],
-                             decided: [decided.id])
-        XCTAssertEqual(g.count, 1, "Claude's terms no longer wait in the Inbox (0.9.1)")
-        XCTAssertEqual(g[0].title, "COMET weekly")
-        XCTAssertEqual(g[0].entries.map(\.kindWords), ["ACTION", "MAYBE", "STATUS"], "actions, then Maybe, then status")
-        XCTAssertEqual(Inbox.count(g), 3)
+        func change(_ a: ProjectStatus.Proposal.Action, _ text: String) -> ProjectStatus.Proposal {
+            .init(id: UUID(), action: a, itemID: nil, kind: .risk, text: text, heard: nil, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)
+        }
+        var comet = ProjectStatus(name: "COMET", updatedAt: Date())
+        comet.proposals = [change(.add, "Rain")]
+        var orion = ProjectStatus(name: "ORION", updatedAt: Date())
+        orion.proposals = [change(.add, "Wind"), change(.status, "On track → At risk")]
+        let quiet = ProjectStatus(name: "BEACON", updatedAt: Date())
+
+        let s = Inbox.sections(meetings: [old, m], projects: [comet, orion, quiet], decided: [decided.id])
+        XCTAssertEqual(s.map(\.kind), [.yours, .projects, .maybe, .unowned, .others])
+        XCTAssertEqual(s.map { $0.entries.map(\.text) }, [["Send Dana the vendor list"], ["ORION", "COMET"], ["Look at containers"],
+                                                          ["Check the logs"], ["Rerun the copy test"]], "a status move comes first")
+        XCTAssertEqual(s[2].groups.map(\.title), ["COMET weekly"], "ideas keep their meeting")
+        XCTAssertEqual(s.map(\.foldable), [false, false, false, true, true])
+        XCTAssertEqual(Inbox.needYou(s), 3, "one action and two projects")
+        guard case .project(_, let changes)? = s[1].entries.first else { return XCTFail("No project line") }
+        XCTAssertEqual(Inbox.changeLine(changes), "On track → At risk, and 1 more")
+    }
+
+    func testLooksRightAllLeavesTheStatusYouSet() {
+        func change(_ a: ProjectStatus.Proposal.Action) -> ProjectStatus.Proposal {
+            .init(id: UUID(), action: a, itemID: nil, kind: nil, text: "x", heard: nil, meetingID: UUID(), meetingTitle: "Sync", date: Date())
+        }
+        let status = change(.status), line = change(.add)
+        var page = ProjectStatus(name: "ORION", updatedAt: Date())
+        XCTAssertEqual(StatusBook.together([status, line], on: page), [status.id, line.id])
+        page.levelSetByUser = true
+        XCTAssertEqual(StatusBook.together([status, line], on: page), [line.id])
     }
 
     // Prep: last time, gaps to ask, what's open with these people, terms that came up.

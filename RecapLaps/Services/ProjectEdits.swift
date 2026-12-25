@@ -50,6 +50,9 @@ extension MeetingStore {
 
 // 0.9.3: setting the status yourself, the questions a report can't answer yet, and milestones linked to Jira.
 extension MeetingStore {
+    /// What the user's own records say about a project's state (0.9.3), for reports and cards.
+    func statusSignals(_ page: ProjectStatus) -> [String] { StatusSignals.reasons(page, jira: jiraItems(forPage: page.name)) }
+
     /// Jira items for a status page's project (empty when no Jira project matches it).
     func jiraItems(forPage name: String) -> [JiraItem] {
         guard let p = jiraProject(forPage: name) else { return [] }

@@ -198,10 +198,6 @@ final class CalendarReminders {
             .map { $0 }
     }
 
-    /// The cleaned name of the meeting happening now (started up to 30 minutes ago or starting within
-    /// 10 minutes), for naming a meeting started by hand. Nil without calendar access or no such event.
-    func currentMeetingTitle(now: Date = Date()) -> String? { currentMeeting(now: now)?.title }
-
     /// The meeting happening now: its cleaned name, the other people invited, and the invite's description without
     /// links, phone numbers and IDs.
     func currentMeeting(now: Date = Date()) -> (title: String, attendees: [String], agenda: String?)? {

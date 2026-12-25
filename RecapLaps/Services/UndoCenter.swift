@@ -53,8 +53,6 @@ final class UndoCenter: ObservableObject {
         guard let e = recent.first else { return }
         undo(e.id)
     }
-
-    func hideBar() { showing = nil }
 }
 
 /// The Undo bar, shown at the bottom of every screen after a change.

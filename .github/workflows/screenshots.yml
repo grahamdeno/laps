@@ -6,6 +6,16 @@ name: Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      xcode:
+        description: Xcode to build with
+        type: choice
+        options: ["26", "27"]
+        default: "26"
+      desk_only:
+        description: Only the iPad desk
+        type: boolean
+        default: false
   push:
     branches: [screenshots]
 
@@ -13,92 +23,104 @@ permissions:
   contents: write   # only to commit the pictures to the shots branch
 
 jobs:
+  # iPhone and iPad side by side: one after the other took longer than an hour (0.9.8).
   shoot:
-    runs-on: macos-15-intel
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(inputs.desk_only && '["ipad"]' || '["iphone", "ipad"]') }}
+    env:
+      XCODE: ${{ inputs.xcode || '26' }}
+    runs-on: ${{ inputs.xcode == '27' && 'xcode-27' || 'macos-15-intel' }}
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 26
+      - name: Select Xcode
         run: |
-          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo "Xcode 26 is not installed on this runner image"; exit 1; fi
+          XC=$(ls -d /Applications/Xcode_${XCODE}*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode $XCODE is not installed on this runner image"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
-      - name: Pick simulators
+      - name: Pick a simulator
         id: sim
         run: |
           xcrun simctl list devices available -j > devices.json
-          python3 - <<'PY' >> "$GITHUB_OUTPUT"
-          import json
+          python3 - "${{ matrix.device }}" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
           names = [d["name"] for rt in json.load(open("devices.json"))["devices"].values() for d in rt]
-          phone = next((n for n in names if n.startswith("iPhone") and "Pro" in n), next(n for n in names if n.startswith("iPhone")))
-          pad = next((n for n in names if n.startswith("iPad Pro")), next(n for n in names if n.startswith("iPad")))
-          print(f"phone={phone}")
-          print(f"pad={pad}")
+          kind, best = ("iPhone", "Pro") if sys.argv[1] == "iphone" else ("iPad", "iPad Pro")
+          mine = [n for n in names if n.startswith(kind)]
+          print("name=" + next((n for n in mine if best in n), mine[0]))
           PY
           cat "$GITHUB_OUTPUT"
-      - name: iPhone screenshots
+      - name: Boot the simulator first (a cold start times out the UI test runner)
         run: |
-          xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
-            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.phone }}" \
-            -resultBundlePath phone.xcresult CODE_SIGNING_ALLOWED=NO | tail -40 || true
-      - name: Boot the iPad simulator first (a cold start times out the UI test runner)
-        run: |
-          xcrun simctl boot "${{ steps.sim.outputs.pad }}" || true
-          xcrun simctl bootstatus "${{ steps.sim.outputs.pad }}" -b || true
+          xcrun simctl boot "${{ steps.sim.outputs.name }}" || true
+          xcrun simctl bootstatus "${{ steps.sim.outputs.name }}" -b || true
           sleep 20
-      - name: iPad screenshots
+      - name: Take the pictures
         run: |
-          xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
-            -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.pad }}" \
-            -resultBundlePath pad.xcresult CODE_SIGNING_ALLOWED=NO | tail -40 || true
-          if ! grep -q . <(xcrun xcresulttool get test-results summary --path pad.xcresult 2>/dev/null | grep -i '"passedTests" : [1-9]'); then
-            echo "Retrying the iPad run once"
-            rm -rf pad.xcresult
+          shoot() {
+            rm -rf shots.xcresult
             xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
-              -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.pad }}" \
-              -resultBundlePath pad.xcresult CODE_SIGNING_ALLOWED=NO | tail -20 || true
+              -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+              ${{ inputs.desk_only && '-only-testing:RecapLapsUITests/ScreensTests/testDesk' || '' }} \
+              -resultBundlePath shots.xcresult CODE_SIGNING_ALLOWED=NO > shoot.log 2>&1
+          }
+          shoot || true
+          if ! xcrun xcresulttool get test-results summary --path shots.xcresult 2>/dev/null | grep -qi '"passedTests" : [1-9]'; then
+            echo "Nothing passed: trying once more"
+            shoot || true
           fi
-      - name: Export pictures
+          grep -E "(error:|Test Case|Executed|TEST )" shoot.log | tail -60 || true
+      - name: Export and name the pictures
         run: |
-          mkdir -p shots/iphone shots/ipad
-          xcrun xcresulttool export attachments --path phone.xcresult --output-path shots/iphone || true
-          xcrun xcresulttool export attachments --path pad.xcresult --output-path shots/ipad || true
-          ls -R shots | head -100
-      - name: Name the pictures
-        run: |
-          python3 - <<'PY'
-          import json, os, shutil
-          for dev in ["iphone", "ipad"]:
-              d = f"shots/{dev}"
-              if not os.path.exists(f"{d}/manifest.json"):
-                  continue
-              os.makedirs(f"out/{dev}", exist_ok=True)
-              for test in json.load(open(f"{d}/manifest.json")):
-                  for a in test.get("attachments", []):
-                      name = a["suggestedHumanReadableName"].split("_0_")[0] + ".png"
-                      shutil.copy(f"{d}/{a['exportedFileName']}", f"out/{dev}/{name}")
+          xcrun xcresulttool export attachments --path shots.xcresult --output-path raw
+          python3 - "${{ matrix.device }}" <<'PY'
+          import json, os, shutil, sys
+          out = "out/" + sys.argv[1]
+          os.makedirs(out, exist_ok=True)
+          for test in json.load(open("raw/manifest.json")):
+              for a in test.get("attachments", []):
+                  if a["exportedFileName"].endswith(".png"):
+                      shutil.copy("raw/" + a["exportedFileName"], f"{out}/" + a["suggestedHumanReadableName"].split("_0_")[0] + ".png")
           PY
           ls -R out
-      - name: Commit pictures to the shots branch
-        run: |
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.device }}
+          path: out
+      # A failed check still leaves its pictures, and still shows as a failure.
+      - name: Every check passed
+        run: grep -q "TEST SUCCEEDED" shoot.log
+
+  keep:
+    name: Commit the pictures to the shots branch
+    needs: shoot
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: screenshots-*
+          merge-multiple: true
+          path: /tmp/pictures
+      - run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           SRC=$(git rev-parse --short HEAD)
-          if git fetch origin shots 2>/dev/null; then
+          if git rev-parse -q --verify origin/shots >/dev/null; then
             git checkout -B shots origin/shots
           else
             git checkout --orphan shots
-            git rm -rq --cached . || true
           fi
-          rm -rf iphone ipad
-          cp -r out/iphone out/ipad . 2>/dev/null || true
-          git add iphone ipad
-          git commit -qm "Screenshots of $SRC" && git push origin shots
-      - uses: actions/upload-artifact@v4
-        with:
-          name: screenshots
-          path: shots
+          git rm -rfq . || true
+          cp -r /tmp/pictures/. .
+          git add -A
+          git commit -qm "Screenshots of $SRC (Xcode ${{ inputs.xcode || '26' }})" && git push origin shots

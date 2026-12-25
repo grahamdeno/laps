@@ -38,7 +38,7 @@ struct DiscussionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if discussion.turns.isEmpty && !working {
-                        if voice.phase == .idle { JonasWave().frame(height: 132) }
+                        if voice.phase == .idle { JonasWave().frame(height: 150) }
                         Text("Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
@@ -72,7 +72,7 @@ struct DiscussionView: View {
             else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
         }
         .screenBackground()
-        .navigationTitle(discussion.turns.isEmpty ? "Ask your meetings" : "Discussion")
+        .navigationTitle(discussion.turns.isEmpty ? "Ask" : "Discussion")
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .primaryAction) { scopeMenu }
@@ -96,7 +96,7 @@ struct DiscussionView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(inScope.count) MEETINGS · \(scope.words(store.keptMeetings).uppercased())").sectionLabel()
+            Text("\(inScope.count) \(inScope.count == 1 ? "MEETING" : "MEETINGS") · \(scope.words(store.keptMeetings).uppercased())").sectionLabel()
             Text(discussion.turns.isEmpty ? "Ask your meetings" : discussion.title)
                 .font(Theme.title()).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)

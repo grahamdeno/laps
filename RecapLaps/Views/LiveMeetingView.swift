@@ -861,30 +861,6 @@ struct LiveMeetingView: View {
         .sensoryFeedback(.impact, trigger: session.meeting.laps.count)
     }
 
-    private var divider: some View {
-        Rectangle().fill(Theme.hairline).frame(width: 0.5, height: 32)
-    }
-
-    private func scopeButton(_ title: String, detail: String? = nil, scope: MeetingSession.Scope) -> some View {
-        Button { Task { await session.brief(scope: scope) } } label: {
-            VStack(spacing: 0) {
-                Text(title)
-                    .font(Theme.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                if let detail { Text(detail).font(Theme.caption2).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
-            }
-            .multilineTextAlignment(.center)
-            .minimumScaleFactor(0.7)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .frame(width: 84)   // fixed, so Brief me can't squeeze it (0.5.1)
-        .accessibilityLabel("Brief the \(scope.label.lowercased())")
-    }
-
     // MARK: Note
 
     private var noteSheet: some View {

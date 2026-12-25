@@ -36,7 +36,7 @@ struct GapRow: View {
                     if state?.state != .asked {
                         Button("Asked") { set(.asked) }.buttonStyle(SmallButtonStyle(primary: false))
                     }
-                    Button("Answered") { answer = ""; answering = true }.buttonStyle(SmallButtonStyle(primary: true))
+                    Button("Answered") { answer = ""; answering = true }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Not needed") { set(.notNeeded) }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Later") { set(.later) }.buttonStyle(SmallButtonStyle(primary: false))
                 } else if let id = meetingID {
@@ -74,7 +74,7 @@ struct StatusCard: View {
 
     var body: some View {
         let s = status
-        let signals = StatusSignals.reasons(s, jira: store.jiraItems(forPage: s.name))
+        let signals = store.statusSignals(s)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 StatusPill(level: s.level)
