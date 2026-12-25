@@ -21,7 +21,7 @@ enum Finder {
         text.enumerateSubstrings(in: text.startIndex..., options: .bySentences) { s, _, _, stop in
             guard let s else { return }
             let low = s.lowercased()
-            if want.allSatisfy({ low.contains($0) }) { best = s.trimmingCharacters(in: .whitespacesAndNewlines); stop = true }
+            if want.allSatisfy({ low.contains($0) }) { best = s.trimmingCharacters(in: CharacterSet(charactersIn: "-*\u{2022} \n\t")); stop = true }
         }
         return best
     }

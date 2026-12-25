@@ -181,6 +181,7 @@ final class PlacesTests: XCTestCase {
 
     func testFindShowsTheSentenceThatMatches() {
         XCTAssertEqual(Finder.sentence("We looked at the plan. Legal wants the form first. Then we left.", for: "form"), "Legal wants the form first.")
+        XCTAssertEqual(Finder.sentence("- The form needs approval\n- Lunch", for: "form"), "The form needs approval", "no list mark")
         XCTAssertNil(Finder.sentence("Nothing here.", for: "form"))
         XCTAssertNil(Finder.sentence("anything", for: "  "))
     }

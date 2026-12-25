@@ -73,22 +73,29 @@ struct StatusCard: View {
     var framed = true
     @EnvironmentObject private var store: MeetingStore
     @State private var setting = false
-    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var pill: some View { StatusPill(level: status.level).fixedSize() }
+    private var change: some View { Button("Change") { setting = true }.buttonStyle(SmallButtonStyle(primary: false)).fixedSize() }
+    private var history: some View {
+        var words = status.levelSetByUser == true ? "Set by you" : "Set by the AI"
+        if let was = status.previousLevel, was != status.level, was != .unknown, let when = status.levelChangedAt {
+            words += ", was \(was.words.lowercased()) until \(ShelfView.day(when).replacingOccurrences(of: "Today", with: "today"))"
+        }
+        return Text(words).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+    }
 
     var body: some View {
         let s = status
-        // One under the other at the largest text sizes, so words never break letter by letter (0.12).
-        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         let signals = store.statusSignals(s)
         VStack(alignment: .leading, spacing: 8) {
-            row {
-                StatusPill(level: s.level).fixedSize(horizontal: false, vertical: true)
-                Text(s.levelSetByUser == true ? "Set by you" : "Set by the AI").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                if let was = s.previousLevel, was != s.level, was != .unknown, let when = s.levelChangedAt {
-                    Text("· was \(was.words) \(ShelfView.day(when))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            // The level and Change keep to one line; who set it and what it was go under them when there's no room (0.12.1).
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { pill; history; Spacer(minLength: 0); change }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 8) { pill; Spacer(minLength: 0); change }
+                    history.fixedSize(horizontal: false, vertical: true)
                 }
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                Button("Change") { setting = true }.buttonStyle(SmallButtonStyle(primary: false))
+                VStack(alignment: .leading, spacing: 8) { pill; history.fixedSize(horizontal: false, vertical: true); change }
             }
             if !s.note.isEmpty { Text(s.note).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled) }
             if !signals.isEmpty {
