@@ -13,10 +13,12 @@ struct LivingDoc: Equatable, Identifiable {
     /// Changes only when the words do, so a Doc isn't saved again for a new "last updated".
     var fingerprint: String { Self.fingerprint(name + body) }
 
-    func html(now: Date = Date()) -> String {
+    /// `reader`: the user's name if they set one; Claude, outside the app, doesn't know whose documents these are.
+    func html(now: Date = Date(), reader: String = "") -> String {
         "<html><body><h1>\(MeetingDoc.esc(name))</h1><p><b>Kept current by Jonas.</b> Last updated "
             + MeetingDoc.esc(now.formatted(date: .complete, time: .shortened))
-            + ". Where this differs from an older meeting document, this is right.</p>" + body + "</body></html>"
+            + ". Where this differs from an older meeting document, this is right. \"The reader\" is "
+            + MeetingDoc.esc(reader.isEmpty ? "the owner of this Drive" : reader) + ".</p>" + body + "</body></html>"
     }
 
     static func fingerprint(_ s: String) -> String {
@@ -29,19 +31,43 @@ enum LivingDocs {
 
     static func projectID(_ name: String) -> String { projectPrefix + LivingDoc.fingerprint(ProjectStatus.key(name)) }
 
+    static let teamID = "team"
+
+    /// What's open now goes first: it matters most if time runs out.
     static func all(projects: [ProjectStatus], meetings: [Meeting], people: [Person], glossary: [GlossaryTerm],
-                    signals: (ProjectStatus) -> [String] = { _ in [] }) -> [LivingDoc] {
-        projects.map { project($0, meetings: meetings, signals: signals($0)) }
-            + [openNow(projects: projects, meetings: meetings), team(people: people, glossary: glossary)]
+                    examples: [String] = ActionLearning.examples, signals: (ProjectStatus) -> [String] = { _ in [] }) -> [LivingDoc] {
+        [openNow(projects: projects, meetings: meetings, examples: examples), team(people: people, glossary: glossary)]
+            + projects.map { project($0, meetings: meetings, examples: examples, signals: signals($0)) }
     }
 
-    /// Documents whose words changed since they were last saved from this device, and projects saved before that are gone
-    /// (merged or deleted), whose Docs must stop reading as current.
-    static func changes(_ docs: [LivingDoc], saved: [String: String]) -> (save: [LivingDoc], retire: [LivingDoc]) {
-        let now = Set(docs.map(\.id))
-        let gone = saved.keys.filter { $0.hasPrefix(projectPrefix) && !now.contains($0) }.sorted().map(retired)
-        return (docs.filter { saved[$0.id] != $0.fingerprint }, gone.filter { saved[$0.id] != $0.fingerprint })
+    struct Plan: Equatable {
+        var save: [LivingDoc]
+        var retire: [LivingDoc]
+        /// Projects saved before that aren't here, and since when.
+        var missing: [String: Date]
     }
+
+    static let aDay: TimeInterval = 86_400
+
+    /// What to save: documents whose words changed, and any not saved for a day. A project saved before that is gone
+    /// (merged or deleted) has its Doc marked, but only once it has been gone a day, and never when no project is left:
+    /// it can also be missing because pages are being built again or this device is behind.
+    static func plan(_ docs: [LivingDoc], saved: [String: String], checked: [String: Date], missing: [String: Date],
+                     now: Date = Date()) -> Plan {
+        let save = docs.filter { saved[$0.id] != $0.fingerprint || now.timeIntervalSince(checked[$0.id] ?? .distantPast) > aDay }
+        let here = Set(docs.map(\.id))
+        guard here.contains(where: { $0.hasPrefix(projectPrefix) }) else { return Plan(save: save, retire: [], missing: missing) }
+        var gone: [String: Date] = [:]
+        for id in saved.keys where id.hasPrefix(projectPrefix) && !here.contains(id) && saved[id] != retired(id).fingerprint {
+            gone[id] = missing[id] ?? now
+        }
+        let retire = gone.filter { now.timeIntervalSince($0.value) >= aDay }.keys.sorted().map(retired)
+        return Plan(save: save, retire: retire, missing: gone)
+    }
+
+    /// The second of two Docs made for the same thing by two devices at once. Its tag means no search finds it again.
+    static let spare = LivingDoc(id: "spare", name: "Jonas · extra copy, no longer used",
+                                 body: "<p>This is an extra copy. Don't use it; the current one has the same kind of name in this folder.</p>")
 
     static func retired(_ id: String) -> LivingDoc {
         LivingDoc(id: id, name: "Jonas project page · no longer used",
@@ -50,13 +76,13 @@ enum LivingDocs {
 
     // MARK: One project
 
-    static func project(_ s: ProjectStatus, meetings: [Meeting], signals: [String] = []) -> LivingDoc {
+    static func project(_ s: ProjectStatus, meetings: [Meeting], examples: [String] = [], signals: [String] = []) -> LivingDoc {
         var out = ""
         if !s.aliases.isEmpty { out += p("Also called: " + s.aliases.joined(separator: ", ")) }
         out += h("Status")
         out += p(s.level.words + (s.level == .unknown ? "" : s.levelSetByUser == true ? " (set by the reader)" : " (the AI's reading of the meetings)"))
         if let why = StatusReport.reason(s, signals: signals) { out += p("Why: " + why) }
-        if !s.note.isEmpty { out += p(s.note) }
+        if !s.note.isEmpty, s.note != s.levelReason { out += p(s.note) }
         if let t = s.lastMeetingTitle, let d = s.lastMeetingDate { out += p("Last meeting: \(t), \(day(d))") }
 
         out += list("The reader's position (this wins over anything heard in meetings)", s.position.map { "\($0.text) (\(day($0.addedAt)))" })
@@ -67,7 +93,7 @@ enum LivingDocs {
         out += list("Help needed from outside the team", s.open(.ask).map(line))
         out += list("Decided", s.open(.decision).sorted { MilestoneOrder.firstHeard($0) > MilestoneOrder.firstHeard($1) }
             .map { "\(line($0)) (\(day(MilestoneOrder.firstHeard($0))))" })
-        out += list("Open actions", open(meetings).filter { belongs($0, to: s) && !$0.item.isMaybe }.map { action($0, owner: true) })
+        out += list("Open actions", open(meetings).filter { belongs($0, to: s) && !ActionLearning.showsAsMaybe($0.item, examples: examples) }.map { action($0, owner: true) })
         out += list("Not known yet", s.openGaps)
         out += list("Questions answered", s.gapStates.filter { $0.state == .answered }.suffix(20)
             .compactMap { g in g.answer.flatMap { $0.isEmpty ? nil : "\(g.text) \($0)" } })
@@ -78,9 +104,10 @@ enum LivingDocs {
 
     // MARK: Everything open
 
-    static func openNow(projects: [ProjectStatus], meetings: [Meeting]) -> LivingDoc {
-        let all = open(meetings)
-        let real = all.filter { !$0.item.isMaybe }
+    static func openNow(projects: [ProjectStatus], meetings: [Meeting], examples: [String] = []) -> LivingDoc {
+        // The same split as the app's action list, with what the user taught it.
+        let all = open(meetings).map { (open: $0, maybe: ActionLearning.showsAsMaybe($0.item, examples: examples)) }
+        let real = all.filter { !$0.maybe }.map(\.open)
         let mine = real.filter { $0.item.mine == true }
         let rest = real.filter { $0.item.mine != true }
         var out = p("An action that isn't here is finished or was put aside.")
@@ -88,7 +115,7 @@ enum LivingDocs {
         out += list("Other people's actions", rest.filter { owner($0.item) != nil }.map { action($0, owner: true) })
         out += list("Actions with nobody named", rest.filter { owner($0.item) == nil }.map { action($0, owner: false) })
         out += list("Questions still to ask", projects.flatMap { s in s.openGaps.map { "\(s.name): \($0)" } })
-        out += list("Ideas nobody took on", all.filter(\.item.isMaybe).map { action($0, owner: false) })
+        out += list("Ideas nobody took on", all.filter(\.maybe).map { action($0.open, owner: false) })
         return LivingDoc(id: "open", name: "Jonas · open now", body: out)
     }
 
@@ -99,7 +126,7 @@ enum LivingDocs {
         let terms = glossary.sorted { $0.term.localizedCaseInsensitiveCompare($1.term) == .orderedAscending }
         let body = list("People", names.map { $0.role.isEmpty ? $0.name : "\($0.name): \($0.role)" })
             + list("What the team's words mean", terms.map { "\($0.term): \($0.meaning)" + ($0.isConfirmed ? "" : " (the AI's understanding, not confirmed)") })
-        return LivingDoc(id: "team", name: "Jonas · team reference", body: body)
+        return LivingDoc(id: teamID, name: "Jonas · team reference", body: body)
     }
 
     // MARK: Pieces
@@ -147,7 +174,7 @@ enum LivingDocs {
         func level(_ n: Int?) -> String? { n.flatMap { (1...3).contains($0) ? words[$0 - 1] : nil } }
         let parts = [RiskBoard.Column(stored: i.roam).words, i.roamOwner.map { "owner \($0)" },
                      level(i.likelihood).map { "likelihood \($0)" }, level(i.impact).map { "impact \($0)" }].compactMap { $0 }
-        return "\(line(i)): " + parts.joined(separator: ", ")
+        return "\(line(i)): " + parts.joined(separator: ", ") + (i.roamSuggested == true ? " (suggested by the AI, not confirmed)" : "")
     }
 
     private static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day().year()) }

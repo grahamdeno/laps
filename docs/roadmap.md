@@ -371,7 +371,9 @@ that Claude doesn't work from what a meeting said weeks ago.
    or dismissed action is never on it.
 3. **Team reference.** The people list and the glossary; terms nobody confirmed say so.
 4. **Kept current.** Requirement: updated soon after a change on any device and when the app is put away; saved only when
-   the words change, and once a day. A project merged or removed has its document marked no longer used, never deleted.
-5. **Nothing emptied by mistake.** Requirement: while project pages or meetings haven't loaded, nothing is saved.
+   the words change, and once a day. A project gone for a day (merged or removed) has its document marked no longer used,
+   never deleted.
+5. **Nothing emptied by mistake.** Requirement: while project pages or meetings are still arriving from iCloud, iCloud is away, or pages are
+   being rebuilt, nothing is saved.
 
 Out of scope: reading Drive back, Jira items, changing anything in Jonas from Claude.

@@ -454,7 +454,7 @@ struct PrivacyNote: View {
                 Text("After a summary, the status update also gets how many of that project's Jira items are late and not started (a count, no keys), your answers to its open questions, and your reason for a status you set.")
                 Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, From the calendar invite. A name you tap as who's talking goes the same way.")
                 Text("When a meeting has a project, briefs also send that project's status page, open actions, what's still open and matching Jira items. You can leave any of them out from the line under the meeting's title.")
-                Text("With Google Drive connected, these are saved to your own Drive and kept current: your meetings with everyone invited, discussions, project pages with your position, risks, decisions and open actions, your people list and your glossary. Transcripts are included unless you turn them off. Jonas can see only the files it made there.")
+                Text("With Google Drive connected, your meetings (with everyone invited) and discussions are saved to your own Drive. Project pages with your position, risks, decisions and open actions, a list of what's open now, your people list and your glossary are kept current there. Transcripts are included unless you turn them off. Jonas can see only the files it made there.")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")
                 Text("With sync on, meetings, your glossary, people list and project status pages are also kept in your own private iCloud, which only you can see.")
                 Text("Your Claude key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")
@@ -789,6 +789,8 @@ struct ProjectsSettings: View {
     }
 
     private func rebuild() async {
+        store.rebuildingProjects = true   // the documents in Drive wait until the pages are back
+        defer { store.rebuildingProjects = false }
         backup = store.resetProjects()
         let list = meetings
         for (i, m) in list.enumerated() {

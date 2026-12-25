@@ -83,23 +83,67 @@ final class LivingDocsTests: XCTestCase {
         XCTAssertTrue(body.contains("Cutover: Moving day (the AI's understanding, not confirmed)"))
     }
 
-    func testOnlyChangedWordsAreSavedAgain() {
+    func testOnlyChangedWordsAreSavedAgainAndEachOnceADay() {
         let a = LivingDoc(id: "open", name: "Jonas · open now", body: "<p>One</p>")
-        XCTAssertNotEqual(a.html(now: day), a.html(now: day.addingTimeInterval(86_400)))
-        XCTAssertTrue(LivingDocs.changes([a], saved: ["open": a.fingerprint]).save.isEmpty)
+        XCTAssertNotEqual(a.html(now: day), a.html(now: day + 86_400))
+        let saved = ["open": a.fingerprint], checked = ["open": day]
+        XCTAssertTrue(LivingDocs.plan([a], saved: saved, checked: checked, missing: [:], now: day + 60).save.isEmpty)
+        XCTAssertEqual(LivingDocs.plan([a], saved: saved, checked: checked, missing: [:], now: day + 90_000).save, [a])
         var b = a
         b.body = "<p>Two</p>"
-        XCTAssertEqual(LivingDocs.changes([b], saved: ["open": a.fingerprint]).save, [b])
+        XCTAssertEqual(LivingDocs.plan([b], saved: saved, checked: checked, missing: [:], now: day + 60).save, [b])
     }
 
-    func testAMergedProjectsPageIsMarkedOnceAndCanComeBack() {
+    func testAMissingProjectIsMarkedOnlyAfterADayAndNeverWhenNoneIsLeft() {
         let old = LivingDocs.project(ProjectStatus(name: "BEACON", updatedAt: day), meetings: [])
-        var saved = [old.id: old.fingerprint]
-        let gone = LivingDocs.changes([], saved: saved).retire
-        XCTAssertEqual(gone.map(\.id), [old.id])
-        saved[old.id] = gone[0].fingerprint
-        XCTAssertTrue(LivingDocs.changes([], saved: saved).retire.isEmpty)
-        XCTAssertEqual(LivingDocs.changes([old], saved: saved).save, [old])
+        let here = LivingDocs.project(ProjectStatus(name: "ORION", updatedAt: day), meetings: [])
+        var saved = [old.id: old.fingerprint, here.id: here.fingerprint]
+        let first = LivingDocs.plan([here], saved: saved, checked: [here.id: day], missing: [:], now: day)
+        XCTAssertTrue(first.retire.isEmpty)
+        XCTAssertEqual(first.missing, [old.id: day])
+        // Rebuild cleared every page: nothing is marked, however long it takes.
+        XCTAssertTrue(LivingDocs.plan([], saved: saved, checked: [:], missing: first.missing, now: day + 900_000).retire.isEmpty)
+        // Back before the day is over: forgotten.
+        XCTAssertTrue(LivingDocs.plan([here, old], saved: saved, checked: [:], missing: first.missing, now: day + 60).missing.isEmpty)
+        let later = LivingDocs.plan([here], saved: saved, checked: [here.id: day], missing: first.missing, now: day + 86_400)
+        XCTAssertEqual(later.retire.map(\.id), [old.id])
+        saved[old.id] = later.retire.first?.fingerprint
+        XCTAssertTrue(LivingDocs.plan([here], saved: saved, checked: [:], missing: later.missing, now: day + 90_000).retire.isEmpty)
+        XCTAssertTrue(LivingDocs.plan([here, old], saved: saved, checked: [old.id: day], missing: [:], now: day + 60).save.contains(old))
+    }
+
+    func testWhatTheAppShowsAsMaybeIsntACommitment() {
+        let m = meeting([action("Look at new paint colours", mine: true)])
+        let body = LivingDocs.openNow(projects: [], meetings: [m], examples: ["Look at new paint colours"]).body
+        XCTAssertFalse(body.contains("The reader's own actions"))
+        XCTAssertTrue(body.contains("Ideas nobody took on"))
+    }
+
+    func testASuggestedRiskOwnerSaysSo() {
+        var p = ProjectStatus(name: "ORION", updatedAt: day)
+        var risk = item(.risk, "Rain before the roof")
+        risk.roam = "owned"
+        risk.roamOwner = "Priya"
+        risk.roamSuggested = true
+        p.items = [risk]
+        XCTAssertTrue(LivingDocs.project(p, meetings: []).body.contains("owner Priya (suggested by the AI, not confirmed)"))
+    }
+
+    @MainActor
+    func testAFileStillInICloudHoldsTheDocumentsBack() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let waiting = dir.appendingPathComponent(".meeting-\(UUID().uuidString).json.icloud")
+        try Data("x".utf8).write(to: waiting)
+        try Data("not json".utf8).write(to: dir.appendingPathComponent("meeting-\(UUID().uuidString).json"))
+        try Data("not json".utf8).write(to: dir.appendingPathComponent("people.json"))
+        let store = MeetingStore(directory: dir)
+        XCTAssertTrue(store.stillArriving)
+        XCTAssertFalse(store.teamReadable)
+        try FileManager.default.removeItem(at: waiting)
+        store.load()
+        XCTAssertFalse(store.stillArriving)   // a damaged file never holds them back for good
     }
 
     func testAProjectsTagIsShortWhateverItsName() {

@@ -353,7 +353,8 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   project, "Jonas · open now" and "Jonas · team reference" (people list, glossary) current (`Models/LivingDocs.swift`, words
   only; `GoogleDrive.saveCurrent`), so Claude's Drive connector knows what's true now. Saved 20 seconds after a change, when
   the app is put away, and once a day; only changed words are saved (fingerprints per device, UserDefaults). Never while
-  pages or meetings haven't loaded. A merged or deleted project's Doc is marked no longer used, never deleted. Write
+  files are still arriving, iCloud is away or pages are being rebuilt (`canSaveCurrent`). A project gone for a day has its
+  Doc marked no longer used, never deleted. Two devices' duplicates: the oldest stays, the other is marked. Write
   only: no Doc is ever read back. No Jira items; a status reason may count late ones. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
