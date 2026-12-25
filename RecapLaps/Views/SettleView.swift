@@ -321,8 +321,17 @@ struct SettleView: View {
         let page = step.project.flatMap { store.project(named: $0) }
         let lines = ChangeLines(step.others, on: page)
         // Only what was in sight: folded lines wait for their own yes.
+        let before = UndoCenter.shared.recent.first?.id
         store.settle(step, lines: lines.first + (showSmaller ? lines.smaller : []), dropping: dropped)
         next(step, finished: true)
+        // Undone: the project is back to go through, not "up to date" (0.12.1).
+        guard let made = UndoCenter.shared.recent.first?.id, made != before else { return }
+        UndoCenter.shared.whenUndone(made) {
+            withAnimation(.easeOut(duration: 0.25)) {
+                passed.remove(step.id)
+                finished.removeAll { $0 == (step.project ?? "Your actions") }
+            }
+        }
     }
 
     private func next(_ step: Settle.Step, finished did: Bool) {
