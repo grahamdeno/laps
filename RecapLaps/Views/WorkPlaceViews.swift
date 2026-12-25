@@ -85,7 +85,7 @@ struct RisksPlace: View {
                 if wide {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 12) {
-                            ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards).frame(width: 270) }
+                            ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards).frame(width: 235) }
                         }
                     }
                 } else {

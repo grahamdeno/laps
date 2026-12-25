@@ -86,7 +86,8 @@ struct TodayTalkView: View {
                     .padding(wide ? 24 : 16)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(MeetingBrief.id(m.title, m.start))
-                if embedded { ownWords("brief", nil, about: m.title).padding(.horizontal, wide ? 24 : 16).padding(.bottom, 16) }
+                if embedded { ownWords("brief", nil, about: m.title).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, wide ? 24 : 16).padding(.bottom, 16) }
             }
             .safeAreaInset(edge: .bottom) { if !embedded { bar(nil, about: m.title) } }
         } else {
