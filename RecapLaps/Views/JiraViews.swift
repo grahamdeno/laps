@@ -240,7 +240,7 @@ struct DeskJiraView: View {
                 let r = b.rollup(i.key)
                 Button { push(.jiraItem(i.key)) } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        HStack { Text(i.summary).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink); Text(i.key).font(Theme.caption).foregroundStyle(Theme.inkSecondary); Spacer() }
+                        HStack { Text(i.summary).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink); i.keyText.font(Theme.caption).foregroundStyle(Theme.inkSecondary); Spacer() }
                         ProgressView(value: Double(r.done), total: Double(max(r.total, 1))).tint(Theme.line)
                         Text("\(r.done) of \(r.total) done").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
@@ -259,7 +259,7 @@ struct DeskJiraView: View {
             Text(title).font(Theme.caption.weight(.bold)).foregroundStyle(warn ? Theme.warning : Theme.inkSecondary)
             FlowButtons {
                 ForEach(keys.prefix(16), id: \.self) { k in
-                    Button(k) { push(.jiraItem(k)) }.buttonStyle(SmallButtonStyle(primary: false))
+                    Button { push(.jiraItem(k)) } label: { store.jira.keyText(k) }.buttonStyle(SmallButtonStyle(primary: false))
                 }
             }
         }
@@ -334,7 +334,8 @@ struct JiraItemView: View {
     }
 
     private func header(_ it: JiraItem, _ b: JiraBook) -> some View {
-        DeskCard(title: "\(it.type.uppercased()) · \(it.key) · \(it.status.uppercased())\(it.sprint.map { " · " + $0.uppercased() } ?? "")") {
+        DeskCard(title: "\(it.type.uppercased()) · \(it.status.uppercased())\(it.sprint.map { " · " + $0.uppercased() } ?? "")",
+                 trailing: AnyView(it.keyText.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink))) {
             Text(it.summary).font(Theme.title()).foregroundStyle(Theme.ink).textSelection(.enabled)
             FlowButtons {
                 Text(it.components.isEmpty ? "No component" : it.components.joined(separator: ", ")).font(Theme.caption.weight(.bold))
@@ -353,7 +354,7 @@ struct JiraItemView: View {
             if !it.links.isEmpty {
                 FlowButtons {
                     ForEach(Array(it.links.enumerated()), id: \.offset) { _, l in
-                        Button("\(l.relation) \(l.key)") { push(.jiraItem(l.key)) }.buttonStyle(SmallButtonStyle(primary: false))
+                        Button { push(.jiraItem(l.key)) } label: { Text("\(l.relation) ") + b.keyText(l.key) }.buttonStyle(SmallButtonStyle(primary: false))
                     }
                 }
             }
@@ -406,7 +407,7 @@ struct JiraItemView: View {
             ForEach(kids) { k in
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Button(k.key) { push(.jiraItem(k.key)) }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                        Button { push(.jiraItem(k.key)) } label: { k.keyText }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                         Text(k.summary).font(Theme.callout).foregroundStyle(Theme.ink)
                         Spacer(minLength: 4)
                         if let c = k.components.first, c != epic.components.first { Text(c).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText) }
@@ -440,7 +441,7 @@ struct JiraItemView: View {
             ForEach(kids) { e in
                 Button { push(.jiraItem(e.key)) } label: {
                     HStack {
-                        Text(e.key).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
+                        e.keyText.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
                         Text(e.summary).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                         Spacer()
                         Text("\(b.children(of: e.key).count) items").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
@@ -526,7 +527,7 @@ struct JiraSendView: View {
                         ForEach(others) { c in
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Button("\(c.key) · \(c.field)") { push(.jiraItem(c.key)) }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
+                                    Button { push(.jiraItem(c.key)) } label: { b.keyText(c.key) + Text(" · \(c.field)") }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
                                     Text(String(c.to.prefix(160))).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                                 }
                                 Spacer()
@@ -703,7 +704,7 @@ struct JiraMeetingCheck: View {
                 let heard = JiraMentions.items(in: meeting, book: store.jira, pageFor: { store.pageName(forJira: $0) })
                 if !heard.isEmpty {
                     ForEach(heard) { h in
-                        (Text(h.item.key + " ").font(Theme.callout.weight(.semibold)).foregroundColor(Theme.accentText)
+                        ((h.item.keyText + Text(" ")).font(Theme.callout.weight(.semibold)).foregroundColor(Theme.accentText)
                             + Text(h.item.summary).font(Theme.callout).foregroundColor(Theme.ink)
                             + Text(h.exact ? "" : " · likely").font(Theme.caption).foregroundColor(Theme.inkSecondary))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -842,7 +843,7 @@ struct JiraMilestonesCard: View {
                 HStack(alignment: .top, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(m.summary).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                        Text([m.key, m.status, m.assignee ?? "No owner"].joined(separator: " · "))
+                        (m.keyText + Text(" · " + [m.status, m.assignee ?? "No owner"].joined(separator: " · ")))
                             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         let ps = JiraMilestones.problems(m, among: all, heard: heard[m.key]).filter {
                             if case .cluster = $0 { return false } else { return true }
@@ -942,7 +943,7 @@ struct JiraRoadmap: View {
                             let committed = c.contains("commit") && !c.contains("uncommit") && !c.contains("not commit")
                             let problem = !JiraMilestones.problems(it, among: all.filter { $0.project == it.project }).isEmpty
                             Button { push(.jiraItem(it.key)) } label: {
-                                Text(it.key).font(Theme.caption2.weight(.bold))
+                                JiraIcon.key(it.key, type: it.type, tinted: !(late || committed)).font(Theme.caption2.weight(.bold))
                                     .foregroundStyle(late || committed ? Theme.onAccent : Theme.accentText)
                                     .padding(.horizontal, 6).padding(.vertical, 3)
                                     .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
@@ -952,7 +953,7 @@ struct JiraRoadmap: View {
                             }
                             .buttonStyle(.plain)
                             .offset(x: min(x, geo.size.width - 70))
-                            .accessibilityLabel("\(it.key), \(it.summary), \(it.targetEnd!.formatted(date: .abbreviated, time: .omitted))\(late ? ", late" : "")")
+                            .accessibilityLabel("\(it.type) \(it.key), \(it.summary), \(it.targetEnd!.formatted(date: .abbreviated, time: .omitted))\(late ? ", late" : "")")
                         }
                     }
                 }

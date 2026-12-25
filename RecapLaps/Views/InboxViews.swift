@@ -518,7 +518,7 @@ struct DeskInboxView: View {
     private func jiraDetail(_ e: Inbox.Entry, _ n: JiraNudge, next: String?) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(n.problem).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.warning)
-            Text("\(n.key) \(n.summary)").font(Theme.title()).foregroundStyle(Theme.ink)
+            (store.jira.keyText(n.key) + Text(" \(n.summary)")).font(Theme.title()).foregroundStyle(Theme.ink)
             Text(n.detail).font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             DeskCard(title: "ASK") { Text(n.question).font(Theme.callout).foregroundStyle(Theme.ink) }
             FlowButtons {

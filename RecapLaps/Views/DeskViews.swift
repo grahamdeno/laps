@@ -58,6 +58,7 @@ struct DeskView: View {
     let record: () -> Void
     let follow: () -> Void
     let settings: () -> Void
+    @AppStorage("todayAsList") private var todayAsList = false
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("deskSection") private var selection = DeskSection.today.rawValue
     @State private var path = NavigationPath()
@@ -263,7 +264,14 @@ struct DeskView: View {
             DeskProjectPage(name: String(selection.dropFirst(Self.projectPrefix.count)), push: push)
         } else {
             switch DeskSection(rawValue: selection) ?? .today {
-            case .today: DeskTodayView(go: go, openProject: openProject, push: push, record: record)
+            case .today:
+                // The conversation first; the list is one tap away and stays if that's what the user likes (0.11).
+                if todayAsList {
+                    DeskTodayView(go: go, openProject: openProject, push: push, record: record, talk: { todayAsList = false })
+                } else {
+                    TodayTalkView(wide: true, listTitle: "See today as a list", showList: { todayAsList = true }, ask: { push(.newDiscussion($0, "all")) })
+                        .deskPageTitle("Today")
+                }
             case .inbox: DeskInboxView(push: push)
             case .actions: ActionItemsView()
             case .projects: DeskProjectsView(open: openProject)
@@ -363,6 +371,7 @@ struct DeskTodayView: View {
     let openProject: (String) -> Void
     let push: (DeskRoute) -> Void
     let record: () -> Void
+    let talk: () -> Void
     @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
@@ -374,6 +383,7 @@ struct DeskTodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 deskTitle("Today", Date().formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                Button("Talk it through instead", action: talk).buttonStyle(SmallButtonStyle(primary: false))
                 if Keychain.readAPIKey() == nil {
                     Label("Add your Claude key in Settings to get briefs, summaries and discussions. Transcription works without it.", systemImage: "key")
                         .font(Theme.callout).foregroundStyle(Theme.ink).glassCard(highlight: Theme.accentText)

@@ -460,3 +460,25 @@ project's open Jira items with their acceptance criteria.
 Data (approved 2026-12-25): with each meeting, who finished what, what's next, what it enables and what blocks it, by person and project;
 on an action, risk or question, the later words linked to it and a line on where it stands; brief times and days in settings. Sent to the AI:
 that project's open actions, risks and questions with each summary. The briefs themselves send nothing.
+
+Added 2026-12-25 (mockups on iPhone and iPad):
+
+8. **Actions by person.** One row of names with counts replaces Mine / Everyone; tap one or several, or the name on any action. The ranking
+   and the chart follow. Work nobody owns has its own name in the row.
+9. **Five places.** Today, Work (actions, questions, risks), Plan, Meetings and People, the same on iPhone, iPad and Mac. A project switch
+   narrows all of them at once. One box finds anything or asks Jonas.
+10. **New action.** As a program manager, I want to write an action myself and ask for it right away, so that it doesn't wait for me to switch
+    apps. Given one line, then the owner, date, project and area are filled in, and Email, Teams or Meeting opens that app with the message ready. I send it;
+    the app never does. It stays under way until it's done.
+11. **Issue types at a glance.** Requirement: wherever a Jira key shows, the mark for its issue type is beside it and is spoken by VoiceOver.
+12. **Today as a conversation (approved 2026-12-25).** As a program manager, I want Jonas to tell me where things stand and raise one thing at a
+    time, so that answering does the work. Given I open Today, then I hear the point of the day, then at most three things, each with what
+    it rests on; my answer makes the change, with Undo; then it stops. I can type or say anything instead, which goes to Ask. The list stays
+    one tap away. Requirement: worked out on the device; only what the records say; the briefs open the same way.
+13. **Going into a meeting (approved 2026-12-25).** As a program manager, I want Today to become about my next meeting when it's close, so that I
+    walk in knowing what to leave with. Given a meeting within 30 minutes, then Today shows its brief and a notice opens it: what to leave
+    with, what to ask and who can answer, what's owed between me and the people coming, its milestones and Jira items, what moved since last
+    time, and who's missing. Record carries the questions in. When it ends, Today starts with what it changed. Requirement: worked out on the
+    device except the first line, one AI call per meeting when the brief opens (approved): title, short names, and what the brief shows.
+
+Data: how an action was asked for, and when.

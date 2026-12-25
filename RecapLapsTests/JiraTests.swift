@@ -352,4 +352,12 @@ final class JiraStoreTests: XCTestCase {
         s.jiraSetEmptyProjects(["X"])
         XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("jira.json")), "not json")
     }
+
+    /// 0.11: a mark for each issue type beside its key; one the team made up gets the plain one.
+    func testEveryIssueTypeHasItsOwnMark() {
+        let known = ["Initiative", "Epic", "Story", "Task", "Sub-task", "Bug", "Milestone"]
+        XCTAssertEqual(Set(known.map(JiraIcon.symbol)).count, known.count)
+        XCTAssertEqual(JiraIcon.symbol(" epic "), JiraIcon.symbol("Epic"))
+        XCTAssertEqual(JiraIcon.symbol("Paperwork"), JiraIcon.symbol(""))
+    }
 }

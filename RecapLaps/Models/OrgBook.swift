@@ -179,7 +179,10 @@ enum NextStep {
 
     /// "Marcus", "Marcus and Owen", "Marcus, Owen and Dana".
     static func names(_ people: [KnowHow.Ask]) -> String {
-        let n = people.map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
+        list(people.map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name })
+    }
+
+    static func list(_ n: [String]) -> String {
         guard n.count > 1, let last = n.last else { return n.first ?? "" }
         return n.dropLast().joined(separator: ", ") + " and " + last
     }

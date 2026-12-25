@@ -10,6 +10,13 @@ enum Demo {
     @MainActor static var openReport = false
     static let heard = "…the login page just loops back, and nobody on the team can get in."
 
+    /// One made-up meeting: 25 minutes away for the brief's picture, otherwise later in the day.
+    static func today(_ now: Date) -> [UpcomingMeeting] {
+        let soon = UserDefaults.standard.bool(forKey: "demoSoon") || screen == "brief"
+        return [UpcomingMeeting(title: "Sprint review · ORION", start: now.addingTimeInterval(soon ? 25 * 60 : 3 * 3600), end: nil, people: 3,
+                                attendees: ["Ravi S.", "Priya Shah", "Marcus Lee"])]
+    }
+
     static func directory() -> URL {
         FileManager.default.temporaryDirectory.appendingPathComponent("RecapLapsDemo", isDirectory: true)
     }

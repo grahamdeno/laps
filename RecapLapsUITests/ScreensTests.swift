@@ -3,7 +3,7 @@ import XCTest
 /// Opens each screen of the app in demo mode (sample meetings, no microphone, no Claude) and saves a screenshot,
 /// in dark and light. Run by .github/workflows/screenshots.yml; uploads nothing outside GitHub.
 final class ScreensTests: XCTestCase {
-    static let screens = ["home", "live", "answer", "questions", "ask", "topic", "meeting", "summary", "settings", "setup", "status", "snapshot", "report", "inbox", "people", "area", "person", "tasks"]
+    static let screens = ["home", "today", "brief", "live", "answer", "questions", "ask", "topic", "meeting", "summary", "settings", "setup", "status", "snapshot", "report", "inbox", "people", "area", "person", "tasks"]
 
     override func setUp() { continueAfterFailure = true }
 
@@ -20,9 +20,9 @@ final class ScreensTests: XCTestCase {
     }
 
     /// The iPad desk, on its side as it's used, and the sidebar put away (0.9.8).
-    private func shootDesk(_ section: String, _ appearance: String, then: ((XCUIApplication) -> Void)? = nil, name: String? = nil) {
+    private func shootDesk(_ section: String, _ appearance: String, then: ((XCUIApplication) -> Void)? = nil, name: String? = nil, soon: Bool = false) {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "-demoScreen", "home", "-appearance", appearance, "-setupDone", "YES", "-deskSection", section]
+        app.launchArguments = ["-demo", "-demoScreen", "home", "-appearance", appearance, "-setupDone", "YES", "-deskSection", section, "-demoSoon", soon ? "YES" : "NO"]
         app.launch()
         sleep(3)
         then?(app)
@@ -44,6 +44,7 @@ final class ScreensTests: XCTestCase {
             shootDesk("inbox", look, then: { app in
                 XCTAssertTrue(app.staticTexts["SAID AROUND THEN"].waitForExistence(timeout: 5), "The words around an action don't show")
             })
+            shootDesk("today", look, name: "brief", soon: true)
             shootDesk("discussions", look)
             shootDesk("discussions", look, then: { app in
                 let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Where does ORION stand?")).firstMatch

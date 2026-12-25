@@ -1,0 +1,249 @@
+import Foundation
+
+/// Today as a conversation (0.11): what Jonas says first, then the few things that need the user, one at a time, each
+/// with what it rests on. Worked out on the device from what's stored; nothing is sent, and nothing is made up.
+enum TodayTalk {
+    /// At most this many before Jonas stops and says so.
+    static let round = 3
+
+    struct Topic: Identifiable, Equatable {
+        enum Kind: Equatable {
+            /// The user's own action.
+            case mine(meetingID: UUID, actionID: UUID)
+            /// Someone else's action that's late.
+            case theirs(meetingID: UUID, actionID: UUID, owner: String)
+            /// An open question that fits a meeting still ahead today.
+            case question(text: String, project: String, meeting: String)
+        }
+        var id: String
+        var kind: Kind
+        /// What it's about, in the records' own words.
+        var subject: String
+        var say: String
+        /// What it rests on.
+        var why: String
+        var source: String
+    }
+
+    /// An open action as the ranking knows it, best first.
+    struct Action: Equatable {
+        var item: ActionItem
+        var meetingID: UUID
+        var meetingTitle: String
+        var meetingDate: Date
+        var due: Date?
+        var reason: String
+    }
+
+    /// A question open on the project of a meeting still ahead today.
+    struct Ahead: Equatable {
+        var title: String
+        var start: Date
+        var project: String
+        var questions: [String]
+    }
+
+    // MARK: What needs the user
+
+    static func topics(actions: [Action], ahead: [Ahead], left: Set<String> = [], now: Date = Date(),
+                       calendar: Calendar = .current) -> [Topic] {
+        func bucket(_ a: Action) -> ActionDue.Bucket { ActionDue.bucket(a.due, now: now, calendar: calendar) }
+        let mine = actions.filter { $0.item.mine == true }
+        var pressing = mine.filter { bucket($0) <= .today }
+        // Nothing due: the first on the user's own list, so there's always one thing to start with.
+        if pressing.isEmpty, let first = mine.first { pressing = [first] }
+        let late = actions.filter { $0.item.mine != true && bucket($0) == .overdue && !owner($0).isEmpty }
+
+        let owed = pressing.map { yours($0, bucket($0)) }
+        var questions: [(soon: Bool, topic: Topic)] = []
+        for m in ahead.filter({ $0.start > now }).sorted(by: { $0.start < $1.start }) {
+            guard let q = m.questions.first(where: { !left.contains(questionID($0, m.project)) }),
+                  !questions.contains(where: { $0.topic.id == questionID(q, m.project) }) else { continue }
+            questions.append((m.start.timeIntervalSince(now) <= 3600, question(q, m)))
+        }
+        // A meeting within the hour can't wait; otherwise what the user owes, then what a later meeting could answer.
+        let all = questions.filter(\.soon).map(\.topic) + owed + questions.filter { !$0.soon }.map(\.topic) + late.map(theirs)
+        return all.filter { !left.contains($0.id) }
+    }
+
+    private static func owner(_ a: Action) -> String { (a.item.owner ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    private static func firstName(_ s: String) -> String { s.split(separator: " ").first.map(String.init) ?? s }
+    static func questionID(_ q: String, _ project: String) -> String { "q-\(MeetingLibrary.key(project))-\(MeetingLibrary.key(q))" }
+    private static func quoted(_ s: String) -> String {
+        "\u{201C}" + s.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")) + "\u{201D}"
+    }
+    private static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+    private static func source(_ a: Action) -> String { "\(a.meetingTitle), \(day(a.meetingDate))" }
+
+    private static func yours(_ a: Action, _ b: ActionDue.Bucket) -> Topic {
+        let when: String
+        switch b {
+        case .overdue: when = "was due \(a.due.map(day) ?? "already")"
+        case .today: when = "is due today"
+        default: when = "is first on your list"
+        }
+        return Topic(id: "a-" + a.item.id.uuidString, kind: .mine(meetingID: a.meetingID, actionID: a.item.id), subject: a.item.text,
+                     say: "\(quoted(a.item.text)) \(when). Is it done?", why: a.reason, source: source(a))
+    }
+
+    private static func theirs(_ a: Action) -> Topic {
+        let who = owner(a)
+        return Topic(id: "a-" + a.item.id.uuidString, kind: .theirs(meetingID: a.meetingID, actionID: a.item.id, owner: who), subject: a.item.text,
+                     say: "\(firstName(who)) has \(quoted(a.item.text)), due \(a.due.map(day) ?? "already"). I haven't heard that it's done. I would ask how it's going.",
+                     why: a.reason, source: source(a))
+    }
+
+    private static func question(_ q: String, _ m: Ahead) -> Topic {
+        let time = m.start.formatted(date: .omitted, time: .shortened)
+        let more = m.questions.count - 1
+        return Topic(id: questionID(q, m.project), kind: .question(text: q, project: m.project, meeting: m.title), subject: q,
+                     say: "\(m.title) is at \(time). I would ask: \(quoted(q))",
+                     why: "Your \(m.project) page can't answer this yet." + (more == 1 ? " 1 more question is open." : more > 1 ? " \(more) more questions are open." : ""),
+                     source: "From your calendar and the \(m.project) page")
+    }
+
+    // MARK: What Jonas says first
+
+    static func greeting(_ now: Date = Date(), calendar: Calendar = .current) -> String {
+        switch calendar.component(.hour, from: now) {
+        case 4..<12: return "Good morning."
+        case 12..<17: return "Good afternoon."
+        default: return "Good evening."
+        }
+    }
+
+    /// The point of the day in two or three sentences: the projects in most trouble or that just moved, then the newest
+    /// decision. `why` gives a project's reason, nil when nothing says why.
+    static func opening(projects: [ProjectStatus], just: String? = nil, why: (ProjectStatus) -> String?, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let since = now.addingTimeInterval(-36 * 3600)
+        func moved(_ p: ProjectStatus) -> Bool { (p.levelChangedAt ?? .distantPast) >= since }
+        func weight(_ p: ProjectStatus) -> Int {
+            let base = p.level == .offTrack ? 2 : p.level == .atRisk ? 1 : 0
+            return base * 2 + (moved(p) ? 1 : 0)
+        }
+        let worth = projects.filter { weight($0) > 0 && $0.level != .unknown }
+            .sorted { weight($0) != weight($1) ? weight($0) > weight($1) : $0.name < $1.name }
+        var lines = [greeting(now, calendar: calendar)]
+        if let just { lines.append(just) }
+        for p in worth.prefix(just == nil ? 2 : 1) {
+            var line = "\(p.name) \(moved(p) ? "is now" : "is still") \(p.level.words.lowercased())"
+            if let r = why(p) { line += ". " + r }
+            lines.append(line + ".")
+        }
+        let decided = projects.flatMap { p in p.items.filter { $0.kind == .decision && !$0.closed && $0.updatedAt >= since }.map { (p.name, $0) } }
+            .max { $0.1.updatedAt < $1.1.updatedAt }
+        if let (name, d) = decided, lines.count < 3 {
+            lines.append("Decided on \(name): \(d.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))).")
+        }
+        if lines.count == 1 { lines.append("Nothing has moved on your projects since yesterday.") }
+        return lines.joined(separator: " ")
+    }
+
+    /// "Orion sync left 2 decisions and 3 actions, 1 of them yours." for a meeting that ended in the last two hours.
+    static func justEnded(_ meetings: [Meeting], now: Date = Date()) -> String? {
+        guard let m = meetings.filter({ m in m.summary != nil && m.endedAt.map { $0 <= now && now.timeIntervalSince($0) < 2 * 3600 } == true })
+            .max(by: { $0.startedAt < $1.startedAt }) else { return nil }
+        let decided = m.record?.decisions.count ?? 0
+        let actions = (m.actions ?? []).filter { !$0.isMaybe && !$0.isDismissed }
+        let mine = actions.filter { $0.mine == true }.count
+        var parts: [String] = []
+        if decided > 0 { parts.append(decided == 1 ? "1 decision" : "\(decided) decisions") }
+        if !actions.isEmpty { parts.append((actions.count == 1 ? "1 action" : "\(actions.count) actions")) }
+        guard !parts.isEmpty else { return "\(m.title) left nothing to do." }
+        let yours = mine == 0 ? "" : actions.count == 1 ? ", yours" : ", \(mine) of them yours"
+        return "\(m.title) left " + parts.joined(separator: " and ") + yours + "."
+    }
+
+    // MARK: Moving something
+
+    /// The next weekday, in words the due date reader understands from any meeting's date: "Monday" and "Dec 28".
+    static func nextWorkday(after now: Date = Date(), calendar: Calendar = .current) -> (name: String, due: String) {
+        var d = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        while calendar.isDateInWeekend(d) { d = calendar.date(byAdding: .day, value: 1, to: d) ?? d.addingTimeInterval(86_400) }
+        let f = DateFormatter()
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "MMM d"
+        let due = f.string(from: d)
+        f.dateFormat = "EEEE"
+        return (f.string(from: d), due)
+    }
+
+    /// What the user typed or said, with what it's about, so an answer like "she has it" makes sense in Ask.
+    static func question(_ said: String, about t: Topic?) -> String {
+        guard let t else { return said }
+        return "About \(quoted(t.subject)): \(said)"
+    }
+}
+
+/// What was settled on Today, and what the user left for another day. The lines last until the app closes; what was left
+/// comes back tomorrow (this device only).
+@MainActor
+final class TodayLog: ObservableObject {
+    static let shared = TodayLog()
+
+    struct Line: Identifiable {
+        let id = UUID()
+        let text: String
+        /// Its place in the app's Undo list, when it changed something.
+        var undo: UUID?
+        /// What was left, when it changed nothing.
+        var leftID: String?
+    }
+
+    @Published private(set) var lines: [Line] = []
+    /// Lines since the last stop, so the user is asked at most `TodayTalk.round` things in a row.
+    @Published private(set) var inRound = 0
+    @Published private var leftOn: [String: String]
+    private static let key = "todayLeft"
+
+    init() { leftOn = (UserDefaults.standard.dictionary(forKey: Self.key) as? [String: String]) ?? [:] }
+
+    static func day(_ now: Date = Date()) -> String {
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: now)
+        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+    }
+
+    func left(_ now: Date = Date()) -> Set<String> {
+        let today = Self.day(now)
+        return Set(leftOn.filter { $0.value == today }.keys)
+    }
+
+    func leave(_ id: String, _ text: String, now: Date = Date()) {
+        let today = Self.day(now)
+        leftOn = leftOn.filter { $0.value == today }
+        leftOn[id] = today
+        UserDefaults.standard.set(leftOn, forKey: Self.key)
+        lines.append(Line(text: text, undo: nil, leftID: id))
+        inRound += 1
+    }
+
+    /// Runs a change and keeps a line for it, only when something really changed.
+    func did(_ text: String, _ change: () -> Void) {
+        let before = UndoCenter.shared.recent.first?.id
+        change()
+        guard let entry = UndoCenter.shared.recent.first?.id, entry != before else { return }
+        let line = Line(text: text, undo: entry, leftID: nil)
+        lines.append(line)
+        inRound += 1
+        UndoCenter.shared.whenUndone(entry) { [weak self] in self?.remove(line.id) }
+    }
+
+    func undo(_ line: Line) {
+        if let e = line.undo { UndoCenter.shared.undo(e); return }
+        if let id = line.leftID {
+            leftOn[id] = nil
+            UserDefaults.standard.set(leftOn, forKey: Self.key)
+        }
+        remove(line.id)
+    }
+
+    func keepGoing() { inRound = 0 }
+
+    private func remove(_ id: UUID) {
+        guard lines.contains(where: { $0.id == id }) else { return }
+        lines.removeAll { $0.id == id }
+        inRound = max(inRound - 1, 0)
+    }
+}

@@ -10,6 +10,8 @@ struct HomeView: View {
     @State private var undoID: UUID?
     @State private var undoTask: Task<Void, Never>?
     @State private var path = NavigationPath()
+    @AppStorage("deskSection") private var deskSection = DeskSection.today.rawValue
+    @AppStorage("todayAsList") private var todayAsList = false
     @AppStorage("setupDone") private var setupDone = false
     @State private var showSetup = false
     @State private var showJoin = false
@@ -50,6 +52,7 @@ struct HomeView: View {
     enum Route: Hashable {
         case meeting(UUID)
         case ask(String)
+        case today
         case actions
         case inbox
         case people
@@ -105,6 +108,11 @@ struct HomeView: View {
             startRequest.title = nil
             session = MeetingSession(store: store, title: title)
         }
+        .onChange(of: startRequest.today, initial: true) { _, open in
+            guard open, session == nil else { return }
+            startRequest.today = false
+            if isPhone { path = NavigationPath([Route.today]) } else { deskSection = DeskSection.today.rawValue; todayAsList = false }
+        }
         .coverOrSheet(isPresented: $showJoin) { CompanionView() }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView {
@@ -121,6 +129,7 @@ struct HomeView: View {
                 case "settings": showSettings = true
                 case "meeting": path.append(Route.meeting(Demo.pastID))
                 case "status", "snapshot": path.append(Route.status("ORION"))
+                case "today", "brief": path.append(Route.today)
                 case "inbox": path.append(Route.inbox)
                 case "people": path.append(Route.people)
                 case "area": path.append(Route.area(Subject.key("Security")))
@@ -174,6 +183,17 @@ struct HomeView: View {
                                 .font(Theme.callout.weight(.medium))
                                 .foregroundStyle(Theme.accentText)
                                 .glassCard(highlight: Theme.accentText)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if query.isEmpty, !store.keptMeetings.isEmpty {
+                        Button { path.append(Route.today) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("TODAY").sectionLabel()
+                                Text(store.todayOpening(now: Date())).font(Theme.callout).foregroundStyle(Theme.ink)
+                                    .lineLimit(3).multilineTextAlignment(.leading)
+                            }
+                            .glassCard()
                         }
                         .buttonStyle(.plain)
                     }
@@ -315,6 +335,9 @@ struct HomeView: View {
                 switch route {
                 case .meeting(let id): MeetingDetailView(meetingID: id)
                 case .ask(let q): AskView(initialQuestion: q)
+                case .today:
+                    TodayTalkView(listTitle: "See all actions", showList: { path.append(Route.actions) }, ask: { path.append(Route.ask($0)) })
+                        .navigationTitle("").inlineTitle()
                 case .actions: ActionItemsView()
                 case .inbox: PhoneInboxView(openArea: { path.append(Route.area($0)) }, openStatus: { path.append(Route.status($0)) })
                 case .people: OrgView(openArea: { path.append(Route.area($0)) }, openPerson: { path.append(Route.person($0)) })
