@@ -382,7 +382,7 @@ Merging anything else to `main` uploads and deploys nothing.
   area, a subject or everything; sent to the AI where they apply (briefs, summaries, action chats, Ask), before what's heard. A summary
   can say a meeting contradicts one (DIFFERS lines, never shown); the user decides, the note never changes by itself.
   **Addresses** come from the last year's invites (30 people at most) or the user; never to the AI, Drive or a log; one is used only when it's
-  clear whose it is. Data: optional `ActionItem.area` (meeting files), `Item.area`, `GapState.differs`, `gapAreas` (projects.json; older files load); new `knowhow.json` (`KnowHow`: notes, contacts, areas, covers), synced and merged like `jira.json`; an unreadable
+  clear whose it is. Data: optional `ActionItem.area` (meeting files), `Item.area`, `GapState.differs`, `gapAreas` (projects.json; older files load; approved 2026-12-25); new `knowhow.json` (`KnowHow`: notes, contacts, areas, covers), synced and merged like `jira.json`; an unreadable
   file is never written over. Drive gets "Jonas · how we work": the rule and what happened kept apart, so a process can be drawn from it.
 - **Moving a risk (0.10):** a risk's menu (ROAM board, risk list, What was said, a change waiting to be confirmed) has Move to
   another project. Its owner, scores, dates and what was said go along, as one Undo (`StatusBook.move`, `moveRisks`). The page
