@@ -8,7 +8,8 @@ enum TeamsLink {
         var c = URLComponents(string: "https://teams.microsoft.com/l/chat/0/0")
         c?.queryItems = [URLQueryItem(name: "users", value: address), URLQueryItem(name: "message", value: message)]
         // A plus sign would arrive as a space.
-        c?.percentEncodedQuery = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        let query = c?.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        c?.percentEncodedQuery = query
         return c?.url
     }
 }
