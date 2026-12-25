@@ -428,3 +428,24 @@ there instead of only filing it.
 
 Next: emails I owe and follow-ups on what others owe; then Jira items. Later: notes started from a decision or a risk; counting who hasn't been
 offered something a note calls for.
+
+## 0.11: actions on the plan (design approved 2026-12-25; built after 0.10; mockups on iPhone and iPad)
+
+As a program manager, I want each action tied to what it depends on and to where it sits on the plan, so that I can see which small
+actions put a date at risk.
+
+1. **Related actions.** Given an action, then I can add one that is needed first or one that comes after. An action that waits can't be
+   in Implement; the one holding it up takes on its importance and due date. One that comes after stays out of sight until it's ready.
+2. **On the plan.** Given an action clearly belongs to a Jira item, then Jonas links it, marked likely until I confirm it, and shows its
+   story, epic, milestone and initiative. The link lives only in Jonas.
+3. **Check against Jira.** Given new actions, when I tap the button, then each is judged one at a time: belongs to an item, new
+   acceptance criteria, a change to an item, a comment, a dependency, new work, already covered, or not for Jira. It shows what was
+   said, the date of my last import, and a warning when the item is in the current sprint. New work goes to the import file and changes to
+   my checklist; the app never changes Jira.
+4. **The plan, with actions on it.** The roadmap shows the actions under each milestone; a milestone says what holds it up.
+5. **Insights.** Worked out on the device, each with its evidence and one next step: a date at risk, one person holding up several dates,
+   a milestone with no work behind it, an action that keeps slipping.
+
+Data (approved with the design): on an action, its related actions, its linked Jira item and whether it was confirmed, the answer to
+the Jira check, and past due dates. Sent to the AI only when Check against Jira is tapped: the actions being checked, the words behind them, and that
+project's open Jira items with their acceptance criteria.
