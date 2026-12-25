@@ -360,10 +360,43 @@ struct DeskColumns<A: View, B: View>: View {
 /// Buttons that wrap onto more lines when there isn't room.
 struct FlowButtons<Content: View>: View {
     @ViewBuilder var content: Content
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { content }.fixedSize(horizontal: true, vertical: false)
-            VStack(alignment: .leading, spacing: 8) { content }
+        if newLayout { WrapRow { content } } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { content }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 8) { content }
+            }
+        }
+    }
+}
+
+/// Buttons side by side, going on to a next line only when they don't fit (0.12.1: they went one under the other).
+struct WrapRow: Layout {
+    var gap: CGFloat = 8
+
+    private func rows(_ width: CGFloat, _ subviews: Subviews) -> (spots: [CGRect], size: CGSize) {
+        var spots: [CGRect] = []
+        var x: CGFloat = 0, y: CGFloat = 0, tall: CGFloat = 0, wide: CGFloat = 0
+        for s in subviews {
+            var size = s.sizeThatFits(.unspecified)
+            if size.width > width { size = s.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
+            if x > 0, x + size.width > width { x = 0; y += tall + gap; tall = 0 }
+            spots.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            wide = max(wide, x + size.width)
+            x += size.width + gap
+            tall = max(tall, size.height)
+        }
+        return (spots, CGSize(width: wide, height: y + tall))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        rows(proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (s, r) in zip(subviews, rows(bounds.width, subviews).spots) {
+            s.place(at: CGPoint(x: bounds.minX + r.minX, y: bounds.minY + r.minY), proposal: ProposedViewSize(r.size))
         }
     }
 }

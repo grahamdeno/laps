@@ -84,6 +84,8 @@ struct SettleView: View {
             .frame(maxWidth: .infinity)
             .id(step?.id ?? "end")
         }
+        // After a meeting there's no bar at the top, so the words must not run under the clock.
+        .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 0).background(Theme.ground) }
         .safeAreaInset(edge: .bottom) { buttons(step, left.count) }
         .task(id: step?.id) {
             guard !settled else { return }
@@ -292,6 +294,7 @@ struct SettleView: View {
 
     private func buttons(_ step: Settle.Step?, _ count: Int) -> some View {
         VStack(spacing: 6) {
+            InlineUndo()
             if let step {
                 Button { right(step) } label: { Text(count > 1 ? "That's right, next" : "That's right").frame(maxWidth: .infinity) }
                     .buttonStyle(PrimaryButtonStyle())

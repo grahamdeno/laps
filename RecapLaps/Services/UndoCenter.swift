@@ -23,6 +23,8 @@ final class UndoCenter: ObservableObject {
     /// The entry the bar is showing, if any.
     @Published private(set) var showing: Entry?
     private var hideTask: Task<Void, Never>?
+    /// Screens showing Undo in their own button bar; the app's bar stays away, so it never covers their buttons (0.12.1).
+    @Published var ownBars = 0
 
     func record(_ label: String, undo: @escaping () -> Void) {
         let e = Entry(label: label, at: Date(), undo: undo)
@@ -65,6 +67,26 @@ final class UndoCenter: ObservableObject {
     }
 }
 
+/// Undo as a line inside a screen's own button bar (0.12.1).
+struct InlineUndo: View {
+    @ObservedObject private var center = UndoCenter.shared
+    var body: some View {
+        Group {
+            if let e = center.showing {
+                HStack(spacing: 12) {
+                    Text(e.label).font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button("Undo") { center.undo(e.id) }
+                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel("Undo: \(e.label)")
+                }
+            }
+        }
+        .onAppear { center.ownBars += 1 }
+        .onDisappear { center.ownBars = max(0, center.ownBars - 1) }
+    }
+}
+
 /// The app with its Undo bar: over the page on iPhone, in its own room under the page on iPad and Mac. The page keeps its place in
 /// the tree either way, so turning an iPad or sharing its screen never restarts what's open.
 struct WithUndoBar<Content: View>: View {
@@ -80,9 +102,9 @@ struct WithUndoBar<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             content
-            if onDesk, center.showing != nil { UndoBar() }
+            if onDesk, center.showing != nil, center.ownBars == 0 { UndoBar() }
         }
-        .overlay(alignment: .bottom) { if !onDesk { UndoBar() } }
+        .overlay(alignment: .bottom) { if !onDesk, center.ownBars == 0 { UndoBar() } }
         .animation(.easeOut(duration: 0.2), value: center.showing?.id)
     }
 }
