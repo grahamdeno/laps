@@ -471,5 +471,9 @@ Added 2026-12-25 (mockups on iPhone and iPad):
     apps. Given one line, then the owner, date, project and area are filled in, and Email, Teams or Meeting opens that app with the message ready. I send it;
     the app never does. It stays under way until it's done.
 11. **Issue types at a glance.** Requirement: wherever a Jira key shows, the mark for its issue type is beside it and is spoken by VoiceOver.
+12. **Today as a conversation (approved 2026-12-25).** As a program manager, I want Jonas to tell me where things stand and raise one thing at a
+    time, so that answering does the work. Given I open Today, then I hear the point of the day, then at most three things, each with what
+    it rests on; my answer makes the change, with Undo; then it stops. I can type or say anything instead, which goes to Ask. The list stays
+    one tap away. Requirement: worked out on the device; only what the records say; the briefs open the same way.
 
 Data: how an action was asked for, and when.

@@ -50,6 +50,7 @@ struct HomeView: View {
     enum Route: Hashable {
         case meeting(UUID)
         case ask(String)
+        case today
         case actions
         case inbox
         case people
@@ -121,6 +122,7 @@ struct HomeView: View {
                 case "settings": showSettings = true
                 case "meeting": path.append(Route.meeting(Demo.pastID))
                 case "status", "snapshot": path.append(Route.status("ORION"))
+                case "today": path.append(Route.today)
                 case "inbox": path.append(Route.inbox)
                 case "people": path.append(Route.people)
                 case "area": path.append(Route.area(Subject.key("Security")))
@@ -174,6 +176,17 @@ struct HomeView: View {
                                 .font(Theme.callout.weight(.medium))
                                 .foregroundStyle(Theme.accentText)
                                 .glassCard(highlight: Theme.accentText)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    if query.isEmpty, !store.keptMeetings.isEmpty {
+                        Button { path.append(Route.today) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("TODAY").sectionLabel()
+                                Text(store.todayOpening(now: Date())).font(Theme.callout).foregroundStyle(Theme.ink)
+                                    .lineLimit(3).multilineTextAlignment(.leading)
+                            }
+                            .glassCard()
                         }
                         .buttonStyle(.plain)
                     }
@@ -315,6 +328,9 @@ struct HomeView: View {
                 switch route {
                 case .meeting(let id): MeetingDetailView(meetingID: id)
                 case .ask(let q): AskView(initialQuestion: q)
+                case .today:
+                    TodayTalkView(listTitle: "See all actions", showList: { path.append(Route.actions) }, ask: { path.append(Route.ask($0)) })
+                        .navigationTitle("").inlineTitle()
                 case .actions: ActionItemsView()
                 case .inbox: PhoneInboxView(openArea: { path.append(Route.area($0)) }, openStatus: { path.append(Route.status($0)) })
                 case .people: OrgView(openArea: { path.append(Route.area($0)) }, openPerson: { path.append(Route.person($0)) })

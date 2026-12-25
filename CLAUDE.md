@@ -389,6 +389,11 @@ Merging anything else to `main` uploads and deploys nothing.
   it leaves remembers it (optional `ProjectStatus.movedAway` in projects.json; older pages load; approved
   2026-12-25) and tells the AI, so a later meeting doesn't put it back. Rebuild from scratch starts over, as for every line. An
   older version that saves the page drops the memory, never the risk.
+- **Today talks (0.11, approved 2026-12-25; in progress on `v0110`):** Today opens as a conversation (`Models/TodayTalk.swift`, `Views/TodayTalkView.swift`;
+  iPhone from Home, iPad and Mac as the Today page, with "See today as a list" kept as chosen): the point of the day from the status pages, then at most three things,
+  one at a time (what the user owes, a question for a meeting ahead, someone's late action), each with what it rests on. Tapping an answer makes the change
+  on the device with Undo; "Help me with it" and "Draft it" open the action's chat, and typed or spoken words open Ask, both AI calls. "Not today" lasts until
+  tomorrow (this device, `todayLeft`). No stored data changed. Every Jira key shows its issue type's mark (`Views/JiraKey.swift`; the type is spoken).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

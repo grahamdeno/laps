@@ -3,7 +3,7 @@ import XCTest
 /// Opens each screen of the app in demo mode (sample meetings, no microphone, no Claude) and saves a screenshot,
 /// in dark and light. Run by .github/workflows/screenshots.yml; uploads nothing outside GitHub.
 final class ScreensTests: XCTestCase {
-    static let screens = ["home", "live", "answer", "questions", "ask", "topic", "meeting", "summary", "settings", "setup", "status", "snapshot", "report", "inbox", "people", "area", "person", "tasks"]
+    static let screens = ["home", "today", "live", "answer", "questions", "ask", "topic", "meeting", "summary", "settings", "setup", "status", "snapshot", "report", "inbox", "people", "area", "person", "tasks"]
 
     override func setUp() { continueAfterFailure = true }
 
