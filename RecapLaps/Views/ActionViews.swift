@@ -71,6 +71,8 @@ struct ActionRow: View {
     @ObservedObject private var pendingDone = PendingDone.shared
     @State private var editing = false
     @State private var chatting = false
+    @State private var noting = false
+    @State private var scheduling = false
 
     /// Shown as done: done, or checked in the last 4 seconds.
     private var showsDone: Bool { item.done || pendingDone.isPending(item.id) }
@@ -112,6 +114,7 @@ struct ActionRow: View {
                         .accessibilityLabel("Why: \(reason)")
                 }
                 if let p = item.project { Text("Project: \(p)").font(Theme.caption).foregroundStyle(Theme.accentText) }
+                ForEach(store.notes(on: item.id)) { NoteRow(note: $0) }
                 if showSource { Text(meeting.title.uppercased()).sectionLabel() }
             }
             Spacer(minLength: 0)
@@ -127,6 +130,8 @@ struct ActionRow: View {
         .accessibilityAction(named: "Not an action") { dismiss("discussion") }
         .accessibilityAction(named: "Edit") { editing = true }
         .accessibilityAction(named: "Ask about this") { chatting = true }
+        .accessibilityAction(named: "Add a note") { noting = true }
+        .accessibilityAction(named: "Schedule a meeting") { scheduling = true }
         .accessibilityActions {
             if let moves {
                 Button("Move to the top") { moves.top() }
@@ -135,6 +140,8 @@ struct ActionRow: View {
             }
         }
         .sheet(isPresented: $editing) { ActionEditSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $noting) { NoteSheet(action: item, meetingID: meeting.id, moves: isMaybe).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $scheduling) { ScheduleSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $chatting) {
             ActionChatView(actionID: item.id, meetingID: meeting.id,
                            existing: store.discussions.first { $0.actionID == item.id })
@@ -196,6 +203,8 @@ struct ActionRow: View {
             }
         } label: { Label(item.project.map { "Project: \($0)" } ?? "Move to a project", systemImage: "folder") }
         Button { chatting = true } label: { Label("Ask about this", systemImage: "bubble.left.and.text.bubble.right") }
+        Button { noting = true } label: { Label("Add a note", systemImage: "note.text.badge.plus") }
+        Button { scheduling = true } label: { Label("Schedule a meeting", systemImage: "calendar.badge.plus") }
         Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
         if let moves {
             Divider()

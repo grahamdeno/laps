@@ -21,3 +21,4 @@
 | 2026-12-24 | 0.9.9 a project's changes, what matters first; Undo bar; one Drive folder name | Opus | Independent review, 2026-12-24: 8 findings, all fixed; re-check: ship after 1 on joining lines, fixed | CI | |
 | 2026-12-25 | 0.9.8 the wave redrawn to match the icon, shaded with Metal | Opus | Self-check only: shader run off device, size and jump checks; no independent review | CI | |
 | 2026-12-25 | 0.9.9 PICK chart split by payoff, then by effort within each half; Kill/Keep | Opus | No independent review | CI | |
+| 2026-12-25 | 0.10 next steps, scheduling, addresses, topics, standing notes, iPhone Inbox | Opus | Not yet reviewed | CI | |

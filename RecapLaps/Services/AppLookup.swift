@@ -44,7 +44,9 @@ enum AppLookup {
          {"name": "search_discussions", "description": "Find earlier discussions and action chats by words.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "lookup_terms", "description": "Glossary meanings and people's roles matching a word.",
-          "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}
+          "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+         {"name": "how_we_work", "description": "The reader's standing notes on how they do things, and who usually handles a topic. Look here before advising how something should be done or who to ask. Leave query empty for everything.",
+          "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}}}
         ]
         """
         return (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]) ?? []
@@ -60,6 +62,8 @@ enum AppLookup {
         if case .project(let p) = scope { system += ". Keep to \(p) unless the question asks wider." }
         let name = AppSettings.userName
         if !name.isEmpty { system += "\nTHE READER: \(name)." }
+        let notes = store.standingText(about: question)
+        if !notes.isEmpty { system += "\n" + notes }
         system += "\nTODAY: \(f.string(from: Date()))"
         system += "\nRECENT MEETINGS IN SCOPE:\n" + inScope.sorted { $0.startedAt > $1.startedAt }.prefix(25)
             .map { "\($0.id.uuidString) · \(f.string(from: $0.startedAt)) · \($0.title)" }.joined(separator: "\n")
@@ -157,6 +161,18 @@ enum AppLookup {
             return cap(hits.map { d in
                 "\(d.title) (\(f.string(from: d.createdAt))):\n" + d.turns.suffix(4).map { "Q: \($0.question)\nA: \($0.answer ?? "")" }.joined(separator: "\n")
             }.joined(separator: "\n\n").ifBlank("No discussions match."))
+        case "how_we_work":
+            let q = s("query")
+            let book = store.topicBook
+            let topics = q.isEmpty ? book.topics : book.topics.filter { TopicBook.names($0.name, in: q) || TopicBook.names(q, in: $0.name) }
+            let notes = q.isEmpty ? store.knowHow.notes.filter { $0.scope != .action } : store.knowHow.notes(about: q + " " + topics.map(\.name).joined(separator: " . "))
+            let who = topics.filter { !$0.handlers.isEmpty }.prefix(30).map { t -> String in
+                let names = t.handlers.prefix(4).map { h -> String in
+                    "\(TeamName.short(h.name)) (\(h.confirmed == true ? "confirmed" : "a pattern, not confirmed"))"
+                }
+                return "\(t.name): " + names.joined(separator: ", ")
+            }
+            return cap(KnowHow.text(notes) + (who.isEmpty ? "" : "WHO USUALLY HANDLES IT:\n" + who.joined(separator: "\n"))).ifBlank("Nothing written down about that yet.")
         case "lookup_terms":
             let q = s("query").lowercased()
             let terms = store.glossary.filter { $0.term.lowercased().contains(q) || $0.meaning.lowercased().contains(q) }.prefix(10)

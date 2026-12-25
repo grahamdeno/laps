@@ -51,6 +51,9 @@ struct HomeView: View {
         case meeting(UUID)
         case ask(String)
         case actions
+        case inbox
+        case topics
+        case topic(String)
         case archived
         case deleted
         case shelf(String, String)
@@ -167,6 +170,17 @@ struct HomeView: View {
                         }
                         .buttonStyle(.plain)
                     }
+                    if query.isEmpty, !store.inbox.isEmpty {
+                        let need = Inbox.needYou(store.inbox)
+                        Button { path.append(Route.inbox) } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("INBOX").sectionLabel()
+                                Text(need == 0 ? "Nothing needs you now" : Inbox.needWords(need)).font(Theme.callout).foregroundStyle(Theme.ink)
+                            }
+                            .glassCard()
+                        }
+                        .buttonStyle(.plain)
+                    }
                     if query.isEmpty && !openActions.isEmpty {
                         Button { path.append(Route.actions) } label: {
                             VStack(alignment: .leading, spacing: 4) {
@@ -275,6 +289,8 @@ struct HomeView: View {
                     Menu {
                         Button { showJoin = true } label: { Label("Follow a meeting on another device", systemImage: "ipad.and.iphone") }
                         Button { path.append(Route.actions) } label: { Label("Action items", systemImage: "checklist") }
+                        Button { path.append(Route.inbox) } label: { Label("Inbox", systemImage: "tray.and.arrow.down") }
+                        Button { path.append(Route.topics) } label: { Label("Topics", systemImage: "person.2.wave.2") }
                         Button { path.append(Route.discussions) } label: { Label("Discussions", systemImage: "bubble.left.and.bubble.right") }
                         Button { path.append(Route.archived) } label: { Label("Archived", systemImage: "archivebox") }
                         Button { path.append(Route.deleted) } label: { Label("Recently Deleted", systemImage: "trash") }
@@ -292,6 +308,9 @@ struct HomeView: View {
                 case .meeting(let id): MeetingDetailView(meetingID: id)
                 case .ask(let q): AskView(initialQuestion: q)
                 case .actions: ActionItemsView()
+                case .inbox: PhoneInboxView(openTopic: { path.append(Route.topic($0)) }, openStatus: { path.append(Route.status($0)) })
+                case .topics: TopicsView(open: { path.append(Route.topic($0)) })
+                case .topic(let name): TopicView(name: name)
                 case .archived: MeetingListView(kind: .archived)
                 case .deleted: MeetingListView(kind: .deleted)
                 case .shelf(let k, let name):

@@ -792,8 +792,11 @@ final class MeetingSession: ObservableObject {
     /// project text and still-open list the brief builders read (BriefPrompt.live).
     func contextPast() -> [Meeting] {
         let p = focusProject
+        // The user's standing notes that fit the title, the topics so far and what was just said (0.10).
+        let lately = [meeting.title, MeetingTopics.topicsSoFar(meeting).joined(separator: " . ")] + meeting.laps.suffix(6).map(\.transcript)
+        let standing = store.standingText(about: lately.joined(separator: " . "), projects: p.map { [$0] } ?? [])
         BriefPrompt.live[meeting.id] = BriefPrompt.LiveContext(
-            focus: MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff),
+            focus: MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff) + standing,
             stillOpen: Array(stillOpen.filter { $0.kind == .question }.map(\.text).prefix(12)),
             changeable: contextOff.contains(.actions) ? "" : MeetingFocus.changeable(focusActions.filter { $0.meeting.id != meeting.id }))
         return MeetingFocus.past(for: meeting, project: p, all: store.meetings, limit: AppSettings.pastMeetingCount,
@@ -961,11 +964,14 @@ enum Summarizer {
 
     @MainActor
     static func summarize(meetingID: UUID, store: MeetingStore, foldStatus: Bool = true) async -> String? {
-        guard let meeting = store.meeting(meetingID),
-              let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
+        guard let meeting = store.meeting(meetingID) else { return nil }
+        let notes = Array(store.knowHow.notes(about: meeting.title + " " + meeting.laps.map(\.transcript).joined(separator: " "),
+                                              projects: (meeting.project.map { [$0] } ?? []) + MeetingLibrary.projects(of: meeting)).prefix(40))
+        let standing = notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule
+        guard let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
                                                 knownProjects: Self.knownProjects(store, except: meetingID),
                                                 chosenProject: meeting.project,
-                                                positions: Self.positions(for: meeting, store: store))
+                                                positions: Self.positions(for: meeting, store: store) + standing)
         else { return nil }
         guard let client = ClaudeClient.current(deep: true) else { return ClaudeError.noKey.userMessage }
         do {
@@ -979,7 +985,8 @@ enum Summarizer {
                 roomier.maxTokens *= 2
                 reply = try await ClaudeClient(apiKey: fallback.apiKey, model: BriefModel.standard.rawValue).send(roomier)
             }
-            let parsed = BriefParser.parseSummary(reply)
+            let read = KnowHow.takeDiffers(reply)
+            let parsed = BriefParser.parseSummary(read.reply)
             // Re-read: briefs may have landed while the summary was being written.
             guard var latest = store.meeting(meetingID) else { return nil }
             // Keep the summary being replaced, so a rewrite can be undone (0.8.3).
@@ -1015,6 +1022,7 @@ enum Summarizer {
             }
             latest.record = parsed.record
             store.save(latest)
+            if !notes.isEmpty { store.recordDiffers(read.found, among: notes, meeting: latest) }
             if let replaced {
                 UndoCenter.shared.record("Wrote the summary of \(latest.title) again") { [store] in
                     store.restoreSummary(meetingID: meetingID, version: replaced.id)

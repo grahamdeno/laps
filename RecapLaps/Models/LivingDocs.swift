@@ -35,11 +35,16 @@ enum LivingDocs {
     static func projectID(_ name: String) -> String { projectPrefix + LivingDoc.fingerprint(ProjectStatus.key(name)) }
 
     static let teamID = "team"
+    static let howID = "how"
 
     /// What's open now goes first: it matters most if time runs out.
     static func all(projects: [ProjectStatus], meetings: [Meeting], people: [Person], glossary: [GlossaryTerm],
-                    examples: [String] = ActionLearning.examples, signals: (ProjectStatus) -> [String] = { _ in [] }) -> [LivingDoc] {
-        [openNow(projects: projects, meetings: meetings, examples: examples), team(people: people, glossary: glossary)]
+                    examples: [String] = ActionLearning.examples, signals: (ProjectStatus) -> [String] = { _ in [] },
+                    knowHow: KnowHow = KnowHow(), topics: [TopicBook.Topic] = []) -> [LivingDoc] {
+        let how = howWeWork(knowHow, topics: topics, meetings: meetings)
+        var shared = [openNow(projects: projects, meetings: meetings, examples: examples), team(people: people, glossary: glossary)]
+        if let how { shared.append(how) }
+        return shared
             + projects.map { project($0, meetings: meetings, examples: examples, signals: signals($0)) }
     }
 
@@ -130,6 +135,44 @@ enum LivingDocs {
         let body = list("People", names.map { $0.role.isEmpty ? $0.name : "\($0.name): \($0.role)" })
             + list("What the team's words mean", terms.map { "\($0.term): \($0.meaning)" + ($0.isConfirmed ? "" : " (the AI's understanding, not confirmed)") })
         return LivingDoc(id: teamID, name: "Jonas · team reference", body: body)
+    }
+
+    /// How the team works, topic by topic (0.10): what the reader wrote down, who handles it, and what happened, in order.
+    /// Written so a process can be drawn from it: the rule and what people did are kept apart. No addresses.
+    static func howWeWork(_ k: KnowHow, topics: [TopicBook.Topic], meetings: [Meeting]) -> LivingDoc? {
+        let notes = k.notes.filter { $0.scope != .action }
+        let shown = topics.filter { t in !t.handlers.isEmpty || notes.contains { $0.scope == .topic && TopicBook.key($0.about ?? "") == t.id } }
+        guard !notes.isEmpty || !shown.isEmpty else { return nil }
+        func dated(_ n: StandingNote) -> String { "\(n.text) (written \(day(n.updatedAt)))" }
+        var body = p("\u{201C}How it should go\u{201D} is what the reader wrote down. \u{201C}What happened\u{201D} is what meetings recorded, oldest first. Where they differ, say so; don't mix them.")
+        body += list("For everything", notes.filter { $0.scope == .everything }.map(dated))
+        for (name, own) in Dictionary(grouping: notes.filter { $0.scope == .project }, by: { $0.about ?? "" }).sorted(by: { $0.key < $1.key }) {
+            body += list("Project: \(name)", own.map(dated))
+        }
+        let kept = meetings.filter { !$0.isDeleted }.sorted { $0.startedAt < $1.startedAt }
+        for t in shown.prefix(25) {
+            body += h("Topic: \(t.name)")
+            body += part("How it should go", notes.filter { $0.scope == .topic && TopicBook.key($0.about ?? "") == t.id }.map(dated))
+            body += part("Who handles it", t.handlers.map { x -> String in
+                let sure = x.confirmed == true ? "confirmed" : "a pattern, not confirmed"
+                return "\(x.name): \(x.why(of: t.meetings.count)) (\(sure))"
+            })
+            var happened: [String] = []
+            for m in kept {
+                for d in m.record?.decisions ?? [] where TopicBook.names(t.name, in: d) { happened.append("\(day(m.startedAt)): decided: \(d) [\(m.title)]") }
+                for a in m.actions ?? [] where !a.isDismissed && !a.isMaybe && TopicBook.names(t.name, in: a.text) {
+                    let who: String = a.mine == true ? "The reader" : (owner(a) ?? "Nobody named")
+                    let state = a.done ? "done" : "open"
+                    happened.append("\(day(m.startedAt)): \(who): \(a.text) (\(state)) [\(m.title)]")
+                }
+            }
+            body += part("What happened", Array(happened.suffix(40)))
+        }
+        return LivingDoc(id: howID, name: "Jonas · how we work", body: body)
+    }
+
+    private static func part(_ title: String, _ items: [String]) -> String {
+        items.isEmpty ? "" : "<h3>\(MeetingDoc.esc(title))</h3><ul>" + items.map { "<li>\(MeetingDoc.esc($0))</li>" }.joined() + "</ul>"
     }
 
     // MARK: Pieces

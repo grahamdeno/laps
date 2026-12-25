@@ -404,3 +404,22 @@ that Claude doesn't work from what a meeting said weeks ago.
 Known limit: if the only project left is removed, its document isn't marked.
 
 Out of scope: reading Drive back, Jira items, changing anything in Jonas from Claude.
+
+## 0.10: from heard to done, and how we work (approved 2026-12-25)
+
+As a program manager, I want each Inbox item to offer its most likely next step, already prepared, so that I can finish it
+there instead of only filing it.
+
+1. **Schedule it.** Given an action that needs a meeting, then I'm asked only for length and by when, and an email to me has the
+   title, reason, agenda, who and their addresses. I pick the time and send the invite.
+2. **Addresses.** Requirement: filled in from my own calendar invites; never sent to the AI or Drive; one is used only when it's clear whose it is.
+3. **Under way.** Given I handed something off, then it stays in sight until it's done; a meeting is done when it's on my calendar.
+4. **Who handles a topic.** Given an action nobody took, or a meeting today without the person who handles its topic, then I'm
+   told who, with the evidence. Being invited never counts. My yes or no wins.
+5. **How we do it.** As a program manager, I want to attach a note to an action and say where it applies, so that advice follows
+   how we work. Given a meeting contradicts a note, then I'm shown both and decide.
+6. **How we work, in Drive.** One document by topic: the rule, who handles it and what happened, in order, so processes can be mapped.
+7. **An Inbox on iPhone**, with the same sections.
+
+Next: emails I owe and follow-ups on what others owe; then Jira items. Later: notes started from a decision or a risk; counting who hasn't been
+offered something a note calls for.
