@@ -49,6 +49,9 @@ jobs:
           if [ -z "$XC" ]; then echo "Xcode 26 is not installed on this runner image"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
+      # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
+      - name: Metal compiler
+        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
       - name: Install XcodeGen and generate project
         run: |
           brew install xcodegen
@@ -156,6 +159,9 @@ jobs:
           if [ -z "$XC" ]; then echo "Xcode 26 is not installed on this runner image"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
+      # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
+      - name: Metal compiler
+        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
       - name: Install XcodeGen and generate project
         run: |
           brew install xcodegen

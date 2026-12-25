@@ -38,7 +38,7 @@ struct DiscussionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if discussion.turns.isEmpty && !working {
-                        if voice.phase == .idle { JonasWave().frame(height: 150) }
+                        if voice.phase == .idle { JonasWave().frame(height: 200) }
                         Text("Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
