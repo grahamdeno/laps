@@ -470,5 +470,6 @@ Added 2026-12-25 (mockups on iPhone and iPad):
 10. **New action.** As a program manager, I want to write an action myself and ask for it right away, so that it doesn't wait for me to switch
     apps. Given one line, then the owner, date, project and area are filled in, and Email, Teams or Meeting opens that app with the message ready. I send it;
     the app never does. It stays under way until it's done.
+11. **Issue types at a glance.** Requirement: wherever a Jira key shows, the mark for its issue type is beside it and is spoken by VoiceOver.
 
 Data: how an action was asked for, and when.

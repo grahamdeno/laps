@@ -546,7 +546,7 @@ struct MilestoneTimeline: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 if let l = link {
-                    Text("\(l.item.key) · \(l.item.status)\(l.suggested ? " · suggested" : "")")
+                    (l.item.keyText + Text(" · \(l.item.status)\(l.suggested ? " · suggested" : "")"))
                         .font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
                         .padding(.horizontal, 7).padding(.vertical, 2)
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
@@ -559,7 +559,9 @@ struct MilestoneTimeline: View {
                 }
                 Menu {
                     ForEach(candidates.sorted { ($0.targetEnd ?? .distantFuture) < ($1.targetEnd ?? .distantFuture) }.prefix(40)) { j in
-                        Button("\(j.key) · \(j.summary)") { store.linkMilestone(r.item.id, to: j.key, in: status.name) }
+                        Button { store.linkMilestone(r.item.id, to: j.key, in: status.name) } label: {
+                            Label("\(j.key) · \(j.summary)", systemImage: JiraIcon.symbol(j.type))
+                        }
                     }
                     Divider()
                     Button("Not in Jira") { store.linkMilestone(r.item.id, to: "", in: status.name) }
@@ -626,7 +628,7 @@ struct MilestoneTimeline: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(j.summary).font(Theme.subheadline).foregroundStyle(Theme.ink)
-                        Text("\(j.key) · \(j.status)\(j.assignee.map { " · \($0)" } ?? " · No owner")").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        (j.keyText + Text(" · \(j.status)\(j.assignee.map { " · \($0)" } ?? " · No owner")")).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
                     Spacer(minLength: 0)
                     let late = (j.targetEnd ?? .distantFuture) < Date()

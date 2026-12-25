@@ -74,7 +74,7 @@ struct PhoneInboxView: View {
             .buttonStyle(.plain)
         case .jira(let n):
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(n.key) \(n.summary)").font(Theme.callout).foregroundStyle(Theme.ink)
+                (store.jira.keyText(n.key) + Text(" \(n.summary)")).font(Theme.callout).foregroundStyle(Theme.ink)
                 Text(n.problem).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 Button("Not now") { store.jiraSnooze(n.id) }.font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
             }
