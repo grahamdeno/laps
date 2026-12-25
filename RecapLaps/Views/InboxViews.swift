@@ -320,7 +320,7 @@ struct DeskInboxView: View {
                                 .font(Theme.caption).foregroundStyle(Theme.warning)
                         }
                         HStack(spacing: 8) {
-                            Button(one ? "Looks right  ⏎" : "Looks right") { answer(name, p, confirm: true, last: changes.count == 1, next: next) }
+                            Button(one && all == 1 ? "Looks right  ⏎" : "Looks right") { answer(name, p, confirm: true, last: changes.count == 1, next: next) }
                                 .buttonStyle(SmallButtonStyle(primary: false))
                                 .accessibilityLabel("Looks right: \(p.text)")
                             Button(one ? "Not right  X" : "Not right") { answer(name, p, confirm: false, last: changes.count == 1, next: next) }

@@ -123,6 +123,8 @@ extension View {
     }
 }
 
+/// The one main action on a screen.
+/// A text button beside a primary one: raised fill, ink text, a hairline edge (0.8.4).
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
