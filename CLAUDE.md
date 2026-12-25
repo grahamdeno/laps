@@ -349,6 +349,12 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   `Entry.project`), every Maybe by meeting (always in sight until the product owner decides, 2026-12-31), then folded with
   counts: Nobody named, Other people's actions, Jira dates. The badge is `Inbox.needYou`. "Looks right: all" confirms only
   what was on screen and never the AI's status over the user's own. No stored data changed.
+- **Documents kept current in Drive (0.9.9, approved 2026-12-24):** with Drive connected the app also keeps one Doc per
+  project, "Jonas · open now" and "Jonas · team reference" (people list, glossary) current (`Models/LivingDocs.swift`, words
+  only; `GoogleDrive.saveCurrent`), so Claude's Drive connector knows what's true now. Saved 20 seconds after a change, when
+  the app is put away, and once a day; only changed words are saved (fingerprints per device, UserDefaults). Never while
+  pages or meetings haven't loaded. A merged or deleted project's Doc is marked no longer used, never deleted. Write
+  only: no Doc is ever read back. No Jira items; a status reason may count late ones. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

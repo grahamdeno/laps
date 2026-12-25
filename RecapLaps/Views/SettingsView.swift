@@ -150,7 +150,7 @@ struct DriveSettings: View {
     var body: some View {
         DetailPage(title: "Your meetings in Claude") {
             Section {
-                Text("Jonas saves each meeting as a Google Doc in a Jonas folder in your Google Drive (or the Laps or Recap Laps folder you already have). Discussions and chats about an action are saved too: on the meeting's Doc, or in one Jonas discussions Doc. Then, in the Claude app, turn on the Google Drive connector, and Claude can look up your meetings in any chat, on any device. Nothing starts a chat by itself.")
+                Text("Jonas saves each meeting as a Google Doc in a Jonas folder in your Google Drive (or the Laps or Recap Laps folder you already have). It also keeps one Doc per project, a list of everything open now and your people and glossary, and updates them as things change. Discussions and chats about an action are saved too. Then, in the Claude app, turn on the Google Drive connector, and Claude can look up your meetings in any chat, on any device. Nothing starts a chat by itself.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             }
             if !GoogleDrive.isConfigured {
@@ -164,19 +164,23 @@ struct DriveSettings: View {
                 }
             } else {
                 Section {
-                    Toggle("Save meetings to Google Drive", isOn: $on)
-                        .onChange(of: on) { _, v in GoogleDrive.isOn = v }
+                    Toggle("Save to Google Drive", isOn: $on)
+                        .onChange(of: on) { _, v in
+                            GoogleDrive.isOn = v
+                            if v { Task { await drive.saveCurrent(store) } }
+                        }
                     Toggle("Include full transcripts", isOn: $transcripts)
                         .onChange(of: transcripts) { _, v in GoogleDrive.includeTranscripts = v }
                 } footer: {
-                    Text("Each Doc holds the summary, decisions, actions with owners, open questions, risks, projects, who was invited and new terms. Full transcripts are included so Claude can quote what was said; turn them off to keep the Docs short.")
+                    Text("Project Docs hold the status and why, your position, milestones, risks with owners and scores, decisions, open actions and what isn't known yet. Each meeting's Doc holds the summary, decisions, actions with owners, open questions, risks, projects, who was invited and new terms. Full transcripts are included so Claude can quote what was said; turn them off to keep the Docs short.")
                 }
                 Section {
-                    Button(savingPast ? "Saving…" : "Save past meetings") {
+                    Button(savingPast ? "Saving…" : "Save everything now") {
                         savingPast = true
                         Task {
                             savedCount = await drive.saveAll(store.keptMeetings, glossary: store.glossary, discussions: store.discussions)
-                        drive.saveDiscussionsIfOn(store)
+                            drive.saveDiscussionsIfOn(store)
+                            await drive.saveCurrent(store)
                             savingPast = false
                         }
                     }
@@ -203,6 +207,7 @@ struct DriveSettings: View {
                                                           preferredBrowserSession: .shared)
             await drive.finishSignIn(callback: callback)
             on = GoogleDrive.isOn
+            await drive.saveCurrent(store)
         } catch {
             // The user closed the sign-in sheet: nothing to report.
         }
@@ -449,6 +454,7 @@ struct PrivacyNote: View {
                 Text("After a summary, the status update also gets how many of that project's Jira items are late and not started (a count, no keys), your answers to its open questions, and your reason for a status you set.")
                 Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, From the calendar invite. A name you tap as who's talking goes the same way.")
                 Text("When a meeting has a project, briefs also send that project's status page, open actions, what's still open and matching Jira items. You can leave any of them out from the line under the meeting's title.")
+                Text("With Google Drive connected, these are saved to your own Drive and kept current: your meetings with everyone invited, discussions, project pages with your position, risks, decisions and open actions, your people list and your glossary. Transcripts are included unless you turn them off. Jonas can see only the files it made there.")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")
                 Text("With sync on, meetings, your glossary, people list and project status pages are also kept in your own private iCloud, which only you can see.")
                 Text("Your Claude key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")

@@ -359,3 +359,19 @@ Out of scope: always listening, talking during a meeting, confirming a change by
     "Looks right: all" never replaces a status I set myself. An action shows what was said around it when it can be found.
 
 Open: whether Maybe ideas should fold away too. The product owner is trying them for a week (decide 2026-12-31).
+
+## 0.9.9: Claude knows what the app knows (approved 2026-12-24)
+
+As a program manager who uses Claude for work that follows from my meetings, I want my Drive to hold what's true now, so
+that Claude doesn't work from what a meeting said weeks ago.
+
+1. **A document per project.** Given Drive is connected, then each project has one: status and why, my position,
+   milestones, open risks with owner and score, decisions, open actions, what isn't known yet and what finished.
+2. **Open now.** My actions, other people's, those with nobody named, questions still to ask and Maybe ideas. A finished
+   or dismissed action is never on it.
+3. **Team reference.** The people list and the glossary; terms nobody confirmed say so.
+4. **Kept current.** Requirement: updated soon after a change on any device and when the app is put away; saved only when
+   the words change, and once a day. A project merged or removed has its document marked no longer used, never deleted.
+5. **Nothing emptied by mistake.** Requirement: while project pages or meetings haven't loaded, nothing is saved.
+
+Out of scope: reading Drive back, Jira items, changing anything in Jonas from Claude.

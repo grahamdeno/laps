@@ -1,8 +1,13 @@
-import Foundation
+import Combine
 import CryptoKit
+import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
-/// Saves each meeting as a Google Doc in a "Jonas" folder of the user's own Google Drive, so Claude's Google
-/// Drive connector can find meetings from any device. Ingest only: nothing here starts a chat or talks to Claude.
+/// Saves each meeting as a Google Doc in a "Jonas" folder of the user's own Google Drive, and keeps a few documents
+/// current there (`LivingDocs`: one per project, open now, team reference), so Claude's Google Drive connector can find
+/// them from any device. Saves only: nothing here starts a chat, talks to Claude or reads a document back.
 /// Uses the narrowest Drive permission (drive.file): the app sees only files it created.
 /// The only other file allowed to use the network (privacy guard rule 2), and the only one allowed Google's hosts.
 @MainActor
@@ -50,6 +55,11 @@ final class GoogleDrive: ObservableObject {
     private var accessToken: String?
     private var accessExpires = Date.distantPast
     private var folderID: String?
+    /// One search for the folder at a time, so two saves at once never make two folders.
+    private var folderSearch: Task<String, Error>?
+    private var watching: AnyCancellable?
+    private var keeping = false
+    private var keepAgain = false
     private var verifier = ""
 
     // MARK: Sign-in (PKCE, no client secret)
@@ -100,6 +110,8 @@ final class GoogleDrive: ObservableObject {
         folderID = nil
         connected = false
         Self.isOn = false
+        UserDefaults.standard.removeObject(forKey: Self.livingKey)   // another account starts fresh
+        UserDefaults.standard.removeObject(forKey: Self.livingCheckKey)
     }
 
     // MARK: Saving meetings
@@ -177,6 +189,102 @@ final class GoogleDrive: ObservableObject {
         return n
     }
 
+    // MARK: Documents kept current (0.9.9)
+
+    private static let livingKey = "driveLivingDocs"
+    private static let livingCheckKey = "driveLivingDocsCheckedAt"
+
+    /// Keeps the project, open now and team documents current: 20 seconds after the last change on this device or from
+    /// another one, and when the app is put away. Started once, after iCloud has answered at launch.
+    func keepCurrent(_ store: MeetingStore) {
+        guard watching == nil else { return }
+        watching = store.objectWillChange
+            .debounce(for: .seconds(20), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak store] _ in
+                Task { @MainActor in
+                    guard let self, let store else { return }
+                    await self.saveCurrent(store)
+                }
+            }
+        Task { await saveCurrent(store) }
+    }
+
+    /// As the app is put away: a change made a moment ago still gets saved.
+    func saveBeforeLeaving(_ store: MeetingStore) {
+        guard Self.isOn, connected, watching != nil else { return }
+        #if os(iOS)
+        guard leaving == .invalid else { return }
+        leaving = UIApplication.shared.beginBackgroundTask { [weak self] in
+            Task { @MainActor in self?.doneLeaving() }
+        }
+        Task {
+            await saveCurrent(store)
+            doneLeaving()
+        }
+        #else
+        Task { await saveCurrent(store) }
+        #endif
+    }
+
+    #if os(iOS)
+    private var leaving = UIBackgroundTaskIdentifier.invalid
+    private func doneLeaving() {
+        guard leaving != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(leaving)
+        leaving = .invalid
+    }
+    #endif
+
+    /// Saves the documents whose words changed since this device last saved them. Once a day every one is saved again, in
+    /// case a device that hadn't caught up with iCloud wrote an older one.
+    func saveCurrent(_ store: MeetingStore) async {
+        // Pages or meetings that haven't loaded aren't "none": saving then would empty the documents.
+        guard Self.isOn, connected, store.projectsReady, !store.keptMeetings.isEmpty else { return }
+        if keeping { keepAgain = true; return }
+        keeping = true
+        defer { keeping = false }
+        repeat {
+            keepAgain = false
+            guard await saveChangedDocs(store) else { return }
+        } while keepAgain
+    }
+
+    private func saveChangedDocs(_ store: MeetingStore) async -> Bool {
+        let docs = LivingDocs.all(projects: store.projects, meetings: store.keptMeetings, people: store.people,
+                                  glossary: store.glossary, signals: { store.statusSignals($0) })
+        var saved = UserDefaults.standard.dictionary(forKey: Self.livingKey) as? [String: String] ?? [:]
+        let checked = UserDefaults.standard.object(forKey: Self.livingCheckKey) as? Date ?? .distantPast
+        let daily = Date().timeIntervalSince(checked) > 86_400
+        let changes = LivingDocs.changes(docs, saved: saved)
+        let save = daily ? docs : changes.save
+        guard !save.isEmpty || !changes.retire.isEmpty else { return true }
+        do {
+            let token = try await validToken()
+            let folder = try await folder(token: token)
+            for doc in save + changes.retire {
+                let existing = try await findDoc(key: "recapLapsLiving", value: doc.id, token: token)
+                // A page no longer used is only marked so; it's never made anew.
+                if existing != nil || save.contains(doc) {
+                    try await upload(html: doc.html(), name: doc.name, key: "recapLapsLiving", value: doc.id,
+                                     folder: folder, existing: existing, token: token)
+                }
+                guard Self.isOn, connected else { return false }   // turned off meanwhile
+                saved[doc.id] = doc.fingerprint
+                UserDefaults.standard.set(saved, forKey: Self.livingKey)
+            }
+            if daily { UserDefaults.standard.set(Date(), forKey: Self.livingCheckKey) }
+            lastSaved = Date()
+            problem = nil
+            return true
+        } catch DriveError.signedOut {
+            connected = false
+            problem = "Google asked to sign in again. Tap Connect Google Drive."
+        } catch {
+            problem = "Couldn't update your project documents in Google Drive just now. It will try again after the next change."
+        }
+        return false
+    }
+
     // MARK: Drive calls
 
     enum DriveError: Error { case signedOut, noRefresh, http(Int) }
@@ -232,6 +340,14 @@ final class GoogleDrive: ObservableObject {
     /// The "Jonas" folder this app made (any device), or a new one.
     private func folder(token: String) async throws -> String {
         if let folderID { return folderID }
+        if let folderSearch { return try await folderSearch.value }
+        let search = Task { try await findOrMakeFolder(token: token) }
+        folderSearch = search
+        defer { folderSearch = nil }
+        return try await search.value
+    }
+
+    private func findOrMakeFolder(token: String) async throws -> String {
         // The folder under today's name, else the one made under an earlier name (kept as it is).
         for name in [Self.folderName] + Self.earlierFolderNames {
             let q = "name = '\(name)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
@@ -400,7 +516,7 @@ enum MeetingDoc {
         let when = m.startedAt.formatted(date: .complete, time: .shortened)
         let mins = Int(((m.endedAt ?? m.startedAt).timeIntervalSince(m.startedAt) / 60).rounded())
         var out = "<html><body><h1>\(esc(m.title))</h1>"
-        out += "<p><b>Meeting record from Jonas.</b> \(esc(when)), \(mins) minutes.</p>"
+        out += "<p><b>Meeting record from Jonas.</b> \(esc(when)), \(mins) minutes. What's true now is in the Jonas project pages and Jonas · open now.</p>"
         if let p = m.record?.projects, !p.isEmpty { out += "<p><b>Projects:</b> \(esc(p.joined(separator: ", ")))</p>" }
         if let a = m.attendees, !a.isEmpty { out += "<p><b>Invited:</b> \(esc(a.joined(separator: ", ")))</p>" }
         let topics = MeetingTopics.topicsSoFar(m)

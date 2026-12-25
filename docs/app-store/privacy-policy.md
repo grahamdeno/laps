@@ -43,7 +43,9 @@ Anthropic handles it under its commercial terms and privacy policy, on your own 
 
 Jonas saves each meeting as a document in a Jonas folder of your own Drive, with invited people's full names and, unless
 you turn it off, the full transcript. Its photos and files, your discussions and any email drafts written in them are
-saved there too. It can see only the files it created. Disconnecting stops saving; documents already there stay until you delete them.
+saved there too. It also keeps documents there up to date as things change: one for each project (status, your
+position, milestones, risks, decisions and open actions), one of everything open now, and one with your people list and
+glossary. It can see only the files it created. Disconnecting stops saving; documents already there stay until you delete them.
 
 ## Permissions
 

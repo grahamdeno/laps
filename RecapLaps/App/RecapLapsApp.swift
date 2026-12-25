@@ -45,9 +45,11 @@ struct RecapLapsApp: App {
                     Keychain.shareAPIKeyIfNeeded()   // a key saved before 0.9.5 joins iCloud Keychain
                     await CloudSync.shared.start(store: store)
                     SummaryQueue.resume(store: store)   // summaries cut off when the app closed
+                    GoogleDrive.shared.keepCurrent(store)   // project, open now and team documents (0.9.9)
                 }
         }
         .onChange(of: scenePhase) { _, phase in
+            if phase == .background, !Demo.isOn { GoogleDrive.shared.saveBeforeLeaving(store) }
             if phase == .active, !Demo.isOn { DueReminders.refresh(store.keptMeetings) }
             if phase == .active, !Demo.isOn {
                 Task { await CalendarReminders.shared.reschedule() }
