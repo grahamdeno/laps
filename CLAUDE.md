@@ -379,8 +379,8 @@ Merging anything else to `main` uploads and deploys nothing.
   file is never written over. Drive gets "Jonas · how we work": the rule and what happened kept apart, so a process can be drawn from it.
 - **Moving a risk (0.10):** a risk's menu (ROAM board, risk list, What was said, a change waiting to be confirmed) has Move to
   another project. Its owner, scores, dates and what was said go along, as one Undo (`StatusBook.move`, `moveRisks`). The page
-  it leaves remembers it (optional `ProjectStatus.movedAway` in projects.json; older pages load; **data change awaiting the product
-  owner's approval**) and tells the AI, so a later meeting doesn't put it back. Rebuild from scratch starts over, as for every line. An
+  it leaves remembers it (optional `ProjectStatus.movedAway` in projects.json; older pages load; approved
+  2026-12-25) and tells the AI, so a later meeting doesn't put it back. Rebuild from scratch starts over, as for every line. An
   older version that saves the page drops the memory, never the risk.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
