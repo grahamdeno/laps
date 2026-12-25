@@ -1138,7 +1138,7 @@ final class ProjectStatusTests: XCTestCase {
         XCTAssertNil(StatusReport.why(s), "nothing to say why: no made-up reason")
         var unscored = first()
         unscored.level = .atRisk
-        XCTAssertEqual(StatusReport.reason(unscored), "1 open risk not ROAMed", "without scores, none is called the top risk")
+        XCTAssertEqual(StatusReport.reason(unscored), "1 open risk nobody is handling yet", "without scores, none is called the top risk")
         XCTAssertNil(StatusReport.topRisk(unscored))
         let u = StatusBook.Update(level: .atRisk, note: nil, changes: [
             .init(action: .add, ref: nil, kind: .risk, text: "Small thing", heard: nil, likelihood: 1, impact: 1),

@@ -35,6 +35,16 @@ final class UndoCenter: ObservableObject {
         }
     }
 
+    /// Several changes made by one tap are one entry, so one Undo takes all of it back (0.12).
+    func together(_ label: String, _ work: () -> Void) {
+        let before = Set(recent.map(\.id))
+        work()
+        let made = recent.filter { !before.contains($0.id) }   // newest first, the order to take them back in
+        guard made.count > 1 else { return }
+        recent.removeAll { e in made.contains { $0.id == e.id } }
+        record(label) { for e in made { e.undo(); e.after?() } }
+    }
+
     func whenUndone(_ id: UUID, _ then: @escaping () -> Void) {
         guard let i = recent.firstIndex(where: { $0.id == id }) else { return }
         recent[i].after = then
@@ -55,9 +65,32 @@ final class UndoCenter: ObservableObject {
     }
 }
 
+/// The app with its Undo bar: over the page on iPhone, in its own room under the page on iPad and Mac. The page keeps its place in
+/// the tree either way, so turning an iPad or sharing its screen never restarts what's open.
+struct WithUndoBar<Content: View>: View {
+    @ViewBuilder let content: Content
+    @ObservedObject private var center = UndoCenter.shared
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var onDesk: Bool { sizeClass == .regular }
+    #else
+    private let onDesk = true
+    #endif
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content
+            if onDesk, center.showing != nil { UndoBar() }
+        }
+        .overlay(alignment: .bottom) { if !onDesk { UndoBar() } }
+        .animation(.easeOut(duration: 0.2), value: center.showing?.id)
+    }
+}
+
 /// The Undo bar, shown at the bottom of every screen after a change.
 struct UndoBar: View {
     @ObservedObject var center = UndoCenter.shared
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var onDesk: Bool { sizeClass == .regular }
@@ -88,7 +121,9 @@ struct UndoBar: View {
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
             .padding(.horizontal, 16)
-            .padding(.bottom, 92)
+            // On a desk it has its own room under the page, so it never covers a button (0.12).
+            .padding(.top, onDesk ? 6 : 0)
+            .padding(.bottom, onDesk ? 8 : newLayout ? 132 : 92)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityElement(children: .combine)
             .accessibilityAction(named: "Undo") { center.undo(e.id) }

@@ -57,7 +57,7 @@ enum Demo {
     /// A sample ORION status page: two meetings folded in, one change waiting for a yes (0.8).
     static func projectStatus() -> ProjectStatus {
         let day: TimeInterval = 86_400
-        let m1 = UUID(), m2 = UUID()
+        let m1 = UUID(), m2 = pastID   // so ending the sample meeting has changes to go through (0.12)
         let first = StatusBook.Update(level: .onTrack, note: "Cutover planned for Friday night.", changes: [
             .init(action: .add, ref: nil, kind: .milestone, text: "Database cutover Friday night", heard: "copy Friday, switch Monday"),
             .init(action: .add, ref: nil, kind: .milestone, text: "Sprint 14 demo Jan 6", heard: nil),

@@ -13,6 +13,7 @@ struct HomeView: View {
     @AppStorage("deskSection") private var deskSection = DeskSection.today.rawValue
     @AppStorage("todayAsList") private var todayAsList = false
     @AppStorage("setupDone") private var setupDone = false
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     @State private var showSetup = false
     @State private var showJoin = false
     #if os(iOS)
@@ -48,6 +49,9 @@ struct HomeView: View {
         rewriting = 0
         store.removeOrphanPages()
     }
+
+    /// Demo screens shown over whichever layout is on.
+    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer"]
 
     enum Route: Hashable {
         case meeting(UUID)
@@ -89,7 +93,12 @@ struct HomeView: View {
 
     var body: some View {
         Group {
-            if isPhone {
+            if newLayout {
+                // Three places, with Record and Find or ask always in reach (0.12). The switch is in Settings, Appearance.
+                PlacesView(phone: isPhone, hasKey: hasKey, record: { session = MeetingSession(store: store) }, follow: { showJoin = true },
+                           settings: { showSettings = true })
+                    .disabled(session != nil || showSettings || showJoin || showSetup)
+            } else if isPhone {
                 phoneHome
             } else {
                 // iPad and Mac: the desk (0.8.5). Recording, following and Settings work the same way.
@@ -109,7 +118,7 @@ struct HomeView: View {
             session = MeetingSession(store: store, title: title)
         }
         .onChange(of: startRequest.today, initial: true) { _, open in
-            guard open, session == nil else { return }
+            guard open, session == nil, !newLayout else { return }   // the new layout opens Today itself
             startRequest.today = false
             if isPhone { path = NavigationPath([Route.today]) } else { deskSection = DeskSection.today.rawValue; todayAsList = false }
         }
@@ -124,6 +133,8 @@ struct HomeView: View {
         }
         .onAppear {
             if Demo.isOn {
+                // Screens inside the new layout are opened there.
+                if newLayout, !Self.overHome.contains(Demo.screen) { return }
                 switch Demo.screen {
                 case "setup": showSetup = true
                 case "settings": showSettings = true

@@ -1039,6 +1039,34 @@ final class MeetingStore: ObservableObject {
         }
     }
 
+    /// What the user kept when a meeting ended (0.12). Kept ones are decided, so the Inbox doesn't ask again; dropped ones are
+    /// marked as not actions instead of being removed, so they can be brought back. One Undo for all of it.
+    func keepActions(_ meetingID: UUID, dropping dropped: Set<UUID>, only: Set<UUID>? = nil) {
+        guard var m = meeting(meetingID), let before = m.actions else { return }
+        let here = before.map(\.id).filter { only?.contains($0) ?? true }
+        let drop = Set(here).intersection(dropped)
+        if !drop.isEmpty {
+            for i in before.indices where drop.contains(before[i].id) { m.actions?[i].dismissed = "dropped" }
+            save(m)
+        }
+        let fresh = before.filter { here.contains($0.id) && !drop.contains($0.id) && !$0.isMaybe && !ranking.decided.contains($0.id) }.map(\.id)
+        guard !drop.isEmpty || !fresh.isEmpty else { return }
+        var r = ranking
+        r.decided.append(contentsOf: fresh)
+        saveRankingQuietly(r)
+        DueReminders.refresh(keptMeetings)
+        UndoCenter.shared.record(drop.isEmpty ? "Kept \(fresh.count == 1 ? "1 action" : "\(fresh.count) actions")" : "Kept \(fresh.count), dropped \(drop.count)") { [weak self] in
+            guard let self else { return }
+            if var back = self.meeting(meetingID) {
+                for i in (back.actions ?? []).indices where back.actions?[i].dismissed == "dropped" && drop.contains(back.actions?[i].id ?? UUID()) { back.actions?[i].dismissed = nil }
+                self.save(back)
+            }
+            var q = self.ranking
+            q.decided.removeAll { fresh.contains($0) }
+            self.saveRankingQuietly(q)
+        }
+    }
+
     /// Adds an action from a discussion to a meeting's actions, as the reader's own. Undoable.
     func addAction(_ text: String, to meetingID: UUID) {
         guard var m = meetings.first(where: { $0.id == meetingID }) else { return }
@@ -1090,6 +1118,16 @@ final class MeetingStore: ObservableObject {
             self.ranking = now
             self.writeRanking()
         }
+    }
+
+    /// Saves the order file without an Undo entry of its own, for a change that has one already (0.12).
+    private func saveRankingQuietly(_ next: RankFile) {
+        guard next != ranking else { return }
+        var r = next
+        if r.decided.count > 2000 { r.decided.removeFirst(r.decided.count - 2000) }
+        r.touch(since: ranking)
+        ranking = r
+        writeRanking()
     }
 
     /// ranking.json is in iCloud but not downloaded yet: don't write over it (Fable #14).
@@ -1159,6 +1197,7 @@ final class MeetingStore: ObservableObject {
             // A Maybe that turned out real: forget lessons like it, so similar items show under Actions again.
             if done, ActionLearning.showsAsMaybe(a) { unlearned = ActionLearning.unlearn(like: a.text); a.kind = "action" }
             a.done = done
+            DoneLog.set(a.id, done)
         }
         if unlearned > 0 { Platform.announce("Similar items will show under Actions again") }
     }

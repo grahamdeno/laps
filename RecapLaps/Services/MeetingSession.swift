@@ -1103,7 +1103,8 @@ enum SummaryQueue {
             guard m.endedAt != nil, ClaudeClient.current() != nil else { continue }
             running.insert(id)
             Task {
-                _ = await Summarizer.summarize(meetingID: id, store: store)
+                SummaryState.shared.failed[id] = nil
+                SummaryState.shared.failed[id] = await Summarizer.summarize(meetingID: id, store: store)
                 running.remove(id)
             }
         }
@@ -1115,4 +1116,14 @@ enum SummaryQueue {
 final class ActiveMeeting {
     static let shared = ActiveMeeting()
     weak var session: MeetingSession?
+}
+
+/// Why a summary couldn't be written, for the screen waiting on it (0.12: it used to go on saying "Writing"). In memory only;
+/// the queue still tries again when the app opens or comes back.
+@MainActor
+final class SummaryState: ObservableObject {
+    static let shared = SummaryState()
+    @Published var failed: [UUID: String] = [:]
+    /// Meetings whose projects are being updated right now.
+    @Published var folding: Set<UUID> = []
 }

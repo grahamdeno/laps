@@ -196,6 +196,8 @@ enum StatusUpdater {
     static func update(meetingID: UUID, store: MeetingStore, withTranscripts: Bool = false) async {
         // While the status file can't be read yet (still coming from iCloud), wait: a later summary or Add past
         // meetings folds this meeting in (meetings already folded in are skipped).
+        SummaryState.shared.folding.insert(meetingID)
+        defer { SummaryState.shared.folding.remove(meetingID) }
         guard store.projectsReady, let meeting = store.meeting(meetingID), meeting.summary != nil,
               let client = ClaudeClient.current(deep: true) else { return }
         for name in MeetingLibrary.projects(of: meeting) {

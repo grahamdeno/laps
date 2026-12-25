@@ -50,7 +50,9 @@ enum ActionDue {
             return next(weekday: 6, from: start, calendar: calendar)
         }
         if w.contains("next week") {
-            return calendar.date(byAdding: .day, value: 7, to: next(weekday: 2, from: start, calendar: calendar))
+            // The Monday after this week: from any other day that's simply the next Monday; said on a Monday, a week on.
+            let monday = next(weekday: 2, from: start, calendar: calendar)
+            return monday == start ? calendar.date(byAdding: .day, value: 7, to: monday) : monday
         }
         for t in tokens { if let wd = weekdays[t] { return next(weekday: wd, from: start, calendar: calendar) } }
         return nil

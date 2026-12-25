@@ -52,6 +52,8 @@ struct LiveMeetingView: View {
     private var allNotes: [String] { session.meeting.laps.flatMap { $0.notes ?? [] } + session.pendingNotes }
     /// Set when the meeting ends: the screen turns into its summary.
     @State private var endedID: UUID?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     @State private var nameText = ""
     @State private var showThread = false
     @State private var showHeard = false
@@ -127,7 +129,8 @@ struct LiveMeetingView: View {
 
     var body: some View {
         if let id = endedID {
-            EndSummaryView(meetingID: id) { dismiss() }.environmentObject(store)
+            if newLayout { SettleView(meetingID: id) { dismiss() }.environmentObject(store) }
+            else { EndSummaryView(meetingID: id) { dismiss() }.environmentObject(store) }
         } else {
             liveBody
         }
@@ -260,6 +263,14 @@ struct LiveMeetingView: View {
 
     // MARK: Top row
 
+    private var styleInMenu: Bool { typeSize.isAccessibilitySize || newLayout }
+    private var stylePicker: some View {
+        Picker("Brief style", selection: $modeRaw) {
+            Text("Understand").tag(BriefMode.understand.rawValue)
+            Text("Catch up").tag(BriefMode.catchUp.rawValue)
+        }
+    }
+
     private var topRow: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
@@ -284,13 +295,10 @@ struct LiveMeetingView: View {
                     .frame(minHeight: 44)
             }
             Spacer(minLength: 4)
-            Picker("Brief style", selection: $modeRaw) {
-                Text("Understand").tag(BriefMode.understand.rawValue)
-                Text("Catch up").tag(BriefMode.catchUp.rawValue)
-            }
-            .pickerStyle(.segmented)
-            .fixedSize()
+            // With large text, or in the new layout, it's in the menu: End must never be pushed off the screen (0.12).
+            if !styleInMenu { stylePicker.pickerStyle(.segmented).fixedSize() }
             Menu {
+                if styleInMenu { stylePicker }
                 if !wide {
                     Button { noteText = ""; showNote = true } label: { Label("Add a note", systemImage: "pencil") }
                 }
@@ -933,6 +941,7 @@ struct EndSummaryView: View {
     let meetingID: UUID
     let done: () -> Void
     @State private var dropped: Set<UUID> = []
+    @ObservedObject private var summaries = SummaryState.shared
 
     private var meeting: Meeting? { store.meeting(meetingID) }
 
@@ -986,6 +995,9 @@ struct EndSummaryView: View {
                             }
                         }
                     }
+                } else if let why = summaries.failed[meetingID] {
+                    SummaryFailed(meetingID: meetingID, why: why)
+                    Spacer()
                 } else {
                     HStack(spacing: 10) {
                         ProgressView()
@@ -1023,10 +1035,7 @@ struct EndSummaryView: View {
     }
 
     private func keep() {
-        if var m = meeting, let actions = m.actions, !dropped.isEmpty {
-            m.actions = actions.filter { !dropped.contains($0.id) }
-            store.save(m)
-        }
+        store.keepActions(meetingID, dropping: dropped)
         done()
     }
 
@@ -1037,6 +1046,27 @@ struct EndSummaryView: View {
     }
 }
 
+
+/// The summary didn't come: what happened, that nothing is lost, and Try again (0.12).
+struct SummaryFailed: View {
+    let meetingID: UUID
+    let why: String
+    @EnvironmentObject private var store: MeetingStore
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("The summary wasn't written", systemImage: "exclamationmark.triangle").font(Theme.heading()).foregroundStyle(Theme.ink)
+            Text(why).font(Theme.callout).foregroundStyle(Theme.ink)
+            Text("The meeting is saved. Jonas tries again when you next open the app.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            Button("Try again") {
+                SummaryState.shared.failed[meetingID] = nil
+                SummaryQueue.add(meetingID)
+                SummaryQueue.resume(store: store)
+            }
+            .buttonStyle(SmallButtonStyle(primary: true))
+        }
+        .glassCard()
+    }
+}
 
 /// "While you were away": what was said between the last brief and now, for a brief that covers only now (0.6).
 struct AwayLine: View {

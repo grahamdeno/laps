@@ -73,18 +73,21 @@ struct StatusCard: View {
     var framed = true
     @EnvironmentObject private var store: MeetingStore
     @State private var setting = false
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let s = status
+        // One under the other at the largest text sizes, so words never break letter by letter (0.12).
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
         let signals = store.statusSignals(s)
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
-                StatusPill(level: s.level)
+            row {
+                StatusPill(level: s.level).fixedSize(horizontal: false, vertical: true)
                 Text(s.levelSetByUser == true ? "Set by you" : "Set by the AI").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                 if let was = s.previousLevel, was != s.level, was != .unknown, let when = s.levelChangedAt {
                     Text("· was \(was.words) \(ShelfView.day(when))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
-                Spacer(minLength: 0)
+                if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 Button("Change") { setting = true }.buttonStyle(SmallButtonStyle(primary: false))
             }
             if !s.note.isEmpty { Text(s.note).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled) }

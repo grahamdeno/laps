@@ -13,6 +13,7 @@
 #   6. Only TopicsViews.swift may use the camera or photo picker (photos the user takes on purpose, from 0.4).
 #   7. Only ActionChatViews.swift may open a mail draft (Apple's mail sheet, or the Mac's email sharing), so mail
 #      only ever opens for the user to finish and send themselves (0.9.1).
+#   8. Only TeamsLink.swift may name Microsoft's chat link, which the system opens on the user's tap; nothing is fetched (0.12).
 # Usage: scripts/privacy-guard.sh [source-dir]   (default: RecapLaps)
 #        scripts/privacy-guard.sh --self-test
 set -euo pipefail
@@ -21,6 +22,8 @@ ALLOWED_HOSTS='^(api\.anthropic\.com|console\.anthropic\.com)$'
 NETWORK_FILES='^(ClaudeClient|GoogleDrive)\.swift$'
 GOOGLE_HOSTS='^(accounts\.google\.com|oauth2\.googleapis\.com|www\.googleapis\.com)$'
 GOOGLE_FILES='^GoogleDrive\.swift$'
+TEAMS_HOST='^teams\.microsoft\.com$'
+TEAMS_FILES='^TeamsLink\.swift$'
 NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
 CALENDAR_FILES='^CalendarReminders\.swift$'
 CALENDAR_APIS='import EventKit|EKEventStore|EKEvent[^a-zA-Z]'
@@ -39,6 +42,7 @@ check() {
     host=$(echo "$line" | grep -oE '(https?|wss?)://[^/"[:space:])]+' | sed -E 's#(https?|wss?)://##')
     for h in $host; do
       if [[ "$h" =~ $GOOGLE_HOSTS ]] && [[ "$(basename "$file")" =~ $GOOGLE_FILES ]]; then continue; fi
+      if [[ "$h" =~ $TEAMS_HOST ]] && [[ "$(basename "$file")" =~ $TEAMS_FILES ]]; then continue; fi
       if ! [[ "$h" =~ $ALLOWED_HOSTS ]]; then
         echo "FAIL: $file uses host $h (not on the allowed list)"
         fail=1
@@ -91,7 +95,7 @@ check() {
 self_test() {
   local tmp; tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
-  mkdir -p "$tmp/clean" "$tmp/host" "$tmp/net" "$tmp/sdk" "$tmp/cal" "$tmp/link" "$tmp/ghost" "$tmp/cam" "$tmp/mail"
+  mkdir -p "$tmp/clean" "$tmp/host" "$tmp/net" "$tmp/sdk" "$tmp/cal" "$tmp/link" "$tmp/ghost" "$tmp/cam" "$tmp/mail" "$tmp/teams"
   printf 'let u = URL(string: "https://api.anthropic.com/v1/messages")!\nURLSession.shared\n' > "$tmp/clean/ClaudeClient.swift"
   printf 'let s = "plain"\n' > "$tmp/clean/Other.swift"
   printf 'let u = URL(string: "https://example.com/x")!\n' > "$tmp/host/ClaudeClient.swift"
@@ -107,7 +111,10 @@ self_test() {
   printf 'let u = "https://www.googleapis.com/drive/v3/files"\nURLSession.shared\n' > "$tmp/clean/GoogleDrive.swift"
   printf 'let u = "https://www.googleapis.com/drive/v3/files"\n' > "$tmp/ghost/BriefPrompt.swift"
   check "$tmp/clean" >/dev/null || { echo "SELF-TEST FAIL: clean tree rejected"; return 1; }
-  for bad in host net sdk cal link ghost cam mail; do
+  printf 'let u = "https://teams.microsoft.com/l/chat/0/0"\n' > "$tmp/clean/TeamsLink.swift"
+  printf 'let u = "https://teams.microsoft.com/l/chat/0/0"\n' > "$tmp/teams/HomeView.swift"
+  check "$tmp/clean" >/dev/null || { echo "SELF-TEST FAIL: clean tree with the Teams link rejected"; return 1; }
+  for bad in host net sdk cal link ghost cam mail teams; do
     if check "$tmp/$bad" >/dev/null; then echo "SELF-TEST FAIL: $bad case not caught"; return 1; fi
   done
   echo "Self-test passed."

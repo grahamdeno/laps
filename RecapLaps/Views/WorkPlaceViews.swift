@@ -1,0 +1,288 @@
+import SwiftUI
+
+/// Work (0.12): actions, questions and risks across every project, by person and by area.
+struct WorkPlace: View {
+    enum Part: String, CaseIterable, Identifiable {
+        case actions = "Actions", questions = "Questions", risks = "Risks"
+        var id: String { rawValue }
+    }
+
+    var wide = false
+    let push: (DeskRoute) -> Void
+    @AppStorage("workPart") private var partRaw = Part.actions.rawValue
+    @State private var adding = false
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Picker("Work", selection: $partRaw) { ForEach(Part.allCases) { Text($0.rawValue).tag($0.rawValue) } }
+                    .pickerStyle(.segmented)
+                Button { adding = true } label: {
+                    Image(systemName: "plus").font(Theme.iconLarge).foregroundStyle(Theme.accentText).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut("n", modifiers: .command)
+                .accessibilityLabel("New action")
+            }
+            .frame(maxWidth: wide ? 520 : .infinity)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16).padding(.top, 6)
+            switch Part(rawValue: partRaw) ?? .actions {
+            case .actions: ActionItemsView()
+            case .questions:
+                QuestionsHome(beside: wide, discuss: { q in
+                    let scope: DiscussionScope = q.projects.first.map { .project($0) } ?? q.meetingID.map { .meeting($0) } ?? .all
+                    push(.newDiscussion(q.text, scope.raw))
+                })
+            case .risks: RisksPlace(wide: wide, push: push)
+            }
+        }
+        .screenBackground()
+        .sheet(isPresented: $adding) { NewActionView().environmentObject(store).sheetStyle() }
+    }
+}
+
+/// Every project's risks together, by who has them. Nobody owns it comes first.
+struct RisksPlace: View {
+    var wide = false
+    let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var only: String?
+    @State private var said: Said?
+
+    struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
+    private struct Card: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let page: ProjectStatus }
+
+    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody owns it"), (.owned, "Owned"), (.mitigated, "Mitigated"), (.accepted, "Accepted")]
+
+    private func cards(_ col: RiskBoard.Column) -> [Card] {
+        store.projects.filter { only == nil || $0.name == only }.flatMap { p in (RiskBoard.cards(p)[col] ?? []).map { Card(item: $0, page: p) } }
+            .sorted { a, b in
+                func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
+                return weight(a.item) != weight(b.item) ? weight(a.item) > weight(b.item) : MilestoneOrder.firstHeard(a.item) < MilestoneOrder.firstHeard(b.item)
+            }
+    }
+
+    var body: some View {
+        let sets = Self.columns.map { (col: $0.0, words: $0.1, cards: cards($0.0)) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                if store.projects.contains(where: { !$0.open(.risk).isEmpty }) {
+                    Menu {
+                        Button("Every project") { only = nil }
+                        Divider()
+                        ForEach(store.projects.filter { !$0.open(.risk).isEmpty }.map(\.name).sorted(), id: \.self) { n in Button(n) { only = n } }
+                    } label: {
+                        HStack(spacing: 4) { Text(only ?? "Every project"); Image(systemName: "chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
+                            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+                    }
+                    .accessibilityLabel("Project: \(only ?? "every project")")
+                } else {
+                    Text("No open risks. New ones show up here after your next meeting.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                }
+                if wide {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(alignment: .top, spacing: 12) {
+                            ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards).frame(width: 235) }
+                        }
+                    }
+                } else {
+                    ForEach(sets.filter { !$0.cards.isEmpty }, id: \.words) { s in column(s.col, s.words, s.cards) }
+                }
+            }
+            .padding(wide ? 24 : 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
+    }
+
+    private func column(_ col: RiskBoard.Column, _ words: String, _ list: [Card]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Circle().fill(col.color).frame(width: 10, height: 10).accessibilityHidden(true)
+                Text("\(words.uppercased()) · \(list.count)").sectionLabel()
+            }
+            ForEach(list) { c in RiskCard(it: c.item, s: c.page, showProject: true) { said = Said(item: c.item, project: c.page.name) } }
+            if list.isEmpty { Text("None").font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, minHeight: 60) }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(col.color.opacity(0.12)))
+        .dropDestination(for: String.self) { ids, _ in
+            for id in ids.compactMap(UUID.init(uuidString:)) {
+                if let p = store.projects.first(where: { $0.items.contains { $0.id == id } }) { store.moveRisk(id, to: col, in: p.name) }
+            }
+            return true
+        }
+    }
+}
+
+/// A new action, and how it goes out: an email, a Teams message or a meeting, or just kept on the list (0.12). Jonas fills in who, when
+/// and which project from the words; the app never sends anything.
+struct NewActionView: View {
+    enum Way: String, CaseIterable, Identifiable {
+        case keep = "Just add it", email = "Email", teams = "Teams", meeting = "Meeting"
+        var id: String { rawValue }
+        var symbol: String {
+            switch self { case .keep: return "checklist"; case .email: return "envelope"; case .teams: return "message"; case .meeting: return "calendar.badge.plus" }
+        }
+    }
+
+    var project: String?
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @State private var text = ""
+    @State private var owner = ""
+    @State private var due = ""
+    @State private var chosen = ""
+    /// What the user set by hand isn't replaced by what the words suggest.
+    @State private var touched: Set<String> = []
+    @State private var way = Way.keep
+    @State private var message = ""
+    @State private var messageEdited = false
+    @State private var mail: OutgoingMail?
+    @State private var notice: String?
+    @State private var scheduling: Settle.Act?
+    @FocusState private var typing: Bool
+
+    private var clean: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var mine: Bool { owner.isEmpty }
+    /// Where it's kept: the newest meeting about the project, else the newest one.
+    private var home: Meeting? { (chosen.isEmpty ? nil : store.projectMeetings(chosen).first) ?? store.keptMeetings.max { $0.startedAt < $1.startedAt } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("What needs doing") {
+                    TextField("Ask Dana to confirm the date by Friday", text: $text, axis: .vertical).lineLimit(2...5).focused($typing)
+                }
+                Section {
+                    Picker("Who", selection: Binding(get: { owner }, set: { owner = $0; touched.insert("who"); refresh() })) {
+                        Text("Me").tag("")
+                        ForEach(names, id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("When", selection: Binding(get: { due }, set: { due = $0; touched.insert("when"); refresh() })) {
+                        Text("No date").tag("")
+                        ForEach(days, id: \.self) { Text($0).tag($0) }
+                    }
+                    Picker("Project", selection: Binding(get: { chosen }, set: { chosen = $0; touched.insert("project") })) {
+                        Text("None").tag("")
+                        ForEach(store.projects.map(\.name).sorted(), id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                Section {
+                    ForEach(Way.allCases) { w in
+                        Button { way = w; refresh() } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: w.symbol).frame(width: 26).foregroundStyle(Theme.accentText)
+                                Text(w.rawValue).foregroundStyle(Theme.ink)
+                                Spacer()
+                                if way == w { Image(systemName: "checkmark").foregroundStyle(Theme.accentText) }
+                            }
+                            .font(Theme.callout).frame(minHeight: 32).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(way == w ? .isSelected : [])
+                    }
+                } header: { Text("How it goes out") } footer: {
+                    Text(way == .keep ? "It goes on your list." : way == .meeting ? "Next: how long and by when. You pick the time in your own calendar."
+                         : "It opens \(way == .email ? "in Mail" : "a Teams chat") for you to read and send. Jonas never sends.")
+                }
+                if way == .email || way == .teams {
+                    Section("Your words") {
+                        TextField("Message", text: Binding(get: { message }, set: { message = $0; messageEdited = true }), axis: .vertical).lineLimit(4...14)
+                    }
+                }
+                if let notice { Text(notice).font(Theme.callout).foregroundStyle(Theme.ink) }
+                if home == nil { Text("Actions are kept with a meeting, so record one first.").font(Theme.callout).foregroundStyle(Theme.warning) }
+            }
+            .scrollContentBackground(.hidden)
+            .screenBackground()
+            .navigationTitle("New action")
+            .inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(way == .keep ? "Add" : way == .meeting ? "Next" : way == .email ? "Open Mail" : "Open Teams") { go() }
+                        .disabled(clean.isEmpty || home == nil)
+                }
+            }
+        }
+        .onAppear { if let project { chosen = project; touched.insert("project") }; typing = true }
+        .onChange(of: text) { _, _ in read() }
+        .mailing($mail, notice: { notice = $0 }, outcome: { _ in dismiss() })
+        .sheet(item: $scheduling, onDismiss: { dismiss() }) { ScheduleSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
+    }
+
+    private var names: [String] {
+        var out: [String] = []
+        let all = store.people.map(\.name) + store.knowHow.areas.flatMap(\.everyone) + (owner.isEmpty ? [] : [owner])
+        for n in all where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
+        return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    private var days: [String] {
+        var out = ["Today", "Tomorrow", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Next week"]
+        if !due.isEmpty, !out.contains(due) { out.insert(due, at: 0) }
+        return out
+    }
+
+    /// Who, when and which project, from the words, until the user picks them.
+    private func read() {
+        let d = NewActionDraft.read(text, people: names, projects: store.projects)
+        if !touched.contains("who") { owner = d.owner ?? "" }
+        if !touched.contains("when") { due = d.due ?? "" }
+        if !touched.contains("project") { chosen = d.project ?? "" }
+        refresh()
+    }
+
+    private func refresh() {
+        guard !messageEdited else { return }
+        message = NewActionDraft.message(clean, to: owner.isEmpty ? nil : owner, due: due.isEmpty ? nil : due)
+    }
+
+    private func go() {
+        guard let home else { return }
+        // Opened again after Mail or Teams was closed: it's already on the list.
+        let item = saved ?? add(to: home)
+        guard let item else { return }
+        saved = item
+        switch way {
+        case .keep: dismiss()
+        case .meeting: scheduling = Settle.Act(meetingID: home.id, item: item)
+        case .email:
+            mail = OutgoingMail(to: store.knowHow.address(for: owner).map { [$0] } ?? [], subject: String(clean.prefix(80)), body: message)
+        case .teams:
+            guard let address = store.knowHow.address(for: owner), let url = TeamsLink.chat(to: address, message: message) else {
+                Platform.pasteboardString = message
+                notice = "It's on your list. Jonas has no work address for \(owner.isEmpty ? "this" : owner), so the message was copied for you to paste into Teams."
+                return
+            }
+            Platform.pasteboardString = message   // in case Teams opens without the words
+            openURL(url)
+            dismiss()
+        }
+    }
+
+    @State private var saved: ActionItem?
+
+    private func add(to meeting: Meeting) -> ActionItem? {
+        let before = Set((meeting.actions ?? []).map(\.id))
+        UndoCenter.shared.together("Added: \(clean)") {
+            store.addAction(clean, to: meeting.id)
+            guard let new = store.meeting(meeting.id)?.actions?.first(where: { !before.contains($0.id) }) else { return }
+            // Said today, whatever day the meeting was, so the date is written out.
+            let date = ActionDue.date(from: due, meetingDate: Date()).map { $0.formatted(.dateTime.month(.abbreviated).day()) }
+            store.updateAction(meetingID: meeting.id, actionID: new.id, label: "Added") {
+                if !mine { $0.owner = owner; $0.mine = false }
+                $0.due = date ?? (due.isEmpty ? nil : due)
+                if !chosen.isEmpty { $0.project = chosen }
+            }
+            store.decide([new.id], label: "Added")
+        }
+        return store.meeting(meeting.id)?.actions?.first { !before.contains($0.id) }
+    }
+}

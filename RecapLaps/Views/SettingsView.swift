@@ -431,6 +431,7 @@ struct ReadAloudSettings: View {
 
 struct LookSettings: View {
     @AppStorage("appearance") private var appearance = "dark"
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     var body: some View {
         DetailPage(title: "Appearance") {
             Section {
@@ -441,6 +442,11 @@ struct LookSettings: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+            }
+            Section {
+                Toggle("New layout", isOn: $newLayout).tint(Theme.switchOn)
+            } footer: {
+                Text("Today, Work and Projects, with Find or ask everywhere. Turn it off and the screens you had before are back at once. Both use the same information, so nothing is lost either way. This \(Platform.deviceWord) only.")
             }
         }
     }
@@ -455,7 +461,7 @@ struct PrivacyNote: View {
                 Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
                 Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so Claude can suggest status changes.")
                 Text("In a discussion with your meetings, each follow-up question goes to the AI with the earlier questions and answers of that discussion and the meetings' records. Discussions are kept on this \(Platform.deviceWord) and in your own iCloud.")
-                Text("Asking about an action sends the action, its meeting's record and matching transcript, your glossary, people list and name to the AI, like a discussion. Drafts open in Mail for you to finish; the app never sends email. Your work email stays on this \(Platform.deviceWord).")
+                Text("Asking about an action sends the action, its meeting's record and matching transcript, your glossary, people list and name to the AI, like a discussion. Drafts open in Mail or Teams for you to finish; the app never sends either. A Teams chat opens with the person's work address and your words, through Microsoft's own link. Your work email stays on this \(Platform.deviceWord).")
                 Text("A Jira export you import stays on this \(Platform.deviceWord) and in your own iCloud; the app never reaches Jira. Jira items go to the AI only when you draft acceptance criteria, check a meeting against Jira, use Talk it through, have briefs in a meeting about that project (its open epics and sprint items, unless you leave Jira out), or ask a question Claude looks them up for, and then only the items involved.")
                 Text("Ranking, the Inbox, Prep and reports are worked out on this \(Platform.deviceWord); nothing is sent for them.")
                 Text("Photos and files (PDFs, pictures, plain text) you add during a meeting go to the AI with the next brief, and with a question about the meeting, so Claude can read them. They're kept beside your meetings: with sync on, in your own private iCloud and on your other devices, and with Google Drive connected, in your Jonas Drive folder.")

@@ -52,6 +52,20 @@ enum DeskRoute: Hashable {
     case jiraItem(String)
     case jiraProject(String)
     case jiraSend
+    // The new layout (0.12).
+    case project(String)
+    case find
+    case askAbout(String)
+    case inbox
+    case settle
+    case update(String)
+    case allMeetings
+    case shelf(String, String)
+    case prep
+    case people
+    case questions
+    case discussions
+    case jira
 }
 
 struct DeskView: View {
@@ -90,6 +104,7 @@ struct DeskView: View {
                         case .jiraItem(let key): JiraItemView(key: key, push: push)
                         case .jiraProject(let p): DeskJiraView(push: push, initialProject: p)
                         case .jiraSend: JiraSendView(push: push)
+                        default: EmptyView()   // the new layout's own places
                         }
                     }
                     .navigationDestination(for: HomeView.Route.self) { route in
@@ -327,11 +342,14 @@ struct DeskColumns<A: View, B: View>: View {
     var rightWidth: CGFloat = 360
     @ViewBuilder var left: A
     @ViewBuilder var right: B
+    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 16) { left }.frame(minWidth: 380, maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 16) { left }
+                    // A long line used to count as too wide for two columns; it wraps instead (0.12).
+                    .frame(minWidth: 380, idealWidth: newLayout ? 380 : nil, maxWidth: .infinity, alignment: .topLeading)
                 VStack(alignment: .leading, spacing: 16) { right }.frame(width: rightWidth, alignment: .topLeading)
             }
             VStack(alignment: .leading, spacing: 16) { left; right }
