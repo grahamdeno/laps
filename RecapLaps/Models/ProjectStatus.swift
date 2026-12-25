@@ -253,6 +253,12 @@ struct Lossy<T: Decodable>: Decodable {
 
 /// Applying Claude's proposed changes, confirming and undoing them. Pure, so it can be tested.
 enum StatusBook {
+    /// What "Looks right: all" covers. When the user set the status themselves, the AI's idea of it is left for its own
+    /// tap, so one button never replaces their choice.
+    static func together(_ changes: [ProjectStatus.Proposal], on page: ProjectStatus?) -> Set<UUID> {
+        Set(changes.filter { !($0.action == .status && page?.levelSetByUser == true) }.map(\.id))
+    }
+
     /// What Claude sent back for one project after one meeting.
     struct Update: Equatable {
         struct Change: Equatable {
@@ -533,20 +539,28 @@ enum StatusReport {
         }
         if s.levelSetByUser == true, let r = clean(s.levelReason) { return r }
         if let r = clean(signals.first) { return r }
-        guard topRisk else { return nil }
-        let risks = s.open(.risk).filter { $0.outOfPlan != true && RiskBoard.Column(stored: $0.roam) != .resolved }
+        return topRisk ? Self.topRisk(s).flatMap { clean($0.text) }.map { "Top risk: " + $0 } : nil
+    }
+
+    /// The heaviest open risk by likelihood and impact; the first of equals, so the line doesn't change by itself.
+    static func topRisk(_ s: ProjectStatus) -> ProjectStatus.Item? {
         func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
-        // The first of the heaviest, so the line doesn't change by itself.
-        guard let top = risks.map(weight).max(), let r = risks.first(where: { weight($0) == top }) else { return nil }
-        return clean(r.text).map { "Top risk: " + $0 }
+        let risks = s.open(.risk).filter { $0.outOfPlan != true && RiskBoard.Column(stored: $0.roam) != .resolved }
+        let top = risks.map(weight).max()
+        return risks.first { weight($0) == top }
     }
 
     /// The reason, then where it stands. Nil when there's no reason to give.
     static func why(_ s: ProjectStatus, signals: [String] = []) -> String? {
-        reason(s, signals: signals).map { r in
-            let note = firstSentence(s.note)
-            return note.isEmpty ? r : r + ". " + note
-        }
+        reason(s, signals: signals).map { joined($0, firstSentence(s.note)) }
+    }
+
+    /// Reason and note as one line. A reason the user typed is kept as the note too, so it's said once.
+    private static func joined(_ reason: String?, _ note: String) -> String {
+        guard let r = reason else { return note }
+        let same = firstSentence(note)
+        if same.isEmpty || r == same || r.hasPrefix(same + ". ") { return note.count > r.count ? note : r }
+        return r + ". " + note
     }
 
     static func sections(_ page: ProjectStatus, format: Format, now: Date = Date(), signals: [String] = []) -> [Section] {
@@ -573,9 +587,9 @@ enum StatusReport {
                     Section(title: "NEXT", lines: next),
                     Section(title: "RISKS AND ASKS", lines: risks)].filter { !$0.lines.isEmpty }
         case .leadership:
-            var out = [Section(title: "STATUS", lines: [([s.level.words, reason(s, signals: signals, topRisk: false)].compactMap { $0 } + (s.note.isEmpty ? [] : [s.note])).joined(separator: ". ")])]
+            var out = [Section(title: "STATUS", lines: [[s.level.words, joined(reason(s, signals: signals, topRisk: false), s.note)].filter { !$0.isEmpty }.joined(separator: ". ")])]
             if !next.isEmpty { out.append(Section(title: "NEXT MILESTONES", lines: Array(next.prefix(2)))) }
-            if let r = s.open(.risk).first { out.append(Section(title: "TOP RISK", lines: [r.text])) }
+            if let r = topRisk(s) { out.append(Section(title: "TOP RISK", lines: [r.text])) }
             let asks = s.open(.ask).map(\.text)
             if !asks.isEmpty { out.append(Section(title: "WHAT WE NEED", lines: asks)) }
             return out

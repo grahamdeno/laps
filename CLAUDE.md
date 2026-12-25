@@ -196,7 +196,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   at 8 am on the day one of the user's own items is due (`DueReminders.swift`, on the device; switch in the same page).
 - **Ranking (0.8.4):** open actions (not Maybe, not done, not dismissed) are ranked on the
   device, never sent anywhere (`Models/ActionRank.swift`, `Views/RankViews.swift`). Payoff from due date, who is
-  waiting (a person named in the item), what it clears (its meeting's open questions or risks), an At risk or Off
+  waiting (someone the item goes to; 0.9.8), what it clears (its meeting's open questions or risks), an At risk or Off
   track project, and repeats; effort from Claude's size ("quick", "half day", "days", fourth field of an ACTIONS
   line) or a guess from the words. The list order is payoff over effort. Every order is strict, never tied. The
   user's order wins once they drag, move (menu, VoiceOver) or run This or that (two at a time; About the same asks
@@ -218,8 +218,8 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   (`Views/DeskViews.swift`, `Models/Desk.swift`): sidebar Today, Inbox, Actions, Projects, Questions, Discussions,
   Reports, Meetings, Jira (⌘1 to ⌘9; Jira from 0.9), project pages under it, Record (⇧⌘R) and Follow iPhone at the bottom. Today: Top 3,
   since yesterday (status moves, decisions, overdue, report gaps), next meeting, Inbox count, discussions. Inbox:
-  actions and Maybe items from the last 14 days not yet decided (`RankFile.decided`), status changes to confirm,
-  Claude's unchecked terms; keys ⏎ (Keep) D (Done, 0.9.2) M N X E and ↑ ↓, read by one handler on the whole Inbox, any case (0.9.2 fix). Project page: status and gaps, ranked actions, next, risks, decided,
+  actions and Maybe items from the last 14 days not yet decided (`RankFile.decided`), status changes to confirm
+  (laid out again in 0.9.8, below); keys ⏎ (Keep) D (Done, 0.9.2) M N X E and ↑ ↓, read by one handler on the whole Inbox, any case (0.9.2 fix). Project page: status and gaps, ranked actions, next, risks, decided,
   meetings (0.9.2: milestones as a timeline, dated soonest first then undated as first heard, `MilestoneOrder`; decisions grouped by meeting with a bold lead, `DecisionFlow`; the same on the status page). Questions: report gaps by project and unasked questions from the last 14 days. Reports: kind, projects
   (left out is the user's choice), editable text, Copy (⇧⌘C). Meetings: today's calendar with Prep (last time,
   asks, open with these people, terms; `CalendarReminders.todaysMeetings`, names on the device) and past meetings.

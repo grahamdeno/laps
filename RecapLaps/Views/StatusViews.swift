@@ -300,16 +300,19 @@ struct StatusConfirmView: View {
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if (status?.proposals.count ?? 0) > 1 {
+                // Not the AI's status when the user set their own: that one waits for its own tap (0.9.8).
+                let ids = StatusBook.together(status?.proposals ?? [], on: status)
+                if ids.count > 1 {
                     VStack(spacing: 2) {
                         // Many changes at once (a first meeting): one tap for all (0.8.2).
                         Button {
                             guard let s = status else { return }
-                            store.confirmAll(s)
-                            Platform.announce("All confirmed")
-                            dismiss()
+                            let left = s.proposals.count - ids.count
+                            store.confirmAll(s, only: ids)
+                            Platform.announce("\(ids.count) confirmed")
+                            if left == 0 { dismiss() }
                         } label: {
-                            Text("Looks right: all \(status?.proposals.count ?? 0)")
+                            Text("Looks right: all \(ids.count)")
                                 .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))

@@ -1,18 +1,6 @@
 import XCTest
 @testable import RecapLaps
 
-final class LapTextTests: XCTestCase {
-    func testJoinsSegmentsSinceLapStartAndPartial() {
-        let text = LapText.join(["one", "two", " three "], from: 1, partial: " four ")
-        XCTAssertEqual(text, "two three four")
-    }
-
-    func testOutOfRangeStartGivesOnlyPartial() {
-        XCTAssertEqual(LapText.join(["a"], from: 5, partial: "b"), "b")
-        XCTAssertEqual(LapText.join([], from: 0, partial: "   "), "")
-    }
-}
-
 final class LapSlicerTests: XCTestCase {
     private let finals = [
         TimedText(start: 0.0, end: 4.0, text: "first part"),
@@ -1160,6 +1148,15 @@ final class ProjectStatusTests: XCTestCase {
         XCTAssertEqual(StatusReport.why(s, signals: ["2 milestones overdue"]), "We lost the only DBA. The plan is agreed")
         s.level = .onTrack
         XCTAssertNil(StatusReport.why(s, signals: ["2 milestones overdue"]))
+
+        // A reason the user types is stored as the note too: it's said once, and both reports name the same top risk.
+        s.level = .atRisk
+        s.note = "We lost the only DBA."
+        XCTAssertEqual(StatusReport.why(s), "We lost the only DBA")
+        XCTAssertEqual(StatusReport.sections(s, format: .weekly, now: d1).first?.lines, ["At risk. We lost the only DBA."])
+        let leaders = StatusReport.sections(s, format: .leadership, now: d1)
+        XCTAssertEqual(leaders.first?.lines, ["At risk. We lost the only DBA."])
+        XCTAssertEqual(leaders.first { $0.title == "TOP RISK" }?.lines, ["Approval could take a month."])
     }
 
     func testRiskWordsAndBarLength() {
@@ -1981,9 +1978,9 @@ final class DiscussionAndDeskTests: XCTestCase {
         }
         let status = change(.status), line = change(.add)
         var page = ProjectStatus(name: "ORION", updatedAt: Date())
-        XCTAssertEqual(Inbox.together([status, line], on: page), [status.id, line.id])
+        XCTAssertEqual(StatusBook.together([status, line], on: page), [status.id, line.id])
         page.levelSetByUser = true
-        XCTAssertEqual(Inbox.together([status, line], on: page), [line.id])
+        XCTAssertEqual(StatusBook.together([status, line], on: page), [line.id])
     }
 
     // Prep: last time, gaps to ask, what's open with these people, terms that came up.

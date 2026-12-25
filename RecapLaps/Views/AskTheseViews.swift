@@ -74,7 +74,7 @@ struct StatusCard: View {
 
     var body: some View {
         let s = status
-        let signals = StatusSignals.reasons(s, jira: store.jiraItems(forPage: s.name))
+        let signals = store.statusSignals(s)
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 StatusPill(level: s.level)

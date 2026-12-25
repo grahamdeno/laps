@@ -357,20 +357,6 @@ enum GlossaryList {
     }
 }
 
-/// Joins recognizer segments into one lap's text.
-enum LapText {
-    static func join(_ segments: [String], from start: Int, partial: String) -> String {
-        let safeStart = min(max(start, 0), segments.count)
-        var parts = Array(segments[safeStart...])
-        let p = partial.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !p.isEmpty { parts.append(p) }
-        return parts
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-    }
-}
-
 /// Plain text copy of a meeting, for sharing.
 enum MeetingExport {
     /// A clean Markdown document for Claude or notes.

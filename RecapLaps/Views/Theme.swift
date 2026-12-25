@@ -52,7 +52,6 @@ enum Theme {
         static let card: CGFloat = 18
     }
     static let cardRadius: CGFloat = Radius.card
-    static let squareRadius: CGFloat = Radius.control
 
     // Geist and Geist Mono (SIL Open Font License, bundled). Every size follows Dynamic Type.
     static func title() -> Font { .custom("Geist-Bold", size: 26, relativeTo: .title2) }
@@ -124,28 +123,6 @@ extension View {
     }
 }
 
-/// Rounded-square icon button, 44 points.
-struct SquareButtonStyle: ButtonStyle {
-    var filled = false
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(Theme.heading())
-            .foregroundStyle(filled ? Theme.ground : Theme.ink)
-            .frame(width: 44, height: 44)
-            .background(
-                RoundedRectangle(cornerRadius: Theme.squareRadius, style: .continuous)
-                    .fill(filled ? Theme.ink : Theme.surfaceRaised)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: Theme.squareRadius, style: .continuous)
-                    .strokeBorder(filled ? Color.clear : Theme.hairline, lineWidth: 0.5)
-            )
-            .opacity(configuration.isPressed ? 0.7 : 1)
-    }
-}
-
-/// The one main action on a screen.
-/// A text button beside a primary one: raised fill, ink text, a hairline edge (0.8.4).
 struct SecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

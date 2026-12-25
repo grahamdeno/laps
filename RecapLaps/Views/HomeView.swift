@@ -35,7 +35,6 @@ struct HomeView: View {
     private var showShelves: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty && !shelves.isEmpty }
 
     @State private var rewriting = 0
-    @State private var hiddenUndo: String?
 
     /// Writes again every summary that looks cut off, one at a time, oldest first (0.8.1).
     private func rewriteSummaries(_ ids: [UUID]) async {

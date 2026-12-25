@@ -102,16 +102,13 @@ enum Inbox {
         sections.filter { $0.kind == .yours || $0.kind == .projects }.reduce(0) { $0 + $1.entries.count }
     }
 
+    /// "1 needs you", "4 need you".
+    static func needWords(_ n: Int) -> String { n == 1 ? "1 needs you" : "\(n) need you" }
+
     /// "On track → At risk, and 5 more".
     static func changeLine(_ changes: [ProjectStatus.Proposal]) -> String {
         guard let first = changes.first else { return "" }
         return changes.count == 1 ? first.text : "\(first.text), and \(changes.count - 1) more"
-    }
-
-    /// What "Looks right: all" covers. When the user set the status themselves, the AI's idea of it is left for its own
-    /// tap, so one button never replaces their choice.
-    static func together(_ changes: [ProjectStatus.Proposal], on page: ProjectStatus?) -> Set<UUID> {
-        Set(changes.filter { !($0.action == .status && page?.levelSetByUser == true) }.map(\.id))
     }
 }
 

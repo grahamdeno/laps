@@ -350,7 +350,7 @@ Out of scope: always listening, talking during a meeting, confirming a change by
 8. **Risk bars.** Requirement: beside each other, a bar's length shows how many open risks a project has.
 9. **Small things.** One title per page on iPad, the wave keeps its shape on wide screens, "1 day", "1 meeting".
 10. **Xcode 27.** Requirement: tests, screenshots and uploads build with Xcode 27 on Apple silicon before April 2027, when
-    Apple stops taking older builds. Tests run on both until then.
+    Apple stops taking older builds. Tests run on both until then. Uploads still use Xcode 26: the last step, once tests pass.
 
 11. **A calmer Inbox (mockup approved 2026-12-24).** As a program manager, I want what needs me first, so that a long list
     doesn't hide it. Given undecided items, then the Inbox shows my own actions, one line per project with changes (all at

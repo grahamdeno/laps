@@ -958,14 +958,6 @@ final class MeetingStore: ObservableObject {
         changeProject("Added a question to \(page.name)", from: page, to: s)
     }
 
-    /// Removes a question from a project's list (asked, or no longer needed). Undoable.
-    func removeQuestion(_ text: String, fromProject name: String) {
-        guard let page = project(named: name) else { return }
-        var s = page
-        s.gaps.removeAll { $0 == text }
-        changeProject("Removed a question from \(page.name)", from: page, to: s)
-    }
-
     // MARK: Ranking (0.8.4)
 
     /// Changes the user's order. Every change can be undone; the file is only written once the user has ranked.
@@ -1303,10 +1295,10 @@ final class MeetingStore: ObservableObject {
     }
 
     /// Several waiting changes on one page confirmed at once.
-    /// `only`: the changes the user was looking at, so one that arrived meanwhile isn't confirmed unseen (0.9.8).
-    func confirmAll(_ page: ProjectStatus, only: Set<UUID>? = nil) {
+    /// `ids`: the changes the user was looking at, so one that arrived meanwhile isn't confirmed unseen (0.9.8).
+    func confirmAll(_ page: ProjectStatus, only ids: Set<UUID>) {
         var s = page
-        let chosen = page.proposals.filter { only?.contains($0.id) ?? true }
+        let chosen = page.proposals.filter { ids.contains($0.id) }
         guard !chosen.isEmpty else { return }
         for p in chosen { s = StatusBook.confirm(p.id, in: s) }
         let before = projects

@@ -17,6 +17,8 @@ struct DeskInboxView: View {
     @State private var editing: EditTarget?
     /// Folded sections the user opened, for as long as the Inbox is on screen.
     @State private var opened: Set<String> = []
+    /// What was said around the action showing, found on the device by its wording; empty when nothing is close enough.
+    @State private var said: (action: UUID, text: String)?
     @FocusState private var keysFocused: Bool
 
     struct EditTarget: Identifiable { var id: UUID { item.id }; let item: ActionItem; let meetingID: UUID }
@@ -27,14 +29,12 @@ struct DeskInboxView: View {
         let all = store.inbox
         // The keys move through what shows; a folded section is passed over until it's opened.
         let flat = all.filter(isOpen).flatMap(\.entries)
-        let need = Inbox.needYou(all)
         let current = flat.first(where: { $0.id == selected }) ?? flat.first
         HStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
-                        deskTitle("Inbox", all.isEmpty ? "Nothing to decide" : need == 0 ? "Nothing needs you now. The rest can wait."
-                                    : "\(need) \(need == 1 ? "needs" : "need") you. The rest can wait.")
+                        deskTitle("Inbox", headline(all))
                         ForEach(all) { s in section(s, current: current?.id) }
                     }
                     .padding(20)
@@ -87,6 +87,14 @@ struct DeskInboxView: View {
         .sheet(item: $editing) { t in ActionEditSheet(item: t.item, meetingID: t.meetingID).environmentObject(store).sheetStyle() }
     }
 
+    private func headline(_ all: [Inbox.Section]) -> String {
+        if all.isEmpty { return "Nothing to decide" }
+        let need = Inbox.needYou(all)
+        let first = need == 0 ? "Nothing needs you now." : Inbox.needWords(need) + "."
+        let rest = all.contains { $0.kind != .yours && $0.kind != .projects }
+        return rest ? first + " The rest can wait." : first
+    }
+
     @ViewBuilder private func section(_ s: Inbox.Section, current: String?) -> some View {
         let count = s.entries.count
         let words = "\(s.title.uppercased()) · \(count)\(s.kind == .projects ? (count == 1 ? " PROJECT" : " PROJECTS") : "")"
@@ -107,6 +115,7 @@ struct DeskInboxView: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(s.title), \(count)")
                 .accessibilityValue(isOpen(s) ? "Open" : "Folded")
+                .accessibilityAddTraits(.isHeader)
             } else {
                 Text(words).sectionLabel().accessibilityAddTraits(.isHeader)
             }
@@ -136,9 +145,8 @@ struct DeskInboxView: View {
     private func subline(_ e: Inbox.Entry) -> String? {
         switch e {
         case .action(let mid, let a):
-            if a.isMaybe { return nil }   // its meeting is the heading above
-            let m = store.meeting(mid)
-            return [a.mine == true ? nil : a.owner, m?.title, a.due].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            // A Maybe's meeting is the heading above it.
+            return [a.mine == true ? nil : a.owner, a.isMaybe ? nil : store.meeting(mid)?.title, a.due].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         case .project(_, let changes): return Inbox.changeLine(changes)
         case .jira(let n): return n.problem
         }
@@ -224,12 +232,16 @@ struct DeskInboxView: View {
             return true   // stays on this one
         case (.project(let name, let changes), .keep):
             guard let page = store.project(named: name) else { return false }
-            let ids = Inbox.together(changes, on: page)
+            let ids = StatusBook.together(changes, on: page)
             guard !ids.isEmpty else { return false }
             store.confirmAll(page, only: ids)
             Platform.announce("\(ids.count) confirmed")
             // A status the user set themselves still waits for its own answer: stay on the project.
             if ids.count < changes.count { keysFocused = true; return true }
+        case (.project(let name, let changes), .notAction):
+            // By key only when there's no doubt which line is meant.
+            guard changes.count == 1, let p = changes.first else { return false }
+            act(name, p, confirm: false)
         case (.jira(let n), .keep):
             // The question goes where it will be asked: the project's questions, or the clipboard when it has no page.
             if let page = n.page {
@@ -278,11 +290,12 @@ struct DeskInboxView: View {
 
     private func projectDetail(_ e: Inbox.Entry, name: String, _ changes: [ProjectStatus.Proposal], next: String?) -> some View {
         let page = store.project(named: name)
-        let all = Inbox.together(changes, on: page).count
+        let all = StatusBook.together(changes, on: page).count
+        let meetings = Set(changes.map(\.meetingID)).count
+        let one = changes.count == 1
         return VStack(alignment: .leading, spacing: 14) {
             Text(name).font(Theme.title()).foregroundStyle(Theme.ink)
             if let from = changes.first {
-                let meetings = Set(changes.map(\.meetingID)).count
                 Text(meetings == 1 ? "\(from.meetingTitle), \(from.date.formatted(date: .abbreviated, time: .omitted))" : "From \(meetings) meetings")
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
@@ -298,15 +311,19 @@ struct DeskInboxView: View {
                         if let h = p.heard, !h.isEmpty {
                             Text("\u{201C}\(h)\u{201D}").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
+                        if meetings > 1 {
+                            Text("\(p.meetingTitle), \(p.date.formatted(date: .abbreviated, time: .omitted))")
+                                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
                         if p.action == .status, page?.levelSetByUser == true {
                             Text("You set this project's status yourself. Looks right uses the AI's instead.")
                                 .font(Theme.caption).foregroundStyle(Theme.warning)
                         }
                         HStack(spacing: 8) {
-                            Button("Looks right") { answer(name, p, confirm: true, last: changes.count == 1, next: next) }
+                            Button(one ? "Looks right  ⏎" : "Looks right") { answer(name, p, confirm: true, last: changes.count == 1, next: next) }
                                 .buttonStyle(SmallButtonStyle(primary: false))
                                 .accessibilityLabel("Looks right: \(p.text)")
-                            Button("Not right") { answer(name, p, confirm: false, last: changes.count == 1, next: next) }
+                            Button(one ? "Not right  X" : "Not right") { answer(name, p, confirm: false, last: changes.count == 1, next: next) }
                                 .buttonStyle(SmallButtonStyle(primary: false))
                                 .accessibilityLabel("Not right: \(p.text)")
                         }
@@ -348,7 +365,11 @@ struct DeskInboxView: View {
                     .buttonStyle(.plain)
                 }
             }
-            if let m { SaidNearby(meeting: m, text: a.originalText ?? a.text).id(a.id) }
+            if let said, said.action == a.id {
+                DeskCard(title: "SAID AROUND THEN") {
+                    Text(said.text).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(6).textSelection(.enabled)
+                }
+            }
             if let row = r.rows[a.id], r.list.contains(a.id) {
                 DeskCard(title: "WHERE IT GOES") {
                     Text("Ranked \(r.listRank(a.id)) of \(r.list.count) · \(r.quadrant(a.id).words)").font(Theme.callout).foregroundStyle(Theme.ink)
@@ -378,6 +399,14 @@ struct DeskInboxView: View {
                 Button { perform(.edit, on: e, next: next) } label: { Text("Edit  E").accessibilityLabel("Edit") }
                     .buttonStyle(SecondaryButtonStyle())
             }
+        }
+        .task(id: a.id) {
+            guard let m else { return }
+            let text = a.originalText ?? a.text
+            let lines = await Task.detached { HeardContext.window(m, heard: text, before: 1, after: 1).lines }.value
+            guard !Task.isCancelled else { return }
+            said = nil
+            if !lines.isEmpty { said = (action: a.id, text: lines.map(\.text).joined(separator: " ")) }
         }
     }
 
@@ -409,29 +438,6 @@ struct DeskInboxView: View {
         }
     }
 
-}
-
-/// The words around where an action seems to have come up, found on the device by its wording (0.9.8). Shows nothing when
-/// nothing in the transcript is close enough.
-private struct SaidNearby: View {
-    let meeting: Meeting
-    let text: String
-    @State private var lines: [HeardContext.Line] = []
-
-    var body: some View {
-        Group {
-            if !lines.isEmpty {
-                DeskCard(title: "SAID AROUND THEN") {
-                    Text(lines.map(\.text).joined(separator: " "))
-                        .font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(6).textSelection(.enabled)
-                }
-            }
-        }
-        .task {
-            let m = meeting, t = text
-            lines = await Task.detached { HeardContext.window(m, heard: t, before: 1, after: 1).lines }.value
-        }
-    }
 }
 
 /// The Inbox's keys, read the same with Caps Lock or Shift on.

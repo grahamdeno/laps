@@ -59,6 +59,9 @@ struct DeskView: View {
     @State private var path = NavigationPath()
     @StateObject private var jira = JiraChat()
     @State private var columns: NavigationSplitViewVisibility = .automatic
+    /// Room for the sidebar beside the page (always, on a Mac), and whether the user put it away while there was.
+    @State private var isWide = true
+    @State private var putAway = false
     private var sidebarHidden: Bool { columns == .detailOnly }
 
     var body: some View {
@@ -92,7 +95,7 @@ struct DeskView: View {
                 JiraChatPanel().inspectorColumnWidth(min: 320, ideal: 380, max: 520)
             }
             .toolbar {
-                // With the sidebar away, the bar carries what it held: where you are, what waits, and Record (0.9.8).
+                // With the sidebar away, the bar carries where you are, what waits, and Record; the menu has the rest (0.9.8).
                 if sidebarHidden {
                     #if os(iOS)
                     // The Mac always shows the system's own button; on iPad it left with the sidebar.
@@ -109,8 +112,13 @@ struct DeskView: View {
             }
         }
         #if os(iOS)
-        // Beside the page on a wide window, away on a narrow one. Said outright, so `sidebarHidden` is always true to it.
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 } action: { wide in columns = wide ? .all : .detailOnly }
+        // Beside the page on a wide window unless the user put it away there; away on a narrow one. Said outright, so
+        // `sidebarHidden` is always true to it.
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 } action: { wide in
+            isWide = wide
+            columns = wide && !putAway ? .all : .detailOnly
+        }
+        .onChange(of: columns) { _, now in if isWide { putAway = now == .detailOnly } }
         #endif
         .environmentObject(jira)
         .onAppear { jira.open = { key in path.append(DeskRoute.jiraItem(key)) } }
@@ -145,6 +153,9 @@ struct DeskView: View {
                     ForEach(projects) { p in Button(p.name) { openProject(p.name) } }
                 }
             }
+            Divider()
+            Button(action: follow) { Label("Follow iPhone", systemImage: "ipad.and.iphone") }
+            Button(action: settings) { Label("Settings", systemImage: "gearshape") }
         } label: {
             HStack(spacing: 4) {
                 Text(here).font(Theme.callout.weight(.semibold)).lineLimit(1)
@@ -174,7 +185,11 @@ struct DeskView: View {
     // MARK: Sidebar
 
     private var sidebar: some View {
-        List(selection: Binding<String?>(get: { selection }, set: { if let v = $0, v != selection { select(v) } })) {
+        List(selection: Binding<String?>(get: { selection }, set: { v in
+            if let v, v != selection { select(v) }
+            // Over the page on a narrow window, it leaves once it's been used.
+            if v != nil, !isWide { columns = .detailOnly }
+        })) {
             Section {
                 ForEach(DeskSection.allCases) { s in
                     Label(s.title, systemImage: s.symbol)
@@ -404,7 +419,7 @@ struct DeskTodayView: View {
                             }
                         }
                     }
-                    DeskCard(title: "INBOX · \(Inbox.needYou(inbox)) NEED YOU", trailing: AnyView(linkButton("Open ›") { go(.inbox) })) {
+                    DeskCard(title: "INBOX · \(Inbox.needWords(Inbox.needYou(inbox)).uppercased())", trailing: AnyView(linkButton("Open ›") { go(.inbox) })) {
                         if inbox.isEmpty {
                             Text("Nothing waiting. Everything your meetings produced has a place.")
                                 .font(Theme.callout).foregroundStyle(Theme.inkSecondary)

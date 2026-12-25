@@ -39,7 +39,10 @@ final class ScreensTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         for look in ["light", "dark"] {
-            for s in ["today", "inbox", "projects", "questions", "reports"] { shootDesk(s, look) }
+            for s in ["today", "projects", "questions", "reports"] { shootDesk(s, look) }
+            shootDesk("inbox", look, then: { app in
+                XCTAssertTrue(app.staticTexts["SAID AROUND THEN"].waitForExistence(timeout: 5), "The words around an action don't show")
+            })
             shootDesk("discussions", look)
             shootDesk("discussions", look, then: { app in
                 let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Where does ORION stand?")).firstMatch
