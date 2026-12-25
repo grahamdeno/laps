@@ -27,13 +27,13 @@ struct PrepSheet: Equatable {
     }
 
     static func build(title: String, attendees: [String], meetings: [Meeting], projects pages: [ProjectStatus],
-                      glossary: [GlossaryTerm]) -> PrepSheet {
+                      glossary: [GlossaryTerm], chosen: String? = nil) -> PrepSheet {
         let key = MeetingLibrary.key(title)
         let series = meetings.filter { MeetingLibrary.key($0.title) == key }.sorted { $0.startedAt > $1.startedAt }
         let last = series.first
         // Projects: from the series' summaries, or a project named in the title.
-        var projects: [String] = []
-        for m in series.prefix(3) {
+        var projects: [String] = chosen.map { [$0] } ?? []
+        for m in series.prefix(3) where chosen == nil {
             for p in MeetingLibrary.projects(of: m) where !projects.contains(where: { MeetingLibrary.key($0) == MeetingLibrary.key(p) }) {
                 projects.append(p)
             }

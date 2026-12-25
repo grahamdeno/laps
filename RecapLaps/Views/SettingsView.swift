@@ -355,6 +355,7 @@ struct SyncSettings: View {
 struct RemindersSettings: View {
     @State private var remindersOn = CalendarReminders.isOn
     @State private var leadMinutes = CalendarReminders.leadMinutes
+    @State private var briefsOn = CalendarReminders.briefsOn
     @State private var remindersBlocked = false
     var body: some View {
         DetailPage(title: "Reminders") {
@@ -380,6 +381,11 @@ struct RemindersSettings: View {
                         CalendarReminders.leadMinutes = v
                         Task { await CalendarReminders.shared.reschedule() }
                     }
+                    Toggle("Meeting brief, 30 minutes before", isOn: $briefsOn)
+                        .onChange(of: briefsOn) { _, on in
+                            CalendarReminders.briefsOn = on
+                            Task { await CalendarReminders.shared.reschedule() }
+                        }
                     NavigationLink("Calendars") { CalendarPickerView() }
                 }
             } footer: {
@@ -462,6 +468,7 @@ struct PrivacyNote: View {
                 Text("Your standing notes go to the AI when they apply: with briefs, summaries, questions and chats about that action, project, functional area or subject, or always for one marked Everything. With Google Drive connected, they're kept there too, with your functional areas and who's in them, in one document called \u{201C}Jonas · how we work\u{201D}.")
                 Text("When you set up your organization, what you paste or photograph and your people list go to the AI once, with full names. After that your functional areas go with each summary and project update, and when a question needs them, as first names and last initials. Answers you save to open questions go with that project's briefs, summaries and updates, and when you ask Jonas something.")
                 Text("Email addresses come from the last year of invites on your calendar, or from you. They're kept with your meetings, in your own iCloud with sync on. They never go to the AI or to Google Drive; they're used only in the emails and invites you open.")
+                Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")
                 Text("With sync on, meetings, your glossary, people list, notes, email addresses and project status pages are also kept in your own private iCloud, which only you can see.")
                 Text("Your Claude key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")

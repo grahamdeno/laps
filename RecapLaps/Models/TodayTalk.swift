@@ -114,7 +114,7 @@ enum TodayTalk {
 
     /// The point of the day in two or three sentences: the projects in most trouble or that just moved, then the newest
     /// decision. `why` gives a project's reason, nil when nothing says why.
-    static func opening(projects: [ProjectStatus], why: (ProjectStatus) -> String?, now: Date = Date(), calendar: Calendar = .current) -> String {
+    static func opening(projects: [ProjectStatus], just: String? = nil, why: (ProjectStatus) -> String?, now: Date = Date(), calendar: Calendar = .current) -> String {
         let since = now.addingTimeInterval(-36 * 3600)
         func moved(_ p: ProjectStatus) -> Bool { (p.levelChangedAt ?? .distantPast) >= since }
         func weight(_ p: ProjectStatus) -> Int {
@@ -124,7 +124,8 @@ enum TodayTalk {
         let worth = projects.filter { weight($0) > 0 && $0.level != .unknown }
             .sorted { weight($0) != weight($1) ? weight($0) > weight($1) : $0.name < $1.name }
         var lines = [greeting(now, calendar: calendar)]
-        for p in worth.prefix(2) {
+        if let just { lines.append(just) }
+        for p in worth.prefix(just == nil ? 2 : 1) {
             var line = "\(p.name) \(moved(p) ? "is now" : "is still") \(p.level.words.lowercased())"
             if let r = why(p) { line += ". " + r }
             lines.append(line + ".")
@@ -136,6 +137,21 @@ enum TodayTalk {
         }
         if lines.count == 1 { lines.append("Nothing has moved on your projects since yesterday.") }
         return lines.joined(separator: " ")
+    }
+
+    /// "Orion sync left 2 decisions and 3 actions, 1 of them yours." for a meeting that ended in the last two hours.
+    static func justEnded(_ meetings: [Meeting], now: Date = Date()) -> String? {
+        guard let m = meetings.filter({ m in m.summary != nil && m.endedAt.map { $0 <= now && now.timeIntervalSince($0) < 2 * 3600 } == true })
+            .max(by: { $0.startedAt < $1.startedAt }) else { return nil }
+        let decided = m.record?.decisions.count ?? 0
+        let actions = (m.actions ?? []).filter { !$0.isMaybe && !$0.isDismissed }
+        let mine = actions.filter { $0.mine == true }.count
+        var parts: [String] = []
+        if decided > 0 { parts.append(decided == 1 ? "1 decision" : "\(decided) decisions") }
+        if !actions.isEmpty { parts.append((actions.count == 1 ? "1 action" : "\(actions.count) actions")) }
+        guard !parts.isEmpty else { return "\(m.title) left nothing to do." }
+        let yours = mine == 0 ? "" : actions.count == 1 ? ", yours" : ", \(mine) of them yours"
+        return "\(m.title) left " + parts.joined(separator: " and ") + yours + "."
     }
 
     // MARK: Moving something

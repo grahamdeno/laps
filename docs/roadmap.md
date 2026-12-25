@@ -475,5 +475,10 @@ Added 2026-12-25 (mockups on iPhone and iPad):
     time, so that answering does the work. Given I open Today, then I hear the point of the day, then at most three things, each with what
     it rests on; my answer makes the change, with Undo; then it stops. I can type or say anything instead, which goes to Ask. The list stays
     one tap away. Requirement: worked out on the device; only what the records say; the briefs open the same way.
+13. **Going into a meeting (approved 2026-12-25).** As a program manager, I want Today to become about my next meeting when it's close, so that I
+    walk in knowing what to leave with. Given a meeting within 30 minutes, then Today shows its brief and a notice opens it: what to leave
+    with, what to ask and who can answer, what's owed between me and the people coming, its milestones and Jira items, what moved since last
+    time, and who's missing. Record carries the questions in. When it ends, Today starts with what it changed. Requirement: worked out on the
+    device except the first line, one AI call per meeting when the brief opens (approved): title, short names, and what the brief shows.
 
 Data: how an action was asked for, and when.

@@ -10,6 +10,8 @@ struct HomeView: View {
     @State private var undoID: UUID?
     @State private var undoTask: Task<Void, Never>?
     @State private var path = NavigationPath()
+    @AppStorage("deskSection") private var deskSection = DeskSection.today.rawValue
+    @AppStorage("todayAsList") private var todayAsList = false
     @AppStorage("setupDone") private var setupDone = false
     @State private var showSetup = false
     @State private var showJoin = false
@@ -106,6 +108,11 @@ struct HomeView: View {
             startRequest.title = nil
             session = MeetingSession(store: store, title: title)
         }
+        .onChange(of: startRequest.today, initial: true) { _, open in
+            guard open, session == nil else { return }
+            startRequest.today = false
+            if isPhone { path = NavigationPath([Route.today]) } else { deskSection = DeskSection.today.rawValue; todayAsList = false }
+        }
         .coverOrSheet(isPresented: $showJoin) { CompanionView() }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView {
@@ -122,7 +129,7 @@ struct HomeView: View {
                 case "settings": showSettings = true
                 case "meeting": path.append(Route.meeting(Demo.pastID))
                 case "status", "snapshot": path.append(Route.status("ORION"))
-                case "today": path.append(Route.today)
+                case "today", "brief": path.append(Route.today)
                 case "inbox": path.append(Route.inbox)
                 case "people": path.append(Route.people)
                 case "area": path.append(Route.area(Subject.key("Security")))

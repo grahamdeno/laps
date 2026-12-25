@@ -25,7 +25,7 @@ extension MeetingStore {
     }
 
     func todayOpening(now: Date) -> String {
-        TodayTalk.opening(projects: projects, why: { p in
+        TodayTalk.opening(projects: projects, just: TodayTalk.justEnded(keptMeetings, now: now), why: { p in
             StatusReport.reason(p, signals: self.statusSignals(p))
         }, now: now)
     }
@@ -43,6 +43,9 @@ struct TodayTalkView: View {
     @ObservedObject private var log = TodayLog.shared
     @StateObject private var voice = VoiceTalk()
     @State private var draft = ""
+    /// A meeting whose brief the user opened early, and one they put aside to see the whole day.
+    @State private var opened: UpcomingMeeting?
+    @State private var aside: String?
     @State private var answering: String?
     @State private var answer = ""
     @State private var scheduling: Target?
@@ -68,7 +71,24 @@ struct TodayTalkView: View {
             }
     }
 
-    private func page(now: Date) -> some View {
+    @ViewBuilder private func page(now: Date) -> some View {
+        let today = CalendarReminders.shared.todaysMeetings(now: now)
+        // Close to a meeting, Today is about that meeting.
+        let early = opened.flatMap { now < $0.start.addingTimeInterval(600) ? $0 : nil }
+        if let m = early ?? MeetingBrief.focus(today, now: now), early != nil || aside != MeetingBrief.id(m.title, m.start) {
+            ScrollView {
+                MeetingBriefView(meeting: m, wide: wide, now: now, close: { aside = MeetingBrief.id(m.title, m.start); opened = nil }, voice: voice)
+                    .padding(wide ? 24 : 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .id(MeetingBrief.id(m.title, m.start))
+            }
+            .safeAreaInset(edge: .bottom) { bar(nil, about: m.title) }
+        } else {
+            day(now: now)
+        }
+    }
+
+    private func day(now: Date) -> some View {
         let topics = store.todayTopics(now: now, left: log.left(now))
         let topic = log.inRound < TodayTalk.round ? topics.first : nil
         let opening = store.todayOpening(now: now)
@@ -84,6 +104,7 @@ struct TodayTalkView: View {
                     }
                 } else {
                     talk(opening, topic, topics.count, now)
+                    ahead(now)
                 }
             }
             .padding(wide ? 24 : 16)
@@ -149,8 +170,17 @@ struct TodayTalkView: View {
         if !next.isEmpty {
             DeskCard(title: "STILL AHEAD TODAY") {
                 ForEach(next, id: \.self) { m in
-                    (Text(m.start.formatted(date: .omitted, time: .shortened) + "  ").foregroundColor(Theme.inkSecondary) + Text(m.title).foregroundColor(Theme.ink))
-                        .font(Theme.callout)
+                    Button { opened = m } label: {
+                        HStack {
+                            (Text(m.start.formatted(date: .omitted, time: .shortened) + "  ").foregroundColor(Theme.inkSecondary) + Text(m.title).foregroundColor(Theme.ink))
+                                .font(Theme.callout).multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Opens the brief for this meeting")
                 }
             }
         }
@@ -217,21 +247,22 @@ struct TodayTalkView: View {
 
     // MARK: Say it your way
 
-    private func bar(_ topic: TodayTalk.Topic?) -> some View {
-        VStack(spacing: 0) {
+    private func bar(_ topic: TodayTalk.Topic?, about meeting: String? = nil) -> some View {
+        let send = { (text: String) in self.send(text, topic, about: meeting) }
+        return VStack(spacing: 0) {
             VoiceStatus(voice: voice)
             HStack(spacing: 8) {
                 TextField("Or say it your way", text: $draft, axis: .vertical)
                     .lineLimit(1...4).focused($typing).submitLabel(.send)
-                    .onSubmit { send(draft, topic) }
+                    .onSubmit { send(draft) }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))
                 if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     TalkButton(voice: voice, terms: { store.projects.map(\.name) + store.people.map(\.name) + store.glossary.map(\.term) },
-                               send: { send($0, topic) })
+                               send: { send($0) })
                 } else {
-                    Button { send(draft, topic) } label: {
+                    Button { send(draft) } label: {
                         Image(systemName: "arrow.up").font(Theme.iconLarge).foregroundStyle(Theme.onAccent)
                             .frame(width: 48, height: 48).background(Circle().fill(Theme.accent)).platinumRailCircle()
                     }
@@ -248,12 +279,12 @@ struct TodayTalkView: View {
         .background(Theme.surface)
     }
 
-    private func send(_ text: String, _ topic: TodayTalk.Topic?) {
+    private func send(_ text: String, _ topic: TodayTalk.Topic?, about meeting: String? = nil) {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { return }
         draft = ""
         typing = false
         voice.cancel()
-        ask(TodayTalk.question(said, about: topic))
+        ask(meeting.map { "Before \u{201C}\($0)\u{201D}: \(said)" } ?? TodayTalk.question(said, about: topic))
     }
 }

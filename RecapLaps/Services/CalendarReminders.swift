@@ -70,6 +70,10 @@ final class CalendarReminders {
     static let shared = CalendarReminders()
     nonisolated static let refreshTaskID = "com.grahamdeno.recaplaps.refresh"
     nonisolated static let idPrefix = "meeting-"
+    /// The brief before a meeting (0.11): only the next few, to leave room for the other notices.
+    nonisolated static let briefPrefix = "brief-"
+    nonisolated static let maxBriefs = 6
+    nonisolated static let briefKind = "meetingBrief"
     /// iOS keeps at most 64 pending notifications per app; leave room.
     nonisolated static let maxScheduled = 50
 
@@ -81,6 +85,13 @@ final class CalendarReminders {
     private static let onKey = "remindersOn"
     private static let leadKey = "remindersLeadMinutes"
     private static let calendarsKey = "remindersCalendars"
+    private static let briefsKey = "meetingBriefsOn"
+
+    /// A notice 30 minutes before each meeting that opens its brief. On with reminders unless turned off.
+    static var briefsOn: Bool {
+        get { UserDefaults.standard.object(forKey: briefsKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: briefsKey) }
+    }
 
     static var isOn: Bool {
         get { UserDefaults.standard.bool(forKey: onKey) }
@@ -131,7 +142,7 @@ final class CalendarReminders {
     func reschedule(now: Date = Date()) async {
         let center = UNUserNotificationCenter.current()
         let pending = await center.pendingNotificationRequests()
-        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(Self.idPrefix) })
+        center.removePendingNotificationRequests(withIdentifiers: pending.map(\.identifier).filter { $0.hasPrefix(Self.idPrefix) || $0.hasPrefix(Self.briefPrefix) })
         guard Self.isOn, hasCalendarAccess else { return }
 
         let watched = Self.calendarIDs
@@ -149,6 +160,18 @@ final class CalendarReminders {
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: plan.fireAt)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             try? await center.add(UNNotificationRequest(identifier: plan.id, content: content, trigger: trigger))
+        }
+        if Self.briefsOn {
+            for plan in Self.plan(items, lead: Int(MeetingBrief.lead / 60), now: now).prefix(Self.maxBriefs) {
+                let content = UNMutableNotificationContent()
+                content.title = plan.title
+                content.body = "Starts in 30 min. Your brief is ready."
+                content.sound = .default
+                content.userInfo = ["kind": Self.briefKind]
+                let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: plan.fireAt)
+                try? await center.add(UNNotificationRequest(identifier: Self.briefPrefix + plan.id, content: content,
+                                                            trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+            }
         }
         scheduleRefresh()
     }
@@ -225,6 +248,7 @@ final class CalendarReminders {
     /// Today's real meetings, in order, with the people invited (0.8.5, the iPad and Mac Prep list). Empty without
     /// calendar access. Names stay on the device.
     func todaysMeetings(now: Date = Date()) -> [UpcomingMeeting] {
+        if Demo.isOn { return Demo.today(now) }
         guard hasCalendarAccess else { return [] }
         let watched = Self.calendarIDs
         let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
@@ -334,6 +358,8 @@ final class CalendarReminders {
 final class StartRequest: ObservableObject {
     static let shared = StartRequest()
     @Published var title: String?
+    /// Open Today, from a tapped brief notice.
+    @Published var today = false
 }
 
 /// Handles taps on reminders and shows them while the app is open.
@@ -351,6 +377,12 @@ final class ReminderNotificationHandler: NSObject, UNUserNotificationCenterDeleg
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         // Tapping a name cue just brings the live meeting back; it never starts a new one.
         if response.notification.request.content.userInfo["kind"] as? String == SpeakUpCue.notificationKind {
+            completionHandler()
+            return
+        }
+        // The brief's notice opens Today; it never starts recording.
+        if response.notification.request.content.userInfo["kind"] as? String == CalendarReminders.briefKind {
+            Task { @MainActor in StartRequest.shared.today = true }
             completionHandler()
             return
         }
