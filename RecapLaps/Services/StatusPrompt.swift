@@ -14,6 +14,10 @@ extension BriefPrompt {
     meeting wins over an older one, and CURRENT STATUS wins over any transcript. Never add a line that only an earlier \
     transcript supports.
 
+    Before adding a line, read the lines already there. When one says the same thing in other words, use "again". Use \
+    "update" only when the date, owner, number or outcome of that same line changed. When yours is about a different \
+    person, team, part or date, or you are not sure, use "add".
+
     Propose only what this meeting's record supports. Never invent dates, owners or numbers. Keep every line at \
     most 15 words, in plain words a leader would understand.
 

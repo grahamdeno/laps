@@ -275,16 +275,42 @@ struct StatusConfirmView: View {
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
 
+    /// The folded changes (0.9.9): opened by the user, and still folded once the ones above them are answered.
+    @State private var showSmaller = false
+    @State private var keepFolded = false
+
     private var status: ProjectStatus? { store.project(named: name) }
+    private var waiting: ChangeLines { ChangeLines(status?.proposals ?? [], on: status, keepFolded: keepFolded) }
 
     var body: some View {
+        let lines = waiting
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Each one you confirm becomes firm and goes in reports as stated. Not right puts back what was there.")
                         .font(Theme.subheadline).foregroundStyle(Theme.inkSecondary)
-                    ForEach(status?.proposals ?? []) { p in row(p) }
-                    if (status?.proposals ?? []).isEmpty {
+                    ForEach(lines.first) { l in row(l) }
+                    if !lines.smaller.isEmpty {
+                        Button { showSmaller.toggle() } label: {
+                            HStack {
+                                Text(lines.foldWords).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                                Spacer()
+                                Image(systemName: showSmaller ? "chevron.down" : "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityValue(showSmaller ? "Open" : "Folded")
+                        if showSmaller {
+                            ForEach(lines.smaller) { l in row(l) }
+                            Button(lines.smaller.count == 1 ? "Looks right: this one" : "Looks right: these \(lines.smaller.count)") {
+                                confirm(lines.smaller, last: lines.first.isEmpty)
+                            }
+                            .buttonStyle(SmallButtonStyle(primary: false))
+                        }
+                    }
+                    if lines.count == 0 {
                         Text("All caught up.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                     }
                 }
@@ -301,18 +327,15 @@ struct StatusConfirmView: View {
             }
             .safeAreaInset(edge: .bottom) {
                 // Not the AI's status when the user set their own: that one waits for its own tap (0.9.8).
-                let ids = StatusBook.together(status?.proposals ?? [], on: status)
-                if ids.count > 1 {
+                let ids = StatusBook.together(lines.first.map(\.main), on: status)
+                let yes = lines.first.filter { ids.contains($0.id) }
+                if yes.count > 1 {
                     VStack(spacing: 2) {
                         // Many changes at once (a first meeting): one tap for all (0.8.2).
                         Button {
-                            guard let s = status else { return }
-                            let left = s.proposals.count - ids.count
-                            store.confirmAll(s, only: ids)
-                            Platform.announce("\(ids.count) confirmed")
-                            if left == 0 { dismiss() }
+                            confirm(yes, last: yes.count == lines.count)
                         } label: {
-                            Text("Looks right: all \(ids.count)")
+                            Text(lines.smaller.isEmpty ? "Looks right: all \(yes.count)" : "Looks right: these \(yes.count)")
                                 .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.onAccent)
                                 .frame(maxWidth: .infinity, minHeight: 48)
                                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
@@ -330,24 +353,37 @@ struct StatusConfirmView: View {
         }
     }
 
-    private func row(_ p: ProjectStatus.Proposal) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+    /// Several lines at once: only ones in sight.
+    private func confirm(_ yes: [ChangeLines.Line], last: Bool) {
+        guard let s = status else { return }
+        if !waiting.smaller.isEmpty { keepFolded = true }
+        store.confirmLines(s, yes)
+        Platform.announce("\(yes.count) confirmed")
+        if last { dismiss() }
+    }
+
+    private func row(_ l: ChangeLines.Line) -> some View {
+        let p = l.main
+        return VStack(alignment: .leading, spacing: 8) {
             Text(p.label).font(Theme.caption2.weight(.bold))
                 .foregroundStyle(p.action == .add ? Theme.live : p.action == .close ? Theme.inkSecondary : Theme.warning)
             Text(p.text).font(Theme.callout).foregroundStyle(Theme.ink)
             if let h = p.heard {
-                Text("Heard: \"\(h)\"").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                Text(p.action == .status ? "Why: \(h)" : "Heard: \"\(h)\"").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             Text("\(p.meetingTitle), \(ShelfView.day(p.date))").font(Theme.caption2).foregroundStyle(Theme.inkSecondary)
+            ForEach(l.also) { o in
+                Text("Also \(o.meetingTitle), \(ShelfView.day(o.date)): \(o.text)").font(Theme.caption2).foregroundStyle(Theme.inkSecondary)
+            }
             HStack(spacing: 8) {
-                Button { act(p, confirm: true) } label: {
+                Button { act(l, confirm: true) } label: {
                     Text("Looks right").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
                         .platinumRail(cornerRadius: Theme.Radius.control)
                 }
                 .buttonStyle(.plain)
-                Button { act(p, confirm: false) } label: {
+                Button { act(l, confirm: false) } label: {
                     Text("Not right").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
@@ -358,10 +394,11 @@ struct StatusConfirmView: View {
         .glassCard()
     }
 
-    private func act(_ p: ProjectStatus.Proposal, confirm: Bool) {
+    private func act(_ l: ChangeLines.Line, confirm: Bool) {
         guard let s = status else { return }
-        store.changeProject(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)", from: s,
-                            to: confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
+        if !waiting.smaller.isEmpty { keepFolded = true }
+        store.changeProject(confirm ? "Confirmed: \(l.main.text)" : "Put back: \(l.main.text)", from: s,
+                            to: confirm ? StatusBook.confirm(l, in: s) : StatusBook.reject(l, in: s))
         Platform.announce(confirm ? "Confirmed" : "Put back")
     }
 }

@@ -45,6 +45,13 @@ final class MeetingStore: ObservableObject {
     private var deletedProjectIDs: Set<String> = []
     /// False while projects.json exists but can't be read yet: status updates wait (Fable re-check #3).
     var projectsReady: Bool { projectsLoaded }
+    /// True while a file of ours is still in iCloud, or can't be read right now: what's in memory isn't everything, so
+    /// the documents in Drive wait (0.9.9). A damaged file doesn't count: waiting wouldn't bring it.
+    private(set) var stillArriving = false
+    /// False when the people list or glossary exists but couldn't be understood, so "none" isn't written for them.
+    private(set) var teamReadable = true
+    /// True while Rebuild projects runs: the pages are cleared and only partly back.
+    var rebuildingProjects = false
 
     /// Deleted meetings stay this long in Recently Deleted.
     static let keepDeletedFor: TimeInterval = 30 * 24 * 3600
@@ -107,15 +114,16 @@ final class MeetingStore: ObservableObject {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
         var loaded: [Meeting] = []
         // iCloud keeps files it hasn't downloaded yet as ".name.icloud" placeholders: ask for them, show them later.
+        var arriving = false
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
             var name = String(file.lastPathComponent.dropFirst())
             name.removeLast(".icloud".count)
+            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json"].contains(name) { arriving = true }
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
-            guard let data = try? Data(contentsOf: file),
-                  let m = try? Self.decoder.decode(Meeting.self, from: data)
-            else { continue } // damaged: skip, keep the file
+            guard let data = try? Data(contentsOf: file) else { arriving = true; continue }
+            guard let m = try? Self.decoder.decode(Meeting.self, from: data) else { continue } // damaged: skip, keep the file
             loaded.append(m)
         }
         meetings = loaded.sorted { $0.startedAt > $1.startedAt }
@@ -126,14 +134,15 @@ final class MeetingStore: ObservableObject {
             let photoIDs = meetings.flatMap { $0.laps.flatMap { ($0.photos ?? []).map(\.id) } }
             Task.detached(priority: .utility) { PhotoStore.moveLegacy(photoIDs, to: dir) }
         }
-        if let data = try? Data(contentsOf: peopleURL),
-           let list = try? Self.decoder.decode([Person].self, from: data) {
-            people = list
-        }
-        if let data = try? Data(contentsOf: glossaryURL),
-           let terms = try? Self.decoder.decode([GlossaryTerm].self, from: data) {
-            glossary = terms
-        }
+        var teamRead = true
+        if let data = try? Data(contentsOf: peopleURL) {
+            if let list = try? Self.decoder.decode([Person].self, from: data) { people = list } else { teamRead = false }
+        } else if FileManager.default.fileExists(atPath: peopleURL.path) { arriving = true }
+        if let data = try? Data(contentsOf: glossaryURL) {
+            if let terms = try? Self.decoder.decode([GlossaryTerm].self, from: data) { glossary = terms } else { teamRead = false }
+        } else if FileManager.default.fileExists(atPath: glossaryURL.path) { arriving = true }
+        teamReadable = teamRead
+        stillArriving = arriving
         if let data = try? Data(contentsOf: seriesURL),
            let map = try? Self.decoder.decode([String: String].self, from: data) {
             seriesNames = map
@@ -1294,15 +1303,13 @@ final class MeetingStore: ObservableObject {
         }
     }
 
-    /// Several waiting changes on one page confirmed at once.
-    /// `ids`: the changes the user was looking at, so one that arrived meanwhile isn't confirmed unseen (0.9.8).
-    func confirmAll(_ page: ProjectStatus, only ids: Set<UUID>) {
-        var s = page
-        let chosen = page.proposals.filter { ids.contains($0.id) }
-        guard !chosen.isEmpty else { return }
-        for p in chosen { s = StatusBook.confirm(p.id, in: s) }
+    /// Several waiting changes on one page confirmed at once. `lines`: the ones the user was looking at, so one that
+    /// arrived meanwhile isn't confirmed unseen (0.9.8). A line can stand for the same point from several meetings (0.9.9).
+    func confirmLines(_ page: ProjectStatus, _ lines: [ChangeLines.Line]) {
+        guard !lines.isEmpty else { return }
+        let s = lines.reduce(page) { StatusBook.confirm($1, in: $0) }
         let before = projects
-        recordPages("Confirmed \(chosen.count) \(chosen.count == 1 ? "change" : "changes") on \(page.name)", before: before,
+        recordPages("Confirmed \(lines.count) \(lines.count == 1 ? "change" : "changes") on \(page.name)", before: before,
                     after: before.map { $0.id == s.id ? s : $0 })
         saveProject(s)
     }

@@ -58,9 +58,19 @@ final class UndoCenter: ObservableObject {
 /// The Undo bar, shown at the bottom of every screen after a change.
 struct UndoBar: View {
     @ObservedObject var center = UndoCenter.shared
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var onDesk: Bool { sizeClass == .regular }
+    #else
+    private let onDesk = true
+    #endif
 
     var body: some View {
-        VStack { bar }.animation(.easeOut(duration: 0.2), value: center.showing?.id)
+        // iPad and Mac (0.9.9): a small bar at the bottom right, clear of the sidebar, and
+        // above the reply bars that sit at the bottom of a chat.
+        VStack { bar }
+            .frame(maxWidth: .infinity, alignment: onDesk ? .trailing : .center)
+            .animation(.easeOut(duration: 0.2), value: center.showing?.id)
     }
 
     @ViewBuilder private var bar: some View {
@@ -74,6 +84,7 @@ struct UndoBar: View {
                     .frame(minHeight: 44)
             }
             .padding(.horizontal, 14)
+            .frame(maxWidth: onDesk ? 460 : .infinity)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
             .padding(.horizontal, 16)

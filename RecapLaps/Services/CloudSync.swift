@@ -24,6 +24,11 @@ final class CloudSync: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: onKey) }
     }
 
+    /// iCloud has listed everything it holds and the store has read it since (0.9.9). Before that, few or no files can
+    /// just mean a new device.
+    private(set) var listed = false
+    private var gathered = false
+
     private var query: NSMetadataQuery?
     private var observers: [NSObjectProtocol] = []
     private var reloadTask: Task<Void, Never>?
@@ -74,8 +79,12 @@ final class CloudSync: ObservableObject {
         q.predicate = NSPredicate(format: "%K LIKE %@", NSMetadataItemFSNameKey, "*.json")
         let center = NotificationCenter.default
         for name in [Notification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
+            let all = name == .NSMetadataQueryDidFinishGathering
             observers.append(center.addObserver(forName: name, object: q, queue: .main) { _ in
-                Task { @MainActor in CloudSync.shared.reloadSoon() }
+                Task { @MainActor in
+                    if all { CloudSync.shared.gathered = true }
+                    CloudSync.shared.reloadSoon()
+                }
             })
         }
         query = q
@@ -85,6 +94,8 @@ final class CloudSync: ObservableObject {
     private func stopQuery() {
         query?.stop()
         query = nil
+        gathered = false
+        listed = false
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
     }
@@ -95,6 +106,7 @@ final class CloudSync: ObservableObject {
         reloadTask = Task {
             try? await Task.sleep(nanoseconds: 800_000_000)
             guard !Task.isCancelled else { return }
+            listed = gathered   // before load, whose changes start a save to Drive
             store?.load()
         }
     }

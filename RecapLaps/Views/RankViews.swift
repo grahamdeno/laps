@@ -19,6 +19,7 @@ struct RankedActions {
     let list: [UUID]
     let payoff: [UUID]
     let effort: [UUID]
+    let places: PickPlaces
     let rows: [UUID: Row]
 
     init(store: MeetingStore, mineOnly: Bool) {
@@ -31,17 +32,20 @@ struct RankedActions {
         let l = ActionRank.merge(stored: store.ranking.list, auto: ActionRank.autoList(payoff: p, effort: e))
         fullPayoff = p; fullEffort = e; fullList = l
         let shown = Set(all.filter { !mineOnly || $0.item.mine == true }.map { $0.input.id })
-        list = l.filter(shown.contains)
         payoff = p.filter(shown.contains)
         effort = e.filter(shown.contains)
+        places = PickPlaces(payoff: payoff, effort: effort)
+        // While the order is the app's, the list starts with what the chart shows in Implement (0.9.9).
+        list = store.ranking.list.isEmpty ? ActionRank.autoList(payoff: payoff, effort: effort) : l.filter(shown.contains)
         rows = map
     }
 
     func payoffRank(_ id: UUID) -> Int { (payoff.firstIndex(of: id) ?? 0) + 1 }
-    func effortRank(_ id: UUID) -> Int { (effort.firstIndex(of: id) ?? 0) + 1 }
+    /// "effort 1 of 2": its place among the half with the same payoff.
+    func effortWords(_ id: UUID) -> String { places[id].map { "effort \($0.effort + 1) of \($0.half)" } ?? "" }
     func listRank(_ id: UUID) -> Int { (list.firstIndex(of: id) ?? 0) + 1 }
     func quadrant(_ id: UUID) -> PickQuadrant {
-        PickQuadrant.of(payoffRank: payoffRank(id), effortRank: effortRank(id), count: payoff.count)
+        places[id]?.quadrant ?? .possible
     }
 }
 
@@ -356,7 +360,7 @@ struct ActionItemsView: View {
 // MARK: PICK
 
 /// The PICK chart with the selected item, the ranking buttons and the order by payoff. Possible top-left,
-/// Implement top-right, Kill bottom-left, Challenge bottom-right. From 0.8.4.
+/// Implement top-right, Kill/Keep bottom-left, Challenge bottom-right. From 0.8.4.
 struct PickPanel: View {
     let ranked: RankedActions
     @Binding var selection: UUID?
@@ -368,13 +372,13 @@ struct PickPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("PICK CHART · \(ranked.payoff.count) OPEN").sectionLabel()
-                Text("Every item ranked against every other on payoff and effort. No two share a spot.")
+                Text("Split in half by payoff, then each half split by effort. Finish one and the rest move up.")
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             if ranked.payoff.isEmpty {
                 Text("No open actions to place.").foregroundStyle(Theme.inkSecondary)
             } else {
-                PickChart(ranked: ranked, selection: $selection, labels: wide, move: moveDot)
+                PickChart(ranked: ranked, selection: $selection, labels: wide, place: place)
                     .frame(maxWidth: wide ? 640 : .infinity)
                     .aspectRatio(1, contentMode: .fit)
                 HStack {
@@ -405,22 +409,24 @@ struct PickPanel: View {
             Text("\(q.words.uppercased()) · \(q.detail.uppercased())").sectionLabel()
             ActionRow(item: row.item, meeting: row.meeting, showSource: true,
                       reason: ActionRank.reason(row.input), size: row.input.size)
-            Text("Payoff \(ranked.payoffRank(row.id)) of \(ranked.payoff.count) · effort \(ranked.effortRank(row.id)) of \(ranked.effort.count)")
+            Text("Payoff \(ranked.payoffRank(row.id)) of \(ranked.payoff.count) · \(ranked.effortWords(row.id)) in this half")
                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             // Every dot move as a button too, for anyone who can't drag (Fable #27).
             HStack(spacing: 8) {
-                nudge("More payoff", "arrow.right") { shift(row.id, payoff: -1) }
-                nudge("Less payoff", "arrow.left") { shift(row.id, payoff: 1) }
-                nudge("Less effort", "arrow.up") { shift(row.id, effort: -1) }
-                nudge("More effort", "arrow.down") { shift(row.id, effort: 1) }
+                nudge("More payoff", "arrow.right") { place(row.id, ranked.places.steppingPayoff(row.id, by: -1)) }
+                nudge("Less payoff", "arrow.left") { place(row.id, ranked.places.steppingPayoff(row.id, by: 1)) }
+                nudge("Less effort", "arrow.up") { place(row.id, ranked.places.steppingEffort(row.id, by: -1)) }
+                nudge("More effort", "arrow.down") { place(row.id, ranked.places.steppingEffort(row.id, by: 1)) }
             }
             if q == .kill {
                 // A suggestion only: nothing moves without the user.
+                Text("Maybe it no longer needs doing. If it does, keep it: it moves up as you finish the others.")
+                    .font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 Button {
                     store.updateAction(meetingID: row.meeting.id, actionID: row.item.id, label: "Moved to Maybe") { $0.kind = "maybe" }
                     selection = nil
                 } label: {
-                    Label("Small payoff, big effort. Move it to Maybe?", systemImage: "arrow.down")
+                    Label("Move it to Maybe", systemImage: "arrow.down")
                         .font(Theme.callout)
                 }
                 .foregroundStyle(Theme.accentText)
@@ -444,13 +450,6 @@ struct PickPanel: View {
         .buttonStyle(.plain)
     }
 
-    private func shift(_ id: UUID, payoff dp: Int = 0, effort de: Int = 0) {
-        let p = ranked.payoffRank(id) - 1 + dp, e = ranked.effortRank(id) - 1 + de
-        let n = ranked.payoff.count
-        guard (0..<n).contains(p), (0..<n).contains(e) else { return }
-        moveDot(id, payoffIndex: p, effortIndex: e)
-    }
-
     private var legend: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("BY PAYOFF").sectionLabel().padding(.bottom, 6)
@@ -463,7 +462,7 @@ struct PickPanel: View {
                             Text(row.item.text).font(Theme.subheadline).foregroundStyle(Theme.ink).lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
-                            Text("\(ranked.quadrant(id).words) · payoff \(ranked.payoffRank(id)) · effort \(ranked.effortRank(id))")
+                            Text(ranked.quadrant(id).words)
                                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         .frame(minHeight: 44)
@@ -479,30 +478,28 @@ struct PickPanel: View {
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
     }
 
-    /// A dot moved: its new payoff place from left to right, its effort place from top to bottom.
-    private func moveDot(_ id: UUID, payoffIndex: Int, effortIndex: Int) {
-        let p = ActionRank.move(id, to: payoffIndex, in: ranked.payoff)
-        let e = ActionRank.move(id, to: effortIndex, in: ranked.effort)
-        guard p != ranked.payoff || e != ranked.effort else { return }
-        let fullP = ActionRank.reorderSubset(full: ranked.fullPayoff, newOrder: p)
-        let fullE = ActionRank.reorderSubset(full: ranked.fullEffort, newOrder: e)
-        let changedP = p != ranked.payoff, changedE = e != ranked.effort
+    /// A dot moved: keep the orders that changed.
+    private func place(_ id: UUID, _ new: PickPlaces) {
+        guard new != ranked.places else { return }
+        let fullP = ActionRank.reorderSubset(full: ranked.fullPayoff, newOrder: new.payoff)
+        let fullE = ActionRank.reorderSubset(full: ranked.fullEffort, newOrder: new.effort)
+        let changedP = new.payoff != ranked.payoff, changedE = new.effort != ranked.effort
         store.changeRanking("Moved on the PICK chart") { f in
             if changedP { f.payoff = fullP }
             if changedE { f.effort = fullE }
         }
         selection = id
-        Platform.announce("\(PickQuadrant.of(payoffRank: payoffIndex + 1, effortRank: effortIndex + 1, count: p.count).words)")
+        if let q = new[id]?.quadrant { Platform.announce(q.words) }
     }
 }
 
-/// The chart itself. Each dot is at its payoff place (left to right) and effort place (top to bottom), so no two
-/// share a spot. Tap to select, drag to move, hover on Mac for the words, and VoiceOver actions for every move.
+/// The chart itself. Each dot is at its payoff place (left to right) and its effort place among its half (top to bottom),
+/// so no two share a spot (`PickPlaces`). Tap to select, drag to move, hover on Mac for the words, and VoiceOver actions for every move.
 struct PickChart: View {
     let ranked: RankedActions
     @Binding var selection: UUID?
     let labels: Bool
-    let move: (UUID, Int, Int) -> Void
+    let place: (UUID, PickPlaces) -> Void
     @State private var dragging: UUID?
     @State private var dragOffset: CGSize = .zero
 
@@ -543,20 +540,15 @@ struct PickChart: View {
         .accessibilityHidden(true)
     }
 
-    private func center(_ id: UUID, n: Int, side: CGFloat) -> CGPoint {
-        let pad: CGFloat = 26
-        let span = side - 2 * pad
-        let p = CGFloat(ranked.payoffRank(id)), e = CGFloat(ranked.effortRank(id)), c = CGFloat(n)
-        var fx = (c - p + 0.5) / c, fy = (e - 0.5) / c
-        // With an odd count the middle rank would sit on an axis line. It belongs to the big-payoff, little-effort
-        // side (PickQuadrant.of), so nudge it into its own quadrant (0.9.1).
-        if abs(fx - 0.5) < 0.001 { fx = 0.5 + 0.25 / c }
-        if abs(fy - 0.5) < 0.001 { fy = 0.5 - 0.25 / c }
-        return CGPoint(x: pad + fx * span, y: pad + fy * span)
+    private static let pad: CGFloat = 26
+
+    private func center(_ id: UUID, side: CGFloat) -> CGPoint {
+        let at = ranked.places[id], span = side - 2 * Self.pad
+        return CGPoint(x: Self.pad + CGFloat(at?.x ?? 0.5) * span, y: Self.pad + CGFloat(at?.y ?? 0.5) * span)
     }
 
     @ViewBuilder private func dot(_ id: UUID, n: Int, side: CGFloat) -> some View {
-        let c = center(id, n: n, side: side)
+        let c = center(id, side: side)
         let q = ranked.quadrant(id)
         let isSel = selection == id
         let size: CGFloat = labels ? 34 : 30
@@ -565,7 +557,7 @@ struct PickChart: View {
         let traits: AccessibilityTraits = isSel ? [.isButton, .isSelected] : [.isButton]
         if labels {
             // On iPad and Mac the words run away from the nearer edge: left for the right half (Fable #6).
-            let onLeft = ranked.payoffRank(id) <= (n + 1) / 2
+            let onLeft = q == .implement || q == .challenge
             // On the chart's ground, so an axis line never runs through the words and reads as a strike-through.
             Text(text).font(Theme.caption2).foregroundStyle(isSel ? Theme.ink : Theme.inkSecondary)
                 .lineLimit(1)
@@ -593,35 +585,24 @@ struct PickChart: View {
             DragGesture(minimumDistance: 6, coordinateSpace: .named("pick"))
                 .onChanged { v in dragging = id; dragOffset = v.translation }
                 .onEnded { v in
-                    let pad: CGFloat = 26, span = side - 2 * pad, cnt = CGFloat(n)
-                    let x = min(max(v.location.x - pad, 0), span - 0.01)
-                    let y = min(max(v.location.y - pad, 0), span - 0.01)
-                    let pIndex = n - 1 - Int(x / span * cnt)   // right is more payoff (index 0)
-                    let eIndex = Int(y / span * cnt)           // top is least effort (index 0)
+                    let span = side - 2 * Self.pad
                     dragging = nil; dragOffset = .zero
-                    move(id, pIndex, eIndex)
+                    place(id, ranked.places.dropping(id, x: Double((v.location.x - Self.pad) / span), y: Double((v.location.y - Self.pad) / span)))
                 }
         )
         .help(text)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(ranked.listRank(id)), \(text), \(q.words)")
-        .accessibilityValue("Payoff \(ranked.payoffRank(id)) of \(n), effort \(ranked.effortRank(id)) of \(n)")
+        .accessibilityValue("Payoff \(ranked.payoffRank(id)) of \(n), \(ranked.effortWords(id)) in its half")
         .accessibilityAddTraits(traits)
         .accessibilityAction { selection = id }
-        .accessibilityAction(named: "More payoff") { shift(id, payoff: -1) }
-        .accessibilityAction(named: "Less payoff") { shift(id, payoff: 1) }
-        .accessibilityAction(named: "Less effort") { shift(id, effort: -1) }
-        .accessibilityAction(named: "More effort") { shift(id, effort: 1) }
+        .accessibilityAction(named: "More payoff") { place(id, ranked.places.steppingPayoff(id, by: -1)) }
+        .accessibilityAction(named: "Less payoff") { place(id, ranked.places.steppingPayoff(id, by: 1)) }
+        .accessibilityAction(named: "Less effort") { place(id, ranked.places.steppingEffort(id, by: -1)) }
+        .accessibilityAction(named: "More effort") { place(id, ranked.places.steppingEffort(id, by: 1)) }
         .position(c)
         .offset(off)
         .zIndex(isSel || dragging == id ? 1 : 0)
-    }
-
-    private func shift(_ id: UUID, payoff dp: Int = 0, effort de: Int = 0) {
-        let p = ranked.payoffRank(id) - 1 + dp, e = ranked.effortRank(id) - 1 + de
-        let n = ranked.payoff.count
-        guard (0..<n).contains(p), (0..<n).contains(e) else { return }
-        move(id, p, e)
     }
 }
 

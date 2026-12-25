@@ -1,8 +1,13 @@
-import Foundation
+import Combine
 import CryptoKit
+import Foundation
+#if os(iOS)
+import UIKit
+#endif
 
-/// Saves each meeting as a Google Doc in a "Jonas" folder of the user's own Google Drive, so Claude's Google
-/// Drive connector can find meetings from any device. Ingest only: nothing here starts a chat or talks to Claude.
+/// Saves each meeting as a Google Doc in a "Jonas" folder of the user's own Google Drive, and keeps a few documents
+/// current there (`LivingDocs`: one per project, open now, team reference), so Claude's Google Drive connector can find
+/// them from any device. Saves only: nothing here starts a chat, talks to Claude or reads a document back.
 /// Uses the narrowest Drive permission (drive.file): the app sees only files it created.
 /// The only other file allowed to use the network (privacy guard rule 2), and the only one allowed Google's hosts.
 @MainActor
@@ -15,9 +20,6 @@ final class GoogleDrive: ObservableObject {
     static let filesURL = "https://www.googleapis.com/drive/v3/files"
     static let uploadURL = "https://www.googleapis.com/upload/drive/v3/files"
     static let folderName = "Jonas"
-    /// The app's earlier names (Laps until 0.9.7, Recap Laps until 0.9.4), newest first. A folder made under one is
-    /// still found and used.
-    static let earlierFolderNames = ["Laps", "Recap Laps"]
     private static let refreshAccount = "google-refresh-token"
     private static let onKey = "driveOn"
     private static let transcriptKey = "driveTranscripts"
@@ -50,6 +52,13 @@ final class GoogleDrive: ObservableObject {
     private var accessToken: String?
     private var accessExpires = Date.distantPast
     private var folderID: String?
+    /// One search for the folder at a time, so two saves at once never make two folders.
+    private var folderSearch: Task<String, Error>?
+    private var watching: AnyCancellable?
+    private var keeping: Task<Void, Never>?
+    /// Goes up with every sign-in and disconnect, so work begun for one account never touches the next one's.
+    private var connection = 0
+    private var keepAgain = false
     private var verifier = ""
 
     // MARK: Sign-in (PKCE, no client secret)
@@ -83,6 +92,7 @@ final class GoogleDrive: ObservableObject {
             let t = try await token(["code": code, "code_verifier": verifier, "grant_type": "authorization_code",
                                      "redirect_uri": Self.redirectURI])
             guard let refresh = t.refresh_token else { throw DriveError.noRefresh }
+            startFresh()
             Keychain.save(refresh, account: Self.refreshAccount)
             accessToken = t.access_token
             accessExpires = Date().addingTimeInterval(Double(t.expires_in ?? 3000) - 60)
@@ -96,10 +106,26 @@ final class GoogleDrive: ObservableObject {
 
     func disconnect() {
         Keychain.delete(Self.refreshAccount)
+        startFresh()
         accessToken = nil
-        folderID = nil
         connected = false
         Self.isOn = false
+    }
+
+    /// A sign-in or disconnect: work under way stops, and nothing saved to one account counts as saved to another.
+    private func startFresh() {
+        connection += 1
+        keeping?.cancel()
+        keeping = nil
+        folderSearch?.cancel()
+        folderSearch = nil
+        folderID = nil
+        // Every document is saved again, but which projects had one is kept, so a page removed meanwhile is still marked.
+        let d = UserDefaults.standard
+        let known = d.dictionary(forKey: Self.livingKey) as? [String: String] ?? [:]
+        d.set(known.mapValues { _ in "" }, forKey: Self.livingKey)
+        d.removeObject(forKey: Self.livingCheckedKey)
+        d.removeObject(forKey: Self.uploadedKey)
     }
 
     // MARK: Saving meetings
@@ -177,6 +203,154 @@ final class GoogleDrive: ObservableObject {
         return n
     }
 
+    // MARK: Documents kept current (0.9.9)
+
+    private static let livingKey = "driveLivingDocs"            // what was last saved, by document
+    private static let livingCheckedKey = "driveLivingChecked"  // when each was last saved
+    private static let livingMissingKey = "driveLivingMissing"  // since when a project has been gone
+    private static let livingCloudKey = "driveLivingFromCloud"  // the documents came from iCloud's copy
+
+    /// Keeps the project, open now and team documents current: 20 seconds after the last change on this device or from
+    /// another one, and when the app is put away. Started once, after iCloud has answered at launch.
+    func keepCurrent(_ store: MeetingStore) {
+        guard watching == nil else { return }
+        watching = store.objectWillChange
+            .debounce(for: .seconds(20), scheduler: DispatchQueue.main)
+            .sink { [weak self, weak store] _ in
+                Task { @MainActor [weak self, weak store] in
+                    guard let self, let store else { return }
+                    await self.saveCurrent(store)
+                }
+            }
+        Task { await saveCurrent(store) }
+    }
+
+    /// As the app is put away: a change made a moment ago still gets saved.
+    func saveBeforeLeaving(_ store: MeetingStore) {
+        guard watching != nil, canSaveCurrent(store) else { return }
+        #if os(iOS)
+        guard leaving == .invalid else { return }
+        leaving = UIApplication.shared.beginBackgroundTask { [weak self] in
+            // iOS calls this on the main thread and wants the task ended before it returns.
+            MainActor.assumeIsolated {
+                self?.keeping?.cancel()
+                self?.doneLeaving()
+            }
+        }
+        Task {
+            await saveCurrent(store)
+            doneLeaving()
+        }
+        #else
+        Task { await saveCurrent(store) }
+        #endif
+    }
+
+    #if os(iOS)
+    private var leaving = UIBackgroundTaskIdentifier.invalid
+    private func doneLeaving() {
+        guard leaving != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(leaving)
+        leaving = .invalid
+    }
+    #endif
+
+    /// Whether what's in memory is everything. Saving while pages or meetings are still arriving, being rebuilt, or read
+    /// from an old copy because iCloud is away would empty good documents.
+    func canSaveCurrent(_ store: MeetingStore) -> Bool {
+        guard Self.isOn, connected, store.projectsReady, !store.stillArriving, !store.rebuildingProjects,
+              !store.keptMeetings.isEmpty else { return false }
+        switch CloudSync.shared.status {
+        case .off: return true
+        case .checking: return false
+        case .on: return CloudSync.shared.listed
+        case .unavailable: return !UserDefaults.standard.bool(forKey: Self.livingCloudKey)
+        }
+    }
+
+    /// Saves the documents whose words changed since this device last saved them, and each at least once a day, in case
+    /// a device that hadn't caught up with iCloud wrote an older one. A call made during a save waits for it, and the
+    /// save goes round once more.
+    func saveCurrent(_ store: MeetingStore) async {
+        guard canSaveCurrent(store) else { return }
+        if let keeping {
+            keepAgain = true
+            await keeping.value
+            return
+        }
+        let mine = connection
+        let run = Task {
+            repeat {
+                keepAgain = false
+                guard canSaveCurrent(store), await saveChangedDocs(store, connection: mine) else { break }
+            } while keepAgain && !Task.isCancelled
+            if connection == mine { keeping = nil }
+        }
+        keeping = run
+        await run.value
+    }
+
+    /// False when it had to stop: signed out, disconnected, or out of time.
+    private func saveChangedDocs(_ store: MeetingStore, connection mine: Int) async -> Bool {
+        let d = UserDefaults.standard
+        var docs = LivingDocs.all(projects: store.projects, meetings: store.keptMeetings, people: store.people,
+                                  glossary: store.glossary, signals: { store.statusSignals($0) })
+        if !store.teamReadable { docs.removeAll { $0.id == LivingDocs.teamID } }
+        var saved = d.dictionary(forKey: Self.livingKey) as? [String: String] ?? [:]
+        var checked = d.dictionary(forKey: Self.livingCheckedKey) as? [String: Date] ?? [:]
+        let plan = LivingDocs.plan(docs, saved: saved, checked: checked,
+                                   missing: d.dictionary(forKey: Self.livingMissingKey) as? [String: Date] ?? [:])
+        d.set(plan.missing, forKey: Self.livingMissingKey)
+        if CloudSync.shared.status == .on { d.set(true, forKey: Self.livingCloudKey) }
+        guard !plan.save.isEmpty || !plan.retire.isEmpty else { return true }
+        var failed = false
+        let reader = AppSettings.userName
+        do {
+            let token = try await validToken()
+            let folder = try await folder(token: token)
+            for doc in plan.save + plan.retire {
+                do {
+                    let found = try await findAll(key: Self.livingTag, value: doc.id, token: token)
+                    guard Self.isOn, connection == mine else { return false }   // turned off meanwhile
+                    // A page no longer used is only marked so; it's never made anew.
+                    if !found.isEmpty || plan.save.contains(doc) {
+                        try await upload(html: doc.html(reader: reader), name: doc.name, key: Self.livingTag, value: doc.id,
+                                         folder: folder, existing: found.first, token: token)
+                    }
+                    // Two devices can each make the first one: the oldest stays, the others stop reading as current.
+                    for extra in found.dropFirst() {
+                        guard Self.isOn, connection == mine else { return false }
+                        try await upload(html: LivingDocs.spare.html(reader: reader), name: LivingDocs.spare.name, key: Self.livingTag,
+                                         value: LivingDocs.spare.id, folder: folder, existing: extra, token: token)
+                    }
+                    guard connection == mine else { return false }
+                    saved[doc.id] = doc.fingerprint
+                    checked[doc.id] = Date()
+                    d.set(saved, forKey: Self.livingKey)
+                    d.set(checked, forKey: Self.livingCheckedKey)
+                } catch DriveError.signedOut {
+                    throw DriveError.signedOut
+                } catch {
+                    if Task.isCancelled { return false }
+                    failed = true   // one document's trouble doesn't hold up the rest
+                }
+            }
+            guard connection == mine else { return false }
+            if !failed { lastSaved = Date() }
+            problem = failed ? Self.livingProblem : nil
+            return true   // a change made meanwhile still gets its turn
+        } catch DriveError.signedOut {
+            guard connection == mine else { return false }
+            connected = false
+            problem = "Google asked to sign in again. Tap Connect Google Drive."
+        } catch {
+            if connection == mine, !Task.isCancelled { problem = Self.livingProblem }
+        }
+        return false
+    }
+    private static let livingTag = "recapLapsLiving"
+    private static let livingProblem = "Couldn't update your project documents in Google Drive just now. It will try again after the next change."
+
     // MARK: Drive calls
 
     enum DriveError: Error { case signedOut, noRefresh, http(Int) }
@@ -204,7 +378,9 @@ final class GoogleDrive: ObservableObject {
     private func validToken() async throws -> String {
         if let t = accessToken, Date() < accessExpires { return t }
         guard let refresh = Keychain.read(Self.refreshAccount) else { throw DriveError.signedOut }
+        let mine = connection
         let t = try await token(["refresh_token": refresh, "grant_type": "refresh_token"])
+        guard connection == mine else { throw CancellationError() }
         accessToken = t.access_token
         accessExpires = Date().addingTimeInterval(Double(t.expires_in ?? 3000) - 60)
         return t.access_token
@@ -221,38 +397,52 @@ final class GoogleDrive: ObservableObject {
     private struct FileList: Decodable { struct F: Decodable { let id: String }; let files: [F] }
     private struct FileID: Decodable { let id: String }
 
-    private func search(_ q: String, token: String) async throws -> String? {
+    /// The oldest match, so every device settles on the same one.
+    private func search(_ q: String, token: String) async throws -> String? { try await searchAll(q, token: token).first }
+
+    private func searchAll(_ q: String, token: String) async throws -> [String] {
         var c = URLComponents(string: Self.filesURL)!
-        c.queryItems = [.init(name: "q", value: q), .init(name: "fields", value: "files(id)"), .init(name: "pageSize", value: "1")]
+        c.queryItems = [.init(name: "q", value: q), .init(name: "fields", value: "files(id)"), .init(name: "pageSize", value: "10"),
+                        .init(name: "orderBy", value: "createdTime")]
         var r = URLRequest(url: c.url!)
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        return try JSONDecoder().decode(FileList.self, from: try await send(r)).files.first?.id
+        return try JSONDecoder().decode(FileList.self, from: try await send(r)).files.map(\.id)
     }
 
     /// The "Jonas" folder this app made (any device), or a new one.
     private func folder(token: String) async throws -> String {
         if let folderID { return folderID }
-        // The folder under today's name, else the one made under an earlier name (kept as it is).
-        for name in [Self.folderName] + Self.earlierFolderNames {
-            let q = "name = '\(name)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-            if let id = try await search(q, token: token) { folderID = id; return id }
-        }
+        if let folderSearch { return try await folderSearch.value }
+        let search = Task { try await findOrMakeFolder(token: token) }
+        folderSearch = search
+        let mine = connection
+        defer { if connection == mine { folderSearch = nil } }
+        let id = try await search.value
+        guard connection == mine else { throw CancellationError() }
+        folderID = id
+        return id
+    }
+
+    private func findOrMakeFolder(token: String) async throws -> String {
+        let q = "name = '\(Self.folderName)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+        if let id = try await search(q, token: token) { return id }
         var r = URLRequest(url: URL(string: Self.filesURL + "?fields=id")!)
         r.httpMethod = "POST"
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try JSONSerialization.data(withJSONObject: ["name": Self.folderName,
                                                                  "mimeType": "application/vnd.google-apps.folder"])
-        let id = try JSONDecoder().decode(FileID.self, from: try await send(r)).id
-        folderID = id
-        return id
+        return try JSONDecoder().decode(FileID.self, from: try await send(r)).id
     }
 
     /// The Doc already saved (by any of the user's devices), found by a private tag: a meeting's id, or the
     /// discussions Doc.
     private func findDoc(key: String, value: String, token: String) async throws -> String? {
-        let q = "appProperties has { key='\(key)' and value='\(value)' } and trashed = false"
-        return try await search(q, token: token)
+        try await findAll(key: key, value: value, token: token).first
+    }
+
+    private func findAll(key: String, value: String, token: String) async throws -> [String] {
+        try await searchAll("appProperties has { key='\(key)' and value='\(value)' } and trashed = false", token: token)
     }
 
     /// Photos and files added during the meeting go into the same folder, once each (0.9.2).
@@ -400,7 +590,7 @@ enum MeetingDoc {
         let when = m.startedAt.formatted(date: .complete, time: .shortened)
         let mins = Int(((m.endedAt ?? m.startedAt).timeIntervalSince(m.startedAt) / 60).rounded())
         var out = "<html><body><h1>\(esc(m.title))</h1>"
-        out += "<p><b>Meeting record from Jonas.</b> \(esc(when)), \(mins) minutes.</p>"
+        out += "<p><b>Meeting record from Jonas.</b> \(esc(when)), \(mins) minutes. What's true now is in the Jonas project pages and Jonas · open now.</p>"
         if let p = m.record?.projects, !p.isEmpty { out += "<p><b>Projects:</b> \(esc(p.joined(separator: ", ")))</p>" }
         if let a = m.attendees, !a.isEmpty { out += "<p><b>Invited:</b> \(esc(a.joined(separator: ", ")))</p>" }
         let topics = MeetingTopics.topicsSoFar(m)

@@ -8,7 +8,7 @@ Follows the product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.m
 The product owner is Graham, the repo owner: every go and approval named here is his.
 The app was named Recap Laps until 0.9.4 (renamed 2026-12-23): it was Laps until 0.9.7 (renamed
 2026-12-24) and is Jonas on the Home Screen; the App Store Connect record is "Jonas: Know Where It Stands" (2026-12-24). Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
-(permanent or internal; never shown to users). A Google Drive folder made as "Laps" or "Recap Laps" is still found and used.
+(permanent or internal; never shown to users). The Google Drive folder is "Jonas" (the earlier one was renamed 2026-12-24; from 0.9.9 the old names aren't looked for).
 The repo (grahamdeno/laps) and the standing chats keep their names.
 0.1.0 was a prototype built straight to TestFlight (2026-12-21). Stage 0 discovery and the Fable
 go or no-go are still owed before 1.0.
@@ -203,9 +203,10 @@ Merging anything else to `main` uploads and deploys nothing.
   user's order wins once they drag, move (menu, VoiceOver) or run This or that (two at a time; About the same asks
   again, Skip keeps the order; Take back undoes a pick); new items are placed among theirs (`ranking.json`, synced;
   the newer file wins on a folder switch). Mine ranks the user's items within the same order. Top 3 today with a
-  reason line (words, never a score). PICK chart: Possible top-left, Implement top-right, Kill bottom-left,
-  Challenge bottom-right; payoff rank left to right, effort rank top to bottom; Rank payoff and Rank effort run
-  This or that on one axis; dots drag; Kill only suggests Move to Maybe. iPad and Mac: list and chart side by
+  reason line (words, never a score). PICK chart: Possible top-left, Implement top-right, Kill/Keep bottom-left,
+  Challenge bottom-right. From 0.9.9 (approved 2026-12-25) actions split in half by payoff, then each half in half by effort
+  (`PickPlaces`), so Implement is never empty; the app's own list starts with Implement, worked out for the items shown. Rank payoff and Rank effort run
+  This or that on one axis; dots drag; Kill/Keep only suggests Move to Maybe. iPad and Mac: list and chart side by
   side, This or that beside the chart, labelled dots, hover text, arrow-key picks. Every change can be undone.
 - **Discussions (0.8.5):** Ask is a thread (`Models/Discussion.swift`, `Views/DiscussionViews.swift`).
   Each follow-up sends the last 10 turns in full and the earlier questions in a line, with records chosen for the
@@ -353,6 +354,16 @@ Merging anything else to `main` uploads and deploys nothing.
   `Entry.project`), every Maybe by meeting (always in sight until the product owner decides, 2026-12-31), then folded with
   counts: Nobody named, Other people's actions, Jira dates. The badge is `Inbox.needYou`. "Looks right: all" confirms only
   what was on screen and never the AI's status over the user's own. No stored data changed.
+- **Documents kept current in Drive (0.9.9, approved 2026-12-24):** with Drive connected the app also keeps one Doc per
+  project, "Jonas · open now" and "Jonas · team reference" (people list, glossary) current (`Models/LivingDocs.swift`, words
+  only; `GoogleDrive.saveCurrent`), so Claude's Drive connector knows what's true now. Saved 20 seconds after a change, when
+  the app is put away, and once a day; only changed words are saved (fingerprints per device, UserDefaults). Never while
+  files are still arriving, iCloud is away or pages are being rebuilt (`canSaveCurrent`). A project gone for a day has its
+  Doc marked no longer used, never deleted. Two devices' duplicates: the oldest stays, the other is marked. Write
+  only: no Doc is ever read back. No Jira items; a status reason may count late ones. No stored data changed.
+  The Inbox sets out a project's changes in lines (`Models/ChangeLines.swift`): status, decisions, dates and serious risks first,
+  four or more others folded; the same point from two meetings is one line, and Looks right joins its items on the page.
+  "Looks right: these" covers only lines in sight. No limit on what the AI may suggest (product owner, 2026-12-24).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

@@ -44,8 +44,7 @@ enum ActionSize: String, CaseIterable {
     }
 }
 
-/// The PICK quadrants, by the middle rank on each axis. Possible top-left, Implement top-right, Kill bottom-left,
-/// Challenge bottom-right.
+/// The PICK quadrants. Possible top-left, Implement top-right, Kill/Keep bottom-left, Challenge bottom-right.
 enum PickQuadrant: String, CaseIterable {
     case possible, implement, kill, challenge
 
@@ -53,7 +52,7 @@ enum PickQuadrant: String, CaseIterable {
         switch self {
         case .possible: return "Possible"
         case .implement: return "Implement"
-        case .kill: return "Kill"
+        case .kill: return "Kill/Keep"
         case .challenge: return "Challenge"
         }
     }
@@ -66,17 +65,87 @@ enum PickQuadrant: String, CaseIterable {
         case .challenge: return "Big payoff, big effort"
         }
     }
+}
 
-    /// Ranks start at 1 (highest payoff, least effort). The top half on each axis is ceil(n/2).
-    static func of(payoffRank p: Int, effortRank e: Int, count n: Int) -> PickQuadrant {
-        let half = (n + 1) / 2
-        let bigPayoff = p <= half, littleEffort = e <= half
-        switch (bigPayoff, littleEffort) {
-        case (true, true): return .implement
-        case (false, true): return .possible
-        case (true, false): return .challenge
-        case (false, false): return .kill
+/// Where every open action sits on the PICK chart (0.9.9): the actions split in half by payoff, then each half splits in
+/// half by effort. So something is always in Implement, and with four or more every quadrant has something. With an odd
+/// number the extra goes to the bigger payoff, or the lesser effort. Effort is compared only within a half.
+struct PickPlaces: Equatable {
+    struct Place: Equatable {
+        let quadrant: PickQuadrant
+        /// The place by effort among its half, 0 the least, and how many are in that half.
+        let effort: Int, half: Int
+        /// Where it sits, 0 to 1 from the left and from the top.
+        let x: Double, y: Double
+    }
+
+    let payoff: [UUID]
+    let effort: [UUID]
+    private let places: [UUID: Place]
+
+    /// Both orders hold the same actions: payoff highest first, effort least first.
+    init(payoff: [UUID], effort: [UUID]) {
+        self.payoff = payoff
+        self.effort = effort
+        let big = Self.firstHalf(payoff.count)
+        let payoffAt = Dictionary(payoff.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+        var places: [UUID: Place] = [:]
+        for isBig in [true, false] {
+            let half = effort.filter { id in payoffAt[id].map { ($0 < big) == isBig } ?? false }
+            let easy = Self.firstHalf(half.count)
+            for (i, id) in half.enumerated() {
+                let p = payoffAt[id] ?? 0
+                let x = isBig ? 1 - Self.along(p, of: big) / 2 : 0.5 - Self.along(p - big, of: payoff.count - big) / 2
+                // The halves sit a little apart in height, so neighbours across the middle line don't cover each other.
+                let lean = isBig ? 0.35 : 0.65
+                let y = i < easy ? Self.along(i, of: easy, lean: lean) / 2 : 0.5 + Self.along(i - easy, of: half.count - easy, lean: lean) / 2
+                places[id] = Place(quadrant: i < easy ? (isBig ? .implement : .possible) : (isBig ? .challenge : .kill),
+                                   effort: i, half: half.count, x: x, y: y)
+            }
         }
+        self.places = places
+    }
+
+    subscript(id: UUID) -> Place? { places[id] }
+
+    static func firstHalf(_ n: Int) -> Int { (n + 1) / 2 }
+    private static func along(_ i: Int, of n: Int, lean: Double = 0.5) -> Double { (Double(i) + lean) / Double(max(n, 1)) }
+
+    /// The slot a drop at `v` (0 to 1) lands in, when `n` slots split in half at the middle line.
+    private static func slot(_ v: Double, of n: Int) -> Int {
+        let first = firstHalf(n), v = min(max(v, 0), 1)
+        guard v >= 0.5, n > first else { return min(Int(v * 2 * Double(first)), max(first - 1, 0)) }
+        return first + min(Int((v - 0.5) * 2 * Double(n - first)), n - first - 1)
+    }
+
+    /// The orders after an action is dropped at a spot. It lands in the quadrant it was dropped in; since each half always
+    /// holds half, the action nearest the line may cross to make room.
+    func dropping(_ id: UUID, x: Double, y: Double) -> PickPlaces {
+        guard places[id] != nil else { return self }
+        let next = PickPlaces(payoff: ActionRank.move(id, to: Self.slot(1 - x, of: payoff.count), in: payoff), effort: effort)
+        guard let there = next[id] else { return self }
+        return next.settingEffort(id, to: Self.slot(y, of: there.half))
+    }
+
+    /// One step more or less payoff, by every action's payoff.
+    func steppingPayoff(_ id: UUID, by step: Int) -> PickPlaces {
+        guard let at = payoff.firstIndex(of: id), payoff.indices.contains(at + step) else { return self }
+        return PickPlaces(payoff: ActionRank.move(id, to: at + step, in: payoff), effort: effort)
+    }
+
+    /// One step more or less effort, among its own half.
+    func steppingEffort(_ id: UUID, by step: Int) -> PickPlaces {
+        guard let p = places[id], (0..<p.half).contains(p.effort + step) else { return self }
+        return settingEffort(id, to: p.effort + step)
+    }
+
+    /// Puts an action at a place by effort among its half; everything else keeps its order.
+    private func settingEffort(_ id: UUID, to slot: Int) -> PickPlaces {
+        guard let p = places[id], slot != p.effort else { return self }
+        let isBig = p.quadrant == .implement || p.quadrant == .challenge
+        let half = effort.filter { places[$0].map { ($0.quadrant == .implement || $0.quadrant == .challenge) == isBig } ?? false }
+        let order = ActionRank.reorderSubset(full: effort, newOrder: ActionRank.move(id, to: slot, in: half))
+        return PickPlaces(payoff: payoff, effort: order)
     }
 }
 
@@ -182,8 +251,8 @@ enum ActionRank {
         return a.id.uuidString < b.id.uuidString
     }
 
-    /// The app's order to do things in: payoff over effort, both read as ranks, so a quick unblocking item rises.
-    /// Never tied: payoff rank breaks it.
+    /// The app's order to do things in: what's in Implement first (0.9.9), then payoff over effort, both read as ranks,
+    /// so a quick unblocking item rises. Never tied: payoff rank breaks it.
     static func autoList(payoff: [UUID], effort: [UUID]) -> [UUID] {
         let n = payoff.count
         guard n > 1 else { return payoff }
@@ -195,7 +264,10 @@ enum ActionRank {
             let size = 1 + 2 * er / Double(max(n - 1, 1))         // 1 for the least effort, 3 for the most
             return costOfDelay / size
         }
+        let places = PickPlaces(payoff: payoff, effort: effort)
         return payoff.sorted { a, b in
+            let ia = places[a]?.quadrant == .implement, ib = places[b]?.quadrant == .implement
+            if ia != ib { return ia }
             let va = value(a), vb = value(b)
             if va != vb { return va > vb }
             return (p[a] ?? 0) < (p[b] ?? 0)
