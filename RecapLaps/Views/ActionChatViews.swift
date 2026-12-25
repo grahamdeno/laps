@@ -36,7 +36,11 @@ struct ActionChatView: View {
         let body: String
     }
 
-    init(actionID: UUID, meetingID: UUID, existing: Discussion?) {
+    /// Asked as soon as the chat opens, when it was opened for something in particular (0.10).
+    private let start: String?
+
+    init(actionID: UUID, meetingID: UUID, existing: Discussion?, start: String? = nil) {
+        self.start = start
         self.actionID = actionID
         self.meetingID = meetingID
         var d = existing ?? Discussion(scope: .meeting(meetingID))
@@ -75,6 +79,7 @@ struct ActionChatView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .task { if let start, !discussion.turns.contains(where: { $0.question == start }) { send(start) } }
         .onDisappear {
             queued = nil
             voice.cancel()
@@ -193,8 +198,9 @@ struct ActionChatView: View {
                 }
                 .font(Theme.caption).foregroundStyle(Theme.accentText).frame(minHeight: 44)
             }
-            if d.kind == .email, !d.to.isEmpty, d.openedAt == nil {
-                Text("Add \(d.to.joined(separator: ", ")) in Mail's To field; Mail finds their addresses.")
+            let missing = d.to.filter { store.knowHow.address(for: $0) == nil }
+            if d.kind == .email, !missing.isEmpty, d.openedAt == nil {
+                Text("Add \(missing.joined(separator: ", ")) in Mail's To field; Mail finds their addresses.")
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             if d.openedAt != nil {
@@ -282,7 +288,9 @@ struct ActionChatView: View {
         discussion.turns[i].error = nil
         var asked = ActionChatPrompt.request(action: action, meeting: meeting, question: discussion.turns[i].question,
                                                earlier: Array(discussion.turns[..<i]), glossary: store.glossary,
-                                               people: store.people, readerName: AppSettings.userName)
+                                               people: store.people, readerName: AppSettings.userName,
+                                               standing: store.standingText(about: action.text + " " + discussion.turns[i].question,
+                                                                            projects: action.projects(in: meeting), action: action.id, area: action.area))
         if spoken { asked.instructions += VoicePrompt.text }
         let request = asked
         working = true
@@ -327,13 +335,14 @@ struct ActionChatView: View {
     // MARK: Mail
 
     private func mailBody(_ d: MailDraft) -> String {
-        d.mailBody(action: action?.text ?? "", meetingTitle: meeting?.title ?? "", meetingDate: meeting?.startedAt ?? Date())
+        d.mailBody(action: action?.text ?? "", meetingTitle: meeting?.title ?? "", meetingDate: meeting?.startedAt ?? Date(),
+                   invite: d.to.compactMap { store.knowHow.address(for: $0) })
     }
 
     private func open(_ turnID: UUID) {
         guard let d = discussion.turns.first(where: { $0.id == turnID })?.draft else { return }
-        // Email drafts leave To empty: the chat knows names, Mail knows addresses.
-        var to: [String] = []
+        // Addresses the app knows from the user's calendar (0.10); Mail finds the rest by name.
+        var to = d.to.compactMap { store.knowHow.address(for: $0) }
         if d.kind == .meeting {
             guard !AppSettings.workEmail.isEmpty else {
                 emailText = ""
@@ -377,6 +386,65 @@ struct ActionChatView: View {
     private func say(_ s: String) {
         notice = s
         Platform.announce(s)
+    }
+}
+
+/// An email ready to hand to Mail (0.10).
+struct OutgoingMail: Identifiable, Equatable {
+    let id = UUID()
+    let to: [String]
+    let subject: String
+    let body: String
+}
+
+extension View {
+    /// Opens Mail with the draft when one is set. `outcome` is what Mail said; `notice` is for the screen when Mail isn't
+    /// set up and the draft was copied instead. The user sends it, or doesn't.
+    func mailing(_ mail: Binding<OutgoingMail?>, notice: @escaping (String) -> Void, outcome: @escaping (String) -> Void) -> some View {
+        modifier(MailOut(mail: mail, notice: notice, outcome: outcome))
+    }
+}
+
+private struct MailOut: ViewModifier {
+    @Binding var mail: OutgoingMail?
+    let notice: (String) -> Void
+    let outcome: (String) -> Void
+    @State private var showing: OutgoingMail?
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: mail) { _, m in
+                guard let m else { return }
+                mail = nil
+                open(m)
+            }
+            #if os(iOS)
+            .sheet(item: $showing) { m in
+                MailComposer(to: m.to, subject: m.subject, body: m.body) { said in
+                    showing = nil
+                    outcome(said)
+                }
+                .ignoresSafeArea()
+                .interactiveDismissDisabled()
+            }
+            #endif
+    }
+
+    private func open(_ m: OutgoingMail) {
+        #if os(iOS)
+        if MFMailComposeViewController.canSendMail() { showing = m; return }
+        #else
+        let service = NSSharingService(named: .composeEmail)
+        service?.recipients = m.to
+        service?.subject = m.subject
+        if service?.canPerform(withItems: [m.body]) == true {
+            service?.perform(withItems: [m.body])
+            outcome("Opened in Mail")
+            return
+        }
+        #endif
+        Platform.pasteboardString = m.subject + "\n\n" + m.body
+        notice("Mail isn't set up on this \(Platform.deviceWord), so the details were copied instead. Paste them into a new email.")
     }
 }
 

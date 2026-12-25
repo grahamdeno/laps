@@ -231,6 +231,8 @@ struct ActionItem: Codable, Identifiable, Equatable {
     /// The project the user put it on (0.9.2: meetings cover several projects and actions got
     /// mixed up). Nil: its meeting's projects.
     var project: String? = nil
+    /// The functional area whose work it is: the AI's reading, or the user's correction. From 0.10.
+    var area: String? = nil
 
     var isMaybe: Bool { kind == "maybe" }
 
@@ -260,6 +262,7 @@ struct ActionItem: Codable, Identifiable, Equatable {
         back(\.owner, &self)
         back(\.due, &self)
         back(\.mine, &self)
+        back(\.area, &self)
         back(\.kind, &self)
         back(\.dismissed, &self)
         back(\.originalText, &self)

@@ -96,6 +96,7 @@ struct RiskSection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .contextMenu { MoveRiskMenu(ids: [it.id], project: status.name) }
             }
             ForEach(outside) { it in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -112,6 +113,26 @@ struct RiskSection: View {
         .glassCard()
         .sheet(isPresented: $showBoard) { RiskBoardView(name: status.name).environmentObject(store).sheetStyle() }
         .sheet(item: $context) { it in HeardContextSheet(item: it, project: status.name).environmentObject(store).sheetStyle() }
+    }
+}
+
+/// "Move to another project" for risks heard on the wrong page (0.10): every other project, by name.
+struct MoveRiskMenu: View {
+    let ids: [UUID]
+    let project: String
+    var done: () -> Void = {}
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let here = store.project(named: project)?.id
+        let others = store.projects.filter { $0.id != here }.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        if !others.isEmpty {
+            Menu {
+                ForEach(others, id: \.self) { n in
+                    Button(n) { store.moveRisks(ids, from: project, to: n); done() }
+                }
+            } label: { Label("Move to another project", systemImage: "folder") }
+        }
     }
 }
 
@@ -216,6 +237,11 @@ struct RiskBoardView: View {
                     }
                 }
                 Menu("Owner") {
+                    let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
+                    ForEach(ask) { p in
+                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.editRisk(it.id, in: s.name, label: "Owner: \(p.name)") { $0.roamOwner = p.name } }
+                    }
+                    if !ask.isEmpty { Divider() }
                     ForEach(store.people.map(\.name), id: \.self) { n in
                         Button(n) { store.editRisk(it.id, in: s.name, label: "Owner: \(n)") { $0.roamOwner = n } }
                     }
@@ -232,6 +258,7 @@ struct RiskBoardView: View {
                     }
                 }
                 Button("What was said") { context = it }
+                MoveRiskMenu(ids: [it.id], project: s.name)
                 Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
             } label: {
                 Text("More").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 32)
@@ -443,6 +470,10 @@ struct HeardContextSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     Text("\(item.kind.single) · \(project)".uppercased()).sectionLabel()
                     Text(item.text).font(Theme.title()).foregroundStyle(Theme.ink)
+                    if item.kind == .risk {
+                        MoveRiskMenu(ids: [item.id], project: project) { dismiss() }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    }
                     if let src = source, let m = store.meeting(src.meetingID) {
                         Text("\(src.meetingTitle) · \(src.date.formatted(date: .abbreviated, time: .shortened))")
                             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)

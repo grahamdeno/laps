@@ -27,11 +27,13 @@ struct MailDraft: Codable, Equatable {
     var mailSubject: String { kind == .meeting ? "To schedule: \(subject)" : subject }
 
     /// The text Mail gets. A meeting becomes a note to self with everything the scheduler needs.
-    func mailBody(action: String, meetingTitle: String, meetingDate: Date) -> String {
+    /// `invite`: addresses to paste into the invite, added here and never part of what the AI sees.
+    func mailBody(action: String, meetingTitle: String, meetingDate: Date, invite: [String] = []) -> String {
         guard kind == .meeting else { return body }
+        let who = invite.isEmpty ? "" : "Invite (paste into the invite's To line):\n\(invite.joined(separator: "; "))\n\n"
         let day = meetingDate.formatted(.dateTime.month(.abbreviated).day())
         // "The Jonas app": the name alone would read as a person.
-        return meetingDetails + "\nWritten with the Jonas app, for the action \u{201C}\(action)\u{201D} (\(meetingTitle), \(day))."
+        return who + meetingDetails + "\nWritten with the Jonas app, for the action \u{201C}\(action)\u{201D} (\(meetingTitle), \(day))."
     }
 
     /// What the meeting is, without the line about where it came from.
@@ -164,7 +166,7 @@ enum ActionChatPrompt {
     """
 
     static func request(action: ActionItem, meeting: Meeting, question: String, earlier: [Discussion.Turn],
-                        glossary: [GlossaryTerm], people: [Person], readerName: String) -> BriefRequest {
+                        glossary: [GlossaryTerm], people: [Person], readerName: String, standing: String = "") -> BriefRequest {
         var a = "THE ACTION (its id is \"this\"\(action.done ? "; marked done" : "")): \(action.text)"
         if let o = action.owner { a += "\nOwner: \(TeamName.owner(o))" }
         if let d = action.due { a += "\nDue, as said: \(d)" }
@@ -190,7 +192,8 @@ enum ActionChatPrompt {
                 + "\nHere you know only this action's id, \"this\". For another item, tell the reader to use Ask.",
             background: BriefPrompt.background(past: [], glossary: glossary, people: people, readerName: readerName,
                                                about: BriefPrompt.records([meeting], query: action.text + " " + question)
-                                                   + " " + a + " " + thread + " " + question),
+                                                   + " " + a + " " + thread + " " + question)
+                + (standing.isEmpty ? "" : "\n" + standing),
             meetingSoFar: BriefPrompt.records([meeting], query: action.text + " " + question),
             ask: a + "\n" + (thread.isEmpty ? "" : "\nEARLIER IN THIS CHAT:\(thread)") + "\nREADER NOW:\n\(question)",
             maxTokens: 3000)

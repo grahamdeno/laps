@@ -15,6 +15,8 @@ struct DeskInboxView: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var selected: String?
     @State private var editing: EditTarget?
+    @State private var noting: EditTarget?
+    @State private var chatting: EditTarget?
     /// Folded sections the user opened, for as long as the Inbox is on screen.
     @State private var opened: Set<String> = []
     /// Projects whose smaller changes the user opened.
@@ -43,6 +45,7 @@ struct DeskInboxView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 20) {
                         deskTitle("Inbox", headline(all))
+                        InboxPrompts()
                         ForEach(all) { s in section(s, current: current?.id) }
                     }
                     .padding(20)
@@ -78,7 +81,7 @@ struct DeskInboxView: View {
         .onKeyPress(phases: .down) { press in
             // ⌘, ⌃ and ⌥ combinations belong to the menus, not to the Inbox (Fable review).
             guard press.modifiers.isDisjoint(with: [.command, .control, .option]) else { return .ignored }
-            guard editing == nil, let key = InboxKey(characters: press.characters, key: press.key) else { return .ignored }
+            guard editing == nil, noting == nil, chatting == nil, store.coverQuestion == nil, let key = InboxKey(characters: press.characters, key: press.key) else { return .ignored }
             return handle(key, flat: flat) ? .handled : .ignored
         }
         .screenBackground()
@@ -92,6 +95,13 @@ struct DeskInboxView: View {
         .onChange(of: flat.count) { _, _ in keysFocused = true }
         .onChange(of: editing == nil) { _, closed in if closed { keysFocused = true } }
         .disabled(editing != nil)
+        .asksWhoCovers(store)
+        .task { store.finishScheduled() }
+        .sheet(item: $noting) { t in NoteSheet(action: t.item, meetingID: t.meetingID, moves: t.item.isMaybe).environmentObject(store).sheetStyle() }
+        .sheet(item: $chatting) { t in
+            ActionChatView(actionID: t.item.id, meetingID: t.meetingID, existing: store.discussions.first { $0.actionID == t.item.id })
+                .environmentObject(store).sheetStyle()
+        }
         .sheet(item: $editing) { t in ActionEditSheet(item: t.item, meetingID: t.meetingID).environmentObject(store).sheetStyle() }
     }
 
@@ -396,6 +406,10 @@ struct DeskInboxView: View {
                             .buttonStyle(SmallButtonStyle(primary: false))
                             .accessibilityLabel("Not right: \(p.text)")
                     }
+                    if l.isOpenRisk {
+                        MoveRiskMenu(ids: l.all.compactMap(\.itemID), project: name)
+                            .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    }
                 }
                 .padding(.vertical, 6)
                 if l.id != lines.last?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
@@ -440,6 +454,18 @@ struct DeskInboxView: View {
                     Text(said.text).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(6).textSelection(.enabled)
                 }
             }
+            let notes = store.notes(on: a.id)
+            if !notes.isEmpty { DeskCard(title: "YOUR NOTE") { ForEach(notes) { NoteRow(note: $0) } } }
+            if let h = store.handoffs.first(where: { $0.id == a.id }) {
+                DeskCard(title: "UNDER WAY") {
+                    Text(h.words).font(Theme.callout).foregroundStyle(Theme.ink)
+                    Button("Open the draft") { chatting = EditTarget(item: a, meetingID: meetingID) }.buttonStyle(SmallButtonStyle(primary: false))
+                }
+            } else if !a.isMaybe, NextStep.needsMeeting(a.text) {
+                ScheduleView(item: a, meetingID: meetingID).id(a.id)
+            } else if !a.isMaybe, a.mine != true, (a.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
+                WhoToAskCard(item: a, meetingID: meetingID) { push(.area($0)) }
+            }
             if let row = r.rows[a.id], r.list.contains(a.id) {
                 DeskCard(title: "WHERE IT GOES") {
                     Text("Ranked \(r.listRank(a.id)) of \(r.list.count) · \(r.quadrant(a.id).words)").font(Theme.callout).foregroundStyle(Theme.ink)
@@ -469,6 +495,8 @@ struct DeskInboxView: View {
                 Button { perform(.edit, on: e, next: next) } label: { Text("Edit  E").accessibilityLabel("Edit") }
                     .buttonStyle(SecondaryButtonStyle())
             }
+            Button { noting = EditTarget(item: a, meetingID: meetingID) } label: { Label("Add a note", systemImage: "note.text.badge.plus") }
+                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
         }
         .task(id: a.id) {
             guard let m else { return }

@@ -37,7 +37,7 @@ enum Inbox {
     }
 
     struct Section: Identifiable, Equatable {
-        enum Kind: String { case yours, projects, maybe, unowned, others, jira }
+        enum Kind: String { case yours, underway, projects, maybe, unowned, others, jira }
         var kind: Kind
         var groups: [Group]
 
@@ -49,6 +49,7 @@ enum Inbox {
         var title: String {
             switch kind {
             case .yours: return "Yours"
+            case .underway: return "Under way"
             case .projects: return "Project changes"
             case .maybe: return "Maybe"
             case .unowned: return "Nobody named"
@@ -61,13 +62,16 @@ enum Inbox {
     /// Actions and Maybe ideas from the last two weeks not yet decided, newest meeting first; every project change
     /// waiting to be confirmed; and Jira's questions, which change with an import, not with a meeting.
     static func sections(meetings: [Meeting], projects: [ProjectStatus], decided: Set<UUID>, jira: [JiraNudge] = [],
+                         handoffs: [Handoff] = [],
                          now: Date = Date(), days: Double = 14) -> [Section] {
         let since = now.addingTimeInterval(-days * 24 * 3600)
         var yours: [Entry] = [], unowned: [Entry] = [], others: [Entry] = []
         var maybe: [Group] = []
+        // Handed off by email: in sight until it's done, whatever its meeting's date (0.10).
+        let handed = Set(handoffs.map(\.id))
         for m in meetings.filter({ $0.startedAt >= since }).sorted(by: { $0.startedAt > $1.startedAt }) {
             var ideas: [Entry] = []
-            for a in m.actions ?? [] where !a.done && !a.isDismissed && !decided.contains(a.id) {
+            for a in m.actions ?? [] where !a.done && !a.isDismissed && !decided.contains(a.id) && !handed.contains(a.id) {
                 let e = Entry.action(meetingID: m.id, item: a)
                 if a.isMaybe { ideas.append(e) }
                 else if a.mine == true { yours.append(e) }
@@ -79,7 +83,8 @@ enum Inbox {
         func one(_ kind: Section.Kind, _ entries: [Entry]) -> Section {
             Section(kind: kind, groups: entries.isEmpty ? [] : [Group(id: kind.rawValue, entries: entries)])
         }
-        return [one(.yours, yours), one(.projects, projectEntries(projects)), Section(kind: .maybe, groups: maybe),
+        let underway: [Entry] = handoffs.map { Entry.action(meetingID: $0.meetingID, item: $0.item) }
+        return [one(.yours, yours), one(.underway, underway), one(.projects, projectEntries(projects)), Section(kind: .maybe, groups: maybe),
                 one(.unowned, unowned), one(.others, others), one(.jira, jira.map(Entry.jira))].filter { !$0.groups.isEmpty }
     }
 
@@ -115,6 +120,6 @@ enum Inbox {
 
 extension MeetingStore {
     var inbox: [Inbox.Section] {
-        Inbox.sections(meetings: keptMeetings, projects: projects, decided: Set(ranking.decided), jira: jiraNudges)
+        Inbox.sections(meetings: keptMeetings, projects: projects, decided: Set(ranking.decided), jira: jiraNudges, handoffs: handoffs)
     }
 }

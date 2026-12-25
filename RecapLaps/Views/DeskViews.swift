@@ -4,7 +4,7 @@ import SwiftUI
 /// through what they produced, deciding, finding the next thing to do and reporting. A sidebar of sections, each
 /// with its own screen; ⌘1 to ⌘9 switch between them. Recording is one button away.
 enum DeskSection: String, CaseIterable, Identifiable {
-    case today, inbox, actions, projects, questions, discussions, reports, meetings, jira
+    case today, inbox, actions, projects, people, questions, discussions, reports, meetings, jira
     var id: String { rawValue }
 
     var title: String {
@@ -13,6 +13,7 @@ enum DeskSection: String, CaseIterable, Identifiable {
         case .inbox: return "Inbox"
         case .actions: return "Actions"
         case .projects: return "Projects"
+        case .people: return "People"
         case .questions: return "Questions"
         case .discussions: return "Discussions"
         case .reports: return "Reports"
@@ -27,6 +28,7 @@ enum DeskSection: String, CaseIterable, Identifiable {
         case .inbox: return "tray.and.arrow.down"
         case .actions: return "checklist"
         case .projects: return "square.grid.2x2"
+        case .people: return "person.2"
         case .questions: return "questionmark.bubble"
         case .discussions: return "bubble.left.and.bubble.right"
         case .reports: return "doc.plaintext"
@@ -39,6 +41,8 @@ enum DeskSection: String, CaseIterable, Identifiable {
 enum DeskRoute: Hashable {
     case meeting(UUID)
     case status(String)
+    case area(String)
+    case person(String)
     case discussion(UUID)
     /// A new discussion: the first question (may be empty) and the scope's raw value.
     case newDiscussion(String, String)
@@ -75,6 +79,8 @@ struct DeskView: View {
                         switch route {
                         case .meeting(let id): MeetingDetailView(meetingID: id)
                         case .status(let name): ProjectStatusView(name: name)
+                        case .area(let id): AreaView(id: id) { push(.person($0)) }
+                        case .person(let name): PersonView(name: name)
                         case .discussion(let id):
                             if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }
                         case .newDiscussion(let q, let scope): DiscussionView(start: q, scope: DiscussionScope(raw: scope))
@@ -126,10 +132,10 @@ struct DeskView: View {
         .onDisappear { jira.decide(false) }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
         .background {
-            // ⌘1 to ⌘9 switch sections, ⇧⌘R records, ⌘, opens Settings, whether or not the sidebar shows.
+            // ⌘1 to ⌘9, then ⌘0, switch sections, ⇧⌘R records, ⌘, opens Settings, whether or not the sidebar shows.
             ForEach(Array(DeskSection.allCases.enumerated()), id: \.offset) { i, s in
                 Button("") { go(s) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
+                    .keyboardShortcut(KeyEquivalent(Character("\((i + 1) % 10)")), modifiers: .command)
                     .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
             Button("", action: record).keyboardShortcut("r", modifiers: [.command, .shift])
@@ -261,6 +267,7 @@ struct DeskView: View {
             case .inbox: DeskInboxView(push: push)
             case .actions: ActionItemsView()
             case .projects: DeskProjectsView(open: openProject)
+            case .people: OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) })
             case .questions: DeskQuestionsView(push: push)
             case .discussions: DeskDiscussionsView()
             case .reports: DeskReportsView()
@@ -669,40 +676,13 @@ struct DeskProjectPage: View {
 /// What reports can't say yet, by project, and questions suggested in recent meetings that weren't asked.
 struct DeskQuestionsView: View {
     let push: (DeskRoute) -> Void
-    @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
-        let pages = store.projects.filter { !$0.openGaps.isEmpty }.sorted { $0.name < $1.name }
-        let since = Date().addingTimeInterval(-14 * 24 * 3600)
-        let recent = store.keptMeetings.filter { $0.startedAt >= since }.sorted { $0.startedAt > $1.startedAt }
-            .map { (meeting: $0, questions: Array(MeetingTopics.unasked($0).prefix(5))) }.filter { !$0.questions.isEmpty }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                deskTitle("Questions", "What your reports can't say yet, and what went unasked")
-                if pages.isEmpty && recent.isEmpty {
-                    Text("No open questions. Report gaps and unasked questions from your meetings show here.")
-                        .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                }
-                ForEach(pages) { p in
-                    DeskCard(title: "\(p.name.uppercased()) · REPORT CAN'T SAY YET") {
-                        ForEach(p.openGaps, id: \.self) { g in
-                            GapRow(text: g, projects: [p.name], discuss: { push(.newDiscussion(g, DiscussionScope.project(p.name).raw)) })
-                        }
-                    }
-                }
-                ForEach(recent, id: \.meeting.id) { r in
-                    DeskCard(title: "NOT ASKED · \(r.meeting.title.uppercased()), \(r.meeting.startedAt.formatted(.dateTime.month(.abbreviated).day()).uppercased())") {
-                        ForEach(r.questions, id: \.self) { q in
-                            GapRow(text: q, projects: [], meetingID: r.meeting.id,
-                                   discuss: { push(.newDiscussion(q, DiscussionScope.meeting(r.meeting.id).raw)) })
-                        }
-                    }
-                }
-            }
-            .padding(24)
-            .frame(maxWidth: 820, alignment: .leading)
-        }
-        .screenBackground()
+        // One question at a time beside the list (0.10); it was every question with five buttons each.
+        QuestionsHome(beside: true, discuss: { q in
+            let scope: DiscussionScope = q.projects.first.map { .project($0) } ?? q.meetingID.map { .meeting($0) } ?? .all
+            push(.newDiscussion(q.text, scope.raw))
+        })
         .deskPageTitle("Questions")
     }
 }

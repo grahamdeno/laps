@@ -295,6 +295,8 @@ struct AddButton: View {
     let addPhoto: (Data) -> Bool
     let addFile: (String, String, Data) -> Bool
     let waiting: Int
+    /// Shown as an ordinary button with these words instead of the meeting's tile (0.10, the org chart).
+    var words: String? = nil
     @State private var showCamera = false
     @State private var showPhotos = false
     @State private var showFiles = false
@@ -306,10 +308,10 @@ struct AddButton: View {
             if PhotoButton.hasCamera { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
             Button { showPhotos = true } label: { Label("Choose photo", systemImage: "photo") }
             Button { showFiles = true } label: { Label("Choose file", systemImage: "doc") }
-        } label: { face }
-        .accessibilityLabel("Add a photo or file")
+        } label: { if let words { Text(words).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) } else { face } }
+        .accessibilityLabel(words ?? "Add a photo or file")
         .accessibilityValue(waiting == 0 ? "" : "\(waiting) waiting for the next brief")
-        .accessibilityHint("Claude sees it with the next brief. Recording carries on.")
+        .accessibilityHint(words == nil ? "Claude sees it with the next brief. Recording carries on." : "")
         #if os(iOS)
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker { data in if !addPhoto(data) { failed = true } }.ignoresSafeArea()

@@ -1,0 +1,682 @@
+import SwiftUI
+
+// People by functional area (0.10; it replaced Topics before it shipped): telling Jonas how the organization is set up,
+// an area, a person, and the two moments it's used: work nobody took, and a meeting the right person isn't in.
+
+// MARK: Telling Jonas
+
+/// Paste, photograph or choose the organization; check what was read; save.
+struct OrgSetupView: View {
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var files: [BriefImage] = []
+    @State private var draft: OrgDraft?
+    @State private var working = false
+    @State private var problem: String?
+    @State private var editing: FunctionalArea?
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let draft { check(draft) } else { form }
+                }
+                .padding(20)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .screenBackground()
+            .navigationTitle(draft == nil ? "Your organization" : "Check it")
+            .inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if draft == nil { Button("Cancel") { dismiss() } } else { Button("Back") { draft = nil } }
+                }
+            }
+            .sheet(item: $editing) { a in
+                AreaEditSheet(area: a) { new in
+                    guard let i = draft?.areas.firstIndex(where: { $0.id == a.id }) else { return }
+                    if let new { draft?.areas[i] = new } else { draft?.areas.remove(at: i) }
+                }
+                .environmentObject(store).sheetStyle()
+            }
+        }
+    }
+
+    @ViewBuilder private var form: some View {
+        deskTitle("Who does what?", "Do this once. Jonas uses your own functional areas.")
+        DeskCard(title: "PASTE NAMES AND ROLES, ANY WAY YOU HAVE THEM") {
+            TextEditor(text: $text)
+                .font(Theme.callout).frame(minHeight: 150).scrollContentBackground(.hidden).padding(8)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
+                .accessibilityLabel("Names and roles")
+            AddButton(addPhoto: addPhoto, addFile: addFile, waiting: files.count, words: "Add a photo or file of the chart")
+            ForEach(files.indices, id: \.self) { i in
+                HStack {
+                    Text(files[i].label).font(Theme.callout).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Button("Remove") { files.remove(at: i) }.font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                }
+            }
+        }
+        if !store.people.isEmpty {
+            DeskCard(title: "ALREADY ON YOUR PEOPLE LIST") {
+                let named = store.people.filter { !$0.role.isEmpty }.count
+                Text("\(store.people.count) \(store.people.count == 1 ? "person" : "people"), \(named) with a role. They're placed too.")
+                    .font(Theme.callout).foregroundStyle(Theme.ink)
+            }
+        }
+        Button { Task { await read() } } label: {
+            HStack(spacing: 8) {
+                if working { ProgressView().tint(Theme.onAccent) }
+                Text(working ? "Reading it…" : "Read it")
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(PrimaryButtonStyle())
+        .disabled(working || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && store.people.isEmpty))
+        Text("What you add, and your people list, go to the AI once, with full names, to sort them into areas. The photo or file isn't kept.")
+            .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+        if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
+    }
+
+    @ViewBuilder private func check(_ d: OrgDraft) -> some View {
+        let empty = d.areas.filter { $0.everyone.isEmpty }.count
+        Text("\(d.areas.count) functional \(d.areas.count == 1 ? "area" : "areas"), \(d.peopleCount) \(d.peopleCount == 1 ? "person" : "people")."
+             + (empty == 0 ? "" : " \(empty) with no one listed."))
+            .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+        ForEach(d.areas.sorted { $0.everyone.isEmpty && !$1.everyone.isEmpty }) { a in
+            DeskCard {
+                HStack {
+                    Text(a.name).font(Theme.heading()).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Button("Edit") { editing = a }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("Edit \(a.name)")
+                }
+                if a.everyone.isEmpty { Text("Nobody is listed for this area.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                ForEach(a.everyone, id: \.self) { n in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(n).font(Theme.callout).foregroundStyle(Theme.ink)
+                        Spacer()
+                        Text(n == a.lead ? "Lead" : d.role(of: n) ?? "").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                    }
+                }
+            }
+        }
+        Button("Save") { store.saveOrg(d); Platform.announce("Saved"); dismiss() }
+            .buttonStyle(PrimaryButtonStyle()).disabled(d.areas.isEmpty)
+    }
+
+    private func addPhoto(_ data: Data) -> Bool {
+        guard let jpeg = PhotoStore.scaledJPEG(data) else { return false }
+        files.append(BriefImage(label: "Photo \(files.count + 1)", jpeg: jpeg))
+        return true
+    }
+
+    private func addFile(_ name: String, _ type: String, _ data: Data) -> Bool {
+        if name.lowercased().hasSuffix(".pdf") {
+            guard data.count <= 10_000_000 else { return false }
+            files.append(BriefImage(label: name, jpeg: data, mediaType: "application/pdf"))
+            return true
+        }
+        if addPhoto(data) { return true }
+        guard let s = String(data: data, encoding: .utf8), !s.isEmpty else { return false }
+        text += (text.isEmpty ? "" : "\n") + s.prefix(40_000)
+        return true
+    }
+
+    private func read() async {
+        guard !working else { return }
+        guard let client = ClaudeClient.current(deep: true) else { problem = ClaudeError.noKey.userMessage; return }
+        working = true
+        problem = nil
+        defer { working = false }
+        do {
+            let reply = try await client.send(OrgPrompt.request(text: text, files: files, people: store.people, known: store.knowHow.areas))
+            if let d = OrgPrompt.parse(reply) { draft = d } else { problem = "No functional areas could be read from that. Try pasting the names with their areas." }
+        } catch { problem = ClaudeClient.message(for: error) }
+    }
+}
+
+/// One area's name, lead and people. `done` gets nil when it's deleted.
+struct AreaEditSheet: View {
+    let area: FunctionalArea
+    let done: (FunctionalArea?) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var lead = ""
+    @State private var members: [String] = []
+    @State private var adding = ""
+    @State private var ready = false
+
+    private var everyone: [String] { (lead.isEmpty || members.contains(lead) ? [] : [lead]) + members }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Name") { TextField("Functional area", text: $name) }
+                Section("People") {
+                    ForEach(everyone, id: \.self) { n in
+                        HStack {
+                            Text(n)
+                            Spacer()
+                            Button("Remove") { members.removeAll { $0 == n }; if lead == n { lead = "" } }
+                                .foregroundStyle(Theme.accentText).buttonStyle(.borderless).accessibilityLabel("Remove \(n)")
+                        }
+                        .frame(minHeight: 44)
+                    }
+                    HStack {
+                        TextField("Add a name", text: $adding).nameContent()
+                        Button("Add") { add(adding) }.buttonStyle(.borderless).disabled(adding.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                    let others = store.people.map(\.name).filter { n in !everyone.contains { KnowHow.plain($0) == KnowHow.plain(n) } }
+                    if !others.isEmpty {
+                        Menu("From your people list") { ForEach(others, id: \.self) { n in Button(n) { add(n) } } }.frame(minHeight: 44)
+                    }
+                }
+                Section("Lead") {
+                    Picker("Who leads it", selection: $lead) {
+                        Text("No one listed").tag("")
+                        ForEach(everyone, id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                Section { Button("Delete this area", role: .destructive) { done(nil); dismiss() } }
+            }
+            .scrollContentBackground(.hidden)
+            .screenBackground()
+            .navigationTitle(area.name)
+            .inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        done(FunctionalArea(name: name.trimmingCharacters(in: .whitespaces), lead: lead.isEmpty ? nil : lead, members: everyone.filter { $0 != lead }))
+                        dismiss()
+                    }
+                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+            .onAppear {
+                guard !ready else { return }
+                ready = true
+                name = area.name
+                lead = area.lead ?? ""
+                members = area.everyone
+            }
+        }
+    }
+
+    private func add(_ raw: String) {
+        let n = raw.trimmingCharacters(in: .whitespaces)
+        if !n.isEmpty, !everyone.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { members.append(n) }
+        adding = ""
+    }
+}
+
+// MARK: People
+
+/// Functional areas, or everyone. On the desk the chosen area opens beside the list; on iPhone it's pushed.
+struct OrgView: View {
+    var beside = false
+    let openArea: (String) -> Void
+    let openPerson: (String) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var everyone = false
+    @State private var chosen: String?
+    @State private var setup = false
+
+    var body: some View {
+        let areas = store.knowHow.areas
+        HStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    deskTitle("People")
+                    if areas.isEmpty { intro } else {
+                        Picker("Show", selection: $everyone) {
+                            Text("Functional areas").tag(false)
+                            Text("Everyone").tag(true)
+                        }
+                        .pickerStyle(.segmented).labelsHidden()
+                    }
+                    if everyone || areas.isEmpty {
+                        ForEach(store.people) { p in
+                            row(p.name, p.role.isEmpty ? "No role yet" : p.role, nil, on: false) { openPerson(p.name) }
+                        }
+                    } else {
+                        ForEach(areas) { a in areaRow(a) }
+                        if !beside { NoticedCards() }
+                    }
+                    if !areas.isEmpty { Button("Add or update people") { setup = true }.buttonStyle(SecondaryButtonStyle()) }
+                    NavigationLink("Edit names and roles") { PeopleView().environmentObject(store) }
+                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                }
+                .padding(beside ? 16 : 20)
+                .frame(maxWidth: 760, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .frame(width: beside && !areas.isEmpty ? 320 : nil)
+            if beside, let a = areas.first(where: { $0.id == chosen }) ?? areas.first {
+                Rectangle().fill(Theme.hairline).frame(width: 0.5)
+                AreaView(id: a.id, openPerson: openPerson).id(a.id)
+            }
+        }
+        .screenBackground()
+        .navigationTitle("People")
+        .inlineTitle()
+        .task { await store.refreshAddresses() }
+        .sheet(isPresented: $setup) { OrgSetupView().environmentObject(store).sheetStyle() }
+    }
+
+    private var intro: some View {
+        DeskCard(title: "YOUR ORGANIZATION") {
+            Text("Tell Jonas who does what").font(Theme.heading()).foregroundStyle(Theme.ink)
+            Text("Then it can say who to ask when nobody took something, by your own functional areas.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            Button("Set it up") { setup = true }.buttonStyle(SmallButtonStyle(primary: true))
+        }
+    }
+
+    private func areaRow(_ a: FunctionalArea) -> some View {
+        let open = store.openItems(in: a).count
+        let others = a.members.prefix(3).joined(separator: ", ") + (a.members.count > 3 ? " and \(a.members.count - 3) more" : "")
+        let line = [others.isEmpty ? nil : others, open == 0 ? nil : "\(open) open"].compactMap { $0 }.joined(separator: ". ")
+        return row(a.name, a.lead.map { "\($0) leads" } ?? (a.members.isEmpty ? "No one listed" : "No lead listed"), line.isEmpty ? nil : line,
+                   on: beside && (chosen ?? store.knowHow.areas.first?.id) == a.id) {
+            if beside { chosen = a.id } else { openArea(a.id) }
+        }
+    }
+
+    private func row(_ title: String, _ line: String, _ more: String?, on: Bool, _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.heading()).foregroundStyle(Theme.ink)
+                Text(line).font(Theme.callout).foregroundStyle(Theme.ink)
+                if let more { Text(more).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+            }
+            .multilineTextAlignment(.leading)
+            .glassCard()
+            .overlay { if on { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 2) } }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// "Owen took the last 3 security items on Orion. Is he the security person?"
+struct NoticedCards: View {
+    var area: String?
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        ForEach(store.noticed.filter { n in area.map { Subject.key(n.area) == $0 } ?? true }.prefix(3)) { n in
+            DeskCard(title: "JONAS NOTICED") {
+                Text("\(n.person) took the last 3 \(n.area) items on \(n.project)").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text("Should Jonas go to them for \(n.area) on \(n.project)?").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                FlowButtons {
+                    Button("Yes") { store.setCover(n.person, area: n.area, project: n.project, true) }.buttonStyle(SmallButtonStyle(primary: true))
+                    Button("No") { store.setCover(n.person, area: n.area, project: n.project, false) }.buttonStyle(SmallButtonStyle(primary: false))
+                }
+            }
+        }
+    }
+}
+
+struct AreaView: View {
+    let id: String
+    let openPerson: (String) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var editing = false
+    @State private var writing = false
+
+    var body: some View {
+        ScrollView {
+            if let a = store.knowHow.areas.first(where: { $0.id == id }) { page(a) }
+            else { Text("This area was deleted.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
+        }
+        .screenBackground()
+    }
+
+    private func page(_ a: FunctionalArea) -> some View {
+        let open = store.openItems(in: a)
+        let notes = store.knowHow.notes.filter { $0.scope == .area && Subject.key($0.about ?? "") == a.id }
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .top) {
+                deskTitle(a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(open.count) open")
+                Spacer()
+                Button("Edit") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
+            }
+            DeskCard(title: "WHO") {
+                if a.everyone.isEmpty { Text("No one listed. Jonas won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                ForEach(a.everyone, id: \.self) { n in
+                    Button { openPerson(n) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(n).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(line(n, a)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            NoticedCards(area: a.id)
+            DeskCard(title: "HOW YOU DO IT") {
+                ForEach(notes) { NoteRow(note: $0) }
+                if notes.isEmpty { Text("Nothing written down yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                Button("Add a note") { writing = true }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+            }
+            if !open.isEmpty {
+                DeskCard(title: "OPEN IN \(a.name.uppercased()) · \(open.count)") {
+                    ForEach(open.prefix(15), id: \.item.id) { ActionRow(item: $0.item, meeting: $0.meeting, showSource: true) }
+                }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: 760, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .sheet(isPresented: $writing) { NoteSheet(area: a.name).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $editing) {
+            AreaEditSheet(area: a) { new in
+                if let new { store.changeArea(a.id, label: "Changed \(a.name)") { $0 = new } } else { store.deleteArea(a.id); dismiss() }
+            }
+            .environmentObject(store).sheetStyle()
+        }
+    }
+
+    private func line(_ n: String, _ a: FunctionalArea) -> String {
+        let covers = store.knowHow.covers.filter { $0.yes && Subject.key($0.area) == a.id && KnowHow.plain($0.person) == KnowHow.plain(n) }
+            .map { $0.project ?? "every project" }
+        let parts = [n == a.lead ? "Leads" : nil, covers.isEmpty ? nil : "Covers " + covers.joined(separator: ", ")].compactMap { $0 }
+        return parts.isEmpty ? store.people.first { KnowHow.plain($0.name) == KnowHow.plain(n) }?.role ?? "In \(a.name)" : parts.joined(separator: ". ")
+    }
+}
+
+struct PersonView: View {
+    let name: String
+    @EnvironmentObject private var store: MeetingStore
+    @State private var addressing = false
+    @State private var typed = ""
+    @State private var mail: OutgoingMail?
+    @State private var notice: String?
+
+    var body: some View {
+        let areas = store.knowHow.area(of: name)
+        let plain = KnowHow.plain(name)
+        let covers = store.knowHow.covers.filter { $0.yes && KnowHow.plain($0.person) == plain }
+        let open = store.keptMeetings.flatMap { m in
+            (m.actions ?? []).filter { a in !a.done && !a.isDismissed && !a.isMaybe && a.owner.map { o in
+                KnowHow.plain(MeetingFocus.matchPerson(o, people: store.people)?.name ?? o) == plain } == true }.map { (meeting: m, item: $0) }
+        }
+        let address = store.knowHow.address(for: name)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                deskTitle(name, about(areas))
+                DeskCard(title: "COVERS") {
+                    ForEach(covers, id: \.key) { c in
+                        HStack {
+                            Text("\(c.area) on \(c.project ?? "every project")").font(Theme.callout).foregroundStyle(Theme.ink)
+                            Spacer()
+                            Button("Remove") { store.removeCover(c) }.font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                                .accessibilityLabel("Remove \(c.area) on \(c.project ?? "every project")")
+                        }
+                    }
+                    if covers.isEmpty { Text("Nothing in particular yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                    if !store.knowHow.areas.isEmpty {
+                        Menu("Add what they cover") {
+                            ForEach(store.knowHow.areas) { a in
+                                Menu(a.name) {
+                                    Button("Every project") { store.setCover(name, area: a.name, project: nil, true) }
+                                    ForEach(store.projects.map(\.name).sorted(), id: \.self) { p in
+                                        Button(p) { store.setCover(name, area: a.name, project: p, true) }
+                                    }
+                                }
+                            }
+                        }
+                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    }
+                }
+                DeskCard(title: "EMAIL") {
+                    if let address {
+                        Text(address).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+                        FlowButtons {
+                            Button("Email them") { mail = OutgoingMail(to: [address], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: true))
+                            Button("Copy") { Platform.pasteboardString = address; Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false))
+                        }
+                    } else { Text("Not on a calendar invite Jonas can read.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                    Button(address == nil ? "Add an address" : "Change it") { typed = address ?? ""; addressing = true }
+                        .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
+                }
+                if !open.isEmpty {
+                    DeskCard(title: "OPEN · \(open.count)") {
+                        ForEach(open.prefix(15), id: \.item.id) { ActionRow(item: $0.item, meeting: $0.meeting, showSource: true) }
+                    }
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: 760, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .screenBackground()
+        .navigationTitle(name)
+        .inlineTitle()
+        .task { await store.refreshAddresses() }
+        .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
+        .alert("Address for \(name)", isPresented: $addressing) {
+            TextField("name@work.com", text: $typed).emailContent()
+            Button("Save") { if !store.setAddress(typed, for: name) { notice = "That doesn't look like an email address, so nothing was saved." } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func about(_ areas: [FunctionalArea]) -> String {
+        guard let a = areas.first else {
+            return store.people.first { KnowHow.plain($0.name) == KnowHow.plain(name) }?.role ?? "Not in a functional area yet"
+        }
+        if a.lead.map(KnowHow.plain) == KnowHow.plain(name) { return "Leads \(a.name)" }
+        return a.name + (a.lead.map { ". \($0) leads." } ?? "")
+    }
+}
+
+extension MeetingStore {
+    /// Open actions that are an area's work, newest meeting first.
+    func openItems(in area: FunctionalArea) -> [(meeting: Meeting, item: ActionItem)] {
+        keptMeetings.sorted { $0.startedAt > $1.startedAt }.flatMap { m in
+            (m.actions ?? []).filter { a in
+                !a.done && !a.isDismissed && !a.isMaybe && knowHow.area(for: a.text, tagged: a.area)?.id == area.id
+            }.map { (meeting: m, item: $0) }
+        }
+    }
+}
+
+// MARK: Who to ask
+
+/// For an action nobody took: whose work it is, who to ask, and one tap to make someone the owner.
+struct WhoToAskCard: View {
+    let item: ActionItem
+    let meetingID: UUID
+    let openArea: (String) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var asking = false
+
+    var body: some View {
+        let areas = store.knowHow.areas
+        if !areas.isEmpty, let meeting = store.meeting(meetingID) {
+            let area = store.knowHow.area(for: item.text, tagged: item.area)
+            let who = area.map { store.knowHow.whoToAsk($0, projects: item.projects(in: meeting)) } ?? []
+            DeskCard(title: "WHO TO ASK") {
+                if let area {
+                    Button("This is \(area.name)") { openArea(area.id) }
+                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                        .accessibilityHint("Shows the area")
+                    if who.isEmpty { Text("No one is listed for this area, so I won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                    ForEach(who) { p in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(p.name).font(Theme.callout).foregroundStyle(Theme.ink)
+                            Spacer()
+                            Text(p.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                    }
+                } else { Text("Not clearly one functional area's work.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                FlowButtons {
+                    if let first = who.first {
+                        Button("Make \(NextStep.names([first])) the owner") { store.give(item, meetingID: meetingID, to: first.name) }
+                            .buttonStyle(SmallButtonStyle(primary: true))
+                        Button("Ask \(NextStep.names(who))") { asking = true }.buttonStyle(SmallButtonStyle(primary: false))
+                    }
+                    Menu {
+                        Menu("Give it to") {
+                            ForEach(store.people.map(\.name), id: \.self) { n in Button(n) { store.give(item, meetingID: meetingID, to: n) } }
+                        }
+                        Menu("Whose work is it?") {
+                            ForEach(areas) { a in
+                                Button(a.name) { store.updateAction(meetingID: meetingID, actionID: item.id, label: "Moved to \(a.name)") { $0.area = a.name } }
+                            }
+                        }
+                    } label: { Text("Someone else").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
+                }
+            }
+            .sheet(isPresented: $asking) {
+                ActionChatView(actionID: item.id, meetingID: meetingID, existing: store.discussions.first { $0.actionID == item.id },
+                               start: "Draft an email to \(who.map(\.name).joined(separator: " and ")) asking whether they can take this, since it's \(area?.name ?? "their") work.")
+                    .environmentObject(store).sheetStyle()
+            }
+        }
+    }
+}
+
+extension View {
+    /// After someone is given an area's work: go to them next time? Asked once.
+    func asksWhoCovers(_ store: MeetingStore) -> some View { modifier(AskWhoCovers(store: store)) }
+}
+
+private struct AskWhoCovers: ViewModifier {
+    @ObservedObject var store: MeetingStore
+
+    func body(content: Content) -> some View {
+        let q = store.coverQuestion
+        content.alert("Go to \(q?.person ?? "") for \(q?.area ?? "") next time?",
+                      isPresented: Binding(get: { store.coverQuestion != nil }, set: { if !$0 { store.coverQuestion = nil } })) {
+            if let q {
+                if let p = q.project { Button("On \(p)") { store.setCover(q.person, area: q.area, project: p, true) } }
+                Button("Every project") { store.setCover(q.person, area: q.area, project: nil, true) }
+                Button("Just this time", role: .cancel) {}
+            }
+        } message: { Text("You can change it on their page.") }
+    }
+}
+
+// MARK: What the Inbox asks
+
+/// Above the Inbox's own list: a meeting said something else than a note or an answer, a serious risk nobody owns, or
+/// today's meeting is missing the person whose area it's about.
+struct InboxPrompts: View {
+    @EnvironmentObject private var store: MeetingStore
+    @State private var changing: StandingNote?
+    @AppStorage("inviteChecksDone") private var done = ""
+
+    var body: some View {
+        let notes = store.notesThatDiffer
+        let gaps = InviteCheck.today(store).filter { !done.contains($0.id) }
+        let risks = store.risksToOwn.filter { !done.contains($0.item.id.uuidString) }.prefix(3)
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(notes, id: \.said.id) { d in
+                DeskCard(title: "THIS DIFFERS FROM YOUR NOTE") {
+                    said(d.said, "Your note says: \(d.note.text)")
+                    FlowButtons {
+                        Button("Keep my note") { store.answerDiffers(d.said.id, note: d.note.id) }.buttonStyle(SmallButtonStyle(primary: true))
+                        Button("Change it") { changing = d.note; store.answerDiffers(d.said.id, note: d.note.id) }.buttonStyle(SmallButtonStyle(primary: false))
+                    }
+                }
+            }
+            AnswerDiffers()
+            ForEach(gaps) { g in
+                DeskCard(title: "MEETING TODAY AT \(g.start.formatted(date: .omitted, time: .shortened).uppercased())") {
+                    Text("\(g.meeting) is about \(g.area), and \(g.missing.joined(separator: " and ")) \(g.missing.count == 1 ? "isn't" : "aren't") invited")
+                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    FlowButtons {
+                        let addresses = g.missing.compactMap { store.knowHow.address(for: $0) }
+                        if !addresses.isEmpty {
+                            Button(addresses.count == 1 ? "Copy the address" : "Copy the addresses") {
+                                Platform.pasteboardString = addresses.joined(separator: "; ")
+                                Platform.announce("Copied")
+                            }
+                            .buttonStyle(SmallButtonStyle(primary: true))
+                        }
+                        Button("It's fine") { finish(g.id) }.buttonStyle(SmallButtonStyle(primary: false))
+                    }
+                }
+            }
+            ForEach(risks, id: \.item.id) { r in
+                DeskCard(title: "RISK, NO OWNER · \(r.project.uppercased())") {
+                    Text(r.item.text).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("\(r.area.name). \(r.who[0].name): \(r.who[0].why.prefix(1).lowercased() + r.who[0].why.dropFirst()).").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    FlowButtons {
+                        Button("Make \(NextStep.names([r.who[0]])) the owner") {
+                            store.editRisk(r.item.id, in: r.project, label: "Owner: \(r.who[0].name)") { $0.roamOwner = r.who[0].name }
+                        }
+                        .buttonStyle(SmallButtonStyle(primary: true))
+                        Button("Not now") { finish(r.item.id.uuidString) }.buttonStyle(SmallButtonStyle(primary: false))
+                    }
+                }
+            }
+        }
+        .sheet(item: $changing) { NoteSheet(existing: $0).environmentObject(store).sheetStyle() }
+    }
+
+    private func finish(_ id: String) { done = String((done + " " + id).suffix(4000)) }
+
+    @ViewBuilder private func said(_ s: StandingNote.Differs, _ yours: String) -> some View {
+        Text("\u{201C}\(s.said)\u{201D}").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+        Text("\(store.meeting(s.meetingID)?.title ?? "A meeting"), \(s.date.formatted(.dateTime.month(.abbreviated).day())). \(yours)")
+            .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+    }
+}
+
+extension MeetingStore {
+    /// Serious open risks nobody owns, whose area has someone to ask.
+    var risksToOwn: [(project: String, item: ProjectStatus.Item, area: FunctionalArea, who: [KnowHow.Ask])] {
+        guard !knowHow.areas.isEmpty else { return [] }
+        return projects.flatMap { p in
+            p.open(.risk).compactMap { it in
+                guard it.outOfPlan != true, (it.roamOwner ?? "").isEmpty, (it.likelihood ?? 0) * (it.impact ?? 0) >= ChangeLines.serious,
+                      let area = knowHow.area(for: it.text, tagged: it.area) else { return nil }
+                let who = knowHow.whoToAsk(area, projects: [p.name])
+                return who.isEmpty ? nil : (project: p.name, item: it, area: area, who: who)
+            }
+        }
+    }
+}
+
+/// Today's meetings whose title names a functional area, when nobody who leads it or covers it is invited.
+struct InviteCheck: Identifiable, Equatable {
+    var meeting: String
+    var start: Date
+    var area: String
+    var missing: [String]
+    var id: String { "\(Subject.key(area))-\(Int(start.timeIntervalSince1970))" }
+
+    @MainActor static func today(_ store: MeetingStore, now: Date = Date()) -> [InviteCheck] {
+        guard !Demo.isOn, !store.knowHow.areas.isEmpty else { return [] }
+        return check(CalendarReminders.shared.todaysMeetings(now: now), knowHow: store.knowHow, projects: store.projects.map(\.name), me: AppSettings.userName, now: now)
+    }
+
+    static func check(_ meetings: [UpcomingMeeting], knowHow: KnowHow, projects: [String] = [], me: String = "", now: Date) -> [InviteCheck] {
+        meetings.filter { $0.start > now && !$0.attendees.isEmpty }.compactMap { m in
+            guard let area = knowHow.area(for: m.title, tagged: nil) else { return nil }
+            let invited = (m.attendees + [me]).map(KnowHow.plain)
+            // Just being in the area isn't enough to be missed.
+            let who = knowHow.whoToAsk(area, projects: projects.filter { Subject.names($0, in: m.title) }).filter { !$0.why.hasPrefix("In ") }
+            func here(_ name: String) -> Bool {
+                let p = KnowHow.plain(name)
+                let first = p.split(separator: " ").first.map(String.init) ?? p
+                // A first name alone can't say who's missing if someone by that name is there.
+                return invited.contains { $0 == p || ($0.split(separator: " ").first.map(String.init) == first && !p.contains(" ")) }
+            }
+            // One of them there is enough.
+            guard !who.isEmpty, !who.contains(where: { here($0.name) }) else { return nil }
+            return InviteCheck(meeting: m.title, start: m.start, area: area.name, missing: who.map(\.name))
+        }
+    }
+}

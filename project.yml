@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.9.9"
+    MARKETING_VERSION: "0.10.0"
     CURRENT_PROJECT_VERSION: "1"
     # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
     GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"
@@ -43,7 +43,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSRequiresIPhoneOS: true
-        NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this iPhone to remind you to record a few minutes before each meeting. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
+        NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this iPhone to remind you to record a few minutes before each meeting, and to suggest who to invite with their addresses. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
         BGTaskSchedulerPermittedIdentifiers:
           - com.grahamdeno.recaplaps.refresh
         NSMicrophoneUsageDescription: Jonas listens to your meeting so it can write down what is said, and to you when you talk to it.
@@ -113,7 +113,7 @@ targets:
           - _recaplaps._tcp
           - _recaplaps._udp
         NSAudioCaptureUsageDescription: Jonas hears what this Mac plays, like a Teams call, so it can write down what is said. Nothing is recorded to disk.
-        NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this Mac to remind you to record a few minutes before each meeting. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
+        NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this Mac to remind you to record a few minutes before each meeting, and to suggest who to invite with their addresses. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
   # The Live Activity (0.7): Lock Screen and Dynamic Island while a meeting records. Bundle ID registered by Grok 2026-12-22 (App ID H9382HDWLT, no capabilities).
   RecapLapsWidgets:
     type: app-extension

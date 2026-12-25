@@ -404,3 +404,59 @@ that Claude doesn't work from what a meeting said weeks ago.
 Known limit: if the only project left is removed, its document isn't marked.
 
 Out of scope: reading Drive back, Jira items, changing anything in Jonas from Claude.
+
+## 0.10: from heard to done, and how we work (approved 2026-12-25)
+
+As a program manager, I want each Inbox item to offer its most likely next step, already prepared, so that I can finish it
+there instead of only filing it.
+
+1. **Schedule it.** Given an action that needs a meeting, then I'm asked only for length and by when, and an email to me has the
+   title, reason, agenda, who and their addresses. I pick the time and send the invite.
+2. **Addresses.** Requirement: filled in from my own calendar invites; never sent to the AI or Drive; one is used only when it's clear whose it is.
+3. **Under way.** Given I handed something off, then it stays in sight until it's done; a meeting is done when it's on my calendar.
+4. **Who to ask.** As a program manager, I want Jonas to use my organization's own functional areas, so that it names the right
+   person. Given an action or serious risk nobody took, or a meeting today without the person whose area it is, then I'm told who
+   and why. Given nobody is listed, then it says so and never guesses. My yes or no wins, per project.
+5. **How we do it.** As a program manager, I want to attach a note to an action and say where it applies, so that advice follows
+   how we work. Given a meeting contradicts a note, then I'm shown both and decide.
+6. **How we work, in Drive.** One document by functional area: the rule, who does it and what happened, in order, so processes can be mapped.
+7. **An Inbox on iPhone**, with the same sections.
+8. **Move a risk.** As a program manager, I want to put a risk on the project it belongs to, so that each project's risks are
+   right. Given I moved it, then its owner, scores and history go along, and a later meeting doesn't put it back.
+9. **One question at a time.** Given open questions, then the list shows only them, and one opens alone with a place for the answer
+   and who to ask. Answers are used in status, briefs and Ask, and I'm shown when a meeting contradicts one.
+
+Next: emails I owe and follow-ups on what others owe; then Jira items. Later: notes started from a decision or a risk; counting who hasn't been
+offered something a note calls for.
+
+## 0.11: actions on the plan (design approved 2026-12-25; built after 0.10; mockups on iPhone and iPad)
+
+As a program manager, I want each action tied to what it depends on and to where it sits on the plan, so that I can see which small
+actions put a date at risk.
+
+1. **Related actions.** Given an action, then I can add one that is needed first or one that comes after. An action that waits can't be
+   in Implement; the one holding it up takes on its importance and due date. One that comes after stays out of sight until it's ready.
+2. **On the plan.** Given an action clearly belongs to a Jira item, then Jonas links it, marked likely until I confirm it, and shows its
+   story, epic, milestone and initiative. The link lives only in Jonas.
+3. **Check against Jira.** Given new actions, when I tap the button, then each is judged one at a time: belongs to an item, new
+   acceptance criteria, a change to an item, a comment, a dependency, new work, already covered, or not for Jira. It shows what was
+   said, the date of my last import, and a warning when the item is in the current sprint. New work goes to the import file and changes to
+   my checklist; the app never changes Jira.
+4. **The plan, with actions on it.** The roadmap shows the actions under each milestone; a milestone says what holds it up.
+5. **Insights.** Worked out on the device, each with its evidence and one next step: a date at risk, one person holding up several dates,
+   a milestone with no work behind it, an action that keeps slipping.
+
+Data (approved with the design): on an action, its related actions, its linked Jira item and whether it was confirmed, the answer to
+the Jira check, and past due dates. Sent to the AI only when Check against Jira is tapped: the actions being checked, the words behind them, and that
+project's open Jira items with their acceptance criteria.
+6. **Heard again (approved 2026-12-25).** Given a later meeting mentions an action, risk or question already there, then Jonas offers to
+   link it, with the words said and what they change; nothing changes until I say so. Each item shows its story: what was said, my
+   notes, and where it stands now.
+7. **Morning and evening briefs (approved 2026-12-25).** As a program manager, I want a status update twice a workday, so that I can read
+   it or pass it on. Each says what was done, what is being done, what that enables, and the blockers; by topic (project) or by person;
+   ready to copy. Requirement: 10:30 AM and 4:00 PM on weekdays unless I change the times or days; a notification at the time, and the
+   brief is put together on the device when opened. It says "Nothing heard" rather than that nothing was done.
+
+Data (approved 2026-12-25): with each meeting, who finished what, what's next, what it enables and what blocks it, by person and project;
+on an action, risk or question, the later words linked to it and a line on where it stands; brief times and days in settings. Sent to the AI:
+that project's open actions, risks and questions with each summary. The briefs themselves send nothing.

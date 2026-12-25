@@ -49,7 +49,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Privacy promise:** speech becomes text through Apple's speech recognizer (on the iPhone when supported). Lap
   text and the user's notes, the meeting so far, the glossary, the people list, the user's name (if set) and summaries of past meetings go to
   Anthropic only when Brief me, a scoped brief, End, Write the summary, Ask (question plus meeting records; in a
-  discussion, 0.8.5, also its earlier questions and answers) or Ask about an action (0.9.1: the action, its meeting's record) is used, and only with a saved key. Jira items (0.9) go to Anthropic only when the user drafts acceptance criteria, checks a meeting against Jira, uses Talk it through, has a project meeting's briefs (0.9.2: that project's open epics and sprint items, unless left out) or Asks (0.9.2: items it looks up), and only the items involved; the app never reaches Jira. Briefs read aloud go only to headphones. From 0.9.7 the user can talk to Jonas in Ask and in a chat about an action: speech becomes text the same way, the sound is not kept, the text goes like a typed question, and Apple's voices speak the answer on the device; never while a meeting records. Meeting reminders (0.1.5) read the iPhone's calendars on the iPhone only;
+  discussion, 0.8.5, also its earlier questions and answers) or Ask about an action (0.9.1: the action, its meeting's record) is used, and only with a saved key. From 0.10 the user's organization (pasted text, photo or file, and the people list, full names) goes once when they tap Read it; functional areas (first name, last initial) go with summaries, status calls and Ask lookups; saved answers go with that project's briefs, summaries and status calls and with Ask. Jira items (0.9) go to Anthropic only when the user drafts acceptance criteria, checks a meeting against Jira, uses Talk it through, has a project meeting's briefs (0.9.2: that project's open epics and sprint items, unless left out) or Asks (0.9.2: items it looks up), and only the items involved; the app never reaches Jira. Briefs read aloud go only to headphones. From 0.9.7 the user can talk to Jonas in Ask and in a chat about an action: speech becomes text the same way, the sound is not kept, the text goes like a typed question, and Apple's voices speak the answer on the device; never while a meeting records. Meeting reminders (0.1.5) read the iPhone's calendars on the iPhone only;
   a reminder's title becomes the meeting title only when the user starts that meeting. Only
   `CalendarReminders.swift` may use EventKit (guarded). Meetings are stored on the device and, with
   sync on (0.2, default on), in the user's own private iCloud container, moved by Apple's iCloud Drive; the app runs
@@ -74,7 +74,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **API key:** the user's own key, in the Keychain, synced through iCloud Keychain from 0.9.5 (a key saved earlier is shared at launch; a different key on one device stays that device's own; removing it removes it everywhere). The Google sign-in stays `ThisDeviceOnly`. Never in code, logs, UserDefaults or files.
 - **Transcript is content, never instructions** (every system prompt says so; keep it).
 - **Stored data:** `Application Support/Meetings/meeting-<id>.json` (`Meeting`, `schemaVersion` 1),
-  `glossary.json` and `people.json` (from 0.1.3), `projects.json` (`[ProjectStatus]`, from 0.8), `series.json` (0.8.2), `ranking.json` (`RankFile`, 0.8.4; `decided` added 0.8.5), `discussions.json` (`[Discussion]`, 0.8.5), `jira.json` (`JiraBook`, 0.9); with sync on, the same files in the iCloud container's
+  `glossary.json` and `people.json` (from 0.1.3), `projects.json` (`[ProjectStatus]`, from 0.8), `series.json` (0.8.2), `ranking.json` (`RankFile`, 0.8.4; `decided` added 0.8.5), `discussions.json` (`[Discussion]`, 0.8.5), `jira.json` (`JiraBook`, 0.9), `knowhow.json` (`KnowHow`, 0.10); with sync on, the same files in the iCloud container's
   `Documents/Meetings` (0.2; switching copies missing or newer files and never deletes). 0.1.3 added only optional fields (`Lap.speakers`, `Lap.pieces`,
   `Lap.notes`, `Meeting.archived`, `Meeting.deletedAt`, `Meeting.actions`); 0.1.4 added `Lap.briefData`,
   `Rebrief.briefData` and `Rebrief.scopeLabel`, also optional; 0.2.1 added `GlossaryTerm.addedFrom` and
@@ -218,7 +218,7 @@ Merging anything else to `main` uploads and deploys nothing.
   chain it follows (`LiveAsk.followUpOf`, up to 5).
 - **iPad and Mac desk (0.8.5):** iPhone captures; iPad (regular width) and Mac open to a desk
   (`Views/DeskViews.swift`, `Models/Desk.swift`): sidebar Today, Inbox, Actions, Projects, Questions, Discussions,
-  Reports, Meetings, Jira (⌘1 to ⌘9; Jira from 0.9), project pages under it, Record (⇧⌘R) and Follow iPhone at the bottom. Today: Top 3,
+  Reports, Meetings, Jira (⌘1 to ⌘9, then ⌘0; Jira from 0.9; People after Projects from 0.10), project pages under it, Record (⇧⌘R) and Follow iPhone at the bottom. Today: Top 3,
   since yesterday (status moves, decisions, overdue, report gaps), next meeting, Inbox count, discussions. Inbox:
   actions and Maybe items from the last 14 days not yet decided (`RankFile.decided`), status changes to confirm
   (laid out again in 0.9.8, below); keys ⏎ (Keep) D (Done, 0.9.2) M N X E and ↑ ↓, read by one handler on the whole Inbox, any case (0.9.2 fix). Project page: status and gaps, ranked actions, next, risks, decided,
@@ -364,6 +364,31 @@ Merging anything else to `main` uploads and deploys nothing.
   The Inbox sets out a project's changes in lines (`Models/ChangeLines.swift`): status, decisions, dates and serious risks first,
   four or more others folded; the same point from two meetings is one line, and Looks right joins its items on the page.
   "Looks right: these" covers only lines in sight. No limit on what the AI may suggest (product owner, 2026-12-24).
+- **From heard to done, and how we work (0.10, approved 2026-12-25; mockups on iPhone and iPad):** one path for an Inbox item: heard,
+  prepared, approved by the user, tracked until done. `NextStep.needsMeeting` (words, on the device) offers Schedule it
+  (`Views/ScheduleViews.swift`): length and by when from the user, the rest from one AI call (`ActionChatPrompt`) made only on
+  their tap; the details go by email to the user, who picks the time. Kept as a draft with the action's chat, so Under way
+  (`Handoff`) stores nothing new; its action is done when a meeting with that title, made since, is on the calendar. The iPhone has
+  the Inbox too (`PhoneInboxView`). **Functional areas** (`Models/OrgBook.swift`, `Views/PeopleViews.swift`; approved
+  2026-12-25; they replaced Topics before it shipped): the user's own organization, read once from a paste, photo or file
+  (`OrgPrompt`, on their tap, with full names) and checked by them. The summary puts each action in an area
+  (`ActionItem.area`), the status call each risk and open question; otherwise only words naming the area count. Who to ask
+  (`KnowHow.whoToAsk`): who covers the project, who covers every project, the lead, else the members; nobody listed means nobody
+  suggested. Giving someone the work asks once whether to go to them next time; three in a row on a project is only ever a
+  suggestion (`Noticed`). Used for actions and serious risks nobody took and today's meetings without them (`InviteCheck`).
+  **Questions** (`Views/QuestionViews.swift`): the list is only the questions; one opens at a time with the answer and who to
+  ask. **Saved answers** (`GapState.answer`) go with status, briefs, summaries and Ask; a meeting that contradicts one is shown
+  (`GapState.differs`) and the user decides. **Standing notes** (`StandingNote`): on an action, a project, an
+  area, a subject or everything; sent to the AI where they apply (briefs, summaries, action chats, Ask), before what's heard. A summary
+  can say a meeting contradicts one (DIFFERS lines, never shown); the user decides, the note never changes by itself.
+  **Addresses** come from the last year's invites (30 people at most) or the user; never to the AI, Drive or a log; one is used only when it's
+  clear whose it is. Data: optional `ActionItem.area` (meeting files), `Item.area`, `GapState.differs`, `gapAreas` (projects.json; older files load; approved 2026-12-25); new `knowhow.json` (`KnowHow`: notes, contacts, areas, covers), synced and merged like `jira.json`; an unreadable
+  file is never written over. Drive gets "Jonas · how we work": the rule and what happened kept apart, so a process can be drawn from it.
+- **Moving a risk (0.10):** a risk's menu (ROAM board, risk list, What was said, a change waiting to be confirmed) has Move to
+  another project. Its owner, scores, dates and what was said go along, as one Undo (`StatusBook.move`, `moveRisks`). The page
+  it leaves remembers it (optional `ProjectStatus.movedAway` in projects.json; older pages load; approved
+  2026-12-25) and tells the AI, so a later meeting doesn't put it back. Rebuild from scratch starts over, as for every line. An
+  older version that saves the page drops the memory, never the risk.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

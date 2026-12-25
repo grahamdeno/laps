@@ -11,6 +11,8 @@ struct ChangeLines: Equatable {
         var also: [ProjectStatus.Proposal] = []
         var id: UUID { main.id }
         var all: [ProjectStatus.Proposal] { [main] + also }
+        /// A risk that's still one, so it can be moved to the project it belongs to (0.10).
+        var isOpenRisk: Bool { main.kind == .risk && main.action != .close && main.itemID != nil }
     }
 
     var first: [Line] = []

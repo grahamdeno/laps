@@ -46,6 +46,8 @@ struct RecapLapsApp: App {
                     await CloudSync.shared.start(store: store)
                     SummaryQueue.resume(store: store)   // summaries cut off when the app closed
                     GoogleDrive.shared.keepCurrent(store)   // project, open now and team documents (0.9.9)
+                    await store.refreshAddresses()   // names and addresses on the last year's invites (0.10)
+                    store.finishScheduled()
                 }
         }
         .onChange(of: scenePhase) { _, phase in

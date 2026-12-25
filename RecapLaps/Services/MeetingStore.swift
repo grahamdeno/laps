@@ -4,9 +4,9 @@ import Foundation
 /// private iCloud container when sync is on (see CloudSync). A damaged file is skipped, never deleted.
 @MainActor
 final class MeetingStore: ObservableObject {
-    @Published private(set) var meetings: [Meeting] = []
+    @Published private(set) var meetings: [Meeting] = [] { didSet { noticedMade = nil } }
     @Published private(set) var glossary: [GlossaryTerm] = []
-    @Published private(set) var people: [Person] = []
+    @Published private(set) var people: [Person] = [] { didSet { noticedMade = nil } }
     /// Short names for long calendar titles (0.8.2): key(calendar title) -> the user's name for the series.
     @Published private(set) var seriesNames: [String: String] = [:]
     /// The user's order for open actions: list, payoff and effort (0.8.4, ranking.json).
@@ -24,8 +24,23 @@ final class MeetingStore: ObservableObject {
     @Published var recentlyPutAside: UUID?
     /// Project status pages (0.8).
     @Published private(set) var projects: [ProjectStatus] = [] {
-        didSet { Self.publishAliases(projects) }
+        didSet { Self.publishAliases(projects); noticedMade = nil }
     }
+
+    /// Standing notes, addresses and who handles what (0.10, knowhow.json).
+    @Published private(set) var knowHow = KnowHow() { didSet { noticedMade = nil } }
+    /// False while knowhow.json is there but can't be read, so it's never written over.
+    private var knowHowReadable = true
+    private var noticedMade: [Noticed]?
+    /// Who seems to cover what, worked out again only when something it comes from changes.
+    var noticed: [Noticed] {
+        if let noticedMade { return noticedMade }
+        let made = Noticed.find(meetings: meetings, knowHow: knowHow, me: AppSettings.userName, people: people)
+        noticedMade = made
+        return made
+    }
+    /// Asked once after the user gives someone an area's work: is that who to go to next time? (0.10; memory only)
+    @Published var coverQuestion: CoverQuestion?
 
     /// Tells the library which names fold into which page, so Home's project list shrinks after a merge (0.8.2).
     nonisolated static func publishAliases(_ pages: [ProjectStatus]) {
@@ -92,6 +107,7 @@ final class MeetingStore: ObservableObject {
     private var rankingURL: URL { directory.appendingPathComponent("ranking.json") }
     private var discussionsURL: URL { directory.appendingPathComponent("discussions.json") }
     private var jiraURL: URL { directory.appendingPathComponent("jira.json") }
+    private var knowHowURL: URL { directory.appendingPathComponent("knowhow.json") }
 
     private func url(for id: UUID) -> URL {
         directory.appendingPathComponent("meeting-\(id.uuidString).json")
@@ -118,7 +134,7 @@ final class MeetingStore: ObservableObject {
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
             var name = String(file.lastPathComponent.dropFirst())
             name.removeLast(".icloud".count)
-            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json"].contains(name) { arriving = true }
+            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json"].contains(name) { arriving = true }
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
@@ -196,6 +212,7 @@ final class MeetingStore: ObservableObject {
         } else {
             jiraReadable = !jiraFile
         }
+        loadKnowHow()
         if !unsavedDiscussions.isEmpty, discussionsReadable {
             discussions = Self.mergeDiscussions(discussions, unsavedDiscussions)
             unsavedDiscussions = []
@@ -312,6 +329,7 @@ final class MeetingStore: ObservableObject {
         let oldRanking = ranking
         let oldDiscussions = discussions
         let oldJira = jira
+        let oldKnowHow = knowHow
         Self.copyNewer(from: directory, to: newDirectory)
         // Off the main thread: there can be many photos (Fable 0.9.2 #15).
         let from = directory, to = newDirectory
@@ -333,6 +351,8 @@ final class MeetingStore: ObservableObject {
         discussionsReadable = true
         jira = JiraBook()
         jiraReadable = true
+        knowHow = KnowHow()
+        knowHowReadable = true
         load()
         if !oldGlossary.isEmpty { importTerms(oldGlossary) }
         if !oldPeople.isEmpty { importPeople(oldPeople) }
@@ -351,6 +371,11 @@ final class MeetingStore: ObservableObject {
         if !oldJira.isEmpty || !oldJira.changes.isEmpty, jira.isEmpty || oldJira.lastChanged > jira.lastChanged {
             jira = jira.isEmpty && jira.changes.isEmpty ? oldJira : JiraBook.merge(mine: SyncMerge.asStored(oldJira), theirs: jira, base: nil)
             writeJira()
+        }
+        // Notes, addresses and answers: both folders' join, like Jira's.
+        if !oldKnowHow.isEmpty, knowHow.isEmpty || oldKnowHow.updatedAt > knowHow.updatedAt {
+            knowHow = knowHow.isEmpty ? oldKnowHow : KnowHow.merge(mine: SyncMerge.asStored(oldKnowHow), theirs: knowHow, base: nil)
+            writeKnowHow()
         }
         // Discussions: the newer copy of each, none dropped (0.8.5).
         let merged = Self.mergeDiscussions(discussions, oldDiscussions)
@@ -492,6 +517,7 @@ final class MeetingStore: ObservableObject {
         try? FileManager.default.removeItem(at: url(for: id))
         meetings.removeAll { $0.id == id }
         if projectsLoaded { forgetInProjects(id) } else { pendingForget.append(id) }
+        forgetInKnowHow(id)
     }
 
     /// Takes a meeting's quotes and title out of every status page (it was deleted for good).
@@ -717,6 +743,75 @@ final class MeetingStore: ObservableObject {
                                                           preferMine: true, key: { $0.id }, both: { m, t, _ in Discussion.merge(m, t) }))
         }
         return writeShared(discussions, "discussions", discussionsURL) || later()
+    }
+
+    // MARK: How the team works (0.10)
+
+    private func loadKnowHow() {
+        let there = FileManager.default.fileExists(atPath: knowHowURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".knowhow.json.icloud").path)
+        guard let data = try? Data(contentsOf: knowHowURL), let k = try? Self.decoder.decode(KnowHow.self, from: data) else {
+            knowHowReadable = !there
+            return
+        }
+        var now = k
+        if unsaved.contains("knowhow") {
+            now = KnowHow.merge(mine: SyncMerge.asStored(knowHow), theirs: k,
+                                base: seen["knowhow"].flatMap { try? Self.decoder.decode(KnowHow.self, from: $0) })
+        }
+        knowHowReadable = true
+        seen["knowhow"] = data
+        let (merged, read) = SyncConflicts.fold(SyncConflicts.waiting(knowHowURL), into: now,
+                                                decode: { try? Self.decoder.decode(KnowHow.self, from: $0) },
+                                                merge: { KnowHow.merge(mine: $0, theirs: $1, base: nil) })
+        knowHow = merged
+        if merged == k { unsaved.remove("knowhow"); SyncConflicts.settle(read) }
+        else if writeKnowHow() { SyncConflicts.settle(read) }
+    }
+
+    @discardableResult
+    private func writeKnowHow() -> Bool {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".knowhow.json.icloud").path)
+        guard knowHowReadable, !placeholder else { return notSaved("knowhow", knowHowURL) }
+        switch onDisk("knowhow", knowHowURL) {
+        case .same, .missing: break
+        case .unreadable:
+            knowHowReadable = false
+            return notSaved("knowhow", knowHowURL)
+        case .changed(let disk):
+            guard let theirs = try? Self.decoder.decode(KnowHow.self, from: disk) else {
+                knowHowReadable = false
+                return notSaved("knowhow", knowHowURL)
+            }
+            knowHow = KnowHow.merge(mine: SyncMerge.asStored(knowHow), theirs: theirs,
+                                    base: seen["knowhow"].flatMap { try? Self.decoder.decode(KnowHow.self, from: $0) })
+        }
+        return writeShared(knowHow, "knowhow", knowHowURL)
+    }
+
+    /// A change is only in memory: the file is still coming from iCloud, or can't be read.
+    var knowHowWaiting: Bool { unsaved.contains("knowhow") }
+
+    /// Changes notes, addresses or answers and saves. Undo is each caller's own: it takes out only its own change.
+    func changeKnowHow(_ change: (inout KnowHow) -> Void) {
+        var k = knowHow
+        change(&k)
+        guard k != knowHow else { return }
+        k.updatedAt = Date()
+        knowHow = k
+        writeKnowHow()
+    }
+
+    /// A meeting deleted for good takes the notes on its actions and what was said in it with it. A note the user made
+    /// wider than that meeting stays.
+    private func forgetInKnowHow(_ id: UUID) {
+        changeKnowHow { k in
+            k.notes.removeAll { $0.scope == .action && $0.meetingID == id }
+            for i in k.notes.indices {
+                k.notes[i].differs.removeAll { $0.meetingID == id }
+                if k.notes[i].meetingID == id { k.notes[i].meetingID = nil }
+            }
+        }
     }
 
     // MARK: Jira (0.9)
@@ -1314,6 +1409,20 @@ final class MeetingStore: ObservableObject {
         saveProject(s)
     }
 
+    /// Puts risks on the project they belong to, as one change with one Undo (0.10).
+    func moveRisks(_ ids: [UUID], from: String, to: String) {
+        guard let a = project(named: from), let b = project(named: to), a.id != b.id else { return }
+        let moved = StatusBook.move(Set(ids), from: a, to: b, at: Date())
+        guard moved.from != a else { return }
+        let before = projects
+        recordPages("Moved a risk to \(b.name)", before: before,
+                    after: before.map { $0.id == a.id ? moved.from : $0.id == b.id ? moved.to : $0 })
+        // Where it goes is saved first, so it's never on neither page.
+        saveProject(moved.to)
+        saveProject(moved.from)
+        Platform.announce("Moved to \(b.name)")
+    }
+
     /// Writes the pages as they are now to a file of their own.
     @discardableResult
     private func keepPagesAside(_ name: String) -> URL {
@@ -1391,6 +1500,8 @@ final class MeetingStore: ObservableObject {
         // The user's own words and choices come along (0.9.2, 0.9.3), and a status they set is never replaced.
         target.position += source.position.filter { n in !target.position.contains { $0.id == n.id } }
         target.gapStates += source.gapStates.filter { g in !target.gapStates.contains { $0.key == g.key } }
+        // A risk moved between the two is back on one page; one moved to a third stays moved.
+        target.movedAway = (target.movedAway + source.movedAway).filter { m in !target.items.contains { $0.id == m.id } }
         if source.updatedAt > target.updatedAt, target.levelSetByUser != true {
             target.level = source.level; target.note = source.note; target.updatedAt = source.updatedAt
             if source.levelSetByUser == true { target.levelSetByUser = true; target.levelReason = source.levelReason }

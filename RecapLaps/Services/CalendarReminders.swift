@@ -235,6 +235,47 @@ final class CalendarReminders {
         return Self.today(store.events(matching: predicate).map(Self.item))
     }
 
+    /// Names and addresses on the last year's invites (0.10), so a meeting's details can say who to invite. Reads its own
+    /// copy of the calendar, away from the main thread. Big meetings are left out: being on an all-hands says nothing.
+    nonisolated static func addresses(in watched: Set<String>, now: Date = Date()) -> [Contact] {
+        let store = EKEventStore()
+        let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return [] }
+        let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-365 * 86_400), end: now.addingTimeInterval(30 * 86_400), calendars: cals)
+        var found: [String: Contact] = [:]
+        for e in store.events(matching: predicate).sorted(by: { $0.startDate < $1.startDate }) {
+            guard let people = e.attendees, people.count <= 30 else { continue }
+            for p in people where !p.isCurrentUser && (p.participantType == .person || p.participantType == .unknown) {
+                guard let email = address(from: p.url), let name = p.name, !name.isEmpty, !name.contains("@") else { continue }
+                found[email.lowercased()] = Contact(name: name, email: email)
+            }
+        }
+        return found.values.sorted { $0.id < $1.id }
+    }
+
+    /// The address in an invitee's link, whatever comes before its colon; nil when there's none (a room, a phone).
+    nonisolated static func address(from url: URL) -> String? {
+        let raw = url.absoluteString
+        guard let colon = raw.firstIndex(of: ":") else { return nil }
+        let e = raw[raw.index(after: colon)...].split(separator: "?").first.map(String.init) ?? ""
+        let clean = e.removingPercentEncoding ?? e
+        return clean.contains("@") && !clean.contains(where: \.isWhitespace) ? clean : nil
+    }
+
+    /// Whether a meeting with this title was put on the calendar since then, for the next three months.
+    func isScheduled(_ title: String, since: Date, now: Date = Date()) -> Bool {
+        let want = MeetingTitle.clean(title).lowercased()
+        guard hasCalendarAccess, want.count > 3 else { return false }
+        let watched = Self.calendarIDs
+        let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return false }
+        let predicate = store.predicateForEvents(withStart: now, end: now.addingTimeInterval(90 * 86_400), calendars: cals)
+        return store.events(matching: predicate).contains { e in
+            // One that was already there isn't the one the user just set up.
+            MeetingTitle.clean(e.title ?? "").lowercased() == want && (e.creationDate.map { $0 > since.addingTimeInterval(-300) } ?? true)
+        }
+    }
+
     nonisolated static func today(_ items: [CalendarItem]) -> [UpcomingMeeting] {
         var seen = Set<String>()
         // The same event on two calendars shows once.

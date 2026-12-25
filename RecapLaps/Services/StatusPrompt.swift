@@ -67,7 +67,8 @@ extension BriefPrompt {
         return out + "\n"
     }
 
-    static func statusUpdate(project: ProjectStatus, meeting: Meeting, signals: [String] = [], earlier: String = "") -> BriefRequest? {
+    static func statusUpdate(project: ProjectStatus, meeting: Meeting, signals: [String] = [], earlier: String = "",
+                             org: String = "") -> BriefRequest? {
         guard let summary = meeting.summary else { return nil }
         let refs = StatusBook.refs(project).sorted { $0.key < $1.key }
         var current = "Project: \(project.name)\nStatus: \(project.level.words)\n"
@@ -93,6 +94,10 @@ extension BriefPrompt {
         if !dropped.isEmpty {
             current += "The reader said these are not needed; never list them as gaps again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }
+        if !project.movedAway.isEmpty {
+            current += "The reader moved these risks to other projects; never add them here again: "
+                + project.movedAway.suffix(15).map(\.text).joined(separator: "; ") + "\n"
+        }
         if project.levelSetByUser == true {
             current += "The reader set the status themselves\(project.levelReason.map { ": \($0)" } ?? ""). Suggest a change only if this meeting clearly calls for one.\n"
         }
@@ -112,7 +117,12 @@ extension BriefPrompt {
 
         return BriefRequest(
             instructions: statusInstructions,
-            background: project.positionText,
+            background: project.positionText + (org.isEmpty ? "" : "\n" + org + """
+                For a risk (add, update or again) also give "area", and add "gap_areas" to the object: a list as long as \
+                "gaps", in the same order. Each is the one functional area above whose work it is, spelled exactly as \
+                listed, or "none" when it isn't clearly one of them.
+
+                """),
             meetingSoFar: "CURRENT STATUS:\n" + current,
             ask: earlier + "RECORD OF THE NEW MEETING:\n" + record + "\nPropose the status changes as the JSON object.",
             maxTokens: 4000,
@@ -140,11 +150,13 @@ extension BriefParser {
         struct C: Decodable {
             let action: String?; let id: String?; let kind: String?; let text: String?; let heard: String?
             let roam: String?; let owner: String?; let likelihood: Flex?; let impact: Flex?; let out_of_plan: Flex?
+            let area: String?
         }
         let status: String?
         let status_note: String?
         let changes: [C]?
         let gaps: [String]?
+        let gap_areas: [String]?
     }
 
     static func parseStatus(_ reply: String) -> StatusBook.Update? {
@@ -163,12 +175,17 @@ extension BriefParser {
             if a != .add, clean(c.id) == nil { return nil }
             return .init(action: a, ref: clean(c.id), kind: kind, text: clean(c.text) ?? "", heard: clean(c.heard),
                          roam: clean(c.roam), owner: clean(c.owner), likelihood: c.likelihood?.int, impact: c.impact?.int,
-                         outOfPlan: c.out_of_plan?.bool)
+                         outOfPlan: c.out_of_plan?.bool, area: clean(c.area))
+        }
+        // Only when there's one for each question: a list of another length can't say which is which.
+        var areas: [String: String] = [:]
+        if let g = w.gaps, let a = w.gap_areas, g.count == a.count {
+            for (q, name) in zip(g, a) { if let name = clean(name) { areas[MeetingLibrary.key(q)] = name } }
         }
         return StatusBook.Update(level: clean(w.status).flatMap { ProjectStatus.Level(rawValue: $0.lowercased()) },
                                  note: clean(w.status_note),
                                  changes: changes,
-                                 gaps: (w.gaps ?? []).compactMap { clean($0) })
+                                 gaps: (w.gaps ?? []).compactMap { clean($0) }, gapAreas: areas)
     }
 }
 
@@ -188,7 +205,8 @@ enum StatusUpdater {
             guard !current.meetingIDs.contains(meetingID),
                   let request = BriefPrompt.statusUpdate(project: current, meeting: meeting,
                                                          signals: StatusSignals.reasons(current, jira: store.jiraItems(forPage: name)),
-                                                         earlier: withTranscripts ? BriefPrompt.earlierTranscripts(for: meeting, project: name, all: store.keptMeetings) : ""),
+                                                         earlier: withTranscripts ? BriefPrompt.earlierTranscripts(for: meeting, project: name, all: store.keptMeetings) : "",
+                                                         org: store.knowHow.orgText),
                   let reply = try? await client.send(request),
                   let update = BriefParser.parseStatus(reply)
             else { continue }

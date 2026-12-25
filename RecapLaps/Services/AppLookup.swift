@@ -44,7 +44,9 @@ enum AppLookup {
          {"name": "search_discussions", "description": "Find earlier discussions and action chats by words.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "lookup_terms", "description": "Glossary meanings and people's roles matching a word.",
-          "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}}
+          "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
+         {"name": "how_we_work", "description": "The reader's standing notes on how they do things, their functional areas with who leads and covers each, and answers they saved. Look here before advising how something should be done or who to ask. Leave query empty for everything.",
+          "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}}}
         ]
         """
         return (try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [[String: Any]]) ?? []
@@ -60,6 +62,8 @@ enum AppLookup {
         if case .project(let p) = scope { system += ". Keep to \(p) unless the question asks wider." }
         let name = AppSettings.userName
         if !name.isEmpty { system += "\nTHE READER: \(name)." }
+        let notes = store.standingText(about: question)
+        if !notes.isEmpty { system += "\n" + notes }
         system += "\nTODAY: \(f.string(from: Date()))"
         system += "\nRECENT MEETINGS IN SCOPE:\n" + inScope.sorted { $0.startedAt > $1.startedAt }.prefix(25)
             .map { "\($0.id.uuidString) · \(f.string(from: $0.startedAt)) · \($0.title)" }.joined(separator: "\n")
@@ -130,7 +134,8 @@ enum AppLookup {
                 if i.kind != .decision { line += " [id \(i.id.uuidString)]" }
                 out += line + "\n"
             }
-            if !p.gaps.isEmpty { out += "Not known yet: " + p.gaps.joined(separator: "; ") + "\n" }
+            out += p.answersText
+            if !p.openGaps.isEmpty { out += "Not known yet: " + p.openGaps.joined(separator: "; ") + "\n" }
             let open = MeetingFocus.stillOpen(project: p.name, page: p, meetings: store.keptMeetings, excluding: UUID())
             if !open.isEmpty { out += "Still open:\n" + open.prefix(20).map { "- \($0.text)" }.joined(separator: "\n") + "\n" }
             let ms = store.keptMeetings.filter { MeetingFocus.isAbout($0, project: p.name) }.prefix(15)
@@ -157,6 +162,16 @@ enum AppLookup {
             return cap(hits.map { d in
                 "\(d.title) (\(f.string(from: d.createdAt))):\n" + d.turns.suffix(4).map { "Q: \($0.question)\nA: \($0.answer ?? "")" }.joined(separator: "\n")
             }.joined(separator: "\n\n").ifBlank("No discussions match."))
+        case "how_we_work":
+            let q = s("query")
+            let k = store.knowHow
+            let named = q.isEmpty ? nil : k.area(for: q, tagged: nil)?.name
+            let notes = q.isEmpty ? k.notes.filter { $0.scope != .action } : k.notes(about: q, area: named)
+            let words = GapMatch.words(q)
+            let answers = store.answers().filter { a in words.isEmpty || !words.isDisjoint(with: GapMatch.words(a.gap.text + " " + (a.gap.answer ?? ""))) }.prefix(15)
+                .map { "- \($0.project): \($0.gap.text) \($0.gap.answer ?? "")" }
+            return cap(KnowHow.text(notes) + k.orgText + (answers.isEmpty ? "" : "THE READER'S OWN ANSWERS:\n" + answers.joined(separator: "\n")))
+                .ifBlank("Nothing written down about that yet.")
         case "lookup_terms":
             let q = s("query").lowercased()
             let terms = store.glossary.filter { $0.term.lowercased().contains(q) || $0.meaning.lowercased().contains(q) }.prefix(10)
