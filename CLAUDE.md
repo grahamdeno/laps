@@ -340,7 +340,10 @@ Merging anything else to `main` uploads and deploys nothing.
   conversation: facts about the user's work come only from lookups; beyond them it may think, advise and disagree, saying
   which is which. No stored data changed. The icon's wave (`Views/JonasWave.swift`, drawn live, colorsets `SmokeWave*`)
   rises with the user's voice and Jonas's words while talking, and rests on the empty Ask screen; still with Reduce
-  Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow".
+  Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow". Redrawn 2026-12-25 to
+  match the icon: `WaveShape` works out the curves and points once a frame, `JonasWave.metal` shades the ribbons. The builds
+  install Apple's Metal compiler, which Xcode 26 and later keep apart. Time only adds up in `WaveMotion`; never multiply it
+  by a speed, or the ripples jump.
 - **Easier to read (0.9.8, approved 2026-12-24):** the desk uses Apple's own sidebar; with it hidden the bar
   carries Show sidebar (iPad), the section menu ("Inbox 4") and Record. Record shows once, as `record.circle`, never the talk microphone.
   Weekly reports keep "Done this week" (closed milestones and asks, risks gone) apart from "Decided this week". At risk and

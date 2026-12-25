@@ -359,3 +359,8 @@ Out of scope: always listening, talking during a meeting, confirming a change by
     "Looks right: all" never replaces a status I set myself. An action shows what was said around it when it can be found.
 
 Open: whether Maybe ideas should fold away too. The product owner is trying them for a week (decide 2026-12-31).
+
+12. **The wave matches the icon (approved 2026-12-25).** As a program manager, I want the moving wave to look like Jonas's icon,
+    so that the app feels like one thing. Given Ask is empty or I'm talking with Jonas, then the wave has the icon's three
+    see-through ribbons, points and threads, rises and ripples with the voice, and lights its points from left to right while
+    thinking. It holds still with Reduce Motion, and at its loudest nothing is cut off.

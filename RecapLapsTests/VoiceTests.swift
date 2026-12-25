@@ -96,10 +96,44 @@ final class VoiceTests: XCTestCase {
         XCTAssertLessThanOrEqual(loud, 1.11, "never out of its box")
         XCTAssertNil(run(.speaking, 0.5).lit)
         XCTAssertNotNil(run(.thinking, 0).lit)
+        // The points light from the left, one after the other.
+        let fresh = WaveMotion()
+        XCTAssertEqual(fresh.next(at: 5, mood: .thinking, loudness: 0).lit, 0)
+        XCTAssertEqual(fresh.next(at: 5.6, mood: .thinking, loudness: 0).lit, 1)
         // The ends stay put, so it never looks cut off.
         for i in 0..<3 {
             XCTAssertEqual(WaveDrawing.height(0, ribbon: i, edge: 1, time: 3), 0, accuracy: 0.001)
             XCTAssertEqual(WaveDrawing.height(1, ribbon: i, edge: 1, time: 3), 0, accuracy: 0.001)
+        }
+    }
+
+    /// At its loudest, every ribbon and point stays inside the box, on a phone and on a wide iPad (2026-12-25).
+    func testTheLoudestWaveStaysInItsBox() {
+        for space in [CGSize(width: 360, height: 140), CGSize(width: 700, height: 200), CGSize(width: 200, height: 200)] {
+            let size = CGSize(width: WaveDrawing.width(in: space), height: space.height)
+            XCTAssertLessThanOrEqual(size.width, space.width)
+            for t in stride(from: 0.0, to: 60, by: 0.37) {
+                let shape = WaveShape(WaveFrame(time: t, height: WaveMotion.target(.speaking, 1), ripple: 1), size: size)
+                XCTAssertEqual(shape.curves.count, 6 * (WaveShape.steps + 1))
+                XCTAssertGreaterThanOrEqual(shape.curves.min() ?? -1, 0)
+                XCTAssertLessThanOrEqual(shape.curves.max() ?? .infinity, Float(size.height))
+                XCTAssertEqual(shape.points.count, 7)
+            }
+        }
+    }
+
+    /// However long it has been moving, a change in the voice never makes the ripples jump.
+    @MainActor
+    func testTheRipplesNeverJump() {
+        let motion = WaveMotion()
+        var now = 0.0
+        var before: Double?
+        for i in 0..<9000 {
+            now += 1.0 / 30.0
+            let f = motion.next(at: now, mood: .speaking, loudness: (i / 7) % 2 == 0 ? 1 : 0.2)
+            let y = WaveDrawing.height(0.5, ribbon: 0, edge: 1, time: f.time, height: f.height, ripple: f.ripple)
+            if let before { XCTAssertLessThan(abs(y - before), 0.08) }
+            before = y
         }
     }
 
