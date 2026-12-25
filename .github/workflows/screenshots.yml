@@ -12,6 +12,10 @@ on:
         type: choice
         options: ["26", "27"]
         default: "26"
+      desk_only:
+        description: Only the iPad desk
+        type: boolean
+        default: false
   push:
     branches: [screenshots]
 
@@ -24,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [iphone, ipad]
+        device: ${{ fromJSON(inputs.desk_only && '["ipad"]' || '["iphone", "ipad"]') }}
     env:
       XCODE: ${{ inputs.xcode || '26' }}
     runs-on: ${{ inputs.xcode == '27' && 'xcode-27' || 'macos-15-intel' }}
@@ -63,6 +67,7 @@ jobs:
             rm -rf shots.xcresult
             xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
               -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+              ${{ inputs.desk_only && '-only-testing:RecapLapsUITests/ScreensTests/testDesk' || '' }} \
               -resultBundlePath shots.xcresult CODE_SIGNING_ALLOWED=NO > shoot.log 2>&1
           }
           shoot || true

@@ -27,7 +27,8 @@ final class ScreensTests: XCTestCase {
         sleep(3)
         then?(app)
         sleep(2)
-        let shot = XCTAttachment(screenshot: app.screenshot())
+        // The whole screen: a picture of the app alone cuts off the right side when the iPad is on its side.
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "desk-\(name ?? section)-\(appearance)"
         shot.lifetime = .keepAlways
         add(shot)
@@ -49,7 +50,7 @@ final class ScreensTests: XCTestCase {
                 if row.waitForExistence(timeout: 5) { row.tap() } else { XCTFail("No discussion in the list") }
             }, name: "discussion-open")
         }
-        shootDesk("today", "light", then: { app in
+        let putAway: (XCUIApplication) -> XCUIElement = { app in
             let toggles = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'sidebar'"))
             XCTAssertTrue(toggles.firstMatch.waitForExistence(timeout: 5), "No button to hide the sidebar")
             toggles.firstMatch.tap()
@@ -57,8 +58,14 @@ final class ScreensTests: XCTestCase {
             XCTAssertEqual(toggles.count, 1, "One sidebar button, ours or the system's, never both")
             let menu = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Section:'")).firstMatch
             XCTAssertTrue(menu.exists, "No section menu")
-            menu.tap()
-        }, name: "sidebar-hidden")
+            XCTAssertLessThan(menu.frame.minX, 300, "The section menu belongs beside Show sidebar")
+            return menu
+        }
+        shootDesk("today", "light", then: { app in _ = putAway(app) }, name: "sidebar-hidden")
+        shootDesk("today", "light", then: { app in
+            putAway(app).tap()
+            XCTAssertTrue(app.buttons["Follow iPhone"].waitForExistence(timeout: 5), "The section menu doesn't open")
+        }, name: "section-menu")
     }
 
     func testDarkScreens() { for s in Self.screens { shoot(s, "dark") } }

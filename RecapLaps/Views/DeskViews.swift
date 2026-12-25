@@ -99,11 +99,11 @@ struct DeskView: View {
                 if sidebarHidden {
                     #if os(iOS)
                     // The Mac always shows the system's own button; on iPad it left with the sidebar.
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: Self.leading) {
                         Button { withAnimation { columns = .all } } label: { Label("Show sidebar", systemImage: "sidebar.leading") }
                     }
                     #endif
-                    ToolbarItem(placement: .navigation) { sectionMenu }
+                    ToolbarItem(placement: Self.leading) { sectionMenu }
                     ToolbarItem(placement: .primaryAction) {
                         Button(action: record) { Label("Record", systemImage: "record.circle") }
                             .accessibilityHint("Starts listening at once")
@@ -166,6 +166,14 @@ struct DeskView: View {
         .menuOrder(.fixed)
         .accessibilityLabel("Section: \(here)")
         .accessibilityHint("Goes to another section or project")
+    }
+
+    private static var leading: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarLeading
+        #else
+        return .navigation
+        #endif
     }
 
     private static let projectPrefix = "project:"
@@ -488,7 +496,7 @@ struct DeskProjectsView: View {
                     Text("A project's status page starts after Claude writes the summary of a meeting about it.")
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16)], alignment: .leading, spacing: 16) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 260), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
                     ForEach(store.projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) { p in
                         Button { open(p.name) } label: { card(p) }.buttonStyle(.plain)
                     }

@@ -539,14 +539,19 @@ enum StatusReport {
         }
         if s.levelSetByUser == true, let r = clean(s.levelReason) { return r }
         if let r = clean(signals.first) { return r }
-        return topRisk ? Self.topRisk(s).flatMap { clean($0.text) }.map { "Top risk: " + $0 } : nil
+        guard topRisk else { return nil }
+        if let r = Self.topRisk(s).flatMap({ clean($0.text) }) { return "Top risk: " + r }
+        // Nobody scored them, so none is "top": say how many wait instead.
+        let waiting = RiskBoard.counts(s).notRoamed
+        return waiting == 0 ? nil : waiting == 1 ? "1 open risk not ROAMed" : "\(waiting) open risks not ROAMed"
     }
 
-    /// The heaviest open risk by likelihood and impact; the first of equals, so the line doesn't change by itself.
+    /// The heaviest open risk by likelihood and impact; the first of equals, so the line doesn't change by itself. Nil
+    /// when none has both scores.
     static func topRisk(_ s: ProjectStatus) -> ProjectStatus.Item? {
         func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
         let risks = s.open(.risk).filter { $0.outOfPlan != true && RiskBoard.Column(stored: $0.roam) != .resolved }
-        let top = risks.map(weight).max()
+        guard let top = risks.map(weight).max(), top > 0 else { return nil }
         return risks.first { weight($0) == top }
     }
 
@@ -590,6 +595,7 @@ enum StatusReport {
             var out = [Section(title: "STATUS", lines: [[s.level.words, joined(reason(s, signals: signals, topRisk: false), s.note)].filter { !$0.isEmpty }.joined(separator: ". ")])]
             if !next.isEmpty { out.append(Section(title: "NEXT MILESTONES", lines: Array(next.prefix(2)))) }
             if let r = topRisk(s) { out.append(Section(title: "TOP RISK", lines: [r.text])) }
+            else if let r = s.open(.risk).first { out.append(Section(title: "A RISK TO KNOW", lines: [r.text])) }
             let asks = s.open(.ask).map(\.text)
             if !asks.isEmpty { out.append(Section(title: "WHAT WE NEED", lines: asks)) }
             return out

@@ -1136,6 +1136,10 @@ final class ProjectStatusTests: XCTestCase {
     func testAtRiskSaysWhy() {
         var s = ProjectStatus(name: "ORION", level: .atRisk, note: "The plan is agreed. More follows.", updatedAt: d1)
         XCTAssertNil(StatusReport.why(s), "nothing to say why: no made-up reason")
+        var unscored = first()
+        unscored.level = .atRisk
+        XCTAssertEqual(StatusReport.reason(unscored), "1 open risk not ROAMed", "without scores, none is called the top risk")
+        XCTAssertNil(StatusReport.topRisk(unscored))
         let u = StatusBook.Update(level: .atRisk, note: nil, changes: [
             .init(action: .add, ref: nil, kind: .risk, text: "Small thing", heard: nil, likelihood: 1, impact: 1),
             .init(action: .add, ref: nil, kind: .risk, text: "Approval could take a month.", heard: nil, likelihood: 3, impact: 3)], gaps: [])
