@@ -1,0 +1,32 @@
+Test Case '-[RecapLapsUITests.WalkTests testB1Inbox]' started.
+/Users/runner/work/laps/laps/RecapLapsUITests/WalkTests.swift:50: error: -[RecapLapsUITests.WalkTests testB1Inbox] : Failed to get matching snapshot: No matches found for Elements matching predicate 'label CONTAINS[c] "INBOX"' from input {(
+Test Case '-[RecapLapsUITests.WalkTests testB1Inbox]' failed (26.943 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testB2Actions]' started.
+WALK|actions|2|tapped|OPEN ACTIONS|0pt
+WALK|actions|3|tapped|More for this item|44pt
+WALK|actions|4|tapped|Ask about this|0pt
+/Users/runner/work/laps/laps/RecapLapsUITests/WalkTests.swift:50: error: -[RecapLapsUITests.WalkTests testB2Actions] : Failed to get matching snapshot: No matches found for Elements matching predicate 'label CONTAINS[c] "OPEN ACTIONS"' from input {(
+Test Case '-[RecapLapsUITests.WalkTests testB2Actions]' failed (50.060 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testB3Project]' started.
+WALK|project|2|tapped|ORION|44pt
+WALK|project|2|DEAD END|Status
+WALK|project-risks|2|tapped|ROAM|44pt
+WALK|project-report|2|tapped|Report and more|36pt
+WALK|project-report|3|tapped|report|36pt
+Test Case '-[RecapLapsUITests.WalkTests testB3Project]' passed (97.129 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testB4QuestionsPeople]' started.
+WALK|questions|2|tapped|More lists|36pt
+WALK|questions|3|tapped|Questions|0pt
+WALK|questions|4|tapped|?|0pt
+WALK|people|2|tapped|More lists|36pt
+WALK|people|3|tapped|People|52pt
+WALK|people|4|tapped|Security|0pt
+WALK|people|5|tapped|Owen Clark|0pt
+Test Case '-[RecapLapsUITests.WalkTests testB4QuestionsPeople]' passed (52.579 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testB5FindSettings]' started.
+WALK|find|3|tapped|Sprint review|136pt
+WALK|settings|2|tapped|Settings|36pt
+Test Case '-[RecapLapsUITests.WalkTests testB5FindSettings]' passed (61.834 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testB6BigText]' started.
+Test Case '-[RecapLapsUITests.WalkTests testB6BigText]' passed (79.999 seconds).
+** TEST FAILED **
