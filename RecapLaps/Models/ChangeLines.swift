@@ -22,16 +22,34 @@ struct ChangeLines: Equatable {
     /// Likelihood times impact, each 1 to 3: at least likely with medium impact, or possible with high.
     static let serious = 6
 
-    init(_ changes: [ProjectStatus.Proposal], on page: ProjectStatus?) {
+    /// Risks among the folded lines that nobody has scored, so the fold can say so: they may matter.
+    var unscored = 0
+
+    /// `keepFolded`: the lines that mattered were just answered, so the rest stay folded rather than moving up under the
+    /// same button.
+    init(_ changes: [ProjectStatus.Proposal], on page: ProjectStatus?, keepFolded: Bool = false) {
         let lines = Self.merged(changes, on: page)
         let matters = lines.filter { l in l.all.contains { Self.matters($0, on: page) } }
         let rest = lines.filter { l in !l.all.contains { Self.matters($0, on: page) } }
-        if matters.isEmpty || rest.count < Self.foldFrom {
+        if !keepFolded, matters.isEmpty || rest.count < Self.foldFrom {
             first = matters + rest
         } else {
             first = matters
             smaller = rest
+            unscored = rest.filter { l in
+                l.main.kind == .risk && l.main.action != .close
+                    && !l.all.contains { p in page?.items.contains { $0.id == p.itemID && $0.likelihood != nil && $0.impact != nil } ?? false }
+            }.count
         }
+    }
+
+    /// "24 more changes, 5 of them risks without a score".
+    var foldWords: String {
+        let n = smaller.count
+        let more = first.isEmpty ? (n == 1 ? "1 change left" : "\(n) changes left") : (n == 1 ? "1 more change" : "\(n) more changes")
+        guard unscored > 0 else { return more }
+        if n == 1 { return more + ", a risk without a score" }
+        return more + (unscored == 1 ? ", 1 of them a risk without a score" : ", \(unscored) of them risks without a score")
     }
 
     private static func matters(_ p: ProjectStatus.Proposal, on page: ProjectStatus?) -> Bool {
@@ -68,25 +86,21 @@ struct ChangeLines: Equatable {
         return lines
     }
 
-    /// Nearly the same words, with the same numbers and the same yes or no: "Jan 9" is never folded into "Jan 12", nor
-    /// "approved" into "not approved".
+    /// One line's words are all in the other, with nearly nothing added. A swapped word (another person, team, number,
+    /// date or outcome) keeps them apart, and so does an added "not", "until" or "if".
     static func sameThing(_ a: String, _ b: String) -> Bool {
         if MeetingLibrary.key(a) == MeetingLibrary.key(b) { return true }
-        func tokens(_ s: String) -> [String] {
-            s.lowercased().replacingOccurrences(of: "\u{2019}", with: "'").split { !$0.isLetter && !$0.isNumber && $0 != "'" }.map(String.init)
+        // "a" only in lower case: "Team A" isn't "Team B".
+        let filler: Set<String> = ["a", "an", "the", "The", "An", "is", "are", "be", "to", "of", "that"]
+        let turns: Set<String> = ["no", "not", "never", "without", "until", "before", "after", "cannot", "if", "unless", "pending", "only", "except"]
+        func words(_ s: String) -> Set<String> {
+            Set(s.replacingOccurrences(of: "\u{2019}", with: "'").split { !$0.isLetter && !$0.isNumber && $0 != "'" }
+                .map(String.init).filter { !filler.contains($0) }.map { $0.lowercased() })
         }
-        let no: Set<String> = ["no", "not", "never", "without", "until", "before", "after", "cannot"]
-        let days: Set<String> = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "january", "february", "march",
-                                 "april", "may", "june", "july", "august", "september", "october", "november", "december", "jan", "feb", "mar",
-                                 "apr", "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "today", "tomorrow", "next", "this", "last"]
-        func fixed(_ t: [String]) -> Set<String> {
-            Set(t.filter { w in w.contains(where: \.isNumber) || no.contains(w) || w.hasSuffix("n't") || days.contains(w) })
-        }
-        let x = tokens(a), y = tokens(b)
-        guard fixed(x) == fixed(y) else { return false }
-        let p = GapMatch.words(a), q = GapMatch.words(b)
-        guard p.count >= 3, q.count >= 3 else { return false }
-        return Double(p.intersection(q).count) / Double(p.union(q).count) >= 0.7
+        let x = words(a), y = words(b)
+        let few = x.count <= y.count ? x : y, many = x.count <= y.count ? y : x
+        guard few.count >= 3, few.isSubset(of: many), Double(few.count) / Double(many.count) >= 0.7 else { return false }
+        return !many.subtracting(few).contains { w in turns.contains(w) || w.hasSuffix("n't") || w.contains(where: \.isNumber) }
     }
 }
 
@@ -99,6 +113,7 @@ extension StatusBook {
             guard let id = p.itemID, id != keep, let other = s.items.first(where: { $0.id == id }),
                   let k = s.items.firstIndex(where: { $0.id == keep }) else { continue }
             s.items[k].sources += other.sources.filter { !s.items[k].sources.contains($0) }
+            s.items[k].sources.sort { $0.date < $1.date }   // the last one is shown as the latest
             s.items[k].heardCount += other.heardCount
             if s.items[k].roam == nil { s.items[k].roam = other.roam }
             if s.items[k].roamOwner == nil { s.items[k].roamOwner = other.roamOwner }

@@ -19,11 +19,17 @@ struct DeskInboxView: View {
     @State private var opened: Set<String> = []
     /// Projects whose smaller changes the user opened.
     @State private var smallerOpen: Set<String> = []
+    /// Projects whose folded changes stay folded once the ones above them are answered.
+    @State private var keepFolded: Set<String> = []
     /// What was said around the action showing, found on the device by its wording; empty when nothing is close enough.
     @State private var said: (action: UUID, text: String)?
     @FocusState private var keysFocused: Bool
 
     struct EditTarget: Identifiable { var id: UUID { item.id }; let item: ActionItem; let meetingID: UUID }
+
+    private func split(_ name: String, _ changes: [ProjectStatus.Proposal]) -> ChangeLines {
+        ChangeLines(changes, on: store.project(named: name), keepFolded: keepFolded.contains(name))
+    }
 
     private func isOpen(_ s: Inbox.Section) -> Bool { !s.foldable || opened.contains(s.id) }
 
@@ -149,7 +155,7 @@ struct DeskInboxView: View {
         case .action(let mid, let a):
             // A Maybe's meeting is the heading above it.
             return [a.mine == true ? nil : a.owner, a.isMaybe ? nil : store.meeting(mid)?.title, a.due].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        case .project(let name, let changes): return Inbox.changeLine(ChangeLines(changes, on: store.project(named: name)))
+        case .project(let name, let changes): return Inbox.changeLine(split(name, changes))
         case .jira(let n): return n.problem
         }
     }
@@ -168,7 +174,7 @@ struct DeskInboxView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if case .project(let name, let changes) = e {
-                    let n = ChangeLines(changes, on: store.project(named: name)).count
+                    let n = split(name, changes).count
                     Text("\(n)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         .accessibilityLabel(n == 1 ? "1 change" : "\(n) changes")
                 }
@@ -236,16 +242,18 @@ struct DeskInboxView: View {
         case (.project(let name, let changes), .keep):
             guard let page = store.project(named: name) else { return false }
             // Only the lines in sight: folded ones wait for their own yes.
-            let lines = ChangeLines(changes, on: page)
+            let lines = split(name, changes)
             let yes = together(lines.first, on: page)
             guard !yes.isEmpty else { return false }
             store.confirmLines(page, yes)
             Platform.announce("\(yes.count) confirmed")
-            // Smaller changes, or a status the user set themselves, still wait for an answer: stay on the project.
-            if yes.count < lines.count { keysFocused = true; return true }
+            // A status the user set themselves still waits for its own answer: stay on the project.
+            if yes.count < lines.first.count { keysFocused = true; return true }
+            // Folded changes wait too, but the next ⏎ belongs to the next project.
+            if !lines.smaller.isEmpty { keepFolded.insert(name) }
         case (.project(let name, let changes), .notAction):
             // By key only when there's no doubt which line is meant.
-            let lines = ChangeLines(changes, on: store.project(named: name))
+            let lines = split(name, changes)
             guard lines.count == 1, let l = lines.first.first else { return false }
             act(name, l, confirm: false)
         case (.jira(let n), .keep):
@@ -302,8 +310,9 @@ struct DeskInboxView: View {
 
     private func projectDetail(_ e: Inbox.Entry, name: String, _ changes: [ProjectStatus.Proposal], next: String?) -> some View {
         let page = store.project(named: name)
-        let lines = ChangeLines(changes, on: page)
-        let all = together(lines.first, on: page).count
+        let lines = split(name, changes)
+        let covered = together(lines.first, on: page)
+        let all = covered.count
         let meetings = Set(changes.map(\.meetingID)).count
         let open = smallerOpen.contains(name)
         return VStack(alignment: .leading, spacing: 14) {
@@ -319,14 +328,17 @@ struct DeskInboxView: View {
                 }
                 .buttonStyle(PrimaryButtonStyle())
             }
-            changeCard(lines.first, name: name, page: page, meetings: meetings, only: lines.count == 1, keys: all == 1, next: next)
+            if !lines.first.isEmpty {
+                changeCard(lines.first, name: name, page: page, meetings: meetings, last: lines.count == 1, enter: all == 1 ? covered.first?.id : nil,
+                           x: lines.count == 1, next: next)
+            }
             if !lines.smaller.isEmpty {
                 Button {
                     if open { smallerOpen.remove(name) } else { smallerOpen.insert(name) }
                     keysFocused = true
                 } label: {
                     HStack {
-                        Text("\(lines.smaller.count) smaller changes").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Text(lines.foldWords).multilineTextAlignment(.leading).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                         Spacer()
                         Image(systemName: open ? "chevron.down" : "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
@@ -336,11 +348,12 @@ struct DeskInboxView: View {
                 .buttonStyle(.plain)
                 .accessibilityValue(open ? "Open" : "Folded")
                 if open {
-                    changeCard(lines.smaller, name: name, page: page, meetings: meetings, only: false, keys: false, next: next)
+                    changeCard(lines.smaller, name: name, page: page, meetings: meetings, last: lines.count == 1, enter: nil, x: false, next: next)
                     // After the lines, so they've gone past before one tap covers them.
-                    Button("Looks right: these \(lines.smaller.count)") {
+                    Button(lines.smaller.count == 1 ? "Looks right: this one" : "Looks right: these \(lines.smaller.count)") {
                         guard let page else { return }
                         store.confirmLines(page, lines.smaller)
+                        if lines.first.isEmpty { selected = next }
                         Platform.announce("\(lines.smaller.count) confirmed")
                         keysFocused = true
                     }
@@ -350,9 +363,9 @@ struct DeskInboxView: View {
         }
     }
 
-    /// `only`: the project's last line, which the keys answer; `keys`: ⏎ means this card's one line.
-    private func changeCard(_ lines: [ChangeLines.Line], name: String, page: ProjectStatus?, meetings: Int, only: Bool, keys: Bool,
-                            next: String?) -> some View {
+    /// `last`: answering this line finishes the project; `enter`: the line ⏎ answers; `x`: whether X answers it.
+    private func changeCard(_ lines: [ChangeLines.Line], name: String, page: ProjectStatus?, meetings: Int, last: Bool, enter: UUID?,
+                            x: Bool, next: String?) -> some View {
         DeskCard {
             ForEach(lines) { l in
                 let p = l.main
@@ -376,10 +389,10 @@ struct DeskInboxView: View {
                             .font(Theme.caption).foregroundStyle(Theme.warning)
                     }
                     HStack(spacing: 8) {
-                        Button(only && keys ? "Looks right  ⏎" : "Looks right") { answer(name, l, confirm: true, last: only, next: next) }
+                        Button(l.id == enter ? "Looks right  ⏎" : "Looks right") { answer(name, l, confirm: true, last: last, next: next) }
                             .buttonStyle(SmallButtonStyle(primary: false))
                             .accessibilityLabel("Looks right: \(p.text)")
-                        Button(only ? "Not right  X" : "Not right") { answer(name, l, confirm: false, last: only, next: next) }
+                        Button(x ? "Not right  X" : "Not right") { answer(name, l, confirm: false, last: last, next: next) }
                             .buttonStyle(SmallButtonStyle(primary: false))
                             .accessibilityLabel("Not right: \(p.text)")
                     }
@@ -392,6 +405,8 @@ struct DeskInboxView: View {
 
     /// One line of a project's changes. The project stays open until its last line is answered.
     private func answer(_ name: String, _ l: ChangeLines.Line, confirm: Bool, last: Bool, next: String?) {
+        // Folded changes don't move up under the finger as the ones above them are answered.
+        if let page = store.project(named: name), !split(name, page.proposals).smaller.isEmpty { keepFolded.insert(name) }
         act(name, l, confirm: confirm)
         if last { selected = next }
         keysFocused = true

@@ -66,7 +66,8 @@ struct UndoBar: View {
     #endif
 
     var body: some View {
-        // iPad and Mac (0.9.9): a small bar in the bottom right corner, clear of the sidebar and Record.
+        // iPad and Mac (0.9.9): a small bar at the bottom right, clear of the sidebar, and
+        // above the reply bars that sit at the bottom of a chat.
         VStack { bar }
             .frame(maxWidth: .infinity, alignment: onDesk ? .trailing : .center)
             .animation(.easeOut(duration: 0.2), value: center.showing?.id)
@@ -87,7 +88,7 @@ struct UndoBar: View {
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
             .padding(.horizontal, 16)
-            .padding(.bottom, onDesk ? 20 : 92)
+            .padding(.bottom, 92)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .accessibilityElement(children: .combine)
             .accessibilityAction(named: "Undo") { center.undo(e.id) }

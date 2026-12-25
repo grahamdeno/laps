@@ -29,6 +29,17 @@ final class ChangeLinesTests: XCTestCase {
         XCTAssertEqual(l.count, p.proposals.count)
     }
 
+    func testFoldedOnesStayFoldedOnceTheOthersAreAnswered() {
+        let p = page((1...5).map { add(.ask, "Ask number \($0)") } + [add(.risk, "Paint may fade"), add(.decision, "Use cedar boards")])
+        let before = ChangeLines(p.proposals, on: p)
+        XCTAssertEqual(before.foldWords, "6 more changes, 1 of them a risk without a score")
+        let after = before.first.reduce(p) { StatusBook.confirm($1, in: $0) }
+        let kept = ChangeLines(after.proposals, on: after, keepFolded: true)
+        XCTAssertTrue(kept.first.isEmpty)
+        XCTAssertEqual(kept.smaller.count, 6)
+        XCTAssertEqual(kept.foldWords, "6 changes left, 1 of them a risk without a score")
+    }
+
     func testAFewSmallOnesArentFolded() {
         let p = page([add(.decision, "Use cedar boards"), add(.ask, "Ravi to lend a ladder")])
         XCTAssertEqual(ChangeLines(p.proposals, on: p).first.count, 2)
@@ -51,6 +62,7 @@ final class ChangeLinesTests: XCTestCase {
         XCTAssertEqual(kept?.heardCount, 2)
         XCTAssertEqual(Set(kept?.sources.map(\.meetingID) ?? []), [first, second])
         XCTAssertEqual(kept?.impact, 3)
+        XCTAssertEqual(kept?.sources.last?.meetingID, second, "the latest meeting is still shown as the latest")
         let no = StatusBook.reject(both, in: p)
         XCTAssertEqual(no.items.map(\.text), ["Rain floods the floor"])
         XCTAssertEqual(no.proposals.count, 1)
@@ -63,6 +75,12 @@ final class ChangeLinesTests: XCTestCase {
         XCTAssertFalse(ChangeLines.sameThing("Cedar boards approved for the roof", "Cedar boards not approved for the roof"))
         XCTAssertFalse(ChangeLines.sameThing("Cedar boards are approved for the roof", "Cedar boards aren\u{2019}t approved for the roof"))
         XCTAssertFalse(ChangeLines.sameThing("Paint the door", "Order the hinges"))
+        XCTAssertFalse(ChangeLines.sameThing("Board approved cedar order from the yard supplier", "Board rejected cedar order from the yard supplier"))
+        XCTAssertFalse(ChangeLines.sameThing("Team A finishes the roof frame inspection", "Team B finishes the roof frame inspection"))
+        XCTAssertFalse(ChangeLines.sameThing("Order two more cedar boards for the roof frame", "Order three more cedar boards for the roof frame"))
+        XCTAssertFalse(ChangeLines.sameThing("Dana to confirm cedar board delivery schedule with yard supplier",
+                                             "Ravi to confirm cedar board delivery schedule with yard supplier"))
+        XCTAssertFalse(ChangeLines.sameThing("Cedar boards approved for the roof frame", "Cedar boards approved for the roof frame pending inspection"))
     }
 
     func testALineChangedSinceIsNotJoined() {
