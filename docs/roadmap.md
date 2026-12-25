@@ -330,3 +330,23 @@ Out of scope: deleting anything, sending mail, changing Jira itself, a new actio
    icon's wave moves with my voice and its words, and holds still when Reduce Motion is on.
 
 Out of scope: always listening, talking during a meeting, confirming a change by voice, voices that aren't Apple's.
+
+## 0.9.8: Easier to read, and built with Xcode 27 (approved 2026-12-24)
+
+1. **Discussions list.** Bug: the open discussion's title was black on dark grey. Its words stay readable, light and dark.
+2. **Sidebar.** Bug: on iPad, once hidden, nothing brought the sidebar back. There is always a Show sidebar button.
+3. **One Record button.** Requirement: while the sidebar shows, its Record button is the only one; with it hidden, Record is
+   in the bar. Record never uses the microphone picture that means talking to Jonas.
+4. **Honest weekly report.** As a program manager, I want done and decided kept apart, so that I never report a decision as
+   finished work. Done this week lists closed milestones and asks, and risks that went away; decisions have their own part.
+5. **At risk says why.** Given a project At risk or Off track, then reports and its card give the reason first: the user's
+   own, else what their records show, else the biggest open risk. With none of these, no reason is made up.
+6. **Who an action is for.** Given someone is only named in an action (a reviewer, a contact), then the ranking doesn't treat
+   them as waiting. The line reads "For Dana", only when it goes to Dana.
+7. **Questions.** Requirement: Answered looks like the other choices until it's tapped.
+8. **Risk bars.** Requirement: beside each other, a bar's length shows how many open risks a project has.
+9. **Small things.** One title per page on iPad, the wave keeps its shape on wide screens, "1 day", "1 meeting".
+10. **Xcode 27.** Requirement: tests, screenshots and uploads build with Xcode 27 on Apple silicon before April 2027, when
+    Apple stops taking older builds. Tests run on both until then.
+
+Not in this release: a shorter Inbox. It stays as it is while the product owner tries it; a mockup comes first.

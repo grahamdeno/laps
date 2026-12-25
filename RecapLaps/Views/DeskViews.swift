@@ -58,11 +58,17 @@ struct DeskView: View {
     @AppStorage("deskSection") private var selection = DeskSection.today.rawValue
     @State private var path = NavigationPath()
     @StateObject private var jira = JiraChat()
+    /// Whether the sidebar shows. Kept here so there is always a button to bring it back (0.9.8).
+    @State private var columns: NavigationSplitViewVisibility = .automatic
+    private var sidebarHidden: Bool { columns == .detailOnly }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             sidebar
                 .navigationSplitViewColumnWidth(min: 210, ideal: 240, max: 300)
+                #if os(iOS)
+                .toolbar(removing: .sidebarToggle)
+                #endif
         } detail: {
             NavigationStack(path: $path) {
                 detail
@@ -90,13 +96,31 @@ struct DeskView: View {
                 JiraChatPanel().inspectorColumnWidth(min: 320, ideal: 380, max: 520)
             }
             .toolbar {
-                // Record is in reach on every section, even with the sidebar hidden (Fable, 0.8.5).
+                #if os(iOS)
+                // Our own button, always here: the system's went away with the sidebar (0.9.8).
+                ToolbarItem(placement: .topBarLeading) {
+                    if sidebarHidden { sidebarButton }
+                }
+                #endif
+                // Record is in reach with the sidebar hidden too (Fable, 0.8.5). While the sidebar shows, its own
+                // Record button is the only one, so it can't be taken for the microphone that talks to Jonas (0.9.8).
                 ToolbarItem(placement: .primaryAction) {
-                    Button(action: record) { Label("Record", systemImage: "mic.fill") }
-                        .accessibilityHint("Starts listening at once")
+                    if sidebarHidden {
+                        Button(action: record) { Label("Record", systemImage: "record.circle") }
+                            .accessibilityHint("Starts listening at once")
+                    }
                 }
             }
         }
+        #if os(iOS)
+        // Say plainly whether the sidebar shows, so the button above always knows: beside the page on a wide window,
+        // hidden on a narrow one.
+        .background {
+            GeometryReader { geo in
+                Color.clear.onAppear { if columns == .automatic { columns = geo.size.width >= 1000 ? .all : .detailOnly } }
+            }
+        }
+        #endif
         .environmentObject(jira)
         .onAppear { jira.open = { key in path.append(DeskRoute.jiraItem(key)) } }
         // A change nobody can see any more is a no (0.9.6).
@@ -115,6 +139,13 @@ struct DeskView: View {
                 .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
         }
     }
+
+    #if os(iOS)
+    private var sidebarButton: some View {
+        Button { withAnimation { columns = sidebarHidden ? .all : .detailOnly } } label: { Image(systemName: "sidebar.leading") }
+            .accessibilityLabel(sidebarHidden ? "Show sidebar" : "Hide sidebar")
+    }
+    #endif
 
     private func push(_ r: DeskRoute) { path.append(r) }
     private func go(_ s: DeskSection) { select(s.rawValue) }
@@ -159,7 +190,7 @@ struct DeskView: View {
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 Button(action: record) {
-                    Label("Record", systemImage: "mic.fill")
+                    Label("Record", systemImage: "record.circle")
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.onAccent)
                         .frame(maxWidth: .infinity, minHeight: 48)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
@@ -183,6 +214,9 @@ struct DeskView: View {
                 Button(action: settings) { Image(systemName: "gearshape") }
                     .accessibilityLabel("Settings")
             }
+            #if os(iOS)
+            ToolbarItem(placement: .primaryAction) { sidebarButton }
+            #endif
         }
     }
 
@@ -384,8 +418,7 @@ struct DeskTodayView: View {
             .padding(24)
         }
         .screenBackground()
-        .navigationTitle("Today")
-        .inlineTitle()
+        .deskPageTitle("Today")
     }
 
     private func symbol(_ k: DeskToday.Change.Kind) -> String {
@@ -488,8 +521,7 @@ struct DeskInboxView: View {
             return handle(key, flat: flat) ? .handled : .ignored
         }
         .screenBackground()
-        .navigationTitle("Inbox")
-        .inlineTitle()
+        .deskPageTitle("Inbox")
         .onAppear { if selected == nil { selected = flat.first?.id } }
         // A moment after arriving, so the sidebar list the user just clicked lets go of the keyboard (Fable review).
         .task {
@@ -780,7 +812,7 @@ struct DeskProjectsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                deskTitle("Projects", "\(store.projects.count) status pages")
+                deskTitle("Projects", store.projects.count == 1 ? "1 status page" : "\(store.projects.count) status pages")
                 // Red, yellow, green, grey: every project's risks by ROAM column, most unhandled first (0.9.2).
                 RiskPortfolio(projects: store.projects, open: open)
                 if store.projects.isEmpty {
@@ -796,23 +828,23 @@ struct DeskProjectsView: View {
             .padding(24)
         }
         .screenBackground()
-        .navigationTitle("Projects")
-        .inlineTitle()
+        .deskPageTitle("Projects")
     }
 
     private func card(_ p: ProjectStatus) -> some View {
         let open = DeskProjectPage.actions(for: p.name, store: store).count
         return DeskCard {
             HStack { Text(p.name).font(Theme.heading()).foregroundStyle(Theme.ink); Spacer(); StatusPill(level: p.level) }
-            if !p.note.isEmpty {
-                Text(StatusReport.firstSentence(p.note)).font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(3)
+            let line = StatusReport.why(p, signals: store.statusSignals(p)) ?? StatusReport.firstSentence(p.note)
+            if !line.isEmpty {
+                Text(line).font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(3)
                     .multilineTextAlignment(.leading)
             }
             Text([open == 1 ? "1 open action" : "\(open) open actions",
                   p.openGaps.isEmpty ? nil : "\(p.openGaps.count) can't say yet",
                   p.proposals.isEmpty ? nil : "\(p.proposals.count) to confirm"].compactMap { $0 }.joined(separator: " · "))
                 .font(Theme.caption).foregroundStyle(Theme.accentText)
-            if !p.open(.risk).isEmpty { RoamBar(status: p) }
+            if !p.open(.risk).isEmpty { RoamBar(status: p, most: RiskBoard.mostOpen(store.projects)) }
         }
         .frame(minHeight: 140, alignment: .top)
     }
@@ -845,7 +877,7 @@ struct DeskProjectPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .bottom) {
-                    deskTitle(page?.name ?? name, page.map { p in p.aliases.isEmpty ? "\(meetings.count) meetings" : "Also called \(p.aliases.joined(separator: ", "))" })
+                    deskTitle(page?.name ?? name, page.map { p in p.aliases.isEmpty ? (meetings.count == 1 ? "1 meeting" : "\(meetings.count) meetings") : "Also called \(p.aliases.joined(separator: ", "))" })
                     Spacer()
                     Button { showSnapshot = true } label: { Text("Snapshot") }
                         .buttonStyle(SecondaryButtonStyle()).fixedSize()
@@ -871,8 +903,7 @@ struct DeskProjectPage: View {
             .padding(24)
         }
         .screenBackground()
-        .navigationTitle(page?.name ?? name)
-        .inlineTitle()
+        .deskPageTitle(page?.name ?? name)
         .sheet(isPresented: $showReport) { StatusReportView(name: name).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showConfirm) { StatusConfirmView(name: name).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showSnapshot) { SnapshotView(name: page?.name ?? name).environmentObject(store).sheetStyle() }
@@ -995,8 +1026,7 @@ struct DeskQuestionsView: View {
             .frame(maxWidth: 820, alignment: .leading)
         }
         .screenBackground()
-        .navigationTitle("Questions")
-        .inlineTitle()
+        .deskPageTitle("Questions")
     }
 }
 
@@ -1009,7 +1039,7 @@ struct DeskDiscussionsView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            List(selection: $selected) {
+            List {
                 Section {
                     Button { selected = nil; fresh = UUID() } label: {
                         Label("New discussion", systemImage: "plus.bubble").font(Theme.callout.weight(.semibold))
@@ -1019,14 +1049,21 @@ struct DeskDiscussionsView: View {
                     .keyboardShortcut("n", modifiers: [.command, .shift])
                 }
                 Section {
+                    // Buttons, not a list selection: the system's dark selection made the words unreadable (0.9.8).
                     ForEach(store.askDiscussions) { d in
+                        Button { selected = d.id } label: {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(d.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                                .multilineTextAlignment(.leading)
                             Text("\(d.turns.count == 1 ? "1 question" : "\(d.turns.count) questions") · \(d.scopeValue.words(store.keptMeetings))")
                                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
-                        .frame(minHeight: 44)
-                        .tag(d.id)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(selected == d.id ? Theme.hairline : Theme.surface)
+                        .accessibilityAddTraits(selected == d.id ? .isSelected : [])
                         .contextMenu { Button(role: .destructive) { store.deleteDiscussion(d.id) } label: { Label("Delete", systemImage: "trash") } }
                         .accessibilityAction(named: "Delete") { store.deleteDiscussion(d.id) }
                     }
@@ -1072,12 +1109,13 @@ struct DeskReportsView: View {
     private var pages: [ProjectStatus] { store.projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
     private var chosen: [ProjectStatus] { pages.filter { !leftOut.contains(MeetingLibrary.key($0.name)) } }
 
-    static func compose(_ pages: [ProjectStatus], format: StatusReport.Format, now: Date = Date()) -> String {
+    static func compose(_ pages: [ProjectStatus], format: StatusReport.Format, now: Date = Date(),
+                        signals: (ProjectStatus) -> [String] = { _ in [] }) -> String {
         guard !pages.isEmpty else { return "" }
-        if format == .oneLine { return pages.map { StatusReport.text($0, format: .oneLine, now: now) }.joined(separator: "\n") }
+        if format == .oneLine { return pages.map { StatusReport.text($0, format: .oneLine, now: now, signals: signals($0)) }.joined(separator: "\n") }
         let week = now.formatted(.dateTime.month(.abbreviated).day())
         let head = format == .leadership ? "Leadership update, week of \(week)" : "Weekly report, week of \(week)"
-        return head + "\n\n" + pages.map { StatusReport.text($0, format: format, now: now) }.joined(separator: "\n")
+        return head + "\n\n" + pages.map { StatusReport.text($0, format: format, now: now, signals: signals($0)) }.joined(separator: "\n")
     }
 
     var body: some View {
@@ -1144,8 +1182,7 @@ struct DeskReportsView: View {
             .frame(maxWidth: .infinity)
         }
         .screenBackground()
-        .navigationTitle("Reports")
-        .inlineTitle()
+        .deskPageTitle("Reports")
         .onAppear { if text.isEmpty { rebuild() } }
         .onChange(of: format) { _, _ in if !edited { rebuild() } }
         .onChange(of: leftOutRaw) { _, _ in if !edited { rebuild() } }
@@ -1153,7 +1190,7 @@ struct DeskReportsView: View {
     }
 
     private func rebuild() {
-        text = Self.compose(chosen, format: format)
+        text = Self.compose(chosen, format: format, signals: { store.statusSignals($0) })
         edited = false
         copied = false
     }
@@ -1266,7 +1303,7 @@ struct PrepView: View {
                     if !prep.projects.isEmpty { Text(prep.projects.joined(separator: " · ")).font(Theme.callout).foregroundStyle(Theme.accentText) }
                 }
                 Spacer()
-                Button(action: record) { Label("Record", systemImage: "mic.fill") }
+                Button(action: record) { Label("Record", systemImage: "record.circle") }
                     .buttonStyle(PrimaryButtonStyle()).fixedSize()
             }
             DeskColumns(rightWidth: 340) {

@@ -6,6 +6,12 @@ name: Screenshots
 
 on:
   workflow_dispatch:
+    inputs:
+      xcode:
+        description: Xcode to build with
+        type: choice
+        options: ["26", "27"]
+        default: "26"
   push:
     branches: [screenshots]
 
@@ -14,14 +20,16 @@ permissions:
 
 jobs:
   shoot:
-    runs-on: xcode-27
+    env:
+      XCODE: ${{ inputs.xcode || '26' }}
+    runs-on: ${{ inputs.xcode == '27' && 'xcode-27' || 'macos-15-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 27
+      - name: Select Xcode
         run: |
-          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo "Xcode 27 is not installed on this runner image"; exit 1; fi
+          XC=$(ls -d /Applications/Xcode_${XCODE}*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode $XCODE is not installed on this runner image"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
       - name: Install XcodeGen
         run: brew install xcodegen

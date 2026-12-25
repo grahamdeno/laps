@@ -1129,6 +1129,46 @@ final class ProjectStatusTests: XCTestCase {
         XCTAssertEqual(StatusReport.text(s, format: .oneLine, now: d1), "ORION: On track. Cutover set for Jan 2.")
         let weekly = StatusReport.sections(s, format: .weekly, now: d1).map(\.title)
         XCTAssertEqual(weekly, ["STATUS", "NEXT", "RISKS AND ASKS"])
+    }
+
+    // 0.9.8: deciding isn't doing, and a project in trouble says why.
+    func testWeeklyReportKeepsDecisionsApartFromWorkDone() {
+        var s = ProjectStatus(name: "ORION", updatedAt: d1)
+        let u = StatusBook.Update(level: .onTrack, note: nil, changes: [
+            .init(action: .add, ref: nil, kind: .decision, text: "Pat sets up the call after new year", heard: nil),
+            .init(action: .add, ref: nil, kind: .milestone, text: "Test copy finished", heard: nil)], gaps: [])
+        s = StatusBook.apply(u, to: s, meetingID: m1, meetingTitle: "Sync", date: d1)
+        s.items[s.items.firstIndex { $0.kind == .milestone }!].closed = true
+        let secs = StatusReport.sections(s, format: .weekly, now: d1)
+        XCTAssertEqual(secs.first { $0.title == "DONE THIS WEEK" }?.lines, ["Test copy finished"])
+        XCTAssertEqual(secs.first { $0.title == "DECIDED THIS WEEK" }?.lines, ["Pat sets up the call after new year"])
+        XCTAssertTrue(StatusReport.text(s, format: .weekly, now: d1).contains("\nDecided this week\n"))
+    }
+
+    func testAtRiskSaysWhy() {
+        var s = ProjectStatus(name: "ORION", level: .atRisk, note: "The plan is agreed. More follows.", updatedAt: d1)
+        XCTAssertNil(StatusReport.why(s), "nothing to say why: no made-up reason")
+        let u = StatusBook.Update(level: .atRisk, note: nil, changes: [
+            .init(action: .add, ref: nil, kind: .risk, text: "Small thing", heard: nil, likelihood: 1, impact: 1),
+            .init(action: .add, ref: nil, kind: .risk, text: "Approval could take a month.", heard: nil, likelihood: 3, impact: 3)], gaps: [])
+        s = StatusBook.apply(u, to: s, meetingID: m1, meetingTitle: "Sync", date: d1)
+        s.note = "The plan is agreed. More follows."
+        XCTAssertEqual(StatusReport.why(s), "Top risk: Approval could take a month. The plan is agreed")
+        XCTAssertEqual(StatusReport.why(s, signals: ["2 milestones overdue"]), "2 milestones overdue. The plan is agreed")
+        s.levelSetByUser = true
+        s.levelReason = "We lost the only DBA."
+        XCTAssertEqual(StatusReport.why(s, signals: ["2 milestones overdue"]), "We lost the only DBA. The plan is agreed")
+        s.level = .onTrack
+        XCTAssertNil(StatusReport.why(s, signals: ["2 milestones overdue"]))
+    }
+
+    func testRiskWordsAndBarLength() {
+        XCTAssertEqual(RiskBoard.mostOpen([]), 0)
+        XCTAssertEqual(RiskBoard.mostOpen([first()]), first().open(.risk).count)
+    }
+
+    func testReportsNameLines() {
+        let s = first()
         XCTAssertTrue(StatusReport.text(s, format: .weekly, now: d1).contains("- Database cutover Jan 2"))
     }
 
@@ -1729,14 +1769,17 @@ final class RankingTests: XCTestCase {
     func testReasonsAreWordsNotScores() {
         let i = input("Send Dana the vendor list", due: day(12, 22), waiting: "Dana")
         let r = ActionRank.reason(i, now: now)
-        XCTAssertTrue(r.hasPrefix("Dana is waiting"))
+        XCTAssertTrue(r.hasPrefix("For Dana"))
         XCTAssertTrue(r.contains("overdue"))
         XCTAssertFalse(r.contains(where: \.isNumber))
     }
 
     func testWaitingOnFindsPeople() {
         XCTAssertEqual(ActionRank.waitingOn("Send Dana the vendor list", people: [], me: "Pat Morgan"), "Dana")
-        XCTAssertEqual(ActionRank.waitingOn("Check the logs with ravi", people: ["Ravi Shah"], me: "Pat"), "Ravi")
+        XCTAssertEqual(ActionRank.waitingOn("Prepare the list for ravi", people: ["Ravi Shah"], me: "Pat"), "Ravi")
+        XCTAssertNil(ActionRank.waitingOn("Check the logs with ravi", people: ["Ravi Shah"], me: "Pat"), "working together isn't waiting")
+        XCTAssertNil(ActionRank.waitingOn("Submit the request to Acme, with Dana Cole's review (Ravi has the thread)", people: ["Dana Cole", "Ravi Shah"], me: "Pat"),
+                     "a reviewer isn't waiting, and a company isn't a person")
         XCTAssertNil(ActionRank.waitingOn("Update the Jira board", people: [], me: "Pat"))
         XCTAssertNil(ActionRank.waitingOn("Send Pat the notes", people: [], me: "Pat Morgan"), "never yourself")
     }

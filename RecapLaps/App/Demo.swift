@@ -28,6 +28,15 @@ enum Demo {
         ])
         store.setPeople([Person(name: "Ravi S.", role: "Database lead"), Person(name: "Priya", role: "Scrum Master")])
         store.saveProject(projectStatus())
+        // A second page with one risk, so the risk bars can be compared, and one discussion (0.9.8).
+        store.saveProject(StatusBook.apply(
+            StatusBook.Update(level: .onTrack, note: "Search is being tuned.", changes: [
+                .init(action: .add, ref: nil, kind: .risk, text: "Vendor demo may move again", heard: nil)], gaps: ["When is the vendor demo?"]),
+            to: ProjectStatus(name: "BEACON", updatedAt: Date()), meetingID: UUID(), meetingTitle: "BEACON standup", date: Date()))
+        var talk = Discussion(scope: .project("ORION"))
+        talk.turns = [Discussion.Turn(id: UUID(), askedAt: Date(), question: "Where does ORION stand?",
+                                      answer: "**At risk.** The copy test failed, so the cutover moved to Jan 9.\n\nThe new date still needs CAB approval.")]
+        store.saveDiscussion(talk)
         return store
     }
 

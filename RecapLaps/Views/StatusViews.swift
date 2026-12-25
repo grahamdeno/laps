@@ -386,7 +386,7 @@ struct StatusReportView: View {
                         }
                         .pickerStyle(.segmented)
                         VStack(alignment: .leading, spacing: 12) {
-                            ForEach(StatusReport.sections(s, format: format), id: \.title) { sec in
+                            ForEach(StatusReport.sections(s, format: format, signals: store.statusSignals(s)), id: \.title) { sec in
                                 VStack(alignment: .leading, spacing: 3) {
                                     if !sec.title.isEmpty { Text(sec.title).sectionLabel() }
                                     ForEach(sec.lines, id: \.self) { Text($0).font(Theme.subheadline).foregroundStyle(Theme.ink) }
@@ -418,7 +418,7 @@ struct StatusReportView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 if let s = status {
                     ToolbarItem(placement: .primaryAction) {
-                        ShareLink(item: StatusReport.text(s, format: format)) { Image(systemName: "square.and.arrow.up") }
+                        ShareLink(item: StatusReport.text(s, format: format, signals: store.statusSignals(s))) { Image(systemName: "square.and.arrow.up") }
                             .accessibilityLabel("Share report")
                     }
                 }
@@ -426,7 +426,7 @@ struct StatusReportView: View {
             .safeAreaInset(edge: .bottom) {
                 if let s = status {
                     Button {
-                        Platform.pasteboardString = StatusReport.text(s, format: format)
+                        Platform.pasteboardString = StatusReport.text(s, format: format, signals: store.statusSignals(s))
                         copied = true
                         Platform.announce("Report copied")
                     } label: {

@@ -147,6 +147,8 @@ enum StatusSignals {
     - at_risk: a dated milestone is likely to slip, or a likely, high-impact risk has no owner, or a blocker has no owner.
     - off_track: a committed date has been missed or certainly will be, and it needs help from above.
     - unknown: the record says too little to tell.
+    For at_risk and off_track, the first sentence of status_note names what could slip, or what is blocked and by what; \
+    never open with good news.
     Open problems that are normal work, or that THE READER'S POSITION rules out, do not make a project at risk.
     """
 }

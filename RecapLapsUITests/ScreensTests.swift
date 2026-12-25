@@ -19,6 +19,41 @@ final class ScreensTests: XCTestCase {
         app.terminate()
     }
 
+    /// The iPad desk, on its side as it's used, and the sidebar put away and brought back (0.9.8).
+    private func shootDesk(_ section: String, _ appearance: String, then: ((XCUIApplication) -> Void)? = nil, name: String? = nil) {
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "-demoScreen", "home", "-appearance", appearance, "-setupDone", "YES", "-deskSection", section]
+        app.launch()
+        sleep(3)
+        then?(app)
+        sleep(2)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "desk-\(name ?? section)-\(appearance)"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.terminate()
+    }
+
+    @MainActor func testDesk() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "The desk is iPad and Mac only")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for look in ["light", "dark"] {
+            for s in ["today", "inbox", "projects", "questions", "reports"] { shootDesk(s, look) }
+            shootDesk("discussions", look)
+            shootDesk("discussions", look, then: { app in
+                let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Where does ORION stand?")).firstMatch
+                if row.waitForExistence(timeout: 5) { row.tap() } else { XCTFail("No discussion in the list") }
+            }, name: "discussion-open")
+        }
+        shootDesk("today", "light", then: { app in
+            let hide = app.buttons["Hide sidebar"].firstMatch
+            XCTAssertTrue(hide.waitForExistence(timeout: 5), "No button to hide the sidebar")
+            hide.tap()
+            XCTAssertTrue(app.buttons["Show sidebar"].firstMatch.waitForExistence(timeout: 5), "No way to bring the sidebar back")
+        }, name: "sidebar-hidden")
+    }
+
     func testDarkScreens() { for s in Self.screens { shoot(s, "dark") } }
     func testLightScreens() { for s in Self.screens { shoot(s, "light") } }
 }

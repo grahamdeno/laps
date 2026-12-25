@@ -18,22 +18,26 @@ extension RiskBoard.Column {
 struct RoamBar: View {
     let status: ProjectStatus
     var showCount = true
+    /// The most open risks any project beside it has: the bar's length then shows how many, not just the mix (0.9.8).
+    var most: Int?
 
     var body: some View {
         let c = RiskBoard.counts(status)
         let total = c.notRoamed + c.owned + c.mitigated + c.accepted
+        let share = most.map { CGFloat(total) / CGFloat(max($0, total, 1)) } ?? 1
         HStack(spacing: 8) {
             GeometryReader { geo in
                 HStack(spacing: 0) {
                     ForEach([(c.notRoamed, Theme.riskRed), (c.owned, Theme.riskYellow), (c.mitigated, Theme.riskGreen),
                              (c.accepted, Theme.riskGrey)].enumerated().map { $0 }, id: \.offset) { _, part in
                         if part.0 > 0 {
-                            Rectangle().fill(part.1).frame(width: geo.size.width * CGFloat(part.0) / CGFloat(max(total, 1)))
+                            Rectangle().fill(part.1).frame(width: geo.size.width * share * CGFloat(part.0) / CGFloat(max(total, 1)))
                         }
                     }
                     if total == 0 { Rectangle().fill(Theme.hairline) }
                 }
                 .clipShape(Capsule())
+                .frame(width: max(geo.size.width * share, 12), alignment: .leading)
             }
             .frame(height: 12)
             if showCount {
@@ -52,7 +56,7 @@ struct RoamBar: View {
 struct RiskSection: View {
     static func openFor(_ it: ProjectStatus.Item) -> String {
         let d = RiskBoard.daysOpen(it)
-        return d == 0 ? "open today" : "open \(d) days"
+        return d == 0 ? "open today" : d == 1 ? "open 1 day" : "open \(d) days"
     }
 
     static func metaLine(_ it: ProjectStatus.Item) -> String {
@@ -324,7 +328,7 @@ struct RiskPortfolio: View {
                         HStack(spacing: 12) {
                             Text(p.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                                 .frame(width: 160, alignment: .leading).lineLimit(2)
-                            RoamBar(status: p)
+                            RoamBar(status: p, most: RiskBoard.mostOpen(projects))
                         }
                         .frame(minHeight: 44)
                         .contentShape(Rectangle())

@@ -340,6 +340,12 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   which is which. No stored data changed. The icon's wave (`Views/JonasWave.swift`, drawn live, colorsets `SmokeWave*`)
   rises with the user's voice and Jonas's words while talking, and rests on the empty Ask screen; still with Reduce
   Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow".
+- **Easier to read (0.9.8, approved 2026-12-24):** the iPad desk's sidebar button is the app's own (`DeskView.columns`), always
+  there; Record shows once (sidebar, or the bar when the sidebar is hidden) as `record.circle`, never the talk microphone.
+  Weekly reports keep "Done this week" (closed milestones and asks, risks gone) apart from "Decided this week". At risk and
+  Off track give a reason first (`StatusReport.reason`: the user's, else `StatusSignals`, else the top open risk; never made
+  up). `ActionRank.waitingOn` counts only someone an action goes to ("For Dana"). Risk bars beside each other scale to the
+  most open risks (`RiskBoard.mostOpen`). No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

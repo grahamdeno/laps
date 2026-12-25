@@ -254,7 +254,7 @@ enum ActionRank {
     /// One line saying why it ranks where it does, built only from what the app knows. Words, never a score.
     static func reason(_ i: RankInput, now: Date = Date()) -> String {
         var parts: [String] = []
-        if let w = i.waitingOn { parts.append("\(w) is waiting") }
+        if let w = i.waitingOn { parts.append("For \(w)") }
         switch ActionDue.bucket(i.due, now: now) {
         case .overdue: parts.append("overdue")
         case .today: parts.append("due today")
@@ -273,7 +273,9 @@ enum ActionRank {
 
     // MARK: Reading the signals
 
-    /// A known person named in the item, or a name after "to", "for" or "with" ("send Dana the list").
+    /// Who the item is for: a person it goes to ("send Dana the list", "the list for Dana"). Being named isn't enough:
+    /// "with Dana's review" or "sync with Ravi" is nobody waiting (0.9.8). A name the app doesn't know counts only right
+    /// after a word like "send", so "the request to Acme" isn't a person.
     static func waitingOn(_ text: String, people: [String], me: String, owner: String? = nil,
                           notNames: Set<String> = []) -> String? {
         let mine = me.split(separator: " ").first.map { $0.lowercased() } ?? ""
@@ -283,10 +285,10 @@ enum ActionRank {
         for p in people {
             let first = p.split(separator: " ").first.map(String.init) ?? p
             let f = first.lowercased()
-            if first.count > 2, f != mine, f != ownerFirst, lower.contains(f) { return first }
+            if first.count > 2, f != mine, f != ownerFirst,
+               lower.indices.contains(where: { $0 > 0 && lower[$0] == f && goesTo.union(["to", "for"]).contains(lower[$0 - 1]) }) { return first }
         }
-        let cues: Set<String> = ["send", "to", "for", "with", "give", "show", "tell", "ping", "email", "remind", "update"]
-        for (k, w) in words.enumerated() where k > 0 && cues.contains(lower[k - 1]) {
+        for (k, w) in words.enumerated() where k > 0 && goesTo.contains(lower[k - 1]) {
             let l = w.lowercased()
             if let c = w.first, c.isUppercase, w.count > 2, l != mine, l != ownerFirst,
                !stopWords.contains(l), !notNames.contains(l), w != w.uppercased() {
@@ -295,6 +297,9 @@ enum ActionRank {
         }
         return nil
     }
+
+    /// Words right before the person something goes to.
+    private static let goesTo: Set<String> = ["send", "give", "show", "tell", "email", "update"]
 
     /// Capitalised words that aren't people.
     static let stopWords: Set<String> = ["the", "this", "that", "these", "those", "jira", "teams", "slack", "outlook",

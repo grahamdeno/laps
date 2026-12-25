@@ -27,16 +27,23 @@ jobs:
         run: bash scripts/design-guard.sh RecapLaps
 
   test:
-    runs-on: xcode-27
+    # Both toolchains while the move to Xcode 27 is under way (0.9.8). Uploads still use Xcode 26.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { machine: macos-15-intel, xcode: 26 }
+          - { machine: xcode-27, xcode: 27 }
+    runs-on: ${{ matrix.machine }}
     needs: privacy-guard
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 27
+      - name: Select Xcode ${{ matrix.xcode }}
         run: |
           ls -d /Applications/Xcode*.app
-          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo "Xcode 27 is not installed on this runner image"; exit 1; fi
+          XC=$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode ${{ matrix.xcode }} is not installed on this runner image"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
       - name: Install XcodeGen
@@ -64,19 +71,26 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xcodebuild-log
+          name: xcodebuild-log-${{ matrix.xcode }}
           path: xcodebuild.log
 
   mac-build:
-    runs-on: xcode-27
+    # Both toolchains while the move to Xcode 27 is under way (0.9.8). Uploads still use Xcode 26.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { machine: macos-15-intel, xcode: 26 }
+          - { machine: xcode-27, xcode: 27 }
+    runs-on: ${{ matrix.machine }}
     needs: privacy-guard
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Select Xcode 27
+      - name: Select Xcode ${{ matrix.xcode }}
         run: |
-          XC=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1)
-          if [ -z "$XC" ]; then echo "Xcode 27 is not installed on this runner image"; exit 1; fi
+          XC=$(ls -d /Applications/Xcode_${{ matrix.xcode }}*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$XC" ]; then echo "Xcode ${{ matrix.xcode }} is not installed on this runner image"; exit 1; fi
           sudo xcode-select -s "$XC/Contents/Developer"
           xcodebuild -version
       - name: Install XcodeGen

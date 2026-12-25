@@ -523,15 +523,43 @@ enum StatusReport {
 
     struct Section: Equatable { var title: String; var lines: [String] }
 
-    static func sections(_ page: ProjectStatus, format: Format, now: Date = Date()) -> [Section] {
+    /// Why a project is At risk or Off track, for a reader who sees nothing else (0.9.8): the user's own reason, else
+    /// what their records show, else the biggest open risk. Nil when the project isn't in trouble or nothing says why.
+    static func reason(_ s: ProjectStatus, signals: [String] = [], topRisk: Bool = true) -> String? {
+        guard s.level == .atRisk || s.level == .offTrack else { return nil }
+        func clean(_ t: String?) -> String? {
+            let c = (t ?? "").trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+            return c.isEmpty ? nil : c
+        }
+        if s.levelSetByUser == true, let r = clean(s.levelReason) { return r }
+        if let r = clean(signals.first) { return r }
+        guard topRisk else { return nil }
+        let risks = s.open(.risk).filter { $0.outOfPlan != true && RiskBoard.Column(stored: $0.roam) != .resolved }
+        func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
+        // The first of the heaviest, so the line doesn't change by itself.
+        guard let top = risks.map(weight).max(), let r = risks.first(where: { weight($0) == top }) else { return nil }
+        return clean(r.text).map { "Top risk: " + $0 }
+    }
+
+    /// The reason, then where it stands. Nil when there's no reason to give.
+    static func why(_ s: ProjectStatus, signals: [String] = []) -> String? {
+        reason(s, signals: signals).map { r in
+            let note = firstSentence(s.note)
+            return note.isEmpty ? r : r + ". " + note
+        }
+    }
+
+    static func sections(_ page: ProjectStatus, format: Format, now: Date = Date(), signals: [String] = []) -> [Section] {
         // Lines the user's position puts outside their plan never reach a report (0.9.2).
         var s = page
         s.items.removeAll { $0.outOfPlan == true }
         let weekAgo = now.addingTimeInterval(-7 * 24 * 3600)
         let statusLine = s.level.words + (s.previousLevel.map { $0 != s.level && $0 != .unknown ? " (was \($0.words))" : "" } ?? "")
-            + (s.note.isEmpty ? "." : ". " + firstSentence(s.note) + ".")
-        let done = s.items.filter { $0.updatedAt >= weekAgo && ($0.kind == .decision || ($0.closed && $0.kind != .risk)) }.map(\.text)
-        let closedRisks = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && $0.kind == .risk }.map { "Cleared: \($0.text)" }
+            + ((why(s, signals: signals) ?? firstSentence(s.note)).isEmpty ? "." : ". " + (why(s, signals: signals) ?? firstSentence(s.note)) + ".")
+        // Deciding something isn't doing it: decisions have their own part (0.9.8).
+        let done = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && ($0.kind == .milestone || $0.kind == .ask) }.map(\.text)
+        let closedRisks = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && $0.kind == .risk }.map { "No longer a risk: \($0.text)" }
+        let decided = s.items.filter { $0.updatedAt >= weekAgo && !$0.closed && $0.kind == .decision }.map(\.text)
         let next = s.open(.milestone).map(\.text)
         let risks = s.open(.risk).map(\.text) + s.open(.ask).map { "Ask: \($0.text)" }
         switch format {
@@ -540,10 +568,11 @@ enum StatusReport {
         case .weekly:
             return [Section(title: "STATUS", lines: [statusLine]),
                     Section(title: "DONE THIS WEEK", lines: done + closedRisks),
+                    Section(title: "DECIDED THIS WEEK", lines: decided),
                     Section(title: "NEXT", lines: next),
                     Section(title: "RISKS AND ASKS", lines: risks)].filter { !$0.lines.isEmpty }
         case .leadership:
-            var out = [Section(title: "STATUS", lines: [s.level.words + (s.note.isEmpty ? "" : ". " + s.note)])]
+            var out = [Section(title: "STATUS", lines: [([s.level.words, reason(s, signals: signals, topRisk: false)].compactMap { $0 } + (s.note.isEmpty ? [] : [s.note])).joined(separator: ". ")])]
             if !next.isEmpty { out.append(Section(title: "NEXT MILESTONES", lines: Array(next.prefix(2)))) }
             if let r = s.open(.risk).first { out.append(Section(title: "TOP RISK", lines: [r.text])) }
             let asks = s.open(.ask).map(\.text)
@@ -552,13 +581,13 @@ enum StatusReport {
         }
     }
 
-    static func text(_ s: ProjectStatus, format: Format, now: Date = Date()) -> String {
-        let secs = sections(s, format: format, now: now)
+    static func text(_ s: ProjectStatus, format: Format, now: Date = Date(), signals: [String] = []) -> String {
+        let secs = sections(s, format: format, now: now, signals: signals)
         if format == .oneLine { return secs.first?.lines.first ?? s.name }
         let week = now.formatted(.dateTime.month(.abbreviated).day())
         var out = "\(s.name) status, week of \(week)\n"
         for sec in secs {
-            out += "\n\(sec.title.capitalized)\n" + sec.lines.map { "- \($0)" }.joined(separator: "\n") + "\n"
+            out += "\n\(sec.title.prefix(1) + sec.title.dropFirst().lowercased())\n" + sec.lines.map { "- \($0)" }.joined(separator: "\n") + "\n"
         }
         return out
     }
@@ -666,6 +695,11 @@ enum RiskBoard {
         }
         for k in out.keys { out[k]?.sort { MilestoneOrder.firstHeard($0) < MilestoneOrder.firstHeard($1) } }
         return out
+    }
+
+    /// The most open risks any of these projects has, so their bars can be compared (0.9.8).
+    static func mostOpen(_ projects: [ProjectStatus]) -> Int {
+        projects.map { let c = counts($0); return c.notRoamed + c.owned + c.mitigated + c.accepted }.max() ?? 0
     }
 
     /// Counts for the red, yellow, green, grey bar: not ROAMed, owned, mitigated, accepted (open risks only).
