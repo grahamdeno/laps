@@ -17,6 +17,8 @@ struct DeskInboxView: View {
     @State private var editing: EditTarget?
     /// Folded sections the user opened, for as long as the Inbox is on screen.
     @State private var opened: Set<String> = []
+    /// Projects whose smaller changes the user opened.
+    @State private var smallerOpen: Set<String> = []
     /// What was said around the action showing, found on the device by its wording; empty when nothing is close enough.
     @State private var said: (action: UUID, text: String)?
     @FocusState private var keysFocused: Bool
@@ -147,7 +149,7 @@ struct DeskInboxView: View {
         case .action(let mid, let a):
             // A Maybe's meeting is the heading above it.
             return [a.mine == true ? nil : a.owner, a.isMaybe ? nil : store.meeting(mid)?.title, a.due].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-        case .project(_, let changes): return Inbox.changeLine(changes)
+        case .project(let name, let changes): return Inbox.changeLine(ChangeLines(changes, on: store.project(named: name)))
         case .jira(let n): return n.problem
         }
     }
@@ -165,9 +167,10 @@ struct DeskInboxView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if case .project(_, let changes) = e {
-                    Text("\(changes.count)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        .accessibilityLabel(changes.count == 1 ? "1 change" : "\(changes.count) changes")
+                if case .project(let name, let changes) = e {
+                    let n = ChangeLines(changes, on: store.project(named: name)).count
+                    Text("\(n)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        .accessibilityLabel(n == 1 ? "1 change" : "\(n) changes")
                 }
             }
             .padding(.horizontal, 14)
@@ -232,16 +235,19 @@ struct DeskInboxView: View {
             return true   // stays on this one
         case (.project(let name, let changes), .keep):
             guard let page = store.project(named: name) else { return false }
-            let ids = StatusBook.together(changes, on: page)
-            guard !ids.isEmpty else { return false }
-            store.confirmAll(page, only: ids)
-            Platform.announce("\(ids.count) confirmed")
-            // A status the user set themselves still waits for its own answer: stay on the project.
-            if ids.count < changes.count { keysFocused = true; return true }
+            // Only the lines in sight: folded ones wait for their own yes.
+            let lines = ChangeLines(changes, on: page)
+            let yes = together(lines.first, on: page)
+            guard !yes.isEmpty else { return false }
+            store.confirmLines(page, yes)
+            Platform.announce("\(yes.count) confirmed")
+            // Smaller changes, or a status the user set themselves, still wait for an answer: stay on the project.
+            if yes.count < lines.count { keysFocused = true; return true }
         case (.project(let name, let changes), .notAction):
             // By key only when there's no doubt which line is meant.
-            guard changes.count == 1, let p = changes.first else { return false }
-            act(name, p, confirm: false)
+            let lines = ChangeLines(changes, on: store.project(named: name))
+            guard lines.count == 1, let l = lines.first.first else { return false }
+            act(name, l, confirm: false)
         case (.jira(let n), .keep):
             // The question goes where it will be asked: the project's questions, or the clipboard when it has no page.
             if let page = n.page {
@@ -288,11 +294,18 @@ struct DeskInboxView: View {
         }
     }
 
+    /// What one "Looks right: all" covers: never the AI's status over one the user set.
+    private func together(_ lines: [ChangeLines.Line], on page: ProjectStatus?) -> [ChangeLines.Line] {
+        let ids = StatusBook.together(lines.map(\.main), on: page)
+        return lines.filter { ids.contains($0.id) }
+    }
+
     private func projectDetail(_ e: Inbox.Entry, name: String, _ changes: [ProjectStatus.Proposal], next: String?) -> some View {
         let page = store.project(named: name)
-        let all = StatusBook.together(changes, on: page).count
+        let lines = ChangeLines(changes, on: page)
+        let all = together(lines.first, on: page).count
         let meetings = Set(changes.map(\.meetingID)).count
-        let one = changes.count == 1
+        let open = smallerOpen.contains(name)
         return VStack(alignment: .leading, spacing: 14) {
             Text(name).font(Theme.title()).foregroundStyle(Theme.ink)
             if let from = changes.first {
@@ -300,44 +313,86 @@ struct DeskInboxView: View {
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             if all > 1 {
-                Button { perform(.keep, on: e, next: next) } label: { Text("Looks right: all \(all)  ⏎").accessibilityLabel("Looks right: all \(all)") }
-                    .buttonStyle(PrimaryButtonStyle())
+                Button { perform(.keep, on: e, next: next) } label: {
+                    Text(lines.smaller.isEmpty ? "Looks right: all \(all)  ⏎" : "Looks right: these \(all)  ⏎")
+                        .accessibilityLabel(lines.smaller.isEmpty ? "Looks right: all \(all)" : "Looks right: these \(all)")
+                }
+                .buttonStyle(PrimaryButtonStyle())
             }
-            DeskCard {
-                ForEach(changes) { p in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(p.label).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                        Text(p.text).font(Theme.callout).foregroundStyle(Theme.ink)
-                        if let h = p.heard, !h.isEmpty {
-                            Text("\u{201C}\(h)\u{201D}").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        if meetings > 1 {
-                            Text("\(p.meetingTitle), \(p.date.formatted(date: .abbreviated, time: .omitted))")
-                                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        if p.action == .status, page?.levelSetByUser == true {
-                            Text("You set this project's status yourself. Looks right uses the AI's instead.")
-                                .font(Theme.caption).foregroundStyle(Theme.warning)
-                        }
-                        HStack(spacing: 8) {
-                            Button(one && all == 1 ? "Looks right  ⏎" : "Looks right") { answer(name, p, confirm: true, last: changes.count == 1, next: next) }
-                                .buttonStyle(SmallButtonStyle(primary: false))
-                                .accessibilityLabel("Looks right: \(p.text)")
-                            Button(one ? "Not right  X" : "Not right") { answer(name, p, confirm: false, last: changes.count == 1, next: next) }
-                                .buttonStyle(SmallButtonStyle(primary: false))
-                                .accessibilityLabel("Not right: \(p.text)")
-                        }
+            changeCard(lines.first, name: name, page: page, meetings: meetings, only: lines.count == 1, keys: all == 1, next: next)
+            if !lines.smaller.isEmpty {
+                Button {
+                    if open { smallerOpen.remove(name) } else { smallerOpen.insert(name) }
+                    keysFocused = true
+                } label: {
+                    HStack {
+                        Text("\(lines.smaller.count) smaller changes").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                        Spacer()
+                        Image(systemName: open ? "chevron.down" : "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
-                    .padding(.vertical, 6)
-                    if p.id != changes.last?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? "Open" : "Folded")
+                if open {
+                    changeCard(lines.smaller, name: name, page: page, meetings: meetings, only: false, keys: false, next: next)
+                    // After the lines, so they've gone past before one tap covers them.
+                    Button("Looks right: these \(lines.smaller.count)") {
+                        guard let page else { return }
+                        store.confirmLines(page, lines.smaller)
+                        Platform.announce("\(lines.smaller.count) confirmed")
+                        keysFocused = true
+                    }
+                    .buttonStyle(SmallButtonStyle(primary: false))
                 }
             }
         }
     }
 
+    /// `only`: the project's last line, which the keys answer; `keys`: ⏎ means this card's one line.
+    private func changeCard(_ lines: [ChangeLines.Line], name: String, page: ProjectStatus?, meetings: Int, only: Bool, keys: Bool,
+                            next: String?) -> some View {
+        DeskCard {
+            ForEach(lines) { l in
+                let p = l.main
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(p.label).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
+                    Text(p.text).font(Theme.callout).foregroundStyle(Theme.ink)
+                    if let h = p.heard, !h.isEmpty {
+                        // A status comes with the AI's own reason; the other lines quote the meeting's record.
+                        Text(p.action == .status ? "Why: \(h)" : "\u{201C}\(h)\u{201D}").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    }
+                    if meetings > 1 {
+                        Text("\(p.meetingTitle), \(p.date.formatted(date: .abbreviated, time: .omitted))")
+                            .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    }
+                    ForEach(l.also) { o in
+                        Text("Also \(o.meetingTitle), \(o.date.formatted(date: .abbreviated, time: .omitted)): \(o.text)")
+                            .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    }
+                    if p.action == .status, page?.levelSetByUser == true {
+                        Text("You set this project's status yourself. Looks right uses the AI's instead.")
+                            .font(Theme.caption).foregroundStyle(Theme.warning)
+                    }
+                    HStack(spacing: 8) {
+                        Button(only && keys ? "Looks right  ⏎" : "Looks right") { answer(name, l, confirm: true, last: only, next: next) }
+                            .buttonStyle(SmallButtonStyle(primary: false))
+                            .accessibilityLabel("Looks right: \(p.text)")
+                        Button(only ? "Not right  X" : "Not right") { answer(name, l, confirm: false, last: only, next: next) }
+                            .buttonStyle(SmallButtonStyle(primary: false))
+                            .accessibilityLabel("Not right: \(p.text)")
+                    }
+                }
+                .padding(.vertical, 6)
+                if l.id != lines.last?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+            }
+        }
+    }
+
     /// One line of a project's changes. The project stays open until its last line is answered.
-    private func answer(_ name: String, _ p: ProjectStatus.Proposal, confirm: Bool, last: Bool, next: String?) {
-        act(name, p, confirm: confirm)
+    private func answer(_ name: String, _ l: ChangeLines.Line, confirm: Bool, last: Bool, next: String?) {
+        act(name, l, confirm: confirm)
         if last { selected = next }
         keysFocused = true
     }
@@ -410,10 +465,10 @@ struct DeskInboxView: View {
         }
     }
 
-    private func act(_ project: String, _ p: ProjectStatus.Proposal, confirm: Bool) {
+    private func act(_ project: String, _ l: ChangeLines.Line, confirm: Bool) {
         guard let s = store.project(named: project) else { return }
-        store.changeProject(confirm ? "Confirmed: \(p.text)" : "Put back: \(p.text)", from: s,
-                            to: confirm ? StatusBook.confirm(p.id, in: s) : StatusBook.reject(p.id, in: s))
+        store.changeProject(confirm ? "Confirmed: \(l.main.text)" : "Put back: \(l.main.text)", from: s,
+                            to: confirm ? StatusBook.confirm(l, in: s) : StatusBook.reject(l, in: s))
         Platform.announce(confirm ? "Confirmed" : "Put back")
     }
 

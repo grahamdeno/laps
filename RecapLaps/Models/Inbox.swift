@@ -106,9 +106,10 @@ enum Inbox {
     static func needWords(_ n: Int) -> String { n == 1 ? "1 needs you" : "\(n) need you" }
 
     /// "On track → At risk, and 5 more".
-    static func changeLine(_ changes: [ProjectStatus.Proposal]) -> String {
-        guard let first = changes.first else { return "" }
-        return changes.count == 1 ? first.text : "\(first.text), and \(changes.count - 1) more"
+    static func changeLine(_ lines: ChangeLines) -> String {
+        guard let text = (lines.first + lines.smaller).first?.main.text else { return "" }
+        guard lines.count > 1 else { return text }
+        return "\(text.hasSuffix(".") ? String(text.dropLast()) : text), and \(lines.count - 1) more"
     }
 }
 

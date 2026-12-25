@@ -1316,6 +1316,16 @@ final class MeetingStore: ObservableObject {
         saveProject(s)
     }
 
+    /// The same for the Inbox's lines, where one line can stand for the same point from several meetings (0.9.9).
+    func confirmLines(_ page: ProjectStatus, _ lines: [ChangeLines.Line]) {
+        guard !lines.isEmpty else { return }
+        let s = lines.reduce(page) { StatusBook.confirm($1, in: $0) }
+        let before = projects
+        recordPages("Confirmed \(lines.count) \(lines.count == 1 ? "change" : "changes") on \(page.name)", before: before,
+                    after: before.map { $0.id == s.id ? s : $0 })
+        saveProject(s)
+    }
+
     /// Writes the pages as they are now to a file of their own.
     @discardableResult
     private func keepPagesAside(_ name: String) -> URL {

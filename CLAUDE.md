@@ -357,6 +357,9 @@ Merging anything else to `main` uploads and deploys nothing.
   files are still arriving, iCloud is away or pages are being rebuilt (`canSaveCurrent`). A project gone for a day has its
   Doc marked no longer used, never deleted. Two devices' duplicates: the oldest stays, the other is marked. Write
   only: no Doc is ever read back. No Jira items; a status reason may count late ones. No stored data changed.
+  The Inbox sets out a project's changes in lines (`Models/ChangeLines.swift`): status, decisions, dates and serious risks first,
+  four or more others folded; the same point from two meetings is one line, and Looks right joins its items on the page.
+  "Looks right: these" covers only lines in sight. No limit on what the AI may suggest (product owner, 2026-12-24).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

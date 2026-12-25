@@ -1973,7 +1973,7 @@ final class DiscussionAndDeskTests: XCTestCase {
         XCTAssertEqual(s.map(\.foldable), [false, false, false, true, true])
         XCTAssertEqual(Inbox.needYou(s), 3, "one action and two projects")
         guard case .project(_, let changes)? = s[1].entries.first else { return XCTFail("No project line") }
-        XCTAssertEqual(Inbox.changeLine(changes), "On track → At risk, and 1 more")
+        XCTAssertEqual(Inbox.changeLine(ChangeLines(changes, on: nil)), "On track → At risk, and 1 more")
     }
 
     func testLooksRightAllLeavesTheStatusYouSet() {

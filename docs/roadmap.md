@@ -379,6 +379,14 @@ that Claude doesn't work from what a meeting said weeks ago.
 6. **One folder name.** Requirement: the Drive folder is "Jonas", in the app and in Drive. The earlier names are no longer
    looked for; the existing folder was renamed first.
 
+7. **Clear a project's changes quickly (approved 2026-12-24).** As a program manager back from days away, I want what matters
+   first, so that a long list doesn't make me say yes without reading. Given a project with waiting changes, then status,
+   decisions, dates and serious risks show first; four or more others are folded with their count. Looks right covers only the
+   lines in sight. The same point from two meetings is one line with both; confirming keeps the newest wording with both
+   meetings behind it. Lines with different dates, numbers or a "not" are never joined. There is no limit on suggestions.
+8. **Small fixes.** The Undo bar on iPad and Mac is a small one at the bottom right, clear of the sidebar. A status change
+   gives its reason as "Why", not as a quote. No full stop before "and 4 more".
+
 Known limit: if the only project left is removed, its document isn't marked.
 
 Out of scope: reading Drive back, Jira items, changing anything in Jonas from Claude.
