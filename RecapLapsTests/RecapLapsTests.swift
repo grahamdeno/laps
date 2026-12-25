@@ -1965,6 +1965,43 @@ final class DiscussionAndDeskTests: XCTestCase {
         XCTAssertEqual(Inbox.count(g), 3)
     }
 
+    // 0.9.8: the user's own first, one line per project, every Maybe still there, the rest folded but counted.
+    func testInboxSections() {
+        let mine = action("Send Dana the vendor list")
+        let maybe = action("Look at containers", mine: false, kind: "maybe")
+        var ravis = action("Rerun the copy test", mine: false); ravis.owner = "Ravi S."
+        var nobodys = action("Check the logs", mine: false); nobodys.owner = nil
+        let m = meeting("COMET weekly", daysAgo: 1, actions: [maybe, mine, ravis, nobodys])
+        func change(_ a: ProjectStatus.Proposal.Action, _ t: String) -> ProjectStatus.Proposal {
+            .init(id: UUID(), action: a, itemID: nil, kind: .risk, text: t, heard: nil, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)
+        }
+        var comet = ProjectStatus(name: "COMET", updatedAt: Date()); comet.proposals = [change(.add, "Rain")]
+        var orion = ProjectStatus(name: "ORION", updatedAt: Date()); orion.proposals = [change(.add, "Wind"), change(.status, "On track → At risk")]
+        let g = Inbox.groups(meetings: [m], projects: [comet, orion], glossary: [], decided: [])
+        let s = Inbox.sections(g)
+        XCTAssertEqual(s.map(\.kind), [.yours, .projects, .maybe, .unowned, .others])
+        XCTAssertEqual(s[1].entries.map(\.text), ["ORION", "COMET"], "a status change is news, so it comes first")
+        XCTAssertEqual(s[2].entries.map(\.text), ["Look at containers"])
+        XCTAssertFalse(s[2].foldable, "Maybe ideas stay in sight")
+        XCTAssertTrue(s[3].foldable && s[4].foldable)
+        XCTAssertEqual(Inbox.needYou(s), 3, "one action and two projects")
+        // Nothing is lost on the way: every action and every change is somewhere.
+        let changes = s[1].entries.reduce(0) { n, e in if case .project(_, let c) = e { return n + c.count } else { return n } }
+        XCTAssertEqual(changes + s.filter { $0.kind != .projects }.reduce(0) { $0 + $1.entries.count }, Inbox.count(g))
+        XCTAssertEqual(Inbox.changeLine(orion.proposals.reversed()), "On track → At risk, and 1 more")
+    }
+
+    func testLooksRightAllLeavesTheStatusYouSet() {
+        let status = ProjectStatus.Proposal(id: UUID(), action: .status, itemID: nil, kind: nil, text: "On track → At risk", heard: nil,
+                                            meetingID: UUID(), meetingTitle: "Sync", date: Date())
+        let line = ProjectStatus.Proposal(id: UUID(), action: .add, itemID: nil, kind: .risk, text: "Rain", heard: nil,
+                                          meetingID: UUID(), meetingTitle: "Sync", date: Date())
+        var page = ProjectStatus(name: "ORION", updatedAt: Date())
+        XCTAssertEqual(DeskInboxView.together([status, line], on: page), [status.id, line.id])
+        page.levelSetByUser = true
+        XCTAssertEqual(DeskInboxView.together([status, line], on: page), [line.id])
+    }
+
     // Prep: last time, gaps to ask, what's open with these people, terms that came up.
     func testPrepSheet() {
         let mine = action("Send Dana the vendor list")

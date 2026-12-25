@@ -349,4 +349,10 @@ Out of scope: always listening, talking during a meeting, confirming a change by
 10. **Xcode 27.** Requirement: tests, screenshots and uploads build with Xcode 27 on Apple silicon before April 2027, when
     Apple stops taking older builds. Tests run on both until then.
 
-Not in this release: a shorter Inbox. It stays as it is while the product owner tries it; a mockup comes first.
+11. **A calmer Inbox (mockup approved 2026-12-24).** As a program manager, I want what needs me first, so that a long list
+    doesn't hide it. Given undecided items, then the Inbox shows my own actions, one line per project with changes (all at
+    once or line by line), and every Maybe idea by meeting. Actions with nobody named, other people's actions and Jira
+    dates are folded, each with its count. The number beside Inbox counts only my actions and projects with changes.
+    "Looks right: all" never replaces a status I set myself. An action shows what was said around it when it can be found.
+
+Open: whether Maybe ideas should fold away too. The product owner is trying them for a week (decide 2026-12-31).

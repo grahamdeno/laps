@@ -345,7 +345,10 @@ Nothing deploys anything. Merging to `main` uploads nothing.
   Weekly reports keep "Done this week" (closed milestones and asks, risks gone) apart from "Decided this week". At risk and
   Off track give a reason first (`StatusReport.reason`: the user's, else `StatusSignals`, else the top open risk; never made
   up). `ActionRank.waitingOn` counts only someone an action goes to ("For Dana"). Risk bars beside each other scale to the
-  most open risks (`RiskBoard.mostOpen`). No stored data changed.
+  most open risks (`RiskBoard.mostOpen`). The Inbox (`Inbox.sections`): Yours, Project changes (one row per project,
+  `Entry.project`), every Maybe by meeting (always in sight until the product owner decides, 2026-12-31), then folded with
+  counts: Nobody named, Other people's actions, Jira dates. The badge is `Inbox.needYou`. "Looks right: all" confirms only
+  what was on screen and never the AI's status over the user's own. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

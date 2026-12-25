@@ -1303,11 +1303,14 @@ final class MeetingStore: ObservableObject {
     }
 
     /// Several waiting changes on one page confirmed at once.
-    func confirmAll(_ page: ProjectStatus) {
+    /// `only`: the changes the user was looking at, so one that arrived meanwhile isn't confirmed unseen (0.9.8).
+    func confirmAll(_ page: ProjectStatus, only: Set<UUID>? = nil) {
         var s = page
-        for p in page.proposals { s = StatusBook.confirm(p.id, in: s) }
+        let chosen = page.proposals.filter { only?.contains($0.id) ?? true }
+        guard !chosen.isEmpty else { return }
+        for p in chosen { s = StatusBook.confirm(p.id, in: s) }
         let before = projects
-        recordPages("Confirmed \(page.proposals.count) changes on \(page.name)", before: before,
+        recordPages("Confirmed \(chosen.count) \(chosen.count == 1 ? "change" : "changes") on \(page.name)", before: before,
                     after: before.map { $0.id == s.id ? s : $0 })
         saveProject(s)
     }

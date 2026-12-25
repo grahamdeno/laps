@@ -9,6 +9,8 @@ enum Inbox {
         case term(GlossaryTerm)
         /// A Jira item whose date needs a question (0.9.5).
         case jira(JiraNudge)
+        /// Everything waiting on one project, decided together or line by line (0.9.8).
+        case project(name: String, changes: [ProjectStatus.Proposal])
 
         var id: String {
             switch self {
@@ -16,6 +18,7 @@ enum Inbox {
             case .status(_, let p): return "s-" + p.id.uuidString
             case .term(let t): return "t-" + t.id
             case .jira(let n): return "j-" + n.id
+            case .project(let p, _): return "p-" + p
             }
         }
 
@@ -25,6 +28,7 @@ enum Inbox {
             case .status: return "STATUS"
             case .term: return "TERM"
             case .jira: return "JIRA"
+            case .project: return "PROJECT"
             }
         }
 
@@ -34,6 +38,7 @@ enum Inbox {
             case .status(let p, let prop): return "\(p): \(prop.text)"
             case .term(let t): return "\(t.term): \(t.meaning)"
             case .jira(let n): return "\(n.key) \(n.summary): \(n.problem)"
+            case .project(let p, _): return p
             }
         }
     }
@@ -85,7 +90,79 @@ enum Inbox {
         case .status: return 2
         case .term: return 3
         case .jira: return 4
+        case .project: return 5
         }
+    }
+
+    /// How the Inbox is laid out (0.9.8): the user's own actions, then one line per project, then every Maybe, then what
+    /// can wait. Nothing is left out; a folded section says how many it holds.
+    struct Section: Identifiable, Equatable {
+        enum Kind: String { case yours, projects, maybe, unowned, others, jira }
+        var kind: Kind
+        /// Maybe keeps its meetings; the others are one list, so their group has no title.
+        var groups: [Group]
+        var id: String { kind.rawValue }
+        var entries: [Entry] { groups.flatMap(\.entries) }
+        var foldable: Bool { kind == .unowned || kind == .others || kind == .jira }
+
+        var title: String {
+            switch kind {
+            case .yours: return "Yours"
+            case .projects: return "Project changes"
+            case .maybe: return "Maybe"
+            case .unowned: return "Nobody named"
+            case .others: return "Other people's actions"
+            case .jira: return "Jira dates to check"
+            }
+        }
+    }
+
+    static func sections(_ groups: [Group]) -> [Section] {
+        var yours: [Entry] = [], unowned: [Entry] = [], others: [Entry] = [], jira: [Entry] = []
+        var maybe: [Group] = []
+        var order: [String] = []
+        var changes: [String: [ProjectStatus.Proposal]] = [:]
+        for g in groups {
+            var ideas: [Entry] = []
+            for e in g.entries {
+                switch e {
+                case .action(_, let a):
+                    if a.isMaybe { ideas.append(e) }
+                    else if a.mine == true { yours.append(e) }
+                    else if (a.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty { unowned.append(e) }
+                    else { others.append(e) }
+                case .status(let p, let prop):
+                    if changes[p] == nil { order.append(p) }
+                    changes[p, default: []].append(prop)
+                case .jira: jira.append(e)
+                case .term, .project: break
+                }
+            }
+            if !ideas.isEmpty { maybe.append(Group(id: g.id, title: g.title, date: g.date, entries: ideas)) }
+        }
+        func one(_ k: Section.Kind, _ es: [Entry]) -> Section {
+            Section(kind: k, groups: es.isEmpty ? [] : [Group(id: k.rawValue, title: "", date: nil, entries: es)])
+        }
+        // A project whose status changed comes first: that's the news.
+        let moved = order.filter { p in changes[p]!.contains { $0.action == .status } }
+        let projects = (moved + order.filter { !moved.contains($0) }).map { Entry.project(name: $0, changes: statusFirst(changes[$0]!)) }
+        return [one(.yours, yours), one(.projects, projects), Section(kind: .maybe, groups: maybe),
+                one(.unowned, unowned), one(.others, others), one(.jira, jira)].filter { !$0.groups.isEmpty }
+    }
+
+    private static func statusFirst(_ ps: [ProjectStatus.Proposal]) -> [ProjectStatus.Proposal] {
+        ps.filter { $0.action == .status } + ps.filter { $0.action != .status }
+    }
+
+    /// The number beside Inbox: the user's own actions and the projects with changes. Not the ideas or other people's.
+    static func needYou(_ sections: [Section]) -> Int {
+        sections.filter { $0.kind == .yours || $0.kind == .projects }.reduce(0) { $0 + $1.entries.count }
+    }
+
+    /// "On track → At risk, and 5 more".
+    static func changeLine(_ ps: [ProjectStatus.Proposal]) -> String {
+        guard let first = ps.first else { return "" }
+        return ps.count == 1 ? first.text : "\(first.text), and \(ps.count - 1) more"
     }
 
     static func count(_ groups: [Group]) -> Int { groups.reduce(0) { $0 + $1.entries.count } }

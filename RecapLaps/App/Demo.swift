@@ -86,7 +86,9 @@ enum Demo {
         a.record = MeetingRecord(decisions: ["Cutover Friday night"], openQuestions: ["Who owns the rollback plan?"],
                                  risks: ["Copy test not yet run"], projects: ["ORION"])
         a.actions = [ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi S.", due: "Thursday"),
-                     ActionItem(id: UUID(), text: "Put the cutover on the CAB agenda", done: false, owner: "Pat", due: nil, mine: true)]
+                     ActionItem(id: UUID(), text: "Put the cutover on the CAB agenda", done: false, owner: "Pat", due: nil, mine: true),
+                     ActionItem(id: UUID(), text: "Try the copy on a smaller table first", done: false, kind: "maybe"),
+                     ActionItem(id: UUID(), text: "Ask whether the demo can move a day", done: false, kind: "maybe")]
         var lap = Lap(id: UUID(), number: 1, startedAt: a.startedAt, endedAt: a.startedAt.addingTimeInterval(600),
                       transcript: "We plan to copy the database Friday night and switch Monday.")
         lap.briefData = brief("A plan to copy the database to a new server overnight, then switch the app to it.",
