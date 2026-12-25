@@ -20,9 +20,6 @@ final class GoogleDrive: ObservableObject {
     static let filesURL = "https://www.googleapis.com/drive/v3/files"
     static let uploadURL = "https://www.googleapis.com/upload/drive/v3/files"
     static let folderName = "Jonas"
-    /// The app's earlier names (Laps until 0.9.7, Recap Laps until 0.9.4), newest first. A folder made under one is
-    /// still found and used.
-    static let earlierFolderNames = ["Laps", "Recap Laps"]
     private static let refreshAccount = "google-refresh-token"
     private static let onKey = "driveOn"
     private static let transcriptKey = "driveTranscripts"
@@ -427,11 +424,8 @@ final class GoogleDrive: ObservableObject {
     }
 
     private func findOrMakeFolder(token: String) async throws -> String {
-        // The folder under today's name, else the one made under an earlier name (kept as it is).
-        for name in [Self.folderName] + Self.earlierFolderNames {
-            let q = "name = '\(name)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
-            if let id = try await search(q, token: token) { return id }
-        }
+        let q = "name = '\(Self.folderName)' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+        if let id = try await search(q, token: token) { return id }
         var r = URLRequest(url: URL(string: Self.filesURL + "?fields=id")!)
         r.httpMethod = "POST"
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

@@ -8,7 +8,7 @@ Follows the product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.m
 The product owner is Graham, the repo owner: every go and approval named here is his.
 The app was named Recap Laps until 0.9.4 (renamed 2026-12-23): it was Laps until 0.9.7 (renamed
 2026-12-24) and is Jonas on the Home Screen; the App Store Connect record is "Jonas: Know Where It Stands" (2026-12-24). Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
-(permanent or internal; never shown to users). A Google Drive folder made as "Laps" or "Recap Laps" is still found and used.
+(permanent or internal; never shown to users). The Google Drive folder is "Jonas" (the earlier one was renamed 2026-12-24; from 0.9.9 the old names aren't looked for).
 The repo (grahamdeno/laps) and the standing chats keep their names.
 0.1.0 was a prototype built straight to TestFlight (2026-12-21). Stage 0 discovery and the Fable
 go or no-go are still owed before 1.0.

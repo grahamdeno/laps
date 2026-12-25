@@ -161,12 +161,6 @@ final class ChatChangeTests: XCTestCase {
         XCTAssertNotNil(kept?.note)
     }
 
-    @MainActor
-    func testDriveFoldersFromEarlierNamesAreStillFound() {
-        XCTAssertEqual(GoogleDrive.folderName, "Jonas")
-        XCTAssertEqual(GoogleDrive.earlierFolderNames, ["Laps", "Recap Laps"])
-    }
-
     func testAChangeThatWasMadeBeatsANoFromAnotherDevice() {
         var made = change(["do": "done", "id": "this"])!
         var no = made

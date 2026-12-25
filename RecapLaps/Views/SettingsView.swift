@@ -150,7 +150,7 @@ struct DriveSettings: View {
     var body: some View {
         DetailPage(title: "Your meetings in Claude") {
             Section {
-                Text("Jonas saves each meeting as a Google Doc in a Jonas folder in your Google Drive (or the Laps or Recap Laps folder you already have). It also keeps one Doc per project, a list of everything open now and your people and glossary, and updates them as things change. Discussions and chats about an action are saved too. Then, in the Claude app, turn on the Google Drive connector, and Claude can look up your meetings in any chat, on any device. Nothing starts a chat by itself.")
+                Text("Jonas saves each meeting as a Google Doc in a Jonas folder in your Google Drive. It also keeps one Doc per project, a list of everything open now and your people and glossary, and updates them as things change. Discussions and chats about an action are saved too. Then, in the Claude app, turn on the Google Drive connector, and Claude can look up your meetings in any chat, on any device. Nothing starts a chat by itself.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             }
             if !GoogleDrive.isConfigured {
