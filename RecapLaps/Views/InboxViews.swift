@@ -405,6 +405,10 @@ struct DeskInboxView: View {
                             .buttonStyle(SmallButtonStyle(primary: false))
                             .accessibilityLabel("Not right: \(p.text)")
                     }
+                    if l.isOpenRisk {
+                        MoveRiskMenu(ids: l.all.compactMap(\.itemID), project: name)
+                            .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    }
                 }
                 .padding(.vertical, 6)
                 if l.id != lines.last?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }

@@ -186,4 +186,54 @@ final class KnowHowTests: XCTestCase {
         m.actions = [a]
         XCTAssertTrue(Handoff.all([d], meetings: [m], now: now).isEmpty)
     }
+
+    // MARK: Moving a risk
+
+    func testAMovedRiskGoesWithEverythingAndStaysMoved() {
+        var a = ProjectStatus(name: "ORION", updatedAt: now)
+        let b = ProjectStatus(name: "LYRA", updatedAt: now)
+        a = StatusBook.apply(.init(changes: [.init(action: .add, kind: .risk, text: "The printer vendor may miss the March date", owner: "Ravi Patel", likelihood: 3, impact: 2)], gaps: []),
+                             to: a, meetingID: UUID(), meetingTitle: "Sync", date: now)
+        let risk = a.items[0]
+        let r = StatusBook.move([risk.id], from: a, to: b, at: now)
+        XCTAssertTrue(r.from.items.isEmpty)
+        XCTAssertTrue(r.from.proposals.isEmpty, "nothing left to confirm on the wrong page")
+        XCTAssertEqual(r.to.items.map(\.id), [risk.id])
+        XCTAssertEqual(r.to.items[0].roamOwner, "Ravi Patel")
+        XCTAssertEqual(r.to.items[0].likelihood, 3)
+        XCTAssertEqual(r.to.items[0].sources, risk.sources, "what was said goes along")
+
+        // A later meeting saying it again doesn't put it back; a different risk still lands.
+        let again = StatusBook.apply(.init(changes: [.init(action: .add, kind: .risk, text: "Printer vendor may miss the March date"),
+                                                     .init(action: .add, kind: .risk, text: "The printer vendor may raise the price")], gaps: []),
+                                     to: r.from, meetingID: UUID(), meetingTitle: "Sync 2", date: now.addingTimeInterval(60))
+        XCTAssertEqual(again.items.map(\.text), ["The printer vendor may raise the price"])
+
+        // Moved back, it can be heard here again.
+        let back = StatusBook.move([risk.id], from: r.to, to: r.from, at: now)
+        XCTAssertEqual(back.to.items.map(\.id), [risk.id])
+        XCTAssertTrue(back.to.movedAway.isEmpty)
+
+        // Another device's older copy of the page doesn't bring it back.
+        XCTAssertTrue(ProjectStatus.merge(mine: r.from, theirs: a, base: nil).items.isEmpty)
+    }
+
+    @MainActor func testMovingARiskIsOneUndo() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MeetingStore(directory: dir)
+        let a = StatusBook.apply(.init(changes: [.init(action: .add, kind: .risk, text: "The vendor may be late")], gaps: []),
+                                 to: ProjectStatus(name: "ORION", updatedAt: now), meetingID: UUID(), meetingTitle: "Sync", date: now)
+        store.saveProject(a)
+        store.saveProject(ProjectStatus(name: "LYRA", updatedAt: now))
+        store.moveRisks([a.items[0].id], from: "ORION", to: "LYRA")
+        XCTAssertEqual(store.project(named: "LYRA")?.items.count, 1)
+        XCTAssertEqual(store.project(named: "ORION")?.items.count, 0)
+        XCTAssertEqual(MeetingStore(directory: dir).project(named: "ORION")?.movedAway.map(\.to), ["LYRA"])
+        store.undoPages()
+        XCTAssertEqual(store.project(named: "LYRA")?.items.count, 0)
+        XCTAssertEqual(store.project(named: "ORION")?.items.count, 1)
+        XCTAssertEqual(store.project(named: "ORION")?.movedAway.count, 0)
+    }
 }

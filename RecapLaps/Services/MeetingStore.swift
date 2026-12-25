@@ -1407,6 +1407,20 @@ final class MeetingStore: ObservableObject {
         saveProject(s)
     }
 
+    /// Puts risks on the project they belong to, as one change with one Undo (0.10).
+    func moveRisks(_ ids: [UUID], from: String, to: String) {
+        guard let a = project(named: from), let b = project(named: to), a.id != b.id else { return }
+        let moved = StatusBook.move(Set(ids), from: a, to: b, at: Date())
+        guard moved.from != a else { return }
+        let before = projects
+        recordPages("Moved a risk to \(b.name)", before: before,
+                    after: before.map { $0.id == a.id ? moved.from : $0.id == b.id ? moved.to : $0 })
+        // Where it goes is saved first, so it's never on neither page.
+        saveProject(moved.to)
+        saveProject(moved.from)
+        Platform.announce("Moved to \(b.name)")
+    }
+
     /// Writes the pages as they are now to a file of their own.
     @discardableResult
     private func keepPagesAside(_ name: String) -> URL {
@@ -1484,6 +1498,8 @@ final class MeetingStore: ObservableObject {
         // The user's own words and choices come along (0.9.2, 0.9.3), and a status they set is never replaced.
         target.position += source.position.filter { n in !target.position.contains { $0.id == n.id } }
         target.gapStates += source.gapStates.filter { g in !target.gapStates.contains { $0.key == g.key } }
+        // A risk moved between the two is back on one page; one moved to a third stays moved.
+        target.movedAway = (target.movedAway + source.movedAway).filter { m in !target.items.contains { $0.id == m.id } }
         if source.updatedAt > target.updatedAt, target.levelSetByUser != true {
             target.level = source.level; target.note = source.note; target.updatedAt = source.updatedAt
             if source.levelSetByUser == true { target.levelSetByUser = true; target.levelReason = source.levelReason }

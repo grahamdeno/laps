@@ -93,6 +93,10 @@ extension BriefPrompt {
         if !dropped.isEmpty {
             current += "The reader said these are not needed; never list them as gaps again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }
+        if !project.movedAway.isEmpty {
+            current += "The reader moved these risks to other projects; never add them here again: "
+                + project.movedAway.suffix(15).map(\.text).joined(separator: "; ") + "\n"
+        }
         if project.levelSetByUser == true {
             current += "The reader set the status themselves\(project.levelReason.map { ": \($0)" } ?? ""). Suggest a change only if this meeting clearly calls for one.\n"
         }

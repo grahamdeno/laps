@@ -420,6 +420,8 @@ there instead of only filing it.
    how we work. Given a meeting contradicts a note, then I'm shown both and decide.
 6. **How we work, in Drive.** One document by topic: the rule, who handles it and what happened, in order, so processes can be mapped.
 7. **An Inbox on iPhone**, with the same sections.
+8. **Move a risk.** As a program manager, I want to put a risk on the project it belongs to, so that each project's risks are
+   right. Given I moved it, then its owner, scores and history go along, and a later meeting doesn't put it back.
 
 Next: emails I owe and follow-ups on what others owe; then Jira items. Later: notes started from a decision or a risk; counting who hasn't been
 offered something a note calls for.

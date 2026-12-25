@@ -152,6 +152,16 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     var levelReason: String? = nil
     /// What the user did with each question the report can't answer yet (0.9.3, ASK THESE), by the question's key.
     var gapStates: [GapState] = []
+    /// Risks the user moved to another project's page (0.10), so a later meeting doesn't put them back here.
+    var movedAway: [Moved] = []
+
+    struct Moved: Codable, Identifiable, Equatable {
+        /// The risk's own id, the same on the page it went to.
+        var id: UUID
+        var text: String
+        var to: String
+        var at: Date
+    }
 
     struct GapState: Codable, Identifiable, Equatable {
         enum State: String, Codable { case asked, answered, notNeeded, later, other
@@ -202,7 +212,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name, aliases, level, note, previousLevel, levelChangedAt, items, proposals, gaps
         case lastMeetingID, lastMeetingTitle, lastMeetingDate, updatedAt, meetingIDs, position
-        case levelSetByUser, levelReason, gapStates
+        case levelSetByUser, levelReason, gapStates, movedAway
     }
 
     /// Reads every field that may be missing as its default, and skips any line it can't read (a kind or action a
@@ -227,6 +237,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         levelSetByUser = try? c.decodeIfPresent(Bool.self, forKey: .levelSetByUser)
         levelReason = try? c.decodeIfPresent(String.self, forKey: .levelReason)
         gapStates = (try? c.decodeIfPresent([Lossy<GapState>].self, forKey: .gapStates))?.compactMap(\.value) ?? []
+        movedAway = (try? c.decodeIfPresent([Lossy<Moved>].self, forKey: .movedAway))?.compactMap(\.value) ?? []
     }
 
     /// The position as one block for a Claude call, marked as the reader's own decisions. Empty when there is none.
@@ -333,6 +344,8 @@ enum StatusBook {
             switch c.action {
             case .add:
                 guard !text.isEmpty, let kind = c.kind else { continue }
+                // The user said this risk belongs to another project.
+                if kind == .risk, s.movedAway.contains(where: { sameRisk($0.text, text) }) { continue }
                 // Already there in the same words: count it as heard again instead.
                 if let i = s.items.firstIndex(where: { !$0.closed && ProjectStatus.key($0.text) == ProjectStatus.key(text) }) {
                     guard seen.insert(s.items[i].id).inserted else { continue }
@@ -396,6 +409,37 @@ enum StatusBook {
         }
         s.updatedAt = max(s.updatedAt, date)
         return s
+    }
+
+    /// Nearly the same words: stricter than questions, since a new risk must never be dropped as an old one.
+    static func sameRisk(_ a: String, _ b: String) -> Bool {
+        if ProjectStatus.key(a) == ProjectStatus.key(b) { return true }
+        let x = GapMatch.words(a), y = GapMatch.words(b)
+        return min(x.count, y.count) >= 3 && Double(x.intersection(y).count) / Double(max(x.count, y.count)) >= 0.8
+    }
+
+    /// Risks the user says belong to another project (0.10): everything about them goes along, their waiting changes here
+    /// are settled, and the page they leave remembers it. Joined to the same risk when the other page already has it.
+    static func move(_ ids: Set<UUID>, from: ProjectStatus, to: ProjectStatus, at now: Date) -> (from: ProjectStatus, to: ProjectStatus) {
+        var a = from, b = to
+        for it in from.items where it.kind == .risk && ids.contains(it.id) {
+            if let i = b.items.firstIndex(where: { $0.kind == .risk && !$0.closed && ProjectStatus.key($0.text) == ProjectStatus.key(it.text) }) {
+                b.items[i].sources += it.sources.filter { !b.items[i].sources.contains($0) }
+                b.items[i].confirmed = true
+            } else {
+                var moved = it
+                moved.confirmed = true
+                moved.previousText = nil
+                b.items.append(moved)
+            }
+            b.movedAway.removeAll { $0.id == it.id || sameRisk($0.text, it.text) }
+            a.items.removeAll { $0.id == it.id }
+            a.proposals.removeAll { $0.itemID == it.id }
+            a.movedAway.removeAll { $0.id == it.id }
+            a.movedAway.append(.init(id: it.id, text: it.text, to: to.name, at: now))
+        }
+        a.movedAway = Array(a.movedAway.suffix(100))
+        return (a, b)
     }
 
     /// A meeting deleted for good: its words leave every page (the quote heard, its title and any change still

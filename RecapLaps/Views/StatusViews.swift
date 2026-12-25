@@ -390,6 +390,10 @@ struct StatusConfirmView: View {
                 }
                 .buttonStyle(.plain)
             }
+            if l.isOpenRisk {
+                MoveRiskMenu(ids: l.all.compactMap(\.itemID), project: name)
+                    .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+            }
         }
         .glassCard()
     }

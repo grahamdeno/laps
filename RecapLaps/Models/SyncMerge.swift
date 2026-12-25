@@ -152,6 +152,12 @@ extension ProjectStatus {
                                       both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: m.addedAt >= t.addedAt) { $0 } })
         out.gapStates = SyncMerge.list(mine.gapStates, theirs.gapStates, base?.gapStates, preferMine: preferMine, key: { $0.key },
                                        both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: m.at >= t.at) { $0 } })
+        out.movedAway = SyncMerge.list(mine.movedAway, theirs.movedAway, base?.movedAway, preferMine: preferMine, key: { $0.id },
+                                       both: { m, t, _ in m.at >= t.at ? m : t })
+        // A risk moved off this page on either device is off it (0.10).
+        let left = Set(out.movedAway.map(\.id))
+        out.items.removeAll { left.contains($0.id) }
+        out.proposals.removeAll { p in p.itemID.map(left.contains) ?? false }
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out
     }
@@ -182,6 +188,7 @@ extension ProjectStatus {
                 if g.at > s.gapStates[i].at { s.gapStates[i] = g }
             } else { s.gapStates.append(g) }
         }
+        s.movedAway += d.movedAway.filter { m in !s.movedAway.contains { $0.id == m.id } && !s.items.contains { $0.id == m.id } }
         s.meetingIDs += d.meetingIDs.filter { !s.meetingIDs.contains($0) }
         s.updatedAt = max(updatedAt, d.updatedAt)
         return s
