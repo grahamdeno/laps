@@ -7,7 +7,7 @@ Hold Lap (or tap Re-brief) for one brief over the last N laps. For non-sensitive
 Follows the product playbook, version 1.5.0 (grahamdeno/playbook). Read `rules.md` there before any work.
 The product owner is Graham, the repo owner: every go and approval named here is his.
 The app was named Recap Laps until 0.9.4 (renamed 2026-12-23): it was Laps until 0.9.7 (renamed
-2026-12-24) and is Jonas on the Home Screen; the App Store name "Jonas: Know Where It Stands" is not set yet. Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
+2026-12-24) and is Jonas on the Home Screen; the App Store Connect record is "Jonas: Know Where It Stands" (2026-12-24). Bundle IDs, the iCloud container, target and folder names keep `recaplaps` / `RecapLaps`
 (permanent or internal; never shown to users). A Google Drive folder made as "Laps" or "Recap Laps" is still found and used.
 The repo (grahamdeno/laps) and the standing chats keep their names.
 0.1.0 was a prototype built straight to TestFlight (2026-12-21). Stage 0 discovery and the Fable
@@ -36,7 +36,7 @@ Nothing deploys anything. Merging to `main` uploads nothing.
 
 ## App Store
 
-- App Store Connect record: **Laps: Know Where It Stands** (renamed from Recap Laps 2026-12-23), Apple ID 6850355972, SKU `recaplaps-ios`, bundle ID `com.grahamdeno.recaplaps` (created by Grok 2026-12-21). Internal TestFlight group: the product owner. macOS platform added and iCloud container `iCloud.com.grahamdeno.recaplaps` created by Grok (2026-12-21).
+- App Store Connect record: **Jonas: Know Where It Stands**, subtitle "Meeting notes that remember" (renamed by Grok 2026-12-24; Laps, and Recap Laps before that), Apple ID 6850355972, SKU `recaplaps-ios`, bundle ID `com.grahamdeno.recaplaps` (created by Grok 2026-12-21). Internal TestFlight group: the product owner. macOS platform added and iCloud container `iCloud.com.grahamdeno.recaplaps` created by Grok (2026-12-21).
 - TestFlight secrets (set by Grok): `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8`, `APPLE_TEAM_ID`.
 
 ## Standing chats (only these)
