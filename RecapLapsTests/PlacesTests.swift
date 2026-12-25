@@ -132,7 +132,8 @@ final class PlacesTests: XCTestCase {
     // MARK: The settling
 
     func testSettlingGoesOneProjectAtATimeWithTheStatusApart() {
-        let orion = page([add(.decision, "Two hours of downtime is fine")], on: day(12, 28))
+        var orion = page([add(.decision, "Two hours of downtime is fine")], on: day(12, 28))
+        orion.proposals.removeAll { $0.action == .status }
         var vega = ProjectStatus(name: "Vega", updatedAt: day(12, 1))
         vega.level = .onTrack
         let meetingID = UUID()

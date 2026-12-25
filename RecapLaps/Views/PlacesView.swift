@@ -185,8 +185,8 @@ struct PlacesView: View {
             Group {
                 key("0") { open(.jira, in: .projects) }
                 key("f") { select(Self.find) }
-                key("r", [.command, .shift], record)
-                key(",", settings)
+                key("r", [.command, .shift]) { record() }
+                key(",") { settings() }
             }
         }
     }
