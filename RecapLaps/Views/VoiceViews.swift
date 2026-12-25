@@ -71,7 +71,7 @@ struct VoiceStatus: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if voice.phase != .idle {
-                JonasWave(mood: mood, loudness: { voice.loudness }).frame(height: 96)
+                JonasWave(mood: mood, loudness: { voice.loudness }).frame(height: 140)
             }
             switch voice.phase {
             case .idle:

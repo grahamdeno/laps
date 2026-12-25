@@ -33,5 +33,6 @@ Every target at least 44 points.
 
 ## The wave (0.9.7)
 
-`JonasWave` draws the icon's wave with `Theme.waveEdge`, `waveRose`, `waveMauve` and `wavePoint`. Use it only where the
+`JonasWave` draws the icon's three ribbons with `Theme.waveEdge`, `waveRose` and `wavePoint`; `JonasWave.metal` shades them,
+with a soft glow in dark mode only. Give it a height of 140 or more: it's 1.6 times as wide as it's tall. Use it only where the
 user talks with Jonas and on the empty Ask screen. Decoration only: words beside it say the same.

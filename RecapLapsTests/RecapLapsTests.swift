@@ -1737,14 +1737,63 @@ final class RankingTests: XCTestCase {
         XCTAssertEqual(s.order, ids, "a pick can be taken back")
     }
 
-    // Story 3: quadrants by the middle rank, in the approved layout.
-    func testQuadrants() {
-        XCTAssertEqual(PickQuadrant.of(payoffRank: 1, effortRank: 1, count: 8), .implement)
-        XCTAssertEqual(PickQuadrant.of(payoffRank: 8, effortRank: 1, count: 8), .possible)
-        XCTAssertEqual(PickQuadrant.of(payoffRank: 1, effortRank: 8, count: 8), .challenge)
-        XCTAssertEqual(PickQuadrant.of(payoffRank: 8, effortRank: 8, count: 8), .kill)
-        XCTAssertEqual(PickQuadrant.of(payoffRank: 4, effortRank: 5, count: 8), .challenge)
-        XCTAssertEqual(PickQuadrant.of(payoffRank: 3, effortRank: 3, count: 5), .implement, "odd count: the middle goes to the top half")
+    /// Payoff ids[0] first; `effort` says in what order the same ids go, least effort first.
+    private func chart(effort: [Int]) -> (ids: [UUID], places: PickPlaces) {
+        let ids = effort.map { _ in UUID() }
+        return (ids, PickPlaces(payoff: ids, effort: effort.map { ids[$0] }))
+    }
+
+    // 0.9.9: half by payoff, then each half by effort. The two biggest payoffs are also the most effort here.
+    func testTheChartSplitsByPayoffThenByEffort() {
+        let (ids, places) = chart(effort: [2, 3, 0, 1])
+        XCTAssertEqual(ids.map { places[$0]?.quadrant }, [.implement, .challenge, .possible, .kill])
+        // The first one is done: the rest are split again and move up.
+        let rest = Array(ids.dropFirst())
+        let after = PickPlaces(payoff: rest, effort: [ids[2], ids[3], ids[1]])
+        XCTAssertEqual(rest.map { after[$0]?.quadrant }, [.challenge, .implement, .possible])
+        XCTAssertEqual(PickQuadrant.kill.words, "Kill/Keep")
+    }
+
+    func testSomethingIsAlwaysInImplementAndEveryDotHasItsOwnSpot() {
+        for n in 1...25 {
+            for effort in [Array(0..<n), Array((0..<n).reversed()), (0..<n).sorted { ($0 * 7) % 11 < ($1 * 7) % 11 }] {
+                let (ids, places) = chart(effort: effort)
+                let all = ids.compactMap { places[$0] }
+                XCTAssertEqual(all.count, n)
+                XCTAssertTrue(all.contains { $0.quadrant == .implement }, "\(n)")
+                if n >= 4 { XCTAssertEqual(Set(all.map(\.quadrant)).count, 4, "\(n)") }
+                XCTAssertEqual(all.filter { $0.x > 0.5 }.count, (n + 1) / 2)
+                XCTAssertEqual(Set(all.map { "\($0.x) \($0.y)" }).count, n)
+                for p in all {
+                    XCTAssertEqual(p.x > 0.5, p.quadrant == .implement || p.quadrant == .challenge)
+                    XCTAssertEqual(p.y < 0.5, p.quadrant == .implement || p.quadrant == .possible)
+                }
+            }
+        }
+    }
+
+    func testADroppedDotLandsInTheQuadrantItWasDroppedIn() {
+        let (ids, places) = chart(effort: [2, 3, 0, 1, 7, 4, 6, 5])
+        let spots: [(Double, Double, PickQuadrant)] = [(0.8, 0.2, .implement), (0.2, 0.2, .possible), (0.8, 0.8, .challenge), (0.2, 0.8, .kill)]
+        for id in ids {
+            for (x, y, q) in spots {
+                let new = places.dropping(id, x: x, y: y)
+                XCTAssertEqual(new[id]?.quadrant, q)
+                XCTAssertEqual(Set(new.payoff), Set(ids)); XCTAssertEqual(Set(new.effort), Set(ids))
+            }
+            // Put down where it was, nothing changes.
+            let at = places[id]!
+            XCTAssertEqual(places.dropping(id, x: at.x, y: at.y), places)
+        }
+        XCTAssertEqual(places.steppingPayoff(ids[0], by: -1), places, "already the most")
+        XCTAssertEqual(places.steppingEffort(ids[2], by: -1), places, "already the least")
+        XCTAssertEqual(places.steppingEffort(ids[2], by: 1)[ids[2]]?.effort, 1)
+    }
+
+    // 0.9.9: while the order is the app's, the list starts with what's in Implement.
+    func testTheAppsListStartsWithImplement() {
+        let (ids, places) = chart(effort: [2, 3, 0, 1])
+        XCTAssertEqual(ActionRank.autoList(payoff: places.payoff, effort: places.effort).first, ids[0])
     }
 
     func testMoveClampsAndKeepsEveryone() {

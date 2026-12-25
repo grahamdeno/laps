@@ -360,6 +360,11 @@ Out of scope: always listening, talking during a meeting, confirming a change by
 
 Open: whether Maybe ideas should fold away too. The product owner is trying them for a week (decide 2026-12-31).
 
+12. **The wave matches the icon (approved 2026-12-25).** As a program manager, I want the moving wave to look like Jonas's icon,
+    so that the app feels like one thing. Given Ask is empty or I'm talking with Jonas, then the wave has the icon's three
+    see-through ribbons, points and threads, rises and ripples with the voice, and lights its points from left to right while
+    thinking. It holds still with Reduce Motion, and at its loudest nothing is cut off.
+
 ## 0.9.9: Claude knows what the app knows (approved 2026-12-24)
 
 As a program manager who uses Claude for work that follows from my meetings, I want my Drive to hold what's true now, so
@@ -386,6 +391,15 @@ that Claude doesn't work from what a meeting said weeks ago.
    meetings behind it. Lines with different dates, numbers or a "not" are never joined. There is no limit on suggestions.
 8. **Small fixes.** The Undo bar on iPad and Mac is a small one at the bottom right, clear of the sidebar. A status change
    gives its reason as "Why", not as a quote. No full stop before "and 4 more".
+
+9. **Something is always in Implement (approved 2026-12-25).** As a program manager, I want the most valuable thing I could
+   do now to be in Implement, so that the chart tells me what's next. Requirement: the open actions split in half by payoff,
+   then each half splits in half by effort; with an odd number, the extra goes to the bigger payoff or the lesser effort. Given one open action,
+   then it's in Implement; given four or more, then every quadrant has something. Given I finish one, then the rest are
+   split again and move up. The lines stay in the middle and no two share a spot. While the order is the app's, the list
+   starts with what's in Implement; an order I set stays mine.
+10. **Kill/Keep.** Requirement: the small payoff, big effort quadrant is named Kill/Keep. Either it no longer needs doing, or
+   it's kept for later and moves up as other actions are finished. The app never decides which.
 
 Known limit: if the only project left is removed, its document isn't marked.
 

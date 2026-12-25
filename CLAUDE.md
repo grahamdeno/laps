@@ -203,9 +203,10 @@ Merging anything else to `main` uploads and deploys nothing.
   user's order wins once they drag, move (menu, VoiceOver) or run This or that (two at a time; About the same asks
   again, Skip keeps the order; Take back undoes a pick); new items are placed among theirs (`ranking.json`, synced;
   the newer file wins on a folder switch). Mine ranks the user's items within the same order. Top 3 today with a
-  reason line (words, never a score). PICK chart: Possible top-left, Implement top-right, Kill bottom-left,
-  Challenge bottom-right; payoff rank left to right, effort rank top to bottom; Rank payoff and Rank effort run
-  This or that on one axis; dots drag; Kill only suggests Move to Maybe. iPad and Mac: list and chart side by
+  reason line (words, never a score). PICK chart: Possible top-left, Implement top-right, Kill/Keep bottom-left,
+  Challenge bottom-right. From 0.9.9 (approved 2026-12-25) actions split in half by payoff, then each half in half by effort
+  (`PickPlaces`), so Implement is never empty; the app's own list starts with Implement, worked out for the items shown. Rank payoff and Rank effort run
+  This or that on one axis; dots drag; Kill/Keep only suggests Move to Maybe. iPad and Mac: list and chart side by
   side, This or that beside the chart, labelled dots, hover text, arrow-key picks. Every change can be undone.
 - **Discussions (0.8.5):** Ask is a thread (`Models/Discussion.swift`, `Views/DiscussionViews.swift`).
   Each follow-up sends the last 10 turns in full and the earlier questions in a line, with records chosen for the
@@ -340,7 +341,10 @@ Merging anything else to `main` uploads and deploys nothing.
   conversation: facts about the user's work come only from lookups; beyond them it may think, advise and disagree, saying
   which is which. No stored data changed. The icon's wave (`Views/JonasWave.swift`, drawn live, colorsets `SmokeWave*`)
   rises with the user's voice and Jonas's words while talking, and rests on the empty Ask screen; still with Reduce
-  Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow".
+  Motion, hidden from VoiceOver, never on the meeting screen. It is the one exception to "flat, no glow". Redrawn 2026-12-25 to
+  match the icon: `WaveShape` works out the curves and points once a frame, `JonasWave.metal` shades the ribbons. The builds
+  install Apple's Metal compiler, which Xcode 26 and later keep apart. Time only adds up in `WaveMotion`; never multiply it
+  by a speed, or the ripples jump.
 - **Easier to read (0.9.8, approved 2026-12-24):** the desk uses Apple's own sidebar; with it hidden the bar
   carries Show sidebar (iPad), the section menu ("Inbox 4") and Record. Record shows once, as `record.circle`, never the talk microphone.
   Weekly reports keep "Done this week" (closed milestones and asks, risks gone) apart from "Decided this week". At risk and
