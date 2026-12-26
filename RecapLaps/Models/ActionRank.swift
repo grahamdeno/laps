@@ -354,11 +354,13 @@ enum ActionRank {
         let ownerFirst = owner?.split(separator: " ").first.map { $0.lowercased() } ?? ""
         let words = text.split(whereSeparator: { !$0.isLetter && $0 != "'" }).map(String.init)
         let lower = words.map { $0.lowercased() }
+        // "Share the dates with Priya" goes to Priya; any other "with" is working together (0.20).
+        let before = goesTo.union(lower.first == "share" ? ["to", "for", "with"] : ["to", "for"])
         for p in people {
             let first = p.split(separator: " ").first.map(String.init) ?? p
             let f = first.lowercased()
             if first.count > 2, f != mine, f != ownerFirst,
-               lower.indices.contains(where: { $0 > 0 && lower[$0] == f && goesTo.union(["to", "for"]).contains(lower[$0 - 1]) }) { return first }
+               lower.indices.contains(where: { $0 > 0 && lower[$0] == f && before.contains(lower[$0 - 1]) }) { return first }
         }
         for (k, w) in words.enumerated() where k > 0 && goesTo.contains(lower[k - 1]) {
             let l = w.lowercased()

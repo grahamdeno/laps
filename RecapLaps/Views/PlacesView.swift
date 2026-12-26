@@ -298,7 +298,7 @@ struct PlacesView: View {
     @ViewBuilder private func root(_ p: Place) -> some View {
         switch p {
         case .today:
-            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) },
+            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) }, push: push,
                           extra: AnyView(TodayMore(hasKey: hasKey, push: push, settings: settings)))
         case .work: WorkPlace(wide: !phone, push: push)
         case .projects: ProjectsPlace(wide: !phone, push: push)
@@ -336,7 +336,12 @@ struct PlacesView: View {
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
         case "checks": open(.checks)
         case "learned": open(.learned)
-        case "drums": settings()
+        case "drums", "followset": settings()
+        case "quiet": open(.quiet)
+        case "slides": open(.make(.slides, "ORION"), in: .projects)
+        case "onepage": open(.make(.page, "ORION"), in: .projects)
+        case "story": open(.make(.story, "ORION"), in: .projects)
+        case "practice": open(.make(.practice, "ORION"), in: .projects)
         case "risks", "risktalk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         default: selection = "today"
         }
@@ -379,6 +384,8 @@ private struct PlaceRoutes: ViewModifier {
         case .changeRisks(let scope): DiscussionView(scope: DiscussionScope(raw: scope), risks: true)
         case .checks: ChecksPage(push: push)
         case .learned: LearnedView(wide: !phone)
+        case .quiet: QuietPage(wide: !phone, push: push)
+        case .make(let k, let p): MakePage(kind: k, project: p, wide: !phone)
         case .discussions:
             if phone { DiscussionListView { d in push(d.map { DeskRoute.discussion($0.id) } ?? DeskRoute.newDiscussion("", "all")) } } else { DeskDiscussionsView() }
         case .inbox:
@@ -414,6 +421,7 @@ private struct TodayMore: View {
     let hasKey: Bool
     let push: (DeskRoute) -> Void
     let settings: () -> Void
+    @ObservedObject private var follow = FollowUps.shared
     @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
@@ -439,6 +447,9 @@ private struct TodayMore: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Goes through them one project at a time")
+            }
+            if !follow.items.isEmpty {
+                Button { push(.quiet) } label: { PlaceRow(title: "Gone quiet", detail: "What nobody has mentioned for a while", symbol: "moon.zzz", count: follow.items.count) }.buttonStyle(.plain)
             }
             if rest > 0 {
                 Button { push(.inbox) } label: { PlaceRow(title: "To check when you have time", detail: "Ideas, other people's actions and dates", symbol: "tray.and.arrow.down", count: rest) }.buttonStyle(.plain)
