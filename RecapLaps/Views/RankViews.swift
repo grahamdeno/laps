@@ -445,16 +445,16 @@ struct PickPanel: View {
             if ranked.payoff.isEmpty {
                 Text("No open actions to place.").foregroundStyle(Theme.inkSecondary)
             } else {
-                PickChart(ranked: ranked, selection: $selection, labels: wide, place: place)
-                    .frame(maxWidth: wide ? 640 : .infinity)
-                    .aspectRatio(1, contentMode: .fit)
-                HStack {
-                    Text("↓ more effort")
-                    Spacer()
-                    Text("more payoff →")
+                // The names sit outside the square, so no number covers them.
+                VStack(spacing: 8) {
+                    corners(.possible, .implement)
+                    PickChart(ranked: ranked, selection: $selection, place: place).aspectRatio(1, contentMode: .fit)
+                    corners(.kill, .challenge)
                 }
-                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                .accessibilityHidden(true)
+                .frame(maxWidth: wide ? 640 : .infinity)
+                if selection.map({ ranked.payoff.contains($0) }) != true {
+                    Text("Tap a number to read it. Drag one to move it.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                }
                 if let id = selection, let row = ranked.rows[id], ranked.payoff.contains(id) { selected(row) }
                 HStack(spacing: 10) {
                     Button { rank(.payoff) } label: { Text("Rank payoff").frame(maxWidth: .infinity) }
@@ -468,6 +468,20 @@ struct PickPanel: View {
                 legend
             }
         }
+    }
+
+    private func corners(_ left: PickQuadrant, _ right: PickQuadrant) -> some View {
+        HStack(alignment: .top) {
+            ForEach([left, right], id: \.self) { q in
+                VStack(alignment: q == left ? .leading : .trailing, spacing: 1) {
+                    Text(q.words.uppercased()).font(Theme.label()).foregroundStyle(Theme.ink)
+                    Text(q.detail).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(q == left ? .leading : .trailing)
+                .frame(maxWidth: .infinity, alignment: q == left ? .leading : .trailing)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private func selected(_ row: RankedActions.Row) -> some View {
@@ -561,11 +575,10 @@ struct PickPanel: View {
 }
 
 /// The chart itself. Each dot is at its payoff place (left to right) and its effort place among its half (top to bottom),
-/// so no two share a spot (`PickPlaces`). Tap to select, drag to move, hover on Mac for the words, and VoiceOver actions for every move.
+/// so no two share a spot (`PickPlaces`). Numbers only (2026-12-25): the words covered each other. Tap to select, drag to move, hover on Mac for the words, and VoiceOver actions for every move.
 struct PickChart: View {
     let ranked: RankedActions
     @Binding var selection: UUID?
-    let labels: Bool
     let place: (UUID, PickPlaces) -> Void
     @State private var dragging: UUID?
     @State private var dragOffset: CGSize = .zero
@@ -579,10 +592,6 @@ struct PickChart: View {
                 RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5)
                 Rectangle().fill(Theme.line.opacity(0.5)).frame(width: 0.5, height: side).offset(x: side / 2)
                 Rectangle().fill(Theme.line.opacity(0.5)).frame(width: side, height: 0.5).offset(y: side / 2)
-                quadrantLabel(.possible, x: 0, y: 0, side: side, bottom: false)
-                quadrantLabel(.implement, x: side / 2, y: 0, side: side, bottom: false)
-                quadrantLabel(.kill, x: 0, y: side / 2, side: side, bottom: true)
-                quadrantLabel(.challenge, x: side / 2, y: side / 2, side: side, bottom: true)
                 ForEach(ranked.payoff, id: \.self) { id in
                     dot(id, n: n, side: side)
                 }
@@ -592,19 +601,6 @@ struct PickChart: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("PICK chart")
-    }
-
-    private func quadrantLabel(_ q: PickQuadrant, x: CGFloat, y: CGFloat, side: CGFloat, bottom: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            if bottom { Spacer(minLength: 0) }
-            Text(q.words.uppercased()).font(Theme.label()).foregroundStyle(Theme.inkSecondary)
-            Text(q.detail).font(Theme.caption2).foregroundStyle(Theme.inkFaint)
-            if !bottom { Spacer(minLength: 0) }
-        }
-        .padding(10)
-        .frame(width: side / 2, height: side / 2, alignment: .leading)
-        .offset(x: x, y: y)
-        .accessibilityHidden(true)
     }
 
     private static let pad: CGFloat = 26
@@ -618,30 +614,17 @@ struct PickChart: View {
         let c = center(id, side: side)
         let q = ranked.quadrant(id)
         let isSel = selection == id
-        let size: CGFloat = labels ? 34 : 30
+        // Smaller when there are many, so fewer touch.
+        let size: CGFloat = isSel ? 36 : n > 24 ? 26 : 32
         let text = ranked.rows[id]?.item.text ?? ""
         let off = dragging == id ? dragOffset : .zero
         let traits: AccessibilityTraits = isSel ? [.isButton, .isSelected] : [.isButton]
-        if labels {
-            // On iPad and Mac the words run away from the nearer edge: left for the right half (Fable #6).
-            let onLeft = q == .implement || q == .challenge
-            // On the chart's ground, so an axis line never runs through the words and reads as a strike-through.
-            Text(text).font(Theme.caption2).foregroundStyle(isSel ? Theme.ink : Theme.inkSecondary)
-                .lineLimit(1)
-                .padding(.horizontal, 4)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.surface))
-                .frame(width: 150, alignment: onLeft ? .trailing : .leading)
-                .position(x: onLeft ? c.x - 22 - 4 - 75 : c.x + 22 + 4 + 75, y: c.y)
-                .offset(off)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
         // Gestures and VoiceOver sit on the 44 pt dot itself, before it's placed (Fable #22).
         ZStack {
             Circle().fill(q == .implement ? Theme.accent : Theme.surfaceRaised)
-            Circle().strokeBorder(isSel ? Theme.accentText : Theme.line, lineWidth: isSel ? 2 : 1)
+            Circle().strokeBorder(isSel ? Theme.accentText : Theme.line, lineWidth: isSel ? 3 : 1)
             Text("\(ranked.listRank(id))")
-                .font(Theme.caption.weight(.bold))
+                .font((n > 24 && !isSel ? Theme.caption2 : Theme.caption).weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(q == .implement ? Theme.onAccent : Theme.ink)
         }
         .frame(width: size, height: size)

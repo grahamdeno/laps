@@ -209,7 +209,7 @@ Merging anything else to `main` uploads and deploys nothing.
   Challenge bottom-right. From 0.9.9 (approved 2026-12-25) actions split in half by payoff, then each half in half by effort
   (`PickPlaces`), so Implement is never empty; the app's own list starts with Implement, worked out for the items shown. Rank payoff and Rank effort run
   This or that on one axis; dots drag; Kill/Keep only suggests Move to Maybe. iPad and Mac: list and chart side by
-  side, This or that beside the chart, labelled dots, hover text, arrow-key picks. Every change can be undone.
+  side, This or that beside the chart, numbered dots (no words on the chart, 2026-12-25), hover text, arrow-key picks. Every change can be undone.
 - **Discussions (0.8.5):** Ask is a thread (`Models/Discussion.swift`, `Views/DiscussionViews.swift`).
   Each follow-up sends the last 10 turns in full and the earlier questions in a line, with records chosen for the
   thread's last questions; Claude adds up to 3 FOLLOW-UPS (one tap) and at most one ACTION, which "Add to my
