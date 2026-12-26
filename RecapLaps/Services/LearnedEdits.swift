@@ -48,6 +48,7 @@ extension MeetingStore {
     /// Suggestions the user kept, and ones they turned down.
     func judged(kept: Int = 0, not: Int = 0) {
         guard kept + not > 0 else { return }
+        if kept > 0 { TubeDrums.play(.right) }
         changeLearned { $0.count(kept: kept, not: not, device: Self.deviceName) }
     }
 
@@ -80,6 +81,7 @@ extension MeetingStore {
         UndoCenter.shared.together("Made it a rule") {
             guard saveNote(StandingNote(text: r.rule, scope: project == nil ? .everything : .project, about: project)) else { return }
             settle("rule:" + r.key, label: "Made it a rule")
+            TubeDrums.play(.right)
         }
     }
 
@@ -110,7 +112,10 @@ extension MeetingStore {
     }
 
     /// Only counts toward today's three; Undo on the page itself brings the question back.
-    private func countCheck(_ key: String) { changeLearned { $0.settle(key) } }
+    private func countCheck(_ key: String) {
+        TubeDrums.play(.right)
+        changeLearned { $0.settle(key) }
+    }
 
     private func settle(_ key: String, until: Date? = nil, label: String) {
         let was = learned.settled.first { $0.key == key }

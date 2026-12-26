@@ -87,6 +87,7 @@ struct SettingsView: View {
                     NavigationLink { LookSettings() } label: {
                         value("Appearance", appearance == "system" ? "Match \(Platform.deviceWord)" : appearance.capitalized)
                     }
+                    NavigationLink { DrumSettings() } label: { value("Drums", DrumSettings.line) }
                     NavigationLink { PrivacyNote() } label: { Text("What leaves this \(Platform.deviceWord)") }
                 } footer: {
                     Text("Jonas \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
@@ -443,6 +444,37 @@ struct LookSettings: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
+            }
+        }
+    }
+}
+
+/// Sound and feel, each on its own, and every drum to try (0.19).
+struct DrumSettings: View {
+    @State private var sound = TubeDrums.soundOn
+    @State private var feel = TubeDrums.feelOn
+
+    static var line: String {
+        let s = TubeDrums.soundOn, f = TubeDrums.feelOn && TubeDrums.canFeel
+        return s && f ? "Sound and feel" : s ? "Sound" : f ? "Feel" : "Off"
+    }
+
+    var body: some View {
+        DetailPage(title: "Drums") {
+            Section {
+                Toggle("Sound", isOn: $sound).onChange(of: sound) { _, v in TubeDrums.soundOn = v }
+                if TubeDrums.canFeel { Toggle("Feel", isOn: $feel).onChange(of: feel) { _, v in TubeDrums.feelOn = v } }
+            } footer: {
+                Text("Silent mode turns the sound off. While a meeting records there is never a sound, so drums don't get into your transcript. With sound on, recording starts just after the drums, under a second later.")
+            }
+            Section("Try them") {
+                ForEach(Drum.allCases.filter { $0.file != nil || TubeDrums.canFeel }) { d in
+                    Button { TubeDrums.strike(d) } label: {
+                        LabeledContent(d.title) { Text(d.file == nil ? "Felt only" : "").foregroundStyle(Theme.inkSecondary) }.contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).frame(minHeight: 32)
+                    .accessibilityHint("Plays it")
+                }
             }
         }
     }

@@ -55,6 +55,7 @@ final class UndoCenter: ObservableObject {
     func undo(_ id: UUID) {
         guard let i = recent.firstIndex(where: { $0.id == id }) else { return }
         let e = recent.remove(at: i)
+        TubeDrums.play(.undo)
         if showing?.id == id { showing = nil }
         e.undo()
         e.after?()
