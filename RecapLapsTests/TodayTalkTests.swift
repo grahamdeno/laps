@@ -82,6 +82,7 @@ final class TodayTalkTests: XCTestCase {
         XCTAssertTrue(log.left(now).contains(id))
         XCTAssertTrue(log.left(until).contains(id))
         XCTAssertFalse(log.left(until.addingTimeInterval(86_400)).contains(id))
+        XCTAssertEqual(log.words, "1 for another day")
         if let line = log.lines.last { log.undo(line) } else { XCTFail("no line") }
         XCTAssertFalse(log.left(now).contains(id), "Undo brings it back")
     }
