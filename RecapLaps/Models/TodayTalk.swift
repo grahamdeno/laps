@@ -265,6 +265,12 @@ final class TodayLog: ObservableObject {
 
     func keepGoing() { inRound = 0 }
 
+    /// "2 done, 3 for another day": what the folded line says.
+    var words: String {
+        let aside = lines.filter { $0.leftID != nil || $0.text.hasPrefix("Moved to") }.count, done = lines.count - aside
+        return [done > 0 ? "\(done) done" : nil, aside > 0 ? "\(aside) for another day" : nil].compactMap { $0 }.joined(separator: ", ")
+    }
+
     private func remove(_ id: UUID) {
         guard lines.contains(where: { $0.id == id }) else { return }
         lines.removeAll { $0.id == id }
