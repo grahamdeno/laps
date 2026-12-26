@@ -936,7 +936,7 @@ enum Summarizer {
     @MainActor
     static func knownProjects(_ store: MeetingStore, except id: UUID) -> [String] {
         var counts: [String: (name: String, n: Int)] = [:]
-        for p in store.projects { counts[MeetingLibrary.key(p.name)] = (p.name, 1000) }
+        for p in store.projects where !store.knowHow.isTeam(p) { counts[MeetingLibrary.key(p.name)] = (p.name, 1000) }
         for m in store.keptMeetings where m.id != id {
             for name in m.record?.projects ?? [] {
                 let k = MeetingLibrary.key(name)
@@ -972,7 +972,7 @@ enum Summarizer {
         let answers = store.answers(on: Set(pages.map(ProjectStatus.key))).prefix(10)
         let notes = own + answers.map { a in StandingNote(text: "\(a.gap.text) \(a.gap.answer ?? "")", scope: .project, about: a.project) }
         let org = store.knowHow.orgText
-        let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
+        let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule + KnowHow.teamRule) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
         guard let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
                                                 knownProjects: Self.knownProjects(store, except: meetingID),
                                                 chosenProject: meeting.project,

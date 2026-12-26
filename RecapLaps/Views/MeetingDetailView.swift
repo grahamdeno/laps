@@ -138,23 +138,42 @@ struct MeetingDetailView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Renames the meeting.")
             let projects = MeetingLibrary.projects(of: m)
-            if !projects.isEmpty {
-                // Wraps onto more lines; a single row squeezed long names into one letter per line (0.8.2).
-                FlowLayout(spacing: 6) {
-                    ForEach(projects, id: \.self) { p in
-                        Text(p).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
-                            .lineLimit(1)
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Capsule().fill(Theme.line.opacity(0.16)))
+            if !projects.isEmpty || (m.summary != nil && !store.products.isEmpty) {
+                // The AI works out the projects from what was said; the user can change them here (0.13).
+                Menu {
+                    Section("This meeting is about") {
+                        ForEach(store.products) { p in
+                            let on = projects.contains { p.matches($0) }
+                            Button { store.linkMeeting(m.id, to: p.name, !on) } label: {
+                                if on { Label(p.name, systemImage: "checkmark") } else { Text(p.name) }
+                            }
+                            .disabled(!on && projects.count >= 3)
+                        }
                     }
+                } label: {
+                    // Wraps onto more lines; a single row squeezed long names into one letter per line (0.8.2).
+                    FlowLayout(spacing: 6) {
+                        ForEach(projects.isEmpty ? ["Choose its projects"] : projects, id: \.self) { p in chip(p) }
+                        Image(systemName: "pencil").font(Theme.caption).foregroundStyle(Theme.accentText).padding(.vertical, 6)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .padding(.top, 4)
+                .buttonStyle(.plain)
+                .disabled(store.products.isEmpty || m.summary == nil || m.isDeleted)
+                .accessibilityLabel(projects.isEmpty ? "Choose its projects" : "Projects: \(projects.joined(separator: ", ")). Change")
             }
             if m.isDeleted {
                 Text("In Recently Deleted. Removed for good 30 days after deleting.")
                     .font(Theme.caption).foregroundStyle(Theme.warning)
             }
         }
+    }
+
+    private func chip(_ p: String) -> some View {
+        Text(p).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
+            .lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 4)
+            .background(Capsule().fill(Theme.line.opacity(0.16)))
     }
 
     @ViewBuilder

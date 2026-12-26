@@ -159,6 +159,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
 
     /// The functional area each question belongs to, by the question's key (0.10), so it's clear who to ask.
     var gapAreas: [String: String] = [:]
+    /// What waits on what (0.13, ProductWork.swift): suggested by a meeting, or said by the user.
+    var needs: [Need] = []
 
     struct Moved: Codable, Identifiable, Equatable {
         /// The risk's own id, the same on the page it went to.
@@ -219,7 +221,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name, aliases, level, note, previousLevel, levelChangedAt, items, proposals, gaps
         case lastMeetingID, lastMeetingTitle, lastMeetingDate, updatedAt, meetingIDs, position
-        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas
+        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas, needs
     }
 
     /// Reads every field that may be missing as its default, and skips any line it can't read (a kind or action a
@@ -246,6 +248,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         gapStates = (try? c.decodeIfPresent([Lossy<GapState>].self, forKey: .gapStates))?.compactMap(\.value) ?? []
         gapAreas = (try? c.decodeIfPresent([String: String].self, forKey: .gapAreas)) ?? [:]
         movedAway = (try? c.decodeIfPresent([Lossy<Moved>].self, forKey: .movedAway))?.compactMap(\.value) ?? []
+        needs = (try? c.decodeIfPresent([Lossy<Need>].self, forKey: .needs))?.compactMap(\.value) ?? []
     }
 
     /// The position as one block for a Claude call, marked as the reader's own decisions. Empty when there is none.
@@ -315,6 +318,9 @@ enum StatusBook {
         var gaps: [String]
         /// The area of each question, by its key.
         var gapAreas: [String: String] = [:]
+        /// One line that can't finish before another (0.13), by their handles; "new1" is a line added in this reply.
+        struct WaitsOn: Equatable { var ref: String; var on: String; var heard: String?; var agreed: Bool? }
+        var waits: [WaitsOn] = []
     }
 
     /// Short handles for items in the prompt ("m1", "r2"), so Claude can point at one.
@@ -349,8 +355,8 @@ enum StatusBook {
         var seen = Set<UUID>()
         /// Claude's ROAM column, owner and score go on a risk as suggestions, never over what the user set.
         func suggest(_ c: Update.Change, at i: Int) {
-            guard s.items[i].kind == .risk else { return }
             if s.items[i].area == nil { s.items[i].area = c.area }
+            guard s.items[i].kind == .risk else { return }
             // Put back by the user stays put back (stored false).
             if c.outOfPlan == true, s.items[i].outOfPlan == nil { s.items[i].outOfPlan = true }
             guard s.items[i].roamSuggested != false else { return }
@@ -364,6 +370,8 @@ enum StatusBook {
             if let m = c.impact, (1...3).contains(m) { s.items[i].impact = m; any = true }
             if any { s.items[i].roamSuggested = true }
         }
+        /// Lines this reply added, by the handle it gave them.
+        var added: [String: UUID] = [:]
         for c in u.changes {
             let text = c.text.trimmingCharacters(in: .whitespacesAndNewlines)
             let target = c.ref.flatMap { refs[$0.lowercased()] }.flatMap { id in s.items.firstIndex { $0.id == id } }
@@ -374,6 +382,7 @@ enum StatusBook {
                 if kind == .risk, s.movedAway.contains(where: { sameRisk($0.text, text) }) { continue }
                 // Already there in the same words: count it as heard again instead.
                 if let i = s.items.firstIndex(where: { !$0.closed && ProjectStatus.key($0.text) == ProjectStatus.key(text) }) {
+                    if let r = c.ref { added[r.lowercased()] = s.items[i].id }
                     guard seen.insert(s.items[i].id).inserted else { continue }
                     s.items[i].heardCount += 1
                     s.items[i].sources.append(source(c.heard))
@@ -382,6 +391,7 @@ enum StatusBook {
                 let item = ProjectStatus.Item(id: UUID(), kind: kind, text: text, heardCount: 1, confirmed: false,
                                               closed: false, sources: [source(c.heard)], updatedAt: date)
                 s.items.append(item)
+                if let r = c.ref { added[r.lowercased()] = item.id }
                 suggest(c, at: s.items.count - 1)
                 s.proposals.append(proposal(.add, item: item.id, kind: kind, text: text, heard: c.heard))
             case .update:
@@ -409,6 +419,22 @@ enum StatusBook {
                 suggest(c, at: i)
             case .status:
                 continue
+            }
+        }
+        // What waits on what (0.13): a suggestion the user checks, never over their own answer.
+        func line(_ ref: String) -> UUID? {
+            let r = ref.lowercased()
+            guard let id = r.hasPrefix("new") ? added[r] : refs[r], let it = s.items.first(where: { $0.id == id }), it.kind == .milestone, !it.closed else { return nil }
+            return id
+        }
+        for w in u.waits {
+            guard let to = line(w.ref), let from = line(w.on), from != to else { continue }
+            let need = ProjectStatus.Need(from: WorkStep.ref(from), to: WorkStep.ref(to), state: .suggested, heard: w.heard,
+                                          meetingID: meetingID, agreed: w.agreed, at: date)
+            if let i = s.needs.firstIndex(where: { $0.id == need.id }) {
+                if s.needs[i].state != .no, let yes = w.agreed { s.needs[i].agreed = yes }
+            } else if !s.needs.contains(where: { $0.from == need.to && $0.to == need.from && $0.state != .no }) {
+                s.needs.append(need)
             }
         }
         // While the user's status stands, only the newest suggestion waits (Fable review 0.9.3).
@@ -471,6 +497,16 @@ enum StatusBook {
         return (a, b)
     }
 
+    /// The page under another name, with the old one kept as a name it's also known by.
+    static func renamed(_ page: ProjectStatus, to name: String) -> ProjectStatus {
+        var p = page
+        p.name = name
+        p.aliases.removeAll { ProjectStatus.key($0) == ProjectStatus.key(name) }
+        if !p.matches(page.name) { p.aliases.append(page.name) }
+        p.updatedAt = max(Date(), p.updatedAt)
+        return p
+    }
+
     /// A meeting deleted for good: its words leave every page (the quote heard, its title and any change still
     /// waiting for a yes). The lines it added stay, as the user's status; they now say "a deleted meeting".
     static func forget(_ meetingID: UUID, in status: ProjectStatus) -> ProjectStatus {
@@ -482,6 +518,8 @@ enum StatusBook {
             }
         }
         s.proposals.removeAll { $0.meetingID == meetingID }
+        s.needs.removeAll { $0.meetingID == meetingID && $0.state == .suggested }
+        for i in s.needs.indices where s.needs[i].meetingID == meetingID { s.needs[i].heard = nil; s.needs[i].meetingID = nil }
         for i in s.gapStates.indices where s.gapStates[i].differs?.meetingID == meetingID { s.gapStates[i].differs = nil }
         if s.lastMeetingID == meetingID { s.lastMeetingTitle = "a deleted meeting" }
         return s

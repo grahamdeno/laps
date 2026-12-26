@@ -112,6 +112,51 @@ extension MeetingStore {
         }
     }
 
+    /// The user's own words for a line on a project's page (0.13): theirs, so it's firm.
+    func editLine(_ id: UUID, text: String, in project: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        editProject(project, label: "Changed the wording") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }), p.items[i].text != t else { return }
+            p.items[i].previousText = p.items[i].text
+            p.items[i].text = t
+            p.items[i].confirmed = true
+            p.items[i].reportUses = nil
+            p.items[i].updatedAt = Date()
+            p.proposals.removeAll { $0.itemID == id && $0.action != .close }
+        }
+    }
+
+    /// Everyone the user listed, by name: people and whoever is in a functional area.
+    var everyone: [String] {
+        var out: [String] = []
+        for n in people.map(\.name) + knowHow.areas.flatMap(\.everyone) where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
+        return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
+    /// The functional area whose work a line is (0.13).
+    func setArea(_ id: UUID, to area: String?, in project: String) {
+        editProject(project, label: area.map { "Moved to \($0)" } ?? "Not in an area") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            p.items[i].area = area
+        }
+    }
+
+    /// The user's answer on what waits on what (0.13): right, or not.
+    func answerWaits(_ list: [(from: String, to: String)], _ yes: Bool, in project: String) {
+        guard !list.isEmpty else { return }
+        editProject(project, label: yes ? (list.count == 1 ? "It waits on that" : "\(list.count) waits confirmed") : "Doesn't wait on that") { p in
+            for w in list {
+                if let i = p.needs.firstIndex(where: { $0.from == w.from && $0.to == w.to }) {
+                    p.needs[i].state = yes ? .yes : .no
+                    p.needs[i].at = Date()
+                } else {
+                    p.needs.append(.init(from: w.from, to: w.to, state: yes ? .yes : .no, at: Date()))
+                }
+            }
+        }
+    }
+
     func useDate(_ which: String?, for id: UUID, in project: String) {
         editProject(project, label: which == "jira" ? "Reports use Jira's date" : "Reports use the meeting's date") { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
@@ -121,6 +166,26 @@ extension MeetingStore {
 }
 
 extension MeetingStore {
+    /// The user says a meeting is, or isn't, about a project (0.13). Up to 3, as the summary is told; the page of one just added
+    /// takes in the meeting. Undoable.
+    func linkMeeting(_ id: UUID, to project: String, _ on: Bool) {
+        guard var m = meeting(id), m.record != nil else { return }
+        let was = (project: m.project, projects: m.record?.projects ?? [])
+        var names = MeetingLibrary.projects(of: m).filter { MeetingLibrary.key($0) != MeetingLibrary.key(project) }
+        if on { names = Array((names + [project]).prefix(3)) }
+        m.record?.projects = names
+        // The first is kept as the user's choice, so writing the summary again doesn't lose it.
+        m.project = names.first
+        save(m)
+        UndoCenter.shared.record(on ? "Linked to \(project)" : "Not about \(project)") { [weak self] in
+            guard let self, var back = self.meeting(id) else { return }
+            back.record?.projects = was.projects
+            back.project = was.project
+            self.save(back)
+        }
+        if on, self.project(named: project) != nil { Task { await StatusUpdater.update(meetingID: id, store: self) } }
+    }
+
     /// Marks a question suggested in a past meeting as asked (or no longer needed), so it stops coming back. Undoable.
     func markAsked(_ question: String, inMeeting id: UUID) {
         guard var m = meeting(id) else { return }

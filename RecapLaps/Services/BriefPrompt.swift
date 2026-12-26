@@ -138,7 +138,9 @@ enum BriefPrompt {
     PROJECTS:
     one line per project this meeting was about: a named product, program or workstream the team delivers and reports
     on, like ORION, BEACON or Field Ops, in the team's own name for it. At most 3. Never a tool, component or topic
-    (not Grafana, Jira, a database, a dashboard). Reuse a name from PAST PROJECTS when it fits.
+    (not Grafana, Jira, a database, a dashboard). The reader names the projects: use the name from
+    PAST PROJECTS whenever the work belongs to one of them, whatever people call it in passing. Give another name only when
+    it is clearly none of them.
     Questions the reader never got to ask are listed after the meeting; put any still unanswered under OPEN QUESTIONS.
     """
 

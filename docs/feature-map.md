@@ -20,10 +20,16 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Action menu: done, not an action, mine, maybe, project, ask, note, schedule, edit | Actions | The same menu everywhere an action shows |
 | New action with Email, Teams or a meeting | none | Work (+), a project's page |
 | Questions one at a time, who to ask, saved answers | Questions | Work, Questions |
+| New (0.13): change a line's wording; hand a risk to someone by email, Teams or a meeting | none | Tap a risk, date or ask |
 | Risks: ROAM board, drag, owner, likelihood, impact, move, what was said | A project's risks | Work, Risks across projects; a project's page, All risks |
 | Likelihood × impact grid | A project's risks | **Left (approved)**; the scores stay on the cards |
 | Projects, status and why, set the status | Projects | Projects; a project's page |
-| Dates, Jira links, date differences, closed items, merge, delete, add past meetings | Status page | A project's page, Everything on the page (the same status page) |
+| Dates, Jira links, date differences, closed items, merge, delete, add past meetings | Status page | A project's page, Everything on the page (the same status page); merge and delete also on the project's page itself (0.13) |
+| New (0.13): a project by functional area, tracks on iPad and Mac, one area in order, what waits on what | none | A project's page |
+| New (0.13): change which projects a meeting is about | none | The meeting's page, its project names |
+| New (0.13): name a project yourself; the AI asks about a new name instead of adding it | the AI made a page for each name it heard | Projects, New; Today and Projects, Is this a project? |
+| Rename (new in 0.13), merge, delete, this is a team, status report, on one screen | Status page | A project's page, the … menu beside its name |
+| New (0.13): who is on what | none | Projects |
 | Decisions, position, snapshot, status report, discuss | Status page, desk page | A project's page |
 | Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
 | Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Find or ask); new: morning and evening, by project or person |

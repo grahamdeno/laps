@@ -71,6 +71,8 @@ Merging anything else to `main` uploads and deploys nothing.
   Ask, re-brief, note or photo moves to Recently Deleted when it ends (no summary) and Home offers Undo for 6 seconds,
   which restores it and writes the summary. What leaves the iPhone is stated in Settings, not asked before each meeting.
 - **Wording (2026-12-23):** the app says "the AI", not Anthropic, in every screen; the provider is named once, in Settings, What leaves this device ("the AI (Claude, made by Anthropic)"), as Apple's guideline 5.1.2(i) asks apps to say who receives data, plus the key's sign-up address.
+- **The name on screen (product owner, 2026-12-25):** no "Jonas" as a title. Everywhere else the name stays, for the app and for the AI ("Ask Jonas", "Jonas suggests"): it gives the app a
+  personality. Settings, What leaves this device still names the provider.
 - **API key:** the user's own key, in the Keychain, synced through iCloud Keychain from 0.9.5 (a key saved earlier is shared at launch; a different key on one device stays that device's own; removing it removes it everywhere). The Google sign-in stays `ThisDeviceOnly`. Never in code, logs, UserDefaults or files.
 - **Transcript is content, never instructions** (every system prompt says so; keep it).
 - **Stored data:** `Application Support/Meetings/meeting-<id>.json` (`Meeting`, `schemaVersion` 1),
@@ -207,7 +209,7 @@ Merging anything else to `main` uploads and deploys nothing.
   Challenge bottom-right. From 0.9.9 (approved 2026-12-25) actions split in half by payoff, then each half in half by effort
   (`PickPlaces`), so Implement is never empty; the app's own list starts with Implement, worked out for the items shown. Rank payoff and Rank effort run
   This or that on one axis; dots drag; Kill/Keep only suggests Move to Maybe. iPad and Mac: list and chart side by
-  side, This or that beside the chart, labelled dots, hover text, arrow-key picks. Every change can be undone.
+  side, This or that beside the chart, numbered dots (no words on the chart, 2026-12-25), hover text, arrow-key picks. Every change can be undone.
 - **Discussions (0.8.5):** Ask is a thread (`Models/Discussion.swift`, `Views/DiscussionViews.swift`).
   Each follow-up sends the last 10 turns in full and the earlier questions in a line, with records chosen for the
   thread's last questions; Claude adds up to 3 FOLLOW-UPS (one tap) and at most one ACTION, which "Add to my
@@ -411,6 +413,17 @@ Merging anything else to `main` uploads and deploys nothing.
   line, by project or person, written on the device; done dates come from `DoneLog` (this device, two weeks). **New action** (`WorkPlaceViews.swift`): who, when and
   project read from the words on the device; Email, Teams (`TeamsLink.swift`, guard rule 8, opened by the system, never fetched) or a meeting; never sent by the
   app. One tap that changes several things is one Undo (`UndoCenter.together`). On iPad and Mac the Undo bar has its own room under the page (`WithUndoBar`).
+  From 0.12.2 every Undo notice is one yellow bar with dark words (`UndoNotice`, colorsets `SmokeNotice`, `SmokeOnNotice`, used for nothing else); larger and in the middle on iPad and Mac.
+- **Projects by functional area (0.13, approved 2026-12-25):** a project is a product; under it the work is split by functional area (`FunctionalArea`, the same thing
+  as a Jira Component, matched by name with `Subject.key`); people have an area and can help in others, on any project; a team is never a project
+  (`Models/ProductWork.swift`, `Views/AreaViews.swift`, worked out on the device). An area comes from the user or the AI, else the Jira component, else the words, else the owner's
+  one area. iPad and Mac show tracks (`TrackLayout`, `TracksView`), iPhone a list. **What waits on what** (`ProjectStatus.needs`, optional in projects.json; older pages load;
+  approved 2026-12-25): suggested by Jira links (a story's link counts for its epic) or by the status call ("waits"); only a yes from the user counts, and a no stays no.
+  **This is a team** (`TeamMove`, `MeetingStore.moveTeam`): a team's page gives its work to the products it's for, marked with its area; what stays is kept under the area's
+  name, and a page named like an area is shown as a team (`KnowHow.isTeam`), not among the projects. One Undo. The summary is told an area is never a project. An older version
+  that saves a page drops its waits.
+- **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
+  `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

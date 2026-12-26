@@ -38,6 +38,11 @@ extension BriefPrompt {
     (unlikely, possible, likely; low, medium, high), only when the record supports them. When THE READER'S POSITION \
     puts a risk outside their plan, give "out_of_plan": true and leave it out of status_note. THE READER'S POSITION \
     wins over anything in the record.
+    When the record clearly says one milestone can't be finished until another one is, add "waits" to the object: \
+    [{"id": "m2", "on": "m1", "heard": "the record's words, at most 15 words", "agreed": true}], where "on" is the one that \
+    must be finished first. To point at a milestone you add in this reply, give that "add" its own "id": "new1", "new2". \
+    Give "agreed" true when whoever does the first one said yes to it, false when it was asked for and they have not, and \
+    leave it out otherwise. Never guess an order from dates alone.
     \(StatusSignals.rules)
     Start status_note with the rule that decided, in plain words.
     "again" means the meeting repeated a line that is still true. "ask" lines are help the project needs from \
@@ -83,6 +88,9 @@ extension BriefPrompt {
             }
             current += "\(ref) [\(it.kind.rawValue)] \(it.text)\(extra)\n"
         }
+        let handles = Dictionary(refs.map { (WorkStep.ref($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
+        let known = project.needs.compactMap { n in n.state == .yes || n.state == .suggested ? handles[n.to].flatMap { to in handles[n.from].map { "\(to) waits on \($0)" } } : nil }
+        if !known.isEmpty { current += "Already known: " + known.joined(separator: "; ") + "\n" }
         if refs.isEmpty { current += "(no lines yet: this is the first meeting folded in)\n" }
         if !project.gaps.isEmpty { current += "Gaps from last time: " + project.gaps.joined(separator: "; ") + "\n" }
         // What the reader did with earlier questions (0.9.3): answers to use, and questions not to raise again.
@@ -118,7 +126,7 @@ extension BriefPrompt {
         return BriefRequest(
             instructions: statusInstructions,
             background: project.positionText + (org.isEmpty ? "" : "\n" + org + """
-                For a risk (add, update or again) also give "area", and add "gap_areas" to the object: a list as long as \
+                For every line you add, and for a risk or milestone you update or hear again, also give "area", and add "gap_areas" to the object: a list as long as \
                 "gaps", in the same order. Each is the one functional area above whose work it is, spelled exactly as \
                 listed, or "none" when it isn't clearly one of them.
 
@@ -157,6 +165,8 @@ extension BriefParser {
         let changes: [C]?
         let gaps: [String]?
         let gap_areas: [String]?
+        struct W: Decodable { let id: String?; let on: String?; let heard: String?; let agreed: Flex? }
+        let waits: [Lossy<W>]?
     }
 
     static func parseStatus(_ reply: String) -> StatusBook.Update? {
@@ -182,10 +192,14 @@ extension BriefParser {
         if let g = w.gaps, let a = w.gap_areas, g.count == a.count {
             for (q, name) in zip(g, a) { if let name = clean(name) { areas[MeetingLibrary.key(q)] = name } }
         }
+        let waits: [StatusBook.Update.WaitsOn] = (w.waits ?? []).compactMap(\.value).prefix(12).compactMap { x in
+            guard let id = clean(x.id), let on = clean(x.on) else { return nil }
+            return .init(ref: id, on: on, heard: clean(x.heard), agreed: x.agreed?.bool)
+        }
         return StatusBook.Update(level: clean(w.status).flatMap { ProjectStatus.Level(rawValue: $0.lowercased()) },
                                  note: clean(w.status_note),
                                  changes: changes,
-                                 gaps: (w.gaps ?? []).compactMap { clean($0) }, gapAreas: areas)
+                                 gaps: (w.gaps ?? []).compactMap { clean($0) }, gapAreas: areas, waits: waits)
     }
 }
 
@@ -201,8 +215,10 @@ enum StatusUpdater {
         guard store.projectsReady, let meeting = store.meeting(meetingID), meeting.summary != nil,
               let client = ClaudeClient.current(deep: true) else { return }
         for name in MeetingLibrary.projects(of: meeting) {
-            let current = store.project(named: name)
-                ?? ProjectStatus(name: name, updatedAt: meeting.startedAt)
+            // The user names projects, not the AI (0.13): a name it heard waits for their yes (NewProjectNames). One they chose for
+            // this meeting is theirs.
+            let chosen = meeting.project.map { MeetingLibrary.key($0) == MeetingLibrary.key(name) } ?? false
+            guard let current = store.project(named: name) ?? (chosen ? ProjectStatus(name: name, updatedAt: meeting.startedAt) : nil) else { continue }
             let sent = StatusBook.refs(current)
             guard !current.meetingIDs.contains(meetingID),
                   let request = BriefPrompt.statusUpdate(project: current, meeting: meeting,
@@ -219,5 +235,13 @@ enum StatusUpdater {
             store.saveProject(StatusBook.apply(update, to: latest, meetingID: meetingID,
                                                meetingTitle: meeting.title, date: meeting.startedAt, sentRefs: sent))
         }
+    }
+
+    /// Reads the meetings about a project it hasn't read yet, oldest first: after the user names it, or says a name is part of it.
+    @MainActor
+    static func catchUp(_ name: String, store: MeetingStore) async {
+        guard let page = store.project(named: name) else { return }
+        let waiting = store.projectMeetings(page.name).filter { $0.summary != nil && !page.meetingIDs.contains($0.id) }.prefix(12)
+        for m in waiting.reversed() { await update(meetingID: m.id, store: store) }
     }
 }

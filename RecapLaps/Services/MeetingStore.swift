@@ -1536,6 +1536,7 @@ final class MeetingStore: ObservableObject {
         target.proposals += source.proposals
         target.gaps = Array((target.gaps + source.gaps).prefix(3))
         target.meetingIDs = Array(Set(target.meetingIDs + source.meetingIDs))
+        target.needs = ProjectStatus.joined(target.needs, source.needs)
         // The user's own words and choices come along (0.9.2, 0.9.3), and a status they set is never replaced.
         target.position += source.position.filter { n in !target.position.contains { $0.id == n.id } }
         target.gapStates += source.gapStates.filter { g in !target.gapStates.contains { $0.key == g.key } }
@@ -1549,6 +1550,120 @@ final class MeetingStore: ObservableObject {
                     after: before.filter { $0.id != source.id }.map { $0.id == target.id ? target : $0 })
         projects.removeAll { $0.id == source.id }
         saveProject(target)
+    }
+
+    /// A project the user named (0.13). `heardAs`: what meetings call it, kept so they land here.
+    func addProject(_ name: String, heardAs: String? = nil) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard projectsLoaded, !n.isEmpty, project(named: n) == nil else { return }
+        var p = ProjectStatus(name: n, updatedAt: Date())
+        if let h = heardAs, !p.matches(h) { p.aliases = [h] }
+        saveProject(p)
+        UndoCenter.shared.record("Added \(n)") { [weak self] in
+            // What meetings have added to it since goes too: it was only asked for by this tap.
+            guard let self, let now = self.project(named: n) else { return }
+            self.deleteProject(now.name, remember: false)
+        }
+    }
+
+    /// A name the AI heard is another project's (0.13).
+    func addName(_ heard: String, to name: String) {
+        guard let p = project(named: name), project(named: heard) == nil else { return }
+        var after = p
+        after.aliases.append(heard)
+        changeProject("\(heard) is part of \(p.name)", from: p, to: after)
+    }
+
+    /// A name the AI heard isn't a project (0.13; this device, as when a page is deleted).
+    func notAProject(_ heard: String) {
+        func set(_ on: Bool) {
+            var names = Set(UserDefaults.standard.stringArray(forKey: Self.notProjectsKey) ?? [])
+            if on { names.insert(MeetingLibrary.key(heard)) } else { names.remove(MeetingLibrary.key(heard)) }
+            UserDefaults.standard.set(Array(names), forKey: Self.notProjectsKey)
+            objectWillChange.send()
+            Self.publishAliases(projects)
+        }
+        set(true)
+        UndoCenter.shared.record("\(heard) isn't a project") { set(false) }
+    }
+
+    /// Names meetings use that aren't one of the user's projects or areas yet, most heard first.
+    var newProjectNames: [(name: String, meetings: Int)] {
+        var out: [String: (name: String, meetings: Int)] = [:]
+        for m in keptMeetings {
+            for n in MeetingLibrary.projects(of: m) where project(named: n) == nil && knowHow.area(named: n) == nil {
+                let k = MeetingLibrary.key(n)
+                out[k] = (out[k]?.name ?? n, (out[k]?.meetings ?? 0) + 1)
+            }
+        }
+        return out.values.sorted { $0.meetings != $1.meetings ? $0.meetings > $1.meetings : $0.name < $1.name }
+    }
+
+    /// Whether a name can be given to a project: not empty, and not another project's.
+    func canRename(_ name: String, to new: String) -> Bool {
+        let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let p = project(named: name), !n.isEmpty, n != p.name else { return false }
+        return project(named: n).map { $0.id == p.id } ?? true
+    }
+
+    /// Gives a project another name (0.13). The old one is kept, so earlier meetings, actions and Jira still find it, and later
+    /// meetings that use it land here. Who covers it and notes on it follow. One Undo.
+    func renameProject(_ name: String, to new: String) {
+        guard projectsLoaded, canRename(name, to: new), let was = project(named: name) else { return }
+        let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = projects
+        let now = StatusBook.renamed(was, to: n)
+        let change = PagesChange(label: "Renamed \(was.name) to \(n)", before: before, after: before.map { $0.id == was.id ? now : $0 })
+        let old = ([was.name] + was.aliases).map(ProjectStatus.key)
+        let covers = knowHow.covers, notes = knowHow.notes
+        if now.id != was.id { deletedProjectIDs.insert(was.id) }
+        deletedProjectIDs.remove(now.id)
+        projects = change.after ?? before
+        writeProjects()
+        changeKnowHow { k in
+            for i in k.covers.indices { if let p = k.covers[i].project, old.contains(ProjectStatus.key(p)) { k.covers[i].project = n } }
+            for i in k.notes.indices where k.notes[i].scope == .project { if let a = k.notes[i].about, old.contains(ProjectStatus.key(a)) { k.notes[i].about = n } }
+        }
+        UndoCenter.shared.record(change.label) { [weak self] in
+            self?.undoPages(change)
+            self?.changeKnowHow { k in
+                for c in covers where c.project.map({ old.contains(ProjectStatus.key($0)) }) == true {
+                    var moved = c
+                    moved.project = n
+                    if let i = k.covers.firstIndex(of: moved) { k.covers[i] = c }
+                }
+                for q in notes { if let i = k.notes.firstIndex(where: { $0.id == q.id }), k.notes[i].about == n, q.about != n { k.notes[i].about = q.about } }
+            }
+        }
+        Platform.announce(change.label)
+    }
+
+    /// A team listed as a project gives its work to the products it's for, as that functional area (0.13). One Undo for the pages,
+    /// the actions and the area.
+    func moveTeam(_ name: String, lines: [TeamMove.Line], main: String, area: String) {
+        guard projectsLoaded, let team = project(named: name) else { return }
+        let before = projects
+        let after = TeamMove.pages(before, moving: team, lines: lines, main: main, area: area, now: Date())
+        guard after != before else { return }
+        let change = PagesChange(label: "Moved \(team.name) into \(main)", before: before, after: after)
+        UndoCenter.shared.together(change.label) {
+            addArea(area)
+            deletedProjectIDs.formUnion(before.map(\.id).filter { id in !after.contains { $0.id == id } })
+            deletedProjectIDs.subtract(after.map(\.id))
+            projects = after
+            writeProjects()
+            UndoCenter.shared.record(change.label) { [weak self] in self?.undoPages(change) }
+            for l in lines {
+                guard let m = l.meetingID else { continue }
+                let to: String
+                if case .project(let p) = l.goal { to = p } else { to = area }
+                updateAction(meetingID: m, actionID: l.id, label: "Moved to \(to)") { a in
+                    a.project = to
+                    if a.area == nil { a.area = area }
+                }
+            }
+        }
+        Platform.announce(change.label)
     }
 
     /// Writes the pages, first taking in any page another device saved more recently (iCloud brings the whole file,

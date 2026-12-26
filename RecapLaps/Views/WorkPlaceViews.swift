@@ -131,6 +131,10 @@ struct NewActionView: View {
     }
 
     var project: String?
+    /// What to start with, who it's for, and what to do once it's added: handing over a risk (0.13).
+    var start = ""
+    var person: String?
+    var added: ((String) -> Void)?
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
@@ -211,7 +215,11 @@ struct NewActionView: View {
                 }
             }
         }
-        .onAppear { if let project { chosen = project; touched.insert("project") }; typing = true }
+        .onAppear { if let project { chosen = project; touched.insert("project") }
+            if let person { owner = person; touched.insert("who") }
+            if text.isEmpty, !start.isEmpty { text = start }
+            typing = start.isEmpty
+        }
         .onChange(of: text) { _, _ in read() }
         .mailing($mail, notice: { notice = $0 }, outcome: { _ in dismiss() })
         .sheet(item: $scheduling, onDismiss: { dismiss() }) { ScheduleSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
@@ -282,6 +290,8 @@ struct NewActionView: View {
                 if !chosen.isEmpty { $0.project = chosen }
             }
             store.decide([new.id], label: "Added")
+            let me = AppSettings.userName
+            added?(mine ? (me.isEmpty ? "Me" : me) : owner)
         }
         return store.meeting(meeting.id)?.actions?.first { !before.contains($0.id) }
     }

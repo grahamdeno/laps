@@ -375,20 +375,10 @@ struct HomeView: View {
     private var bottomBar: some View {
         VStack(spacing: 8) {
             if let id = undoID {
-                HStack {
-                    Text("Meeting deleted").font(Theme.callout).foregroundStyle(Theme.ink)
-                    Spacer()
-                    Button("Undo") {
-                        store.restore(id)
-                        undoID = nil
-                    }
-                    .font(Theme.callout.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-                    .frame(minHeight: 44)
+                UndoNotice(text: "Meeting deleted") {
+                    store.restore(id)
+                    undoID = nil
                 }
-                .padding(.horizontal, 14)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(Theme.hairline, lineWidth: 0.5))
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             PutAsideUndo()
@@ -438,22 +428,12 @@ struct PutAsideUndo: View {
     @EnvironmentObject private var store: MeetingStore
     var body: some View {
     if let aside = store.recentlyPutAside {
-            HStack {
-                Text("Very short recording moved to Recently Deleted").font(Theme.callout).foregroundStyle(Theme.ink)
-                Spacer()
-                Button("Undo") {
-                    store.restore(aside)
-                    store.recentlyPutAside = nil
-                    SummaryQueue.add(aside)
-                    SummaryQueue.resume(store: store)
-                }
-                .font(Theme.callout.weight(.semibold))
-                .foregroundStyle(Theme.accentText)
-                .frame(minHeight: 44)
+            UndoNotice(text: "Very short recording moved to Recently Deleted") {
+                store.restore(aside)
+                store.recentlyPutAside = nil
+                SummaryQueue.add(aside)
+                SummaryQueue.resume(store: store)
             }
-            .padding(.horizontal, 14)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(Theme.hairline, lineWidth: 0.5))
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: aside) {
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
