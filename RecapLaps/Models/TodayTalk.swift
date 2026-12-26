@@ -202,6 +202,8 @@ final class TodayLog: ObservableObject {
         var undo: UUID?
         /// What was left, when it changed nothing.
         var leftID: String?
+        /// Put off to another day, whether or not that changed a date.
+        var aside = false
     }
 
     @Published private(set) var lines: [Line] = []
@@ -224,7 +226,7 @@ final class TodayLog: ObservableObject {
 
     func leave(_ id: String, _ text: String, now: Date = Date()) {
         hide(id, until: now, now: now)
-        lines.append(Line(text: text, undo: nil, leftID: id))
+        lines.append(Line(text: text, undo: nil, leftID: id, aside: true))
         inRound += 1
     }
 
@@ -247,7 +249,7 @@ final class TodayLog: ObservableObject {
         let before = UndoCenter.shared.recent.first?.id
         change()
         guard let entry = UndoCenter.shared.recent.first?.id, entry != before else { return }
-        let line = Line(text: text, undo: entry, leftID: nil)
+        let line = Line(text: text, undo: entry, leftID: nil, aside: leaving != nil)
         lines.append(line)
         inRound += 1
         if let leaving { hide(leaving.id, until: leaving.until) }
@@ -267,7 +269,7 @@ final class TodayLog: ObservableObject {
 
     /// "2 done, 3 for another day": what the folded line says.
     var words: String {
-        let aside = lines.filter { $0.leftID != nil || $0.text.hasPrefix("Moved to") }.count, done = lines.count - aside
+        let aside = lines.filter(\.aside).count, done = lines.count - aside
         return [done > 0 ? "\(done) done" : nil, aside > 0 ? "\(aside) for another day" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
