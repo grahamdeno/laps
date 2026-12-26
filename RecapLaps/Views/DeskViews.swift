@@ -36,6 +36,10 @@ enum DeskRoute: Hashable {
     case questions
     case discussions
     case jira
+    /// Quick checks and what Jonas has learned (0.18); changing risks by talking, for a scope.
+    case checks
+    case learned
+    case changeRisks(String)
 }
 
 // MARK: Shared pieces

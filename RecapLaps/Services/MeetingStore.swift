@@ -32,6 +32,9 @@ final class MeetingStore: ObservableObject {
     /// The user's maps: their organization and how work runs (0.15, maps.json).
     @Published private(set) var mapBook = MapBook()
     private var mapsReadable = true
+    /// Thumbs, corrections and what was kept (0.18, learned.json).
+    @Published private(set) var learned = LearnedBook()
+    private var learnedReadable = true
     /// False while knowhow.json is there but can't be read, so it's never written over.
     private var knowHowReadable = true
     private var noticedMade: [Noticed]?
@@ -112,6 +115,7 @@ final class MeetingStore: ObservableObject {
     private var jiraURL: URL { directory.appendingPathComponent("jira.json") }
     private var knowHowURL: URL { directory.appendingPathComponent("knowhow.json") }
     private var mapsURL: URL { directory.appendingPathComponent("maps.json") }
+    private var learnedURL: URL { directory.appendingPathComponent("learned.json") }
 
     private func url(for id: UUID) -> URL {
         directory.appendingPathComponent("meeting-\(id.uuidString).json")
@@ -138,7 +142,7 @@ final class MeetingStore: ObservableObject {
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
             var name = String(file.lastPathComponent.dropFirst())
             name.removeLast(".icloud".count)
-            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json"].contains(name) { arriving = true }
+            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json", "learned.json"].contains(name) { arriving = true }
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
@@ -218,6 +222,7 @@ final class MeetingStore: ObservableObject {
         }
         loadKnowHow()
         loadMaps()
+        loadLearned()
         if !unsavedDiscussions.isEmpty, discussionsReadable {
             discussions = Self.mergeDiscussions(discussions, unsavedDiscussions)
             unsavedDiscussions = []
@@ -334,7 +339,7 @@ final class MeetingStore: ObservableObject {
         let oldRanking = ranking
         let oldDiscussions = discussions
         let oldJira = jira
-        let oldKnowHow = knowHow, oldMaps = mapBook
+        let oldKnowHow = knowHow, oldMaps = mapBook, oldLearned = learned
         Self.copyNewer(from: directory, to: newDirectory)
         // Off the main thread: there can be many photos (Fable 0.9.2 #15).
         let from = directory, to = newDirectory
@@ -360,6 +365,8 @@ final class MeetingStore: ObservableObject {
         knowHowReadable = true
         mapBook = MapBook()
         mapsReadable = true
+        learned = LearnedBook()
+        learnedReadable = true
         load()
         if !oldGlossary.isEmpty { importTerms(oldGlossary) }
         if !oldPeople.isEmpty { importPeople(oldPeople) }
@@ -387,6 +394,10 @@ final class MeetingStore: ObservableObject {
         if !oldMaps.maps.isEmpty, mapBook.maps.isEmpty || oldMaps.updatedAt > mapBook.updatedAt {
             mapBook = mapBook.maps.isEmpty ? oldMaps : MapBook.merge(mine: SyncMerge.asStored(oldMaps), theirs: mapBook, base: nil)
             writeMaps()
+        }
+        if !oldLearned.isEmpty, learned.isEmpty || oldLearned.updatedAt > learned.updatedAt {
+            learned = learned.isEmpty ? oldLearned : LearnedBook.merge(mine: SyncMerge.asStored(oldLearned), theirs: learned, base: nil)
+            writeLearned()
         }
         // Discussions: the newer copy of each, none dropped (0.8.5).
         let merged = Self.mergeDiscussions(discussions, oldDiscussions)
@@ -529,6 +540,7 @@ final class MeetingStore: ObservableObject {
         meetings.removeAll { $0.id == id }
         if projectsLoaded { forgetInProjects(id) } else { pendingForget.append(id) }
         forgetInKnowHow(id)
+        changeLearned { $0.forget(id) }
     }
 
     /// Takes a meeting's quotes and title out of every status page (it was deleted for good).
@@ -878,6 +890,59 @@ final class MeetingStore: ObservableObject {
         writeMaps()
     }
 
+    // MARK: What Jonas has learned (0.18)
+
+    private func loadLearned() {
+        let there = FileManager.default.fileExists(atPath: learnedURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".learned.json.icloud").path)
+        guard let data = try? Data(contentsOf: learnedURL), let k = try? Self.decoder.decode(LearnedBook.self, from: data) else {
+            learnedReadable = !there
+            return
+        }
+        var now = k
+        if unsaved.contains("learned") {
+            now = LearnedBook.merge(mine: SyncMerge.asStored(learned), theirs: k,
+                                base: seen["learned"].flatMap { try? Self.decoder.decode(LearnedBook.self, from: $0) })
+        }
+        learnedReadable = true
+        seen["learned"] = data
+        let (merged, read) = SyncConflicts.fold(SyncConflicts.waiting(learnedURL), into: now,
+                                                decode: { try? Self.decoder.decode(LearnedBook.self, from: $0) },
+                                                merge: { LearnedBook.merge(mine: $0, theirs: $1, base: nil) })
+        learned = merged
+        if merged == k { unsaved.remove("learned"); SyncConflicts.settle(read) }
+        else if writeLearned() { SyncConflicts.settle(read) }
+    }
+
+    @discardableResult
+    private func writeLearned() -> Bool {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".learned.json.icloud").path)
+        guard learnedReadable, !placeholder else { return notSaved("learned", learnedURL) }
+        switch onDisk("learned", learnedURL) {
+        case .same, .missing: break
+        case .unreadable:
+            learnedReadable = false
+            return notSaved("learned", learnedURL)
+        case .changed(let disk):
+            guard let theirs = try? Self.decoder.decode(LearnedBook.self, from: disk) else {
+                learnedReadable = false
+                return notSaved("learned", learnedURL)
+            }
+            learned = LearnedBook.merge(mine: SyncMerge.asStored(learned), theirs: theirs,
+                                    base: seen["learned"].flatMap { try? Self.decoder.decode(LearnedBook.self, from: $0) })
+        }
+        return writeShared(learned, "learned", learnedURL)
+    }
+
+    func changeLearned(_ change: (inout LearnedBook) -> Void) {
+        var b = learned
+        change(&b)
+        guard b != learned else { return }
+        b.updatedAt = Date()
+        learned = b.trimmed()
+        writeLearned()
+    }
+
     // MARK: Jira (0.9)
 
     /// Changes the Jira book and records how to put it back.
@@ -1097,6 +1162,7 @@ final class MeetingStore: ObservableObject {
 
     /// Marks Inbox items as decided (kept in ranking.json so iPad and Mac agree). Undoable.
     func decide(_ ids: [UUID], label: String) {
+        if label.hasPrefix("Kept") || label.hasPrefix("Done") { judged(kept: ids.count) }
         changeRanking(label) { r in
             for id in ids where !r.decided.contains(id) { r.decided.append(id) }
             if r.decided.count > 2000 { r.decided.removeFirst(r.decided.count - 2000) }
@@ -1118,6 +1184,7 @@ final class MeetingStore: ObservableObject {
         var r = ranking
         r.decided.append(contentsOf: fresh)
         saveRankingQuietly(r)
+        judged(kept: fresh.count, not: drop.count)
         DueReminders.refresh(keptMeetings)
         UndoCenter.shared.record(drop.isEmpty ? "Kept \(fresh.count == 1 ? "1 action" : "\(fresh.count) actions")" : "Kept \(fresh.count), dropped \(drop.count)") { [weak self] in
             guard let self else { return }
@@ -1289,6 +1356,11 @@ final class MeetingStore: ObservableObject {
         m.actions = actions
         save(m)
         DueReminders.refresh(keptMeetings)
+        // A word swapped for another, or an idea nobody owns put under Maybe, is worth noticing when it keeps happening (0.18).
+        if before.text != after.text { learnWords(actionID, from: before.text, to: after.text, project: after.projects(in: m).first, meetingID: meetingID) }
+        if !before.isMaybe, after.isMaybe, (after.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty, after.mine != true {
+            learn(Correction(kind: .maybe, place: actionID, project: after.projects(in: m).first, meetingID: meetingID))
+        }
         UndoCenter.shared.record(label) { [weak self] in
             guard var back = self?.meeting(meetingID), var list = back.actions,
                   let j = list.firstIndex(where: { $0.id == actionID }) else { return }
@@ -1309,6 +1381,7 @@ final class MeetingStore: ObservableObject {
             text = a.text
             if reason == "done" { a.done = true } else { a.dismissed = reason }
         }
+        if reason != "done" { judged(not: 1) }
         if reason == "discussion", !text.isEmpty { ActionLearning.learn(notAnAction: text) }
     }
 
@@ -1423,7 +1496,8 @@ final class MeetingStore: ObservableObject {
 
     /// Saves one page. Every change marks the page as changed now, so a folder switch or another device keeps it.
     func saveProject(_ page: ProjectStatus, touch: Bool = true) {
-        var p = page
+        // Each date, owner and wording that changes is remembered (0.18).
+        var p = ItemHistory.recorded(page, since: projects.first { $0.id == page.id })
         if touch { p.updatedAt = max(Date(), p.updatedAt) }
         deletedProjectIDs.remove(p.id)
         if let i = projects.firstIndex(where: { $0.id == p.id }) { projects[i] = p } else { projects.append(p) }
@@ -1493,7 +1567,9 @@ final class MeetingStore: ObservableObject {
     }
 
     /// Saves a change the user made to one page and records how to take it back without touching later changes.
-    func changeProject(_ label: String, from before: ProjectStatus, to after: ProjectStatus) {
+    func changeProject(_ label: String, from before: ProjectStatus, to changed: ProjectStatus) {
+        // With its history, so Undo takes the same thing out (0.18).
+        let after = ItemHistory.recorded(changed, since: before)
         saveProject(after)
         UndoCenter.shared.record(label) { [weak self] in
             guard let self, let now = self.projects.first(where: { $0.id == before.id }) else { return }
@@ -1510,6 +1586,7 @@ final class MeetingStore: ObservableObject {
         recordPages("Confirmed \(lines.count) \(lines.count == 1 ? "change" : "changes") on \(page.name)", before: before,
                     after: before.map { $0.id == s.id ? s : $0 })
         saveProject(s)
+        judged(kept: lines.count)
     }
 
     /// Puts risks on the project they belong to, as one change with one Undo (0.10).

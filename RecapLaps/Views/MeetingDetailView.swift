@@ -18,6 +18,8 @@ struct MeetingDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var summarizing = false
     @State private var discussing = false
+    /// What the user said was wrong, on its way to a conversation that suggests what to change (0.18).
+    @State private var fixing: String?
     @State private var showRename = false
     @State private var nameText = ""
     @State private var summaryError: String?
@@ -113,6 +115,7 @@ struct MeetingDetailView: View {
                 }
                 // Ask about this meeting, as a discussion (0.8.5).
                 .navigationDestination(isPresented: $discussing) { DiscussionView(scope: .meeting(m.id)) }
+                .navigationDestination(isPresented: Binding(get: { fixing != nil }, set: { if !$0 { fixing = nil } })) { DiscussionView(start: fixing ?? "", scope: .meeting(m.id)) }
                 .alert("Meeting name", isPresented: $showRename) {
                     TextField("Meeting name", text: $nameText)
                     Button("Save") { store.rename(m.id, to: nameText) }
@@ -183,6 +186,7 @@ struct MeetingDetailView: View {
             Text("SUMMARY").sectionLabel()
             if let s = m.summary {
                 Text(BriefCard.markdown(s)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                if !m.isDeleted { ThumbBar(kind: "summary", target: m.id.uuidString, text: s, project: MeetingLibrary.projects(of: m).first, meetingID: m.id, fix: { fixing = $0 }) }
                 if summarizing {
                     HStack(spacing: 8) { ProgressView().tint(Theme.accentText); Text("Writing it again…").foregroundStyle(Theme.inkSecondary) }
                 } else if let summaryError {
@@ -361,10 +365,12 @@ struct MeetingDetailView: View {
                           speakers: lap.speakers ?? [],
                           isWorking: false,
                           people: store.people,
-                          onTag: { store.tagSpeakers(meetingID: m.id, lapID: lap.id, speakers: $0) })
+                          onTag: { store.tagSpeakers(meetingID: m.id, lapID: lap.id, speakers: $0) },
+                          thumbs: ThumbBar(kind: "brief", target: lap.id.uuidString, text: lap.brief ?? "", project: MeetingLibrary.projects(of: m).first, meetingID: m.id, fix: { fixing = $0 }))
             }
             ForEach(m.rebriefs.filter { $0.text != nil }) { r in
-                BriefCard(title: "RE-BRIEF", subtitle: r.label.uppercased(), brief: r.text, data: r.briefData, error: nil, isWorking: false)
+                BriefCard(title: "RE-BRIEF", subtitle: r.label.uppercased(), brief: r.text, data: r.briefData, error: nil, isWorking: false,
+                          thumbs: ThumbBar(kind: "brief", target: r.id.uuidString, text: r.text ?? "", project: MeetingLibrary.projects(of: m).first, meetingID: m.id, fix: { fixing = $0 }))
             }
         }
     }

@@ -64,6 +64,8 @@ enum AppLookup {
         if !name.isEmpty { system += "\nTHE READER: \(name)." }
         let notes = store.standingText(about: question)
         if !notes.isEmpty { system += "\n" + notes }
+        system += store.learned.styleText("answer")
+        if case .meeting(let id) = scope { system += store.learned.correctionsText(id) }
         system += "\nTODAY: \(f.string(from: Date()))"
         system += "\nRECENT MEETINGS IN SCOPE:\n" + inScope.sorted { $0.startedAt > $1.startedAt }.prefix(25)
             .map { "\($0.id.uuidString) · \(f.string(from: $0.startedAt)) · \($0.title)" }.joined(separator: "\n")
@@ -133,6 +135,10 @@ enum AppLookup {
                 if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }
                 line += " [id \(i.id.uuidString)]"
+<<<<<<< HEAD
+=======
+                if let past = ItemHistory.line(i, day: { f.string(from: $0) }) { line += "\n  How it changed: " + past }
+>>>>>>> v0180
                 out += line + "\n"
             }
             out += p.answersText

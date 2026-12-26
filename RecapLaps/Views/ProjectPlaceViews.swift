@@ -435,8 +435,25 @@ struct ProjectPlace: View {
                     if p.openGaps.count > 3 { link("All questions") { push(.questions) } }
                 }
             }
+            let checks = store.everyCheck.filter { $0.project == p.name }.prefix(3)
+            if !checks.isEmpty {
+                Text("TO CHECK · \(checks.count)").sectionLabel()
+                ForEach(checks) { CheckCard(check: $0) }
+            }
+            // Dates that moved, with what they were (0.18).
+            let moved = p.open(.milestone).filter { ItemHistory.headline($0) != nil }
+            if !moved.isEmpty {
+                DeskCard(title: "DATES THAT MOVED · \(moved.count)") {
+                    ForEach(moved.prefix(4)) { m in
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(m.text).font(Theme.callout).foregroundStyle(Theme.ink)
+                            HistoryLink(item: m, project: p.name)
+                        }
+                    }
+                }
+            }
             let decided = p.items.filter { $0.kind == .decision && !$0.closed }.sorted { $0.updatedAt > $1.updatedAt }
-            if !decided.isEmpty { DecisionList(items: Array(decided.prefix(12))) }
+            if !decided.isEmpty { DecisionList(items: Array(decided.prefix(12)), project: p.name) }
             PositionCard(status: p)
         }
     }

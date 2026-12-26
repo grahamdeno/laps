@@ -116,6 +116,9 @@ extension MeetingStore {
     func editLine(_ id: UUID, text: String, in project: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
+        if let was = self.project(named: project)?.items.first(where: { $0.id == id }), was.text != t {
+            learnWords(id, from: was.text, to: t, project: self.project(named: project)?.name, meetingID: was.sources.last?.meetingID)
+        }
         editProject(project, label: "Changed the wording") { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }), p.items[i].text != t else { return }
             p.items[i].previousText = p.items[i].text

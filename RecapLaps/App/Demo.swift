@@ -59,6 +59,10 @@ enum Demo {
             UserDefaults.standard.set(screen == "teamupdate" ? "" : Subject.key("Operations"), forKey: "updateTeam")
         }
         if ["mergecard", "manycards", "risktalk"].contains(screen) { seedChanges(store) }
+<<<<<<< HEAD
+=======
+        if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
+>>>>>>> v0180
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
         if screen == "projects" || screen == "who" {
@@ -123,6 +127,35 @@ enum Demo {
         store.saveDiscussion(talk)
     }
 
+<<<<<<< HEAD
+=======
+    /// Corrections made more than once, ratings, a date that moved twice and decisions to check (0.18).
+    @MainActor
+    static func seedLearned(_ store: MeetingStore) {
+        guard var p = store.project(named: "ORION") else { return }
+        let day: TimeInterval = 86_400, f = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        func from(_ ago: Double, _ title: String, _ heard: String? = nil) -> ProjectStatus.Source { .init(meetingID: UUID(), meetingTitle: title, date: Date().addingTimeInterval(-ago * day), heard: heard) }
+        func on(_ n: Double) -> String { "Vendor cutover " + Date().addingTimeInterval(n * day).formatted(f) }
+        let first = from(26, "Kickoff", "let's aim for the first week"), second = from(4, "Vendor sync", "we're still waiting on approval"), third = from(0.1, "Standup", "the copy test failed and needs a new run")
+        var date = ProjectStatus.Item(id: UUID(), kind: .milestone, text: on(20), heardCount: 1, confirmed: true, closed: false, sources: [first, second, third], updatedAt: third.date)
+        date.versions = [.init(text: on(10), at: first.date, source: first), .init(text: on(14), at: second.date, source: second), .init(text: on(20), at: third.date, source: third)]
+        func decided(_ t: String, _ s: ProjectStatus.Source) -> ProjectStatus.Item { .init(id: UUID(), kind: .decision, text: t, heardCount: 1, confirmed: true, closed: false, sources: [s], updatedAt: s.date) }
+        let quiet = decided("Test with real data only", from(45, "Design review")), old = decided("Go live on a Friday night", from(22, "Kickoff"))
+        var new = decided("Go live on a Tuesday morning", from(0.1, "Standup"))
+        new.mayReplace = old.id
+        p.items += [date, quiet, old, new]
+        store.saveProject(p)
+        store.changeLearned { b in
+            for _ in 0..<4 { b.corrections.append(Correction(kind: .words, place: UUID(), from: "the vendor", to: "Northwind", project: "ORION", meetingID: pastID)) }
+            func rate(_ up: Bool, _ why: [String], _ t: String) { b.thumbs.append(Thumb(up: up, kind: "brief", target: UUID().uuidString, reasons: why, text: t)) }
+            for _ in 0..<3 { rate(true, ["The question", "Short"], "The copy test failed, so Friday is unlikely. Ask: who decides if we move the date?") }
+            rate(false, ["Too long"], "The team went through each step of the copy in order.")
+            b.counts = [DayCount(day: Date().addingTimeInterval(-2 * day), device: "a", kept: 46, not: 6), DayCount(day: Date().addingTimeInterval(-40 * day), device: "a", kept: 31, not: 16)]
+        }
+        store.saveNote(StandingNote(text: "Database work goes to Ravi first.", scope: .everything))
+    }
+
+>>>>>>> v0180
     /// Names the way a directory writes them, someone with two addresses, and a meeting to set up (0.16).
     @MainActor
     static func seedPeople(_ store: MeetingStore) {

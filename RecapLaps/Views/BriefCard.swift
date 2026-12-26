@@ -16,6 +16,8 @@ struct BriefCard: View {
     /// People the user can tag as speaking in this lap.
     var people: [Person] = []
     var onTag: (([String]) -> Void)?
+    /// Great or off, under a finished brief (0.18).
+    var thumbs: ThumbBar? = nil
 
     @State private var showHeard = false
     @AppStorage("briefMode") private var modeRaw = BriefMode.understand.rawValue
@@ -60,6 +62,8 @@ struct BriefCard: View {
                     }
                 }
             }
+
+            if let thumbs, brief != nil || data != nil { thumbs }
 
             if !pieces.isEmpty || !notes.isEmpty {
                 Button {

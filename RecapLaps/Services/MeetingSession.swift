@@ -921,7 +921,7 @@ final class MeetingSession: ObservableObject {
         let lately = [meeting.title, MeetingTopics.topicsSoFar(meeting).joined(separator: " . ")] + meeting.laps.suffix(6).map(\.transcript)
         let standing = store.standingText(about: lately.joined(separator: " . "), projects: p.map { [$0] } ?? [])
         BriefPrompt.live[meeting.id] = BriefPrompt.LiveContext(
-            focus: MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff) + standing,
+            focus: MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff) + standing + store.learned.styleText("brief") + store.learned.correctionsText(meeting.id),
             stillOpen: Array(stillOpen.filter { $0.kind == .question }.map(\.text).prefix(12)),
             changeable: contextOff.contains(.actions) ? "" : MeetingFocus.changeable(focusActions.filter { $0.meeting.id != meeting.id }))
         return MeetingFocus.past(for: meeting, project: p, all: store.meetings, limit: AppSettings.pastMeetingCount,
@@ -1108,6 +1108,7 @@ enum Summarizer {
         let notes = own + answers.map { a in StandingNote(text: "\(a.gap.text) \(a.gap.answer ?? "")", scope: .project, about: a.project) }
         let org = store.knowHow.orgText
         let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule + KnowHow.teamRule) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
+            + store.learned.styleText("summary") + store.learned.correctionsText(meetingID)
         guard let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
                                                 knownProjects: Self.knownProjects(store, except: meetingID),
                                                 chosenProject: meeting.project,

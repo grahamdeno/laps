@@ -206,6 +206,7 @@ struct ActionChatView: View {
             if d.openedAt != nil {
                 Text(d.record()).font(Theme.caption).foregroundStyle(Theme.live)
             }
+            ThumbBar(kind: "draft", target: id.uuidString, text: d.kind == .meeting ? d.meetingDetails : "\(d.subject)\n\(d.body)", project: meeting.flatMap { action?.projects(in: $0).first }, meetingID: meeting?.id)
             Text("To change it, say what to change below.").font(Theme.caption).foregroundStyle(Theme.inkFaint)
         }
         .glassCard()
@@ -290,7 +291,7 @@ struct ActionChatView: View {
                                                earlier: Array(discussion.turns[..<i]), glossary: store.glossary,
                                                people: store.people, readerName: AppSettings.userName,
                                                standing: store.standingText(about: action.text + " " + discussion.turns[i].question,
-                                                                            projects: action.projects(in: meeting), action: action.id, area: action.area))
+                                                                            projects: action.projects(in: meeting), action: action.id, area: action.area) + store.learned.styleText("draft"))
         if spoken { asked.instructions += VoicePrompt.text }
         let request = asked
         working = true
