@@ -48,6 +48,11 @@ enum Demo {
                 .init(action: .add, ref: nil, kind: .risk, text: "Vendor demo may move again", heard: nil)], gaps: ["When is the vendor demo?"]),
             to: ProjectStatus(name: "BEACON", updatedAt: Date()), meetingID: UUID(), meetingTitle: "BEACON standup", date: Date()))
         if ["tracks", "productarea", "who", "team"].contains(screen) { seedAreas(store) }
+        if ["teamupdate", "personupdate"].contains(screen) {
+            seedAreas(store)
+            UserDefaults.standard.set(screen == "teamupdate" ? "Team" : "Person", forKey: "updateView")
+            UserDefaults.standard.set(screen == "teamupdate" ? "" : Subject.key("Operations"), forKey: "updateTeam")
+        }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
         if screen == "projects" || screen == "who" {
             var n = Meeting.new(startedAt: Date().addingTimeInterval(-3 * 86_400))

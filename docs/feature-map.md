@@ -13,6 +13,7 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Find or ask, To check (the whole Inbox, with its keys) |
 | Notes and answers that differ, serious risks nobody owns, who isn't invited | Inbox | Today, and To check |
 | Record; Follow a meeting | Home, sidebar | On every place; Find or ask (iPhone), sidebar (iPad, Mac) |
+| New (0.15): updates by team, with a team filter, for morning, evening and weekly; names to check | by project or by person, morning and evening only | Today, the update |
 | New (0.15): Across projects | Shared capacity (its list opens from the new page) | Projects, Across projects; the sidebar |
 | New (0.15): the Jira page, with the roadmap at full width and what to fix; the advice list, missing from the new layout until now | Jira; Today, Jira advice | Projects, Jira |
 | New (0.15): Maps, the organization and how work runs, drawn by talking | none | Find or ask, Maps; People, Maps |

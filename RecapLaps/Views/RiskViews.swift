@@ -581,7 +581,7 @@ struct RiskEditor: View {
                     ForEach(RiskBoard.Column.allCases) { c in Button(c.words) { store.moveRisk(it.id, to: c, in: project) } }
                 }
                 if !store.knowHow.areas.isEmpty {
-                    row("Functional area", area?.name ?? "Not set") {
+                    row("Team", area?.name ?? "Not set") {
                         ForEach(store.knowHow.areas) { a in Button(a.name) { store.setArea(it.id, to: a.name, in: project) } }
                     }
                 }

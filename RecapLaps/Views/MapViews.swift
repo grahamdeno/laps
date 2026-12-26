@@ -86,7 +86,7 @@ struct MapsView: View {
                 }
                 if !maps.contains(where: { $0.kind == .organization }) {
                     Button { if let id = store.startMap(.organization, title: "") { push(.map(id)) } } label: {
-                        PlaceRow(title: "Draw your organization", detail: store.knowHow.areas.isEmpty ? "Who works for whom" : "Starts from the areas you gave Jonas", symbol: "person.3")
+                        PlaceRow(title: "Draw your organization", detail: store.knowHow.areas.isEmpty ? "Who works for whom" : "Starts from the teams you gave Jonas", symbol: "person.3")
                     }
                     .buttonStyle(.plain)
                 }
@@ -296,8 +296,8 @@ struct MapPage: View {
         Text(m.kind == .organization ? "I'll ask who works for whom, one question at a time." : "I'll ask how it runs, one question at a time.").font(Theme.heading()).foregroundStyle(Theme.ink)
         Button(m.boxes.isEmpty ? "Start" : "Ask me what's missing") { ask(spoken: false) }.buttonStyle(SmallButtonStyle(primary: true)).disabled(working)
         Text(m.kind == .organization
-             ? "Your answers, this map, your areas and people list, and who meets with whom go to the AI, with first names and last initials."
-             : "Your answers, this map, your areas and people list, and lines from your meetings and notes about it go to the AI.")
+             ? "Your answers, this map, your teams and people list, and who meets with whom go to the AI, with first names and last initials."
+             : "Your answers, this map, your teams and people list, and lines from your meetings and notes about it go to the AI.")
             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
     }
 
@@ -403,9 +403,9 @@ struct MapBoxSheet: View {
             Form {
                 Section(org ? "Name" : "What happens") { TextField(org ? "Name" : "Step", text: $title) }
                 Section(org ? "Job" : "Details") { TextField("Optional", text: $detail, axis: .vertical) }
-                Section("Functional area") {
+                Section("Team") {
                     TextField("Whose work it is", text: $area)
-                    if !store.knowHow.areas.isEmpty { Menu("From your areas") { ForEach(store.knowHow.areas) { a in Button(a.name) { area = a.name } } }.frame(minHeight: 44) }
+                    if !store.knowHow.areas.isEmpty { Menu("From your teams") { ForEach(store.knowHow.areas) { a in Button(a.name) { area = a.name } } }.frame(minHeight: 44) }
                 }
                 Section(org ? "Works for" : "Comes after") {
                     Picker(org ? "Works for" : "Comes after", selection: $before) {

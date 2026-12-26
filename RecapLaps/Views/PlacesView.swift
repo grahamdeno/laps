@@ -312,6 +312,7 @@ struct PlacesView: View {
         case "productarea": open(.productArea("LYRA", Subject.key("Infrastructure")), in: .projects)
         case "who": open(.whoOnWhat, in: .projects)
         case "across": if phone { open(.across, in: .projects) } else { selection = Self.across }
+        case "teamupdate", "personupdate": open(.update("Evening"))
         case "maps": open(.maps)
         case "orgmap": open(.map(Demo.orgMapID))
         case "processmap": open(.map(Demo.processMapID))

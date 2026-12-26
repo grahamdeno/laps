@@ -87,9 +87,10 @@ final class PlacesTests: XCTestCase {
                     DailyUpdate.Action(text: "The form", owner: "Dana", due: day(12, 24), done: false, projects: ["Orion"]),
                     DailyUpdate.Action(text: "Own the fix", owner: "", due: nil, done: false, projects: ["Vega"])]
         let parts = DailyUpdate.byProject(.evening, pages: [p, quiet], actions: list, now: now, calendar: cal)
-        XCTAssertEqual(parts[0].rows.filter { $0.head == .done }.map(\.text), ["You: Send the list", "Decided: Two hours of downtime is fine"])
-        XCTAssertEqual(parts[0].rows.filter { $0.head == .now }.map(\.text), ["Dana: Get a date"])
-        XCTAssertEqual(parts[0].rows.filter { $0.head == .blocked }.map(\.text), ["Dana: The form, late"])
+        XCTAssertEqual(parts[0].rows.filter { $0.head == .done }.map(\.text), ["Send the list", "Decided: Two hours of downtime is fine"])
+        XCTAssertEqual(parts[0].rows.filter { $0.head == .now }.map(\.text), ["Get a date"])
+        XCTAssertEqual(parts[0].rows.filter { $0.head == .blocked }.map { "\($0.text): \($0.note)" }, ["The form: Dana, 4 days late"])
+        XCTAssertEqual(parts[1].rows.map(\.head), [.undated], "work with no date isn't said to be under way")
         XCTAssertEqual(parts[0].unconfirmed, 2, "heard once isn't confirmed")
         let text = DailyUpdate.text(.evening, parts: parts + [.init(name: "Altair", rows: [])], now: now)
         XCTAssertTrue(text.contains("Decided: Two hours of downtime is fine (not confirmed)"))

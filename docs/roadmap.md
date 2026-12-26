@@ -522,3 +522,10 @@ Waits for a yes, because each saves something new: related actions, an action li
 - **Story: draw how work runs.** As a user I want to be interviewed about a process and get a map with a row for each functional area that I can correct, share and keep.
 - **Requirement:** what the AI took from meetings is marked until I confirm it. Every change can be undone.
 - **Later:** maps used in briefs and advice; maps kept in Drive with the other documents (each needs its own yes, since more would leave the device).
+
+## 0.15: updates by team, and names (approved 2026-12-25)
+
+- **Story: the same update three ways.** As a program manager I want the morning, evening and weekly updates by project, by team or by person, and the person view for one team, so each reader gets what they need.
+- **Story: one name per person.** As a user I want to be asked when two spellings may be one person, and have my answer correct everything.
+- **Requirement:** work given to a team or shared by several people is shown that way, and work nobody has is never dropped. Only work due soon is called "Now".
+- **Wording:** "Team" replaces "functional area" on every screen.

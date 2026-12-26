@@ -25,7 +25,7 @@ extension MeetingStore {
     var teamPages: [ProjectStatus] { projects.filter { knowHow.isTeam($0) }.sorted { $0.name < $1.name } }
 }
 
-/// Someone's initials. A dashed ring: they're helping from another area.
+/// Someone's initials. A dashed ring: they're helping from another team.
 struct Face: View {
     let worker: ProductWork.Worker
     @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 30
@@ -74,7 +74,7 @@ struct ProductAreas: View {
         let w = store.work(for: name)
         let placed = w.areas.filter { !$0.id.isEmpty }
         if !placed.isEmpty {
-            DeskCard(title: "BY FUNCTIONAL AREA") {
+            DeskCard(title: "BY TEAM") {
                 if let line = w.headline { Text(line).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink) }
                 if wide, !typeSize.isAccessibilitySize, !w.steps.isEmpty {
                     TracksView(work: w, openStep: { step = $0 }, openArea: { push(.productArea(w.project, $0)) })
@@ -85,7 +85,7 @@ struct ProductAreas: View {
                         row(a, w)
                     }
                     if w.areas.contains(where: { $0.people.contains(where: \.helping) }) {
-                        Text("A dashed ring means they're helping from another area.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        Text("A dashed ring means they're helping from another team.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
                 }
             }
@@ -99,7 +99,7 @@ struct ProductAreas: View {
             }
         } else if store.knowHow.areas.isEmpty, !w.steps.isEmpty || w.areas.contains(where: { $0.open > 0 }) {
             Button { push(.people) } label: {
-                PlaceRow(title: "Split this by functional area", detail: "Name your areas once, or take them from Jira's components", symbol: "person.3")
+                PlaceRow(title: "Split this by team", detail: "Name your teams once, or take them from Jira's components", symbol: "person.3")
             }
             .buttonStyle(.plain)
         }
@@ -240,7 +240,7 @@ struct TracksView: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Tracks, one for each area")
+        .accessibilityLabel("Tracks, one for each team")
     }
 
     private func x(_ s: WorkStep, _ t: TrackLayout) -> CGFloat { CGFloat(t.column[s.id] ?? 0) * pitch + gap / 2 + 4 }
@@ -259,10 +259,10 @@ struct TracksView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(a.name). \(a.people.isEmpty ? "Nobody yet" : Faces.words(a.people)). \(work.line(a).text)")
-        .accessibilityHint("Opens the area on this project")
+        .accessibilityHint("Opens the team on this project")
     }
 
-    /// "Luis, + Sam": a plus is someone helping from another area.
+    /// "Luis, + Sam": a plus is someone helping from another team.
     private func names(_ p: [ProductWork.Worker]) -> String {
         p.prefix(3).map { ($0.helping ? "+ " : "") + ($0.name.split(separator: " ").first.map(String.init) ?? $0.name) }.joined(separator: ", ")
             + (p.count > 3 ? " and \(p.count - 3)" : "")
@@ -413,7 +413,7 @@ struct StepSheet: View {
     }
 
     private func area(_ s: WorkStep, _ w: ProductWork) -> some View {
-        DeskCard(title: "FUNCTIONAL AREA") {
+        DeskCard(title: "TEAM") {
             HStack {
                 Text(s.area ?? ProductWork.unplaced).font(Theme.callout).foregroundStyle(Theme.ink)
                 Spacer()
@@ -521,8 +521,8 @@ struct ProductAreaView: View {
             if store.knowHow.areas.contains(where: { $0.id == a.id }) {
                 Button { push(.area(a.id)) } label: { PlaceRow(title: "\(a.name) on every project", detail: "Its people, how you do it, and all its open work", symbol: "person.3") }.buttonStyle(.plain)
             } else if !a.id.isEmpty {
-                Button("Add \(a.name) to your areas") { store.addArea(a.name) }.buttonStyle(SecondaryButtonStyle())
-                Text("It's a component in Jira. As one of your areas it can have people, a lead and notes.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                Button("Add \(a.name) to your teams") { store.addArea(a.name) }.buttonStyle(SecondaryButtonStyle())
+                Text("It's a component in Jira. As one of your teams it can have people, a lead and notes.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
         }
         .padding(20)
@@ -551,8 +551,8 @@ struct ProductAreaView: View {
     }
 
     private func about(_ p: ProductWork.Worker, _ a: ProductWork.Area) -> String {
-        if p.helping { return "From \(store.knowHow.area(of: p.name).first?.name ?? "another area"), helping here" }
-        return store.knowHow.area(named: a.name)?.lead.map(KnowHow.plain) == p.id ? "Leads \(a.name)" : store.knowHow.area(of: p.name).isEmpty ? "Not in an area yet" : a.name
+        if p.helping { return "From \(store.knowHow.area(of: p.name).first?.name ?? "another team"), helping here" }
+        return store.knowHow.area(named: a.name)?.lead.map(KnowHow.plain) == p.id ? "Leads \(a.name)" : store.knowHow.area(of: p.name).isEmpty ? "Not in a team yet" : a.name
     }
 
     private func stepRow(_ s: WorkStep, _ w: ProductWork, last: Bool) -> some View {
@@ -572,7 +572,7 @@ struct ProductAreaView: View {
                     Text(s.state == .done ? "Done" : s.state == .late ? "Late, was due \(s.date.map(shortDay) ?? "")" : s.date.map { "Due \(shortDay($0))" } ?? "No date")
                         .font(Theme.caption).foregroundStyle(s.state == .late ? Theme.warning : Theme.inkSecondary)
                     ForEach(before) { b in
-                        Text("Waits on \(b.title)\(b.areaID == s.areaID ? "" : ", from \(b.area ?? "another area")")").font(Theme.caption).foregroundStyle(stuck ? Theme.warning : Theme.inkSecondary)
+                        Text("Waits on \(b.title)\(b.areaID == s.areaID ? "" : ", from \(b.area ?? "another team")")").font(Theme.caption).foregroundStyle(stuck ? Theme.warning : Theme.inkSecondary)
                     }
                     ForEach(after) { a in Text("\(a.area ?? "Someone") needs it for \(a.title)").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                 }
@@ -584,7 +584,7 @@ struct ProductAreaView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint("What it waits on, and whose area it is")
+        .accessibilityHint("What it waits on, and whose team it is")
     }
 }
 
@@ -606,8 +606,8 @@ struct WhoOnWhat: View {
             VStack(alignment: .leading, spacing: 14) {
                 deskTitle("Who is on what", Self.words(rows))
                 if rows.isEmpty {
-                    Text("It fills in once your functional areas have work on a project.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    Button("Set up your areas") { push(.people) }.buttonStyle(SmallButtonStyle(primary: true))
+                    Text("It fills in once your teams have work on a project.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                    Button("Set up your teams") { push(.people) }.buttonStyle(SmallButtonStyle(primary: true))
                 } else if wide, !typeSize.isAccessibilitySize {
                     ScrollView(.horizontal) { grid(rows, all.map(\.project)) }
                 } else {
@@ -615,7 +615,7 @@ struct WhoOnWhat: View {
                         DeskCard(title: r.name.uppercased()) { ForEach(r.cells, id: \.project) { c in cell(c.project, c.area, showProject: true) } }
                     }
                 }
-                Text("A dashed ring means they're helping from another area. The number is open work.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                Text("A dashed ring means they're helping from another team. The number is open work.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             .padding(wide ? 24 : 16)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -706,7 +706,7 @@ struct TeamMoveView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     deskTitle("\(name) is a team", "Its work goes to the projects it's for.")
                     DeskCard {
-                        choice("Which area is it?", area.isEmpty ? "Choose" : area) {
+                        choice("Which team is it?", area.isEmpty ? "Choose" : area) {
                             ForEach(choices, id: \.self) { c in Button(c) { area = c } }
                             Divider()
                             Button("Another name…") { typed = area.isEmpty ? name : area; naming = true }
@@ -728,12 +728,12 @@ struct TeamMoveView: View {
                 VStack(spacing: 6) {
                     Button("Move them") { store.moveTeam(name, lines: lines, main: main, area: area); dismiss(); done(main) }
                         .buttonStyle(PrimaryButtonStyle()).disabled(area.isEmpty || main.isEmpty)
-                    Text(area.isEmpty ? "Choose which area it is first." : main.isEmpty ? "Choose the project it's mostly for." : "One Undo puts it all back.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    Text(area.isEmpty ? "Choose which team it is first." : main.isEmpty ? "Choose the project it's mostly for." : "One Undo puts it all back.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 10).background(Theme.ground)
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
-            .alert("The area's name", isPresented: $naming) {
+            .alert("The team's name", isPresented: $naming) {
                 TextField("Operations", text: $typed)
                 Button("Use it") { area = typed.trimmingCharacters(in: .whitespacesAndNewlines) }
                 Button("Cancel", role: .cancel) {}
@@ -793,7 +793,7 @@ struct TeamMoveView: View {
             }
         }
         Text(lines.contains { $0.goal == .team }
-             ? "What stays is kept under \(area.isEmpty ? "the area" : area), apart from your projects."
+             ? "What stays is kept under \(area.isEmpty ? "the team" : area), apart from your projects."
              : "\(name) stops being a project. Meetings that still use the name land on \(main).")
             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
     }
@@ -811,7 +811,7 @@ struct ComponentsAsAreas: View {
         let missing = store.knowHow.missing(components: store.jira.components)
         if !missing.isEmpty {
             DeskCard(title: "FROM JIRA") {
-                Text("Your Jira components are functional areas too. Add the ones you use.").font(Theme.callout).foregroundStyle(Theme.ink)
+                Text("Your Jira components can be teams too. Add the ones you use.").font(Theme.callout).foregroundStyle(Theme.ink)
                 FlowButtons {
                     ForEach(missing.prefix(12), id: \.self) { c in
                         Button { store.addArea(c) } label: { Label(c, systemImage: "plus") }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("Add \(c)")

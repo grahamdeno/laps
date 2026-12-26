@@ -195,11 +195,11 @@ struct ActionItemsView: View {
             }
             if !store.knowHow.areas.isEmpty {
                 Menu {
-                    Button("Every area") { filter.area = nil }
+                    Button("Every team") { filter.area = nil }
                     Divider()
                     ForEach(store.knowHow.areas) { a in Button(a.name) { filter.area = a.id } }
                 } label: { filterLabel(areaWords, on: filter.area != nil) }
-                .accessibilityLabel("Area: \(areaWords)")
+                .accessibilityLabel("Team: \(areaWords)")
             }
             Spacer(minLength: 0)
             if isWide {
@@ -218,7 +218,7 @@ struct ActionItemsView: View {
         case .person(let p): return p
         }
     }
-    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every area" }
+    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every team" }
 
     private func filterLabel(_ words: String, on: Bool) -> some View {
         HStack(spacing: 4) {

@@ -208,4 +208,70 @@ final class MapAndPlanTests: XCTestCase {
         XCTAssertEqual(parts[2].lines.map(\.text), ["Review the slides", "Short standup"])
         XCTAssertEqual(AcrossProjects.loose([m], pages: [], now: now).map(\.item.text), ["Review the slides"])
     }
+
+    // MARK: Updates by team, and names
+
+    private var teams: KnowHow {
+        var k = KnowHow()
+        k.areas = [FunctionalArea(name: "Infrastructure", lead: "Luis Vega", members: ["Sam Ortiz"]), FunctionalArea(name: "Cyber Security", lead: nil, members: [])]
+        return k
+    }
+
+    func testWhoseWorkItIs() {
+        func read(_ s: String) -> OwnerNames.Who { OwnerNames.read(s, knowHow: teams, me: "Pat Doe") }
+        XCTAssertEqual(read("Ana Diaz and Bo Park").people, ["Ana Diaz", "Bo Park"])
+        XCTAssertEqual(read("Tom (logs and support)").people, ["Tom (logs and support)"])
+        XCTAssertEqual(read("you (Pat)").people, ["Pat Doe"])
+        XCTAssertEqual(read("Ana / Cyber"), .init(people: ["Ana"], group: "Cyber"))
+        XCTAssertEqual(read("Infrastructure team"), .init(people: [], group: "Infrastructure team"))
+        XCTAssertEqual(read("Diaz, Ana").people, ["Diaz, Ana"])
+        XCTAssertTrue(read("someone").isNobody)
+    }
+
+    func testNamesAreAskedAboutNeverGuessed() {
+        let work: [(people: [String], team: String?)] = [(["Tom Wheelan"], nil), (["Tom Wheelan"], nil), (["Tom Wheelen"], nil), (["Rich"], nil), (["Richard Bell"], nil), (["Kim Park"], "Infrastructure"), (["Sam Ortiz"], "Infrastructure")]
+        let c = OwnerNames.checks(work, known: [], teams: teams.areas)
+        XCTAssertEqual(c.map(\.kind), [.spelling("Tom Wheelan", "Tom Wheelen"), .team("Kim Park", "Infrastructure"), .short("Rich", ["Richard Bell"])])
+        XCTAssertFalse(OwnerNames.checks(work, known: [], teams: teams.areas, settled: [c[0].id]).contains { $0.kind == c[0].kind })
+        XCTAssertFalse(OwnerNames.close("dana", "darah"))
+        XCTAssertFalse(OwnerNames.close("lee", "lew"))
+    }
+
+    func testRenamingLeavesTheOthersAlone() {
+        XCTAssertEqual(OwnerNames.renamed("Rich and Ana Diaz", from: "Rich", to: "Richard Bell"), "Richard Bell and Ana Diaz")
+        XCTAssertEqual(OwnerNames.renamed("Richard Bell and Rich", from: "Rich", to: "Richard Bell"), "Richard Bell")
+        XCTAssertEqual(OwnerNames.renamed("Richie", from: "Rich", to: "Richard Bell"), "Richie")
+    }
+
+    func testAnUpdateByTeamAndOneTeamsPeople() {
+        func act(_ t: String, _ who: [String], team: String?, due: Date? = nil, group: String? = nil) -> DailyUpdate.Action {
+            .init(text: t, owner: "", due: due, done: false, projects: ["Orion"], people: who, group: group, team: team)
+        }
+        let list = [act("Rules", ["Sam Ortiz"], team: "Infrastructure", due: day(12, 28)), act("Alerts", ["Sam Ortiz", "Owen Clark"], team: "DevOps"), act("Slides", [], team: nil),
+                    act("Cover", [], team: "Infrastructure", group: "Infrastructure team")]
+        let t = DailyUpdate.byTeam(list, teams: teams.areas, now: now, calendar: cal)
+        XCTAssertEqual(t.map(\.name), ["Infrastructure", "DevOps", DailyUpdate.noTeam])
+        XCTAssertEqual(t[0].rows.first?.note, "Orion, Sam Ortiz, Dec 28")
+        let home: (String) -> [String] = { $0 == "Sam Ortiz" ? ["Infrastructure"] : ["DevOps"] }
+        let p = DailyUpdate.byPerson(.weekly, actions: list, team: Subject.key("Infrastructure"), home: home, now: now, calendar: cal)
+        XCTAssertEqual(p.map(\.name), ["Sam Ortiz", "Infrastructure team"])
+        XCTAssertEqual(p[0].rows.map(\.note), ["Orion, Dec 28", "Orion, with Owen, helping DevOps"])
+        XCTAssertEqual(DailyUpdate.byPerson(.evening, actions: list, home: home, now: now, calendar: cal).map(\.name), ["Owen Clark", "Sam Ortiz", "Infrastructure team", "Nobody yet"])
+        XCTAssertEqual(DailyUpdate.start(.weekly, now: now, calendar: cal), cal.startOfDay(for: day(12, 18)))
+    }
+
+    @MainActor func testOneAnswerCorrectsEveryActionAndUndoPutsItBack() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MeetingStore(directory: dir)
+        var m = Meeting.new(startedAt: Date())
+        m.actions = (0..<35).map { ActionItem(id: UUID(), text: "Item \($0)", done: false, owner: $0 == 0 ? "Rich and Ana Diaz" : "Rich") }
+        store.save(m)
+        store.sameName("Rich", "Richard Bell")
+        XCTAssertEqual(Set(store.meeting(m.id)?.actions?.compactMap(\.owner) ?? []), ["Richard Bell and Ana Diaz", "Richard Bell"])
+        XCTAssertEqual(store.people.map(\.name), ["Richard Bell"])
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(Set(store.meeting(m.id)?.actions?.compactMap(\.owner) ?? []), ["Rich and Ana Diaz", "Rich"])
+        XCTAssertTrue(store.people.isEmpty)
+    }
 }

@@ -45,7 +45,7 @@ struct OrgSetupView: View {
     }
 
     @ViewBuilder private var form: some View {
-        deskTitle("Who does what?", "Do this once. Jonas uses your own functional areas.")
+        deskTitle("Who does what?", "Do this once. Jonas uses your own teams.")
         DeskCard(title: "PASTE NAMES AND ROLES, ANY WAY YOU HAVE THEM") {
             TextEditor(text: $text)
                 .font(Theme.callout).frame(minHeight: 150).scrollContentBackground(.hidden).padding(8)
@@ -76,14 +76,14 @@ struct OrgSetupView: View {
         }
         .buttonStyle(PrimaryButtonStyle())
         .disabled(working || (text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && files.isEmpty && store.people.isEmpty))
-        Text("What you add, and your people list, go to the AI once, with full names, to sort them into areas. The photo or file isn't kept.")
+        Text("What you add, and your people list, go to the AI once, with full names, to sort them into teams. The photo or file isn't kept.")
             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
         if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
     }
 
     @ViewBuilder private func check(_ d: OrgDraft) -> some View {
         let empty = d.areas.filter { $0.everyone.isEmpty }.count
-        Text("\(d.areas.count) functional \(d.areas.count == 1 ? "area" : "areas"), \(d.peopleCount) \(d.peopleCount == 1 ? "person" : "people")."
+        Text("\(d.areas.count) \(d.areas.count == 1 ? "team" : "teams"), \(d.peopleCount) \(d.peopleCount == 1 ? "person" : "people")."
              + (empty == 0 ? "" : " \(empty) with no one listed."))
             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
         ForEach(d.areas.sorted { $0.everyone.isEmpty && !$1.everyone.isEmpty }) { a in
@@ -93,7 +93,7 @@ struct OrgSetupView: View {
                     Spacer()
                     Button("Edit") { editing = a }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("Edit \(a.name)")
                 }
-                if a.everyone.isEmpty { Text("Nobody is listed for this area.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                if a.everyone.isEmpty { Text("Nobody is listed for this team.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                 ForEach(a.everyone, id: \.self) { n in
                     HStack(alignment: .firstTextBaseline) {
                         Text(n).font(Theme.callout).foregroundStyle(Theme.ink)
@@ -133,7 +133,7 @@ struct OrgSetupView: View {
         defer { working = false }
         do {
             let reply = try await client.send(OrgPrompt.request(text: text, files: files, people: store.people, known: store.knowHow.areas))
-            if let d = OrgPrompt.parse(reply) { draft = d } else { problem = "No functional areas could be read from that. Try pasting the names with their areas." }
+            if let d = OrgPrompt.parse(reply) { draft = d } else { problem = "No teams could be read from that. Try pasting the names with their teams." }
         } catch { problem = ClaudeClient.message(for: error) }
     }
 }
@@ -155,7 +155,7 @@ struct AreaEditSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") { TextField("Functional area", text: $name) }
+                Section("Name") { TextField("Team", text: $name) }
                 Section("People") {
                     ForEach(everyone, id: \.self) { n in
                         HStack {
@@ -181,7 +181,7 @@ struct AreaEditSheet: View {
                         ForEach(everyone, id: \.self) { Text($0).tag($0) }
                     }
                 }
-                Section { Button("Delete this area", role: .destructive) { done(nil); dismiss() } }
+                Section { Button("Delete this team", role: .destructive) { done(nil); dismiss() } }
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
@@ -236,7 +236,7 @@ struct OrgView: View {
                     deskTitle("People")
                     if areas.isEmpty { intro } else {
                         Picker("Show", selection: $everyone) {
-                            Text("Functional areas").tag(false)
+                            Text("Teams").tag(false)
                             Text("Everyone").tag(true)
                         }
                         .pickerStyle(.segmented).labelsHidden()
@@ -275,7 +275,7 @@ struct OrgView: View {
     private var intro: some View {
         DeskCard(title: "YOUR ORGANIZATION") {
             Text("Tell Jonas who does what").font(Theme.heading()).foregroundStyle(Theme.ink)
-            Text("Then it can say who to ask when nobody took something, by your own functional areas.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            Text("Then it can say who to ask when nobody took something, by your own teams.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             Button("Set it up") { setup = true }.buttonStyle(SmallButtonStyle(primary: true))
         }
     }
@@ -336,7 +336,7 @@ struct AreaView: View {
     var body: some View {
         ScrollView {
             if let a = store.knowHow.areas.first(where: { $0.id == id }) { page(a) }
-            else { Text("This area was deleted.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
+            else { Text("This team was deleted.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
         }
         .screenBackground()
     }
@@ -414,7 +414,7 @@ struct PersonWork: View {
         let names = Array(Set(list.map(\.project))).sorted { a, b in a.isEmpty != b.isEmpty ? b.isEmpty : a < b }
         let stretched = Stretched.find(list.compactMap { e in e.area.map { ($0, ActionDue.date(from: e.item.due, meetingDate: e.meeting.startedAt)) } })
         if let s = stretched {
-            Label("\(s.areas.count) areas want \(name.split(separator: " ").first.map(String.init) ?? name) between \(s.from.formatted(.dateTime.month(.abbreviated).day())) and \(s.to.formatted(.dateTime.month(.abbreviated).day())): \(NextStep.list(s.areas)).",
+            Label("\(s.areas.count) teams want \(name.split(separator: " ").first.map(String.init) ?? name) between \(s.from.formatted(.dateTime.month(.abbreviated).day())) and \(s.to.formatted(.dateTime.month(.abbreviated).day())): \(NextStep.list(s.areas)).",
                   systemImage: "exclamationmark.triangle.fill")
                 .font(Theme.callout).foregroundStyle(Theme.warning)
         }
@@ -510,7 +510,7 @@ struct PersonView: View {
 
     private func about(_ areas: [FunctionalArea]) -> String {
         guard let a = areas.first else {
-            return store.people.first { KnowHow.plain($0.name) == KnowHow.plain(name) }?.role ?? "Not in a functional area yet"
+            return store.people.first { KnowHow.plain($0.name) == KnowHow.plain(name) }?.role ?? "Not in a team yet"
         }
         if a.lead.map(KnowHow.plain) == KnowHow.plain(name) { return "Leads \(a.name)" }
         return a.name + (a.lead.map { ". \($0) leads." } ?? "")
@@ -547,8 +547,8 @@ struct WhoToAskCard: View {
                 if let area {
                     Button("This is \(area.name)") { openArea(area.id) }
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
-                        .accessibilityHint("Shows the area")
-                    if who.isEmpty { Text("No one is listed for this area, so I won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                        .accessibilityHint("Shows the team")
+                    if who.isEmpty { Text("No one is listed for this team, so I won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                     ForEach(who) { p in
                         HStack(alignment: .firstTextBaseline) {
                             Text(p.name).font(Theme.callout).foregroundStyle(Theme.ink)
@@ -556,7 +556,7 @@ struct WhoToAskCard: View {
                             Text(p.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                     }
-                } else { Text("Not clearly one functional area's work.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                } else { Text("Not clearly one team's work.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                 FlowButtons {
                     if let first = who.first {
                         Button("Make \(NextStep.names([first])) the owner") { store.give(item, meetingID: meetingID, to: first.name) }

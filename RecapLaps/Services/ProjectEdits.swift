@@ -136,7 +136,7 @@ extension MeetingStore {
 
     /// The functional area whose work a line is (0.13).
     func setArea(_ id: UUID, to area: String?, in project: String) {
-        editProject(project, label: area.map { "Moved to \($0)" } ?? "Not in an area") { p in
+        editProject(project, label: area.map { "Moved to \($0)" } ?? "Not in a team") { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
             p.items[i].area = area
         }

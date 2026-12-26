@@ -441,6 +441,11 @@ Merging anything else to `main` uploads and deploys nothing.
   dashed ("sure" false) until the user confirms it, and a guess never moves someone the user placed. Undo takes out only its own change (`WorkMap.merge` with the saved copy as base). The app
   draws it; Mermaid, picture and PDF are for sharing. Calls to the AI only on the user's tap or answer: the map, the talk, areas and people (first name, last initial), and who meets
   with whom or meeting lines and notes about the subject. New `maps.json` (`MapBook`), synced and merged like `knowhow.json`; never sent to Drive.
+- **Updates by project, team or person; "Team" (0.15, approved 2026-12-25):** the morning, evening and weekly updates can be seen three ways, with a team filter on project and
+  person (`DailyUpdate.View`, `UpdateView.swift`); the week by project with no filter is still the full report. Now holds only work due in the next days; the rest is Coming up or Open, no date.
+  An action's owner words are read as people or a group (`Models/OwnerNames.swift`): shared work shows under each person. **Names to check:** one person under two spellings, a first
+  name alone, someone in no team. The app only asks; an answer (`MeetingStore.sameName`) corrects actions, risks, teams and the people list as one Undo; "two people" is kept on this device
+  (`namesSettled`). On screen a functional area is a **Team** everywhere; code, stored data and prompts keep `FunctionalArea`, `area`. No new saved fields.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
