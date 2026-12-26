@@ -466,6 +466,14 @@ Merging anything else to `main` uploads and deploys nothing.
   Data: optional `ChatChange.with`, `also`, `owner`, `column` in discussions.json and meeting files (approved; older files load; tested).
 - **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
   RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
+- **What Jonas has learned (0.18, approved 2026-12-26):** `learned.json` (`LearnedBook`, `Models/Learned.swift`; synced and merged like `maps.json`, never sent to Drive): thumbs with
+  reasons and the piece itself, corrections, settled quick checks, and suggestions kept and not (counted per device). No model is trained. **Thumbs** (`ThumbBar`) go under what the AI wrote (briefs,
+  summaries, answers, drafts), for exceptions only; facts keep Looks right and Not right. `styleText` sends the reasons and up to two pieces called great of that kind, as style only; `correctionsText`
+  sends what the user said was wrong with that meeting's later calls. "Fix it" opens a conversation that suggests changes; each still needs its tap. **Rules:** a one-to-four-word swap made in 3 places, or 4 ideas
+  nobody owns moved to Maybe, is only ever asked about (`RuleIdea`); a yes makes a standing note, so rules go to the AI and Drive as notes do. **Quick checks** (`QuickCheck`): at most three a day on Today, and on the
+  project's page: still true (a decision nobody mentioned for 6 weeks on an active project), does this replace it (the status call's "replaces"; the AI never closes the older one). **History**
+  (`Models/ItemHistory.swift`): `saveProject` and `StatusBook.apply` remember every date, owner and wording a line had, with the meeting; Undo and Not right take the entry out. It goes to Drive on the project's Doc, and with status calls
+  and Ask lookups. Data (approved 2026-12-26; older files load; tested): new `learned.json`; optional `Item.versions`, `mayReplace`, `stillTrueAt` in projects.json. An older version that saves a page drops its history.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

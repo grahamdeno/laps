@@ -555,3 +555,11 @@ As a program manager, I say what should change and confirm it, so my records sta
 - Edit, assign, score, move, close and merge risks; the same for other lines, questions, actions, projects, people, teams, terms, notes and meeting names.
 - Several changes come as one list with ticks. Every change has a receipt and Undo.
 - Never from a conversation: deleting for good, sending mail, changing Jira, addresses, keys, voices.
+
+## 0.18: What Jonas has learned (approved 2026-12-26)
+
+- Thumbs for the exceptions only: great or off, with an optional reason. Great pieces become examples of style; what was wrong is told to that meeting's next calls.
+- Quick checks: a correction made again and again (make it a rule?), a decision nobody has mentioned for six weeks (still true?), a new decision against an old one (does it replace it?).
+- History of every date, owner and wording on a project's page, with the meeting that changed it.
+- What Jonas has learned: rules, likes, changes, and how many suggestions are kept.
+- Later: find by meaning on the device, patterns over time.

@@ -491,6 +491,9 @@ struct LiveMeetingView: View {
                           leadLabel: entry.question == nil ? "What this is" : "Answer",
                           onSave: { session.toggleSaved($0) }, saved: session.meeting.savedForLater ?? [])
                 if let photos = data.photos, !photos.isEmpty { PhotoLines(notes: photos) }
+                ThumbBar(kind: entry.question == nil ? "brief" : "answer", target: entry.id.uuidString, text: data.plainText, project: session.meeting.project,
+                         meetingID: session.meeting.id, onSheet: true)
+                    .id(entry.id)
             }
             if let c = entry.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: keepChange) }
             if let error = entry.error {

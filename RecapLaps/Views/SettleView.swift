@@ -195,6 +195,7 @@ struct SettleView: View {
                 Button("Not right") {
                     guard let page else { return }
                     store.changeProject("Not right: \(p.text)", from: page, to: StatusBook.reject(l, in: page))
+                    store.judged(not: 1)
                 }
                 if let item { Button("What was said") { said = Said(item: item, project: project) } }
                 if l.isOpenRisk { MoveRiskMenu(ids: l.all.compactMap(\.itemID), project: project) }

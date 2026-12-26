@@ -89,7 +89,7 @@ struct RisksPlace: View {
                     FlowButtons {
                         projectMenu
                         Button {
-                            if wide { withAnimation(.easeOut(duration: 0.2)) { talking.toggle() } } else { push(.newDiscussion("", scope.raw)) }
+                            if wide { withAnimation(.easeOut(duration: 0.2)) { talking.toggle() } } else { push(.changeRisks(scope.raw)) }
                         } label: { Label(wide && talking ? "Close the conversation" : "Change by talking", systemImage: "bubble.left.and.text.bubble.right") }
                             .buttonStyle(SmallButtonStyle(primary: false))
                             .accessibilityHint("Merge, assign or change risks by saying so")

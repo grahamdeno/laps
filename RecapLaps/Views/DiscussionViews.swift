@@ -17,6 +17,8 @@ struct DiscussionView: View {
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceTalk()
     @State private var queued: String?
+    /// The turn whose card just grew, to scroll its buttons into view.
+    @State private var showing: UUID?
 
     /// A new discussion, optionally starting with a question.
     init(start question: String = "", scope: DiscussionScope = .all, risks: Bool = false) {
@@ -61,6 +63,12 @@ struct DiscussionView: View {
                 .frame(maxWidth: .infinity)
             }
             .onChange(of: discussion.turns.count) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onChange(of: showing) { _, id in
+                guard let id else { return }
+                showing = nil
+                // Once the field is on screen.
+                Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+            }
             .onChange(of: working) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
         .safeAreaInset(edge: .bottom) { replyBar }
@@ -102,9 +110,10 @@ struct DiscussionView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(inScope.count) \(inScope.count == 1 ? "MEETING" : "MEETINGS") · \(scope.words(store.keptMeetings).uppercased())").sectionLabel()
-            Text(discussion.turns.isEmpty ? (risks ? "What should change?" : "Ask your meetings") : discussion.title)
-                .font(Theme.title()).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
+            // Once there's a question it's right below, so it isn't said twice (0.18).
+            if discussion.turns.isEmpty {
+                Text(risks ? "What should change?" : "Ask your meetings").font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            }
         }
     }
 
@@ -156,9 +165,11 @@ struct DiscussionView: View {
             if let a = t.answer {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(BriefCard.markdown(a)).foregroundStyle(Theme.ink).textSelection(.enabled)
-                    if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c) { store.keepChange($0); answeredHere = true } }
+                    if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { store.keepChange($0); answeredHere = true }, onEdit: { showing = t.id }) }
                     if let action = t.action { actionRow(action, turn: t) }
                     turnMenu(t)
+                    ThumbBar(kind: "answer", target: t.id.uuidString, text: a, project: { if case .project(let p) = scope { return p } else { return nil } }(),
+                             meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: working ? nil : { send($0) })
                 }
                 .glassCard()
                 if let f = t.followUps, !f.isEmpty, t.id == discussion.turns.last?.id {

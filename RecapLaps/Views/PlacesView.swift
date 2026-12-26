@@ -311,7 +311,7 @@ struct PlacesView: View {
         switch Demo.screen {
         case "work": selection = "work"
         case "projects": selection = "projects"
-        case "project", "status", "snapshot": if phone { open(.project("ORION"), in: .projects) } else { selection = Self.projectPrefix + "ORION" }
+        case "project", "status", "snapshot", "history": if phone { open(.project("ORION"), in: .projects) } else { selection = Self.projectPrefix + "ORION" }
         case "meeting": open(.meeting(Demo.pastID))
         case "report": open(.update("Weekly"))
         case "update": open(.update("Evening"))
@@ -333,6 +333,8 @@ struct PlacesView: View {
         case "find": if phone { open(.find) } else { selection = Self.find }
         case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); selection = "work"
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
+        case "checks": open(.checks)
+        case "learned": open(.learned)
         case "risks", "risktalk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         default: selection = "today"
         }
@@ -372,6 +374,9 @@ private struct PlaceRoutes: ViewModifier {
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }
         case .newDiscussion(let q, let scope): DiscussionView(start: q, scope: DiscussionScope(raw: scope))
+        case .changeRisks(let scope): DiscussionView(scope: DiscussionScope(raw: scope), risks: true)
+        case .checks: ChecksPage(push: push)
+        case .learned: LearnedView(wide: !phone)
         case .discussions:
             if phone { DiscussionListView { d in push(d.map { DeskRoute.discussion($0.id) } ?? DeskRoute.newDiscussion("", "all")) } } else { DeskDiscussionsView() }
         case .inbox:
@@ -412,6 +417,7 @@ private struct TodayMore: View {
     var body: some View {
         let inbox = store.inbox
         let steps = store.settleSteps(.all)
+        let checks = store.checksToday
         let rest = inbox.filter { $0.kind != .yours && $0.kind != .projects }.reduce(0) { $0 + $1.entries.count }
         VStack(alignment: .leading, spacing: 12) {
             if !hasKey {
@@ -419,6 +425,12 @@ private struct TodayMore: View {
             }
             InboxPrompts()
             NewProjectNames()
+            if !checks.isEmpty {
+                Button { push(.checks) } label: {
+                    PlaceRow(title: checks.count == 1 ? "One quick check" : "\(checks.count) quick checks", detail: "So what Jonas knows stays true", symbol: "lightbulb")
+                }
+                .buttonStyle(.plain)
+            }
             if !steps.isEmpty {
                 Button { push(.settle) } label: {
                     PlaceRow(title: "What changed", detail: NextStep.list(steps.map { $0.project ?? "Your actions" }.prefix(4).map { $0 }), symbol: "checkmark.circle", count: Inbox.needYou(inbox))

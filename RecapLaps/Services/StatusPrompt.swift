@@ -14,6 +14,9 @@ extension BriefPrompt {
     meeting wins over an older one, and CURRENT STATUS wins over any transcript. Never add a line that only an earlier \
     transcript supports.
 
+    When a new decision goes against one already there (a different choice about the same thing), add it and also give \
+    "replaces": the older one's id. The reader says which stands; never close the older one yourself.
+
     Before adding a line, read the lines already there. When one says the same thing in other words, use "again". Use \
     "update" only when the date, owner, number or outcome of that same line changed. When yours is about a different \
     person, team, part or date, or you are not sure, use "add".
@@ -86,6 +89,7 @@ extension BriefPrompt {
                                  it.likelihood.map { "likelihood \($0)" }, it.impact.map { "impact \($0)" },
                                  it.outOfPlan == true ? "outside the reader's plan" : nil].compactMap { $0 }.joined(separator: ", ") + ")"
             }
+            if it.kind == .milestone, let moved = ItemHistory.headline(it) { extra = " (\(moved))" }
             current += "\(ref) [\(it.kind.rawValue)] \(it.text)\(extra)\n"
         }
         let handles = Dictionary(refs.map { (WorkStep.ref($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
@@ -158,7 +162,7 @@ extension BriefParser {
         struct C: Decodable {
             let action: String?; let id: String?; let kind: String?; let text: String?; let heard: String?
             let roam: String?; let owner: String?; let likelihood: Flex?; let impact: Flex?; let out_of_plan: Flex?
-            let area: String?
+            let area: String?; let replaces: String?
         }
         let status: String?
         let status_note: String?
@@ -185,7 +189,7 @@ extension BriefParser {
             if a != .add, clean(c.id) == nil { return nil }
             return .init(action: a, ref: clean(c.id), kind: kind, text: clean(c.text) ?? "", heard: clean(c.heard),
                          roam: clean(c.roam), owner: clean(c.owner), likelihood: c.likelihood?.int, impact: c.impact?.int,
-                         outOfPlan: c.out_of_plan?.bool, area: clean(c.area))
+                         outOfPlan: c.out_of_plan?.bool, area: clean(c.area), replaces: a == .add ? clean(c.replaces) : nil)
         }
         // Only when there's one for each question: a list of another length can't say which is which.
         var areas: [String: String] = [:]
