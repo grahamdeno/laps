@@ -69,4 +69,7 @@ final class WalkTests: XCTestCase {
         open("schedule", "schedule"); down(1); tap("Yes, same person", "one"); done()
         open("peoplebook", "peoplebook"); down(1); done()
     }
+    func testN2Home() {
+        open("home", "home"); tap("Move it to", "moved"); tap("Not today", "later"); tap("for another day", "open"); done()
+    }
 }
