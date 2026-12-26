@@ -857,7 +857,7 @@ enum RiskBoard {
         projects.map { let c = counts($0); return c.notRoamed + c.owned + c.mitigated + c.accepted }.max() ?? 0
     }
 
-    /// Counts for the red, yellow, green, grey bar: not ROAMed, owned, mitigated, accepted (open risks only).
+    /// Counts for the red, yellow, blue, grey bar: not ROAMed, owned, mitigated, accepted (open risks only).
     static func counts(_ s: ProjectStatus) -> (notRoamed: Int, owned: Int, mitigated: Int, accepted: Int) {
         let c = cards(s)
         return (c[.notRoamed]?.count ?? 0, c[.owned]?.count ?? 0, c[.mitigated]?.count ?? 0, c[.accepted]?.count ?? 0)
