@@ -414,6 +414,14 @@ Merging anything else to `main` uploads and deploys nothing.
   project read from the words on the device; Email, Teams (`TeamsLink.swift`, guard rule 8, opened by the system, never fetched) or a meeting; never sent by the
   app. One tap that changes several things is one Undo (`UndoCenter.together`). On iPad and Mac the Undo bar has its own room under the page (`WithUndoBar`).
   From 0.12.2 every Undo notice is one yellow bar with dark words (`UndoNotice`, colorsets `SmokeNotice`, `SmokeOnNotice`, used for nothing else); larger and in the middle on iPad and Mac.
+- **Projects by functional area (0.13, approved 2026-12-25):** a project is a product; under it the work is split by functional area (`FunctionalArea`, the same thing
+  as a Jira Component, matched by name with `Subject.key`); people have an area and can help in others, on any project; a team is never a project
+  (`Models/ProductWork.swift`, `Views/AreaViews.swift`, worked out on the device). An area comes from the user or the AI, else the Jira component, else the words, else the owner's
+  one area. iPad and Mac show tracks (`TrackLayout`, `TracksView`), iPhone a list. **What waits on what** (`ProjectStatus.needs`, optional in projects.json; older pages load;
+  approved 2026-12-25): suggested by Jira links (a story's link counts for its epic) or by the status call ("waits"); only a yes from the user counts, and a no stays no.
+  **This is a team** (`TeamMove`, `MeetingStore.moveTeam`): a team's page gives its work to the products it's for, marked with its area; what stays is kept under the area's
+  name, and a page named like an area is shown as a team (`KnowHow.isTeam`), not among the projects. One Undo. The summary is told an area is never a project. An older version
+  that saves a page drops its waits.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

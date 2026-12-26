@@ -112,6 +112,29 @@ extension MeetingStore {
         }
     }
 
+    /// The functional area whose work a line is (0.13).
+    func setArea(_ id: UUID, to area: String?, in project: String) {
+        editProject(project, label: area.map { "Moved to \($0)" } ?? "Not in an area") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            p.items[i].area = area
+        }
+    }
+
+    /// The user's answer on what waits on what (0.13): right, or not.
+    func answerWaits(_ list: [(from: String, to: String)], _ yes: Bool, in project: String) {
+        guard !list.isEmpty else { return }
+        editProject(project, label: yes ? (list.count == 1 ? "It waits on that" : "\(list.count) waits confirmed") : "Doesn't wait on that") { p in
+            for w in list {
+                if let i = p.needs.firstIndex(where: { $0.from == w.from && $0.to == w.to }) {
+                    p.needs[i].state = yes ? .yes : .no
+                    p.needs[i].at = Date()
+                } else {
+                    p.needs.append(.init(from: w.from, to: w.to, state: yes ? .yes : .no, at: Date()))
+                }
+            }
+        }
+    }
+
     func useDate(_ which: String?, for id: UUID, in project: String) {
         editProject(project, label: which == "jira" ? "Reports use Jira's date" : "Reports use the meeting's date") { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }

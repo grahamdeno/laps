@@ -47,6 +47,7 @@ enum Demo {
             StatusBook.Update(level: .onTrack, note: "Search is being tuned.", changes: [
                 .init(action: .add, ref: nil, kind: .risk, text: "Vendor demo may move again", heard: nil)], gaps: ["When is the vendor demo?"]),
             to: ProjectStatus(name: "BEACON", updatedAt: Date()), meetingID: UUID(), meetingTitle: "BEACON standup", date: Date()))
+        if ["tracks", "productarea", "who", "team"].contains(screen) { seedAreas(store) }
         var talk = Discussion(scope: .project("ORION"))
         talk.turns = [Discussion.Turn(id: UUID(), askedAt: Date(), question: "Where does ORION stand?",
                                       answer: "**At risk.** The copy test failed, so the cutover moved to Jan 9.\n\nThe new date still needs CAB approval.")]
@@ -75,6 +76,55 @@ enum Demo {
             .init(action: .again, ref: "r1", kind: nil, text: "", heard: nil)],
             gaps: ["No CAB date for the cutover.", "Who owns the copy-test fix?"])
         return StatusBook.apply(second, to: s, meetingID: m2, meetingTitle: "Standup", date: Date().addingTimeInterval(-3600))
+    }
+
+    /// A made-up product with its work split by functional area, and a team that was listed as a project (0.13).
+    @MainActor
+    static func seedAreas(_ store: MeetingStore) {
+        let f = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        func day(_ n: Int) -> String { Date().addingTimeInterval(Double(n) * 86_400).formatted(f) }
+        store.saveOrg(OrgDraft(areas: [
+            FunctionalArea(name: "Operations", lead: "Marcus Lee", members: ["Sam Ortiz"]),
+            FunctionalArea(name: "Cyber Security", lead: "Dana Reyes", members: []),
+            FunctionalArea(name: "DevOps", lead: "Owen Clark", members: []),
+            FunctionalArea(name: "Infrastructure", lead: "Luis Vega", members: []),
+            FunctionalArea(name: "Data Engineering", lead: "Ravi S.", members: ["Priya Shah"]),
+            FunctionalArea(name: "Product Enhancement", lead: "Kim Park", members: [])]))
+        func add(_ kind: ProjectStatus.Kind, _ t: String, _ area: String, _ ref: String? = nil) -> StatusBook.Update.Change {
+            var c = StatusBook.Update.Change(action: .add, ref: ref, kind: kind, text: t, heard: nil)
+            c.area = area
+            return c
+        }
+        var m = Meeting.new(startedAt: Date().addingTimeInterval(-6 * 86_400))
+        m.title = "LYRA planning"
+        m.endedAt = m.startedAt.addingTimeInterval(1800)
+        m.summary = "- The copy test is late"
+        m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["LYRA"])
+        func act(_ t: String, _ who: String, _ area: String, _ due: Int) -> ActionItem {
+            ActionItem(id: UUID(), text: t, done: false, owner: who, due: day(due), area: area)
+        }
+        m.actions = [act("Write the runbook", "Marcus Lee", "Operations", 6), act("Check the load balancer", "Sam Ortiz", "Infrastructure", 5),
+                     act("Finish the copy test", "Ravi S.", "Data Engineering", 1), act("Tune the alert rules", "Sam Ortiz", "DevOps", 8),
+                     act("Update the on-call guide", "Sam Ortiz", "Operations", 9), act("Prepare the pilot", "Kim Park", "Product Enhancement", 10)]
+        store.save(m)
+        var s = StatusBook.apply(.init(level: .atRisk, note: "The copy test is late.", changes: [
+            add(.milestone, "Servers ready \(day(-5))", "Infrastructure", "new1"), add(.milestone, "Copy test \(day(-2))", "Data Engineering", "new2"),
+            add(.milestone, "Cutover \(day(6))", "Infrastructure", "new3"), add(.milestone, "Runbook \(day(8))", "Operations", "new4"),
+            add(.milestone, "Final review \(day(10))", "Cyber Security", "new5"), add(.milestone, "Pilot \(day(12))", "Product Enhancement", "new6"),
+            add(.risk, "One person knows the network rules", "Infrastructure")], gaps: [],
+            waits: [.init(ref: "new3", on: "new2", heard: "we can't switch until the copy works", agreed: true), .init(ref: "new4", on: "new3"),
+                    .init(ref: "new6", on: "new5", heard: "no pilot before the security review", agreed: false)]),
+            to: ProjectStatus(name: "LYRA", updatedAt: Date()), meetingID: m.id, meetingTitle: m.title, date: m.startedAt)
+        if s.items.count > 1 { s.items[0].closed = true; s.items[0].updatedAt = Date().addingTimeInterval(-5 * 86_400) }
+        for i in s.needs.indices.prefix(2) { s.needs[i].state = .yes }
+        s.proposals = []
+        store.saveProject(s)
+        var t = StatusBook.apply(.init(level: .onTrack, note: "The team is busy with two products.", changes: [
+            add(.milestone, "Dashboards for LYRA \(day(7))", "Operations"), add(.risk, "On-call is thin over the holidays", "Operations"),
+            add(.milestone, "Alerting for ORION \(day(14))", "Operations"), add(.decision, "Weekly handover on Mondays", "Operations")], gaps: []),
+            to: ProjectStatus(name: "OPS TEAM", updatedAt: Date()), meetingID: UUID(), meetingTitle: "Team sync", date: Date())
+        t.proposals = []
+        store.saveProject(t)
     }
 
     static let pastID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!

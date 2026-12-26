@@ -1536,6 +1536,7 @@ final class MeetingStore: ObservableObject {
         target.proposals += source.proposals
         target.gaps = Array((target.gaps + source.gaps).prefix(3))
         target.meetingIDs = Array(Set(target.meetingIDs + source.meetingIDs))
+        target.needs = ProjectStatus.joined(target.needs, source.needs)
         // The user's own words and choices come along (0.9.2, 0.9.3), and a status they set is never replaced.
         target.position += source.position.filter { n in !target.position.contains { $0.id == n.id } }
         target.gapStates += source.gapStates.filter { g in !target.gapStates.contains { $0.key == g.key } }
@@ -1549,6 +1550,34 @@ final class MeetingStore: ObservableObject {
                     after: before.filter { $0.id != source.id }.map { $0.id == target.id ? target : $0 })
         projects.removeAll { $0.id == source.id }
         saveProject(target)
+    }
+
+    /// A team listed as a project gives its work to the products it's for, as that functional area (0.13). One Undo for the pages,
+    /// the actions and the area.
+    func moveTeam(_ name: String, lines: [TeamMove.Line], main: String, area: String) {
+        guard projectsLoaded, let team = project(named: name) else { return }
+        let before = projects
+        let after = TeamMove.pages(before, moving: team, lines: lines, main: main, area: area, now: Date())
+        guard after != before else { return }
+        let change = PagesChange(label: "Moved \(team.name) into \(main)", before: before, after: after)
+        UndoCenter.shared.together(change.label) {
+            addArea(area)
+            deletedProjectIDs.formUnion(before.map(\.id).filter { id in !after.contains { $0.id == id } })
+            deletedProjectIDs.subtract(after.map(\.id))
+            projects = after
+            writeProjects()
+            UndoCenter.shared.record(change.label) { [weak self] in self?.undoPages(change) }
+            for l in lines {
+                guard let m = l.meetingID else { continue }
+                let to: String
+                if case .project(let p) = l.goal { to = p } else { to = area }
+                updateAction(meetingID: m, actionID: l.id, label: "Moved to \(to)") { a in
+                    a.project = to
+                    if a.area == nil { a.area = area }
+                }
+            }
+        }
+        Platform.announce(change.label)
     }
 
     /// Writes the pages, first taking in any page another device saved more recently (iCloud brings the whole file,

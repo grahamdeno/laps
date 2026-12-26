@@ -138,6 +138,18 @@ extension MeetingStore {
         }
     }
 
+    /// An area with nobody listed yet: a component from Jira, or a team that was listed as a project (0.13).
+    func addArea(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, knowHow.area(named: n) == nil else { return }
+        let new = FunctionalArea(name: n, lead: nil, members: [])
+        changeKnowHow { $0.areas.append(new) }
+        UndoCenter.shared.record("Added \(n)") { [weak self] in
+            // Someone put in it since stays.
+            self?.changeKnowHow { k in k.areas.removeAll { $0 == new } }
+        }
+    }
+
     func deleteArea(_ id: String) {
         guard let was = knowHow.areas.first(where: { $0.id == id }) else { return }
         changeKnowHow { $0.areas.removeAll { $0.id == id } }

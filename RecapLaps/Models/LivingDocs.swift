@@ -95,6 +95,11 @@ enum LivingDocs {
 
         out += list("The reader's position (this wins over anything heard in meetings)", s.position.map { "\($0.text) (\(day($0.addedAt)))" })
         out += list("Milestones", MilestoneOrder.rows(s.open(.milestone)).map { line($0.item) })
+        let named = Dictionary(s.items.map { (WorkStep.ref($0.id), $0) }, uniquingKeysWith: { a, _ in a })
+        out += list("What waits on what", s.needs.filter { $0.state == .yes }.compactMap { n in
+            guard let a = named[n.from], let b = named[n.to], !a.closed, !b.closed else { return nil }
+            return "\(b.text)\(b.area.map { " (\($0))" } ?? "") waits on \(a.text)\(a.area.map { " (\($0))" } ?? "")"
+        })
         let risks = s.open(.risk)
         out += list("Open risks", risks.filter { $0.outOfPlan != true }.map(risk))
         out += list("Heard as risks, but outside this plan", risks.filter { $0.outOfPlan == true }.map(\.text))

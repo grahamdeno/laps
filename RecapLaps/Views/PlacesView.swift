@@ -195,7 +195,7 @@ struct PlacesView: View {
         Button("", action: go).keyboardShortcut(KeyEquivalent(k), modifiers: m).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
-    private var projects: [ProjectStatus] { store.projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
+    private var projects: [ProjectStatus] { store.products }
 
     private var placeMenu: some View {
         let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Find or ask" : String(selection.dropFirst(Self.projectPrefix.count)))
@@ -303,6 +303,10 @@ struct PlacesView: View {
         case "people": open(.people)
         case "area": open(.area(Subject.key("Security")))
         case "person": open(.person("Owen Clark"))
+        case "tracks": if phone { open(.project("LYRA"), in: .projects) } else { selection = Self.projectPrefix + "LYRA" }
+        case "productarea": open(.productArea("LYRA", Subject.key("Infrastructure")), in: .projects)
+        case "who": open(.whoOnWhat, in: .projects)
+        case "team": if phone { open(.project("OPS TEAM"), in: .projects) } else { selection = Self.projectPrefix + "OPS TEAM" }
         case "find": if phone { open(.find) } else { selection = Self.find }
         case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); selection = "work"
         case "risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
@@ -332,6 +336,8 @@ private struct PlaceRoutes: ViewModifier {
         case .meeting(let id): MeetingDetailView(meetingID: id)
         case .status(let name): ProjectStatusView(name: name)
         case .project(let name): ProjectPlace(name: name, wide: !phone, push: push)
+        case .productArea(let p, let a): ProductAreaView(project: p, areaID: a, push: push)
+        case .whoOnWhat: WhoOnWhat(wide: !phone, push: push)
         case .area(let id): AreaView(id: id) { push(.person($0)) }
         case .person(let name): PersonView(name: name)
         case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) })
