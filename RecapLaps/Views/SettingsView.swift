@@ -51,9 +51,9 @@ struct SettingsView: View {
                     #if os(macOS)
                     NavigationLink { ListenSettings() } label: { value("Listen to", MacListenSource.current.label) }
                     #else
-                    NavigationLink { VoicesSettings() } label: { value("Voices", AppSettings.tellVoices ? "Who is talking" : "Off") }
                     NavigationLink { ReadAloudSettings() } label: { value("Read briefs aloud", AppSettings.speakBriefs ? "Headphones" : "Off") }
                     #endif
+                    NavigationLink { VoicesSettings() } label: { value("Voices", AppSettings.tellVoices ? "Who is talking" : "Off") }
                 }
 
                 Section("Briefs") {
