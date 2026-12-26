@@ -65,13 +65,18 @@ final class WalkTests: XCTestCase {
     override func setUpWithError() throws { if isPad { XCUIDevice.shared.orientation = .landscapeLeft } }
 
     func testN1Areas() {
-        open("tracks", "tracks"); down(2); done()
-        open("tracks-light", "tracks", look: "light"); down(1); done()
-        open("area", "productarea"); down(1); tap("Cutover", "step"); done()
-        open("who", "who"); done()
-        open("person", "tracks"); done()
-        open("projects", "projects"); down(1); done()
-        open("team", "team"); tap("More for", "menu"); tap("This is a team", "team-move"); tap("Mostly for", "mostly"); tap("LYRA", "chosen"); down(1); tap("Move them", "moved"); done()
-        open("undo", "home"); done()
+        open("questions", "tasks"); down(1); tap("ORION", "folded"); done()
+        open("answer", "tasks"); tap("Go through these", "one"); tap("Skip for now", "next"); done()
+        open("answer-light", "tasks", look: "light"); tap("Does security need", "who"); tap("Ask at", "ask-at"); done()
+        open("across", "across"); down(1); done()
+        open("jiraplan", "jiraplan"); down(2); done()
+        open("maps", "maps"); done()
+        open("orgmap", "orgmap"); done()
+        open("processmap", "processmap"); down(1); done()
+        open("teamupdate", "teamupdate"); down(1); done()
+        open("personupdate", "personupdate"); down(1); done()
+        open("projects-light", "projects", look: "light"); done()
+        open("risks", "risks"); down(1); done()
+        open("sidebar", "projects"); if isPad { tap("Hide sidebar", "hidden"); tap("Show sidebar", "shown") }; done()
     }
 }
