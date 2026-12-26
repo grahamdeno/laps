@@ -65,21 +65,22 @@ final class WalkTests: XCTestCase {
 
     override func setUpWithError() throws { if isPad { XCUIDevice.shared.orientation = .landscapeLeft } }
 
-    func testN1Follow() {
-        open("follow", "followups"); down(1); tap("Change it", "changing"); done()
-        open("follow-light", "followups", look: "light"); done()
-        open("quiet", "quiet"); down(1); done()
-        open("quiet-light", "quiet", look: "light"); done()
-        open("followset", "followset"); tap("Follow-ups", "page"); done()
+    func testN1Jobs() {
+        open("today", "home", look: "light"); down(2); done()
+        open("jobs", "jobs", look: "light"); done()
+        open("jobstart", "jobstart"); done()
+        for k in ["premortem", "agenda", "themes", "audiences", "retro"] { open("job-" + k, "job-" + k, look: k == "agenda" ? "dark" : "light"); if k == "premortem" { tap("What it rests on", "rests"); tap("Name a backup", "add") }; done() }
+        open("features", "features", look: "light"); tap("New features", "page"); tap("Without asking", "alone"); down(1); done()
+        open("features2", "features"); tap("New features", "page"); tap("Jobs", "jobs"); done()
+        open("thread", "thread", look: "light"); done()
     }
-    func testN2Make() {
-        open("project", "project", look: "light"); down(4); done()
-        open("slides", "slides", look: "light"); down(1); done()
-        open("slide", "slides"); tap("The cutover moved", "picked"); down(1); done()
-        open("present", "slides", look: "light"); tap("Present", "one"); tap("Next", "two"); done()
-        open("onepage", "onepage", look: "light"); tap("For the team", "team"); tap("Dark", "dark"); tap("Copy picture", "copied"); done()
-        open("story", "story", look: "light"); tap("The copy test failed", "said"); done()
-        open("practice", "practice", look: "light"); down(1); done()
-        open("practice-dark", "practice"); tap("Type it instead", "typing"); tap("Skip", "next"); done()
+    func testN2Triage() {
+        open("triage", "triage", look: "light"); down(1); tap("New items", "new"); down(1); tap("Looks right", "sorted"); done()
+        open("triage-older", "triage"); tap("Older items", "older"); down(1); done()
+        open("triage-high", "triage", look: "light"); tap("Sort out", "high"); done()
+        open("triage-rules", "triage"); tap("What High means", "rules"); done()
+        open("piplan", "piplan", look: "light"); down(1); tap("Propose it", "proposed"); done()
+        open("planadd", "triagenoplan", look: "light"); tap("Your PI plan", "plan"); tap("Add your plan", "add"); tap("Type it instead", "typed"); done()
+        open("jira", "jiraplan", look: "light"); done()
     }
 }
