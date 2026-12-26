@@ -246,6 +246,7 @@ struct TodayTalkView: View {
     }
 
     private func done(_ t: TodayTalk.Topic, _ mid: UUID, _ aid: UUID) {
+        TubeDrums.play(.done)
         log.did("Done: \(t.subject)") { store.setAction(meetingID: mid, actionID: aid, done: true) }
     }
 

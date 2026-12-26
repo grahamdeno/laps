@@ -215,6 +215,7 @@ struct LiveMeetingView: View {
             lastNameCue = c.at
             cue = .name(c.quote)
             Platform.announce("Your name was just said.")
+            TubeDrums.play(.name)
         }
         .task(id: started) {
             // Every 30 seconds: the quiet nudge and, if turned on, automatic briefs (0.5).
@@ -731,7 +732,6 @@ struct LiveMeetingView: View {
         .padding(.horizontal, 12).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(named ? Theme.warning.opacity(0.14) : Theme.surfaceRaised))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(named ? Theme.warning.opacity(0.5) : Theme.hairline, lineWidth: 0.5))
-        .sensoryFeedback(.warning, trigger: lastNameCue)
         .accessibilityElement(children: .contain)
     }
 

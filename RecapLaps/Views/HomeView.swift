@@ -78,8 +78,6 @@ struct HomeView: View {
                 session = MeetingSession(store: store, title: title)
             }
         }
-        // A firm tap when recording starts, so a mistaken start is felt at once (0.8.1).
-        .sensoryFeedback(.impact(weight: .heavy), trigger: session != nil) { _, started in started }
         .coverOrSheet(item: $session) { s in
             LiveMeetingView(session: s, transcriber: s.transcriber).environmentObject(store)
         }

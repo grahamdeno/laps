@@ -423,6 +423,7 @@ final class MeetingSession: ObservableObject {
             return false
         }
         transcriber.contextualStrings = store.glossary.map(\.term)
+        await TubeDrums.beforeRecording()
         do {
             try await transcriber.start()
         } catch {
@@ -731,6 +732,7 @@ final class MeetingSession: ObservableObject {
     func end() async {
         guard isListening else { return }
         let rest = await stopListening()
+        TubeDrums.play(.end)
         placeVoices(transcriber.heard)
         if !rest.isEmpty || !pendingNotes.isEmpty || !carryPieces.isEmpty { closeLap(pieces: rest) }
         keepVoices()

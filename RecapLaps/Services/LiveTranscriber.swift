@@ -84,7 +84,10 @@ final class LiveTranscriber: ObservableObject {
     func start(forVoice: Bool = false) async throws {
         guard !isRunning else { return }
         self.forVoice = forVoice
-        guard !forVoice else { return try await open() }
+        Self.micOpen = true
+        guard !forVoice else {
+            do { return try await open() } catch { Self.micOpen = Self.meetingOwnsAudio; throw error }
+        }
         // From here the microphone is the meeting's: talking can't start, and a talk that ends late leaves it alone.
         Self.meetingOwnsAudio = true
         await VoiceTalk.stopAll()
@@ -92,12 +95,15 @@ final class LiveTranscriber: ObservableObject {
             try await open()
         } catch {
             Self.meetingOwnsAudio = false
+            Self.micOpen = false
             throw error
         }
     }
 
     /// True from the moment a meeting starts to open the microphone until it has let go of it (0.9.7).
     static var meetingOwnsAudio = false
+    /// True while any microphone is open, a meeting's or a talk's: nothing makes a sound then (0.19).
+    static var micOpen = false
     private var forVoice = false
 
     private func open() async throws {
@@ -216,6 +222,8 @@ final class LiveTranscriber: ObservableObject {
         if !forVoice { MacAudioSource.shared.release() }
         #endif
         if !forVoice { Self.meetingOwnsAudio = false }
+        // A talk that ends late doesn't say the meeting's microphone is closed.
+        Self.micOpen = Self.meetingOwnsAudio
         return rest
     }
 

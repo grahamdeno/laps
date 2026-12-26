@@ -54,6 +54,7 @@ struct PlacesView: View {
                 openDemo()
             }
             .onDisappear { jira.decide(false) }
+            .onChange(of: Inbox.needYou(store.inbox)) { was, now in if was > 0, now == 0 { TubeDrums.inboxEmptied() } }
             .onChange(of: startRequest.today, initial: true) { _, open in
                 guard open else { return }
                 startRequest.today = false
@@ -335,6 +336,7 @@ struct PlacesView: View {
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
         case "checks": open(.checks)
         case "learned": open(.learned)
+        case "drums": settings()
         case "risks", "risktalk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         default: selection = "today"
         }

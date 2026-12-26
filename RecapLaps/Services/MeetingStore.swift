@@ -1162,6 +1162,7 @@ final class MeetingStore: ObservableObject {
 
     /// Marks Inbox items as decided (kept in ranking.json so iPad and Mac agree). Undoable.
     func decide(_ ids: [UUID], label: String) {
+        if label.hasPrefix("Done") { TubeDrums.play(.done) }
         if label.hasPrefix("Kept") || label.hasPrefix("Done") { judged(kept: ids.count) }
         changeRanking(label) { r in
             for id in ids where !r.decided.contains(id) { r.decided.append(id) }
