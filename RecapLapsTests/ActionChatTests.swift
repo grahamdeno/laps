@@ -54,7 +54,8 @@ final class ActionChatTests: XCTestCase {
         let body = d.mailBody(action: "Get the shed keys sorted", meetingTitle: "Garden sync", meetingDate: Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertTrue(body.hasPrefix("Title: Shed access sync\nLength: 30 minutes\nWho: Dana Hartwell, Sam K.\n"))
         XCTAssertTrue(body.contains("Agenda:\n- Who needs keys\n- Deadline"))
-        XCTAssertTrue(body.contains("for the action \u{201C}Get the shed keys sorted\u{201D} (Garden sync"))
+        XCTAssertFalse(body.contains("Jonas"), "an email never says what wrote it")
+        XCTAssertTrue(body.contains("For the action \u{201C}Get the shed keys sorted\u{201D} (Garden sync"))
     }
 
     func testMarkdownHeadingsAndProseMentionsDontConfuseIt() {
