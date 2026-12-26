@@ -4,7 +4,7 @@ import XCTest
 /// in dark and light. Run by .github/workflows/screenshots.yml; uploads nothing outside GitHub.
 final class ScreensTests: XCTestCase {
     static let screens = ["home", "brief", "live", "answer", "questions", "ask", "topic", "meeting", "summary", "settle", "settings", "setup",
-                          "work", "risks", "tasks", "projects", "project", "tracks", "who", "across", "jiraplan", "maps", "orgmap", "processmap",
+                          "work", "risks", "risktalk", "mergecard", "manycards", "tasks", "projects", "project", "tracks", "who", "across", "jiraplan", "maps", "orgmap", "processmap",
                           "inbox", "people", "peoplebook", "schedule", "addpeople", "area", "person", "find", "update", "teamupdate", "personupdate", "report"]
 
     override func setUp() { continueAfterFailure = true }

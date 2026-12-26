@@ -45,7 +45,7 @@ enum AppLookup {
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "lookup_terms", "description": "Glossary meanings and people's roles matching a word.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
-         {"name": "how_we_work", "description": "The reader's standing notes on how they do things, their functional areas with who leads and covers each, and answers they saved. Look here before advising how something should be done or who to ask. Leave query empty for everything.",
+         {"name": "how_we_work", "description": "The reader's standing notes on how they do things, their teams with who leads and covers each, and answers they saved. Look here before advising how something should be done or who to ask. Leave query empty for everything.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}}}
         ]
         """
@@ -69,7 +69,7 @@ enum AppLookup {
             .map { "\($0.id.uuidString) · \(f.string(from: $0.startedAt)) · \($0.title)" }.joined(separator: "\n")
         var messages: [[String: Any]] = [["role": "user", "content": DiscussionReply.earlier(earlier) + "QUESTION:\n\(question)"]]
         for _ in 0..<8 {
-            let reply = try await client.converse(system: system, messages: messages, tools: tools, maxTokens: 3000, onText: onText)
+            let reply = try await client.converse(system: system, messages: messages, tools: tools, maxTokens: 4000, onText: onText)
             guard !reply.content.isEmpty else { throw ClaudeError.badResponse }
             messages.append(["role": "assistant", "content": reply.content])
             let uses = reply.content.filter { $0["type"] as? String == "tool_use" }
@@ -131,7 +131,8 @@ enum AppLookup {
             for i in p.items where !i.closed && i.outOfPlan != true {
                 var line = "- \(i.kind.single.capitalized): \(i.text)"
                 if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
-                if i.kind != .decision { line += " [id \(i.id.uuidString)]" }
+                if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }
+                line += " [id \(i.id.uuidString)]"
                 out += line + "\n"
             }
             out += p.answersText

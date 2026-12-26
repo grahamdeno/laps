@@ -58,6 +58,7 @@ enum Demo {
             UserDefaults.standard.set(screen == "teamupdate" ? "Team" : "Person", forKey: "updateView")
             UserDefaults.standard.set(screen == "teamupdate" ? "" : Subject.key("Operations"), forKey: "updateTeam")
         }
+        if ["mergecard", "manycards", "risktalk"].contains(screen) { seedChanges(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
         if screen == "projects" || screen == "who" {
@@ -96,6 +97,30 @@ enum Demo {
             .init(action: .again, ref: "r1", kind: nil, text: "", heard: nil)],
             gaps: ["No CAB date for the cutover.", "Who owns the copy-test fix?"])
         return StatusBook.apply(second, to: s, meetingID: m2, meetingTitle: "Standup", date: Date().addingTimeInterval(-3600))
+    }
+
+    static let changesID = UUID()
+
+    /// A conversation that proposes changes to risks (0.17).
+    @MainActor
+    static func seedChanges(_ store: MeetingStore) {
+        guard var p = store.project(named: "ORION") else { return }
+        func risk(_ t: String) -> ProjectStatus.Item { .init(id: UUID(), kind: .risk, text: t, heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: Date()) }
+        let one = risk("One database admin for cutover week"), two = risk("No backup if the database admin is out"), three = risk("Holiday cover isn't agreed")
+        p.items = p.items.filter { $0.kind != .risk } + [one, two, three]
+        store.saveProject(p)
+        var merge = ChatChange(kind: "merge_lines", project: p.name, itemID: one.id, item: one.text, from: "ORION, risk")
+        merge.with = [two.id]; merge.also = [two.text]; merge.owner = "Luis Vega"; merge.column = "owned"
+        merge.value = "Only one database admin for cutover week, with no backup"
+        var owner = ChatChange(kind: "risk_owner", project: p.name, itemID: three.id, item: three.text, from: "ORION, risk")
+        owner.value = "Marcus Lee"
+        var talk = Discussion(scope: .project(p.name))
+        talk.id = changesID
+        var turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: "The two risks about the database admin are the same thing. Merge them and give it to Luis.",
+                                   answer: "Both are about having one person for the cutover. Here is how I would put it.")
+        turn.changes = screen == "manycards" ? [merge, owner] : [merge]
+        talk.turns = [turn]
+        store.saveDiscussion(talk)
     }
 
     /// Names the way a directory writes them, someone with two addresses, and a meeting to set up (0.16).

@@ -96,7 +96,10 @@ struct RiskSection: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .contextMenu { MoveRiskMenu(ids: [it.id], project: status.name) }
+                .contextMenu {
+                    MergeRiskMenu(item: it, project: status.name)
+                    MoveRiskMenu(ids: [it.id], project: status.name)
+                }
             }
             ForEach(outside) { it in
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -132,6 +135,24 @@ struct MoveRiskMenu: View {
                     Button(n) { store.moveRisks(ids, from: project, to: n); done() }
                 }
             } label: { Label("Move to another project", systemImage: "folder") }
+        }
+    }
+}
+
+/// "Merge with another" by hand (0.17): the one tapped joins this one, which keeps its words and gets everything heard about both.
+struct MergeRiskMenu: View {
+    let item: ProjectStatus.Item
+    let project: String
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let others = (store.project(named: project)?.open(.risk) ?? []).filter { $0.id != item.id }
+        if !others.isEmpty {
+            Menu {
+                ForEach(others) { o in
+                    Button(o.text) { store.mergeLines(item.id, with: [o.id], text: item.text, in: project) }
+                }
+            } label: { Label("Merge another into this", systemImage: "arrow.triangle.merge") }
         }
     }
 }
@@ -268,6 +289,7 @@ struct RiskCard: View {
                     }
                 }
                 Button("Open: change, hand over, what was said", action: said)
+                MergeRiskMenu(item: it, project: s.name)
                 MoveRiskMenu(ids: [it.id], project: s.name)
                 Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
             } label: {
@@ -496,6 +518,8 @@ struct RiskEditor: View {
             FlowButtons {
                 Button { handing = true } label: { Label("Hand it to someone", systemImage: "person.badge.plus") }.buttonStyle(SmallButtonStyle(primary: true))
                     .accessibilityHint("Makes an action you can email or send in Teams, and makes them the owner")
+                MergeRiskMenu(item: it, project: project)
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).padding(.horizontal, 8).frame(minHeight: 44)
                 MoveRiskMenu(ids: [it.id], project: project, done: moved)
                     .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).padding(.horizontal, 8).frame(minHeight: 44)
             }

@@ -7,6 +7,8 @@ struct DiscussionView: View {
     @EnvironmentObject private var store: MeetingStore
     /// An answer came in while this screen was open, so Drive has something new to keep (0.9.1).
     @State private var answeredHere = false
+    /// Opened beside the risks, to change them by talking (0.17).
+    private let risks: Bool
     @State private var discussion: Discussion
     @State private var draft = ""
     @State private var working = false
@@ -17,13 +19,15 @@ struct DiscussionView: View {
     @State private var queued: String?
 
     /// A new discussion, optionally starting with a question.
-    init(start question: String = "", scope: DiscussionScope = .all) {
+    init(start question: String = "", scope: DiscussionScope = .all, risks: Bool = false) {
+        self.risks = risks
         _discussion = State(initialValue: Discussion(scope: scope))
         _startQuestion = State(initialValue: question.trimmingCharacters(in: .whitespaces).isEmpty ? nil : question)
     }
 
     /// An existing discussion.
     init(discussion: Discussion) {
+        risks = false
         _discussion = State(initialValue: discussion)
         _startQuestion = State(initialValue: nil)
     }
@@ -38,8 +42,9 @@ struct DiscussionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if discussion.turns.isEmpty && !working {
-                        if voice.phase == .idle { JonasWave().frame(height: 200) }
-                        Text("Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
+                        if voice.phase == .idle, !risks { JonasWave().frame(height: 200) }
+                        Text(risks ? "Say it your way, like \u{201C}merge the two about testing and give it to Dana\u{201D}. You confirm every change with a tap."
+                             : "Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
                     }
@@ -86,7 +91,7 @@ struct DiscussionView: View {
                 } else {
                     send(q)
                 }
-            } else if discussion.turns.isEmpty {
+            } else if discussion.turns.isEmpty, !risks {   // beside the risks, the keyboard would cover them
                 typing = true
             }
         }
@@ -97,7 +102,7 @@ struct DiscussionView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(inScope.count) \(inScope.count == 1 ? "MEETING" : "MEETINGS") · \(scope.words(store.keptMeetings).uppercased())").sectionLabel()
-            Text(discussion.turns.isEmpty ? "Ask your meetings" : discussion.title)
+            Text(discussion.turns.isEmpty ? (risks ? "What should change?" : "Ask your meetings") : discussion.title)
                 .font(Theme.title()).foregroundStyle(Theme.ink)
                 .accessibilityAddTraits(.isHeader)
         }
@@ -105,6 +110,7 @@ struct DiscussionView: View {
 
     private var starters: some View {
         let list: [String] = {
+            if risks { return ["Which of these risks are really the same one?", "Who should have the risks nobody owns?", "Which risks are out of date?"] }
             switch scope {
             case .project(let p): return ["Where does \(p) stand?", "What's still open on \(p)?", "What did we decide about \(p)?"]
             case .meeting: return ["What was decided?", "What do I owe, and to whom?", "What should I follow up on?"]

@@ -332,7 +332,8 @@ struct PlacesView: View {
         case "team": if phone { open(.project("OPS TEAM"), in: .projects) } else { selection = Self.projectPrefix + "OPS TEAM" }
         case "find": if phone { open(.find) } else { selection = Self.find }
         case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); selection = "work"
-        case "risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
+        case "mergecard", "manycards": open(.discussion(Demo.changesID))
+        case "risks", "risktalk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         default: selection = "today"
         }
     }

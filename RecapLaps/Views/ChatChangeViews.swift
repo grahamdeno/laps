@@ -7,10 +7,70 @@ struct ChatChangeCards: View {
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var undo = UndoCenter.shared
 
+    /// Several at once (0.17): unticked ones are left as they are.
+    @State private var skip: Set<UUID> = []
+    /// The wording the user is putting their own way, by change.
+    @State private var editing: [UUID: String] = [:]
+
     var body: some View {
+        let now = changes.map { store.chatChange($0) }
+        let waiting = now.filter(\.isWaiting)
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(changes) { c in card(store.chatChange(c)) }
+            if waiting.count > 1 {
+                group(waiting)
+                ForEach(now.filter { !$0.isWaiting }) { c in card(c) }
+            } else {
+                ForEach(now) { c in card(c) }
+            }
         }
+    }
+
+    /// One list, one yes. Each change still has its own receipt and its own Undo.
+    private func group(_ list: [ChatChange]) -> some View {
+        let taking = list.filter { !skip.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Text("\(list.count) CHANGES").sectionLabel()
+            ForEach(list) { c in
+                let on = !skip.contains(c.id)
+                Button { if on { skip.insert(c.id) } else { skip.remove(c.id) } } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Image(systemName: on ? "checkmark.circle.fill" : "circle").font(Theme.iconLarge).foregroundStyle(on ? Theme.accentText : Theme.inkSecondary)
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(c.title.replacingOccurrences(of: "?", with: "")).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                            words(c)
+                        }
+                        .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                Rectangle().fill(Theme.hairline).frame(height: 0.5)
+            }
+            FlowButtons {
+                Button(taking.count == list.count ? "Do all \(list.count)" : taking.count == 1 ? "Do 1" : "Do these \(taking.count)") {
+                    for c in list {
+                        if skip.contains(c.id) { ChatChanges.decline(c, keep: keep) } else { ChatChanges.apply(c, store: store, keep: keep) }
+                    }
+                }
+                .buttonStyle(PrimaryButtonStyle()).disabled(taking.isEmpty)
+                Button("None of them") { for c in list { ChatChanges.decline(c, keep: keep) } }.buttonStyle(SecondaryButtonStyle())
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
+    }
+
+    /// A change with the user's own wording in it.
+    private func reworded(_ c: ChatChange) -> ChatChange {
+        guard let t = editing[c.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return c }
+        var out = c
+        if c.value == nil { out.item = t } else { out.value = t }
+        return out
     }
 
     @ViewBuilder private func card(_ c: ChatChange) -> some View {
@@ -21,9 +81,18 @@ struct ChatChangeCards: View {
                     words(c)
                 }
                 .accessibilityElement(children: .combine)
+                if editing[c.id] != nil {
+                    TextField("The words", text: Binding(get: { editing[c.id] ?? "" }, set: { editing[c.id] = $0 }), axis: .vertical)
+                        .font(Theme.callout).lineLimit(1...5).padding(10)
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+                }
                 FlowButtons {
-                    Button(c.button) { ChatChanges.apply(c, store: store, keep: keep) }
+                    Button(c.button) { ChatChanges.apply(reworded(c), store: store, keep: keep) }
                         .buttonStyle(PrimaryButtonStyle())
+                        .disabled(editing[c.id]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true)
+                    if c.hasWording, editing[c.id] == nil {
+                        Button("Change it") { editing[c.id] = c.value ?? c.item }.buttonStyle(SecondaryButtonStyle())
+                    }
                     Button(c.declineButton) { ChatChanges.decline(c, keep: keep) }
                         .buttonStyle(SecondaryButtonStyle())
                 }
@@ -52,9 +121,24 @@ struct ChatChangeCards: View {
     }
 
     @ViewBuilder private func words(_ c: ChatChange) -> some View {
+        if c.isMerge { ForEach([c.item] + (c.also ?? []), id: \.self) { t in bullet(t) } } else { plain(c) }
+        rest(c)
+    }
+
+    private func bullet(_ t: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "arrow.triangle.merge").font(Theme.caption2).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
+            Text(t).font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func plain(_ c: ChatChange) -> some View {
         Text(c.item).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private func rest(_ c: ChatChange) -> some View {
         if let d = c.detail {
-            Text(d).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(d).font(c.isMerge ? Theme.callout.weight(.semibold) : Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(c.spokenDetail ?? d)
         }
         if let f = c.from { Text(f).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
