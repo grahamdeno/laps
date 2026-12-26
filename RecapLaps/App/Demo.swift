@@ -107,6 +107,19 @@ enum Demo {
 
     static let changesID = UUID()
 
+    /// What the two voices say in the pictures (0.24).
+    static let morning: [MorningShow.Chapter] = [
+        .init(title: "ORION and the January 9th date", lines: [
+            .init(text: "ORION is at risk this morning. The copy test failed, so the cutover is now January 9th."),
+            .init(second: true, text: "What does the new date still need?"),
+            .init(text: "Approval from the change board. Nobody has a day for that yet, and nobody owns the fix for the copy test.")]),
+        .init(title: "What you owe", lines: [
+            .init(second: true, text: "So what's mine to move today?"),
+            .init(text: "Send Priya the new training dates. She can't book the room without them.")]),
+        .init(title: "What went quiet", lines: [
+            .init(text: "The vendor demo for BEACON hasn't come up since December 12th."),
+            .init(second: true, text: "It was already moved once, so it's worth a short question today.")])]
+
     /// A conversation that proposes changes to risks (0.17).
     @MainActor
     static func seedChanges(_ store: MeetingStore) {

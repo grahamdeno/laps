@@ -3,6 +3,8 @@ import SwiftUI
 // Pieces the pages share, and the iPad and Mac pages for discussions, today's calendar and prep.
 
 enum DeskRoute: Hashable {
+    /// The morning, out loud (0.24).
+    case morning
     case meeting(UUID)
     case status(String)
     case area(String)
