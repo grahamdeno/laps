@@ -146,6 +146,7 @@ struct JiraAdviceCard: View {
 /// A 44 pt button for cards.
 struct SmallButtonStyle: ButtonStyle {
     var primary: Bool
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.caption.weight(.semibold))
@@ -153,7 +154,7 @@ struct SmallButtonStyle: ButtonStyle {
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(primary ? Theme.accent : Theme.surfaceRaised))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
 

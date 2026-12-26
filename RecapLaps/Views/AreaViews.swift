@@ -728,7 +728,7 @@ struct TeamMoveView: View {
                 VStack(spacing: 6) {
                     Button("Move them") { store.moveTeam(name, lines: lines, main: main, area: area); dismiss(); done(main) }
                         .buttonStyle(PrimaryButtonStyle()).disabled(area.isEmpty || main.isEmpty)
-                    Text("One Undo puts it all back.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    Text(area.isEmpty ? "Choose which area it is first." : main.isEmpty ? "Choose the project it's mostly for." : "One Undo puts it all back.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
                 .padding(.horizontal, 20).padding(.vertical, 10).background(Theme.ground)
             }

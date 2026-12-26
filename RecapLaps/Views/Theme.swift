@@ -128,6 +128,7 @@ extension View {
 /// The one main action on a screen.
 /// A text button beside a primary one: raised fill, ink text, a hairline edge (0.8.4).
 struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.heading())
@@ -136,11 +137,13 @@ struct SecondaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surfaceRaised))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
+    /// A button that can't be used yet looks it (0.15: "Move them" looked ready before an area was chosen).
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.heading())
@@ -149,7 +152,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(minHeight: 52)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
             .platinumRail(cornerRadius: Theme.Radius.card)
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.8 : 1)
     }
 }
 
