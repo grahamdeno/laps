@@ -247,6 +247,7 @@ struct OrgView: View {
                         ForEach(areas) { a in areaRow(a) }
                         if !beside { NoticedCards() }
                     }
+                    ComponentsAsAreas()
                     if !areas.isEmpty { Button("Add or update people") { setup = true }.buttonStyle(SecondaryButtonStyle()) }
                     NavigationLink("Edit names and roles") { PeopleView().environmentObject(store) }
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
@@ -392,6 +393,44 @@ struct AreaView: View {
     }
 }
 
+/// What someone has open, by project, with the area each is and whether they're helping there (0.13).
+struct PersonWork: View {
+    let name: String
+    let open: [(meeting: Meeting, item: ActionItem)]
+    @EnvironmentObject private var store: MeetingStore
+
+    private struct Entry: Identifiable { var id: UUID { item.id }; let meeting: Meeting; let item: ActionItem; let area: String?; let project: String }
+
+    var body: some View {
+        let homes = store.knowHow.area(of: name)
+        let list = open.map { o -> Entry in
+            let area = ProductWork.areaName(o.item.text, tagged: o.item.area, components: [], knowHow: store.knowHow) ?? (homes.count == 1 ? homes[0].name : nil)
+            let project = o.item.projects(in: o.meeting).first { p in !(store.project(named: p).map(store.knowHow.isTeam) ?? false) }
+            return Entry(meeting: o.meeting, item: o.item, area: area, project: project ?? "")
+        }
+        let names = Array(Set(list.map(\.project))).sorted { a, b in a.isEmpty != b.isEmpty ? b.isEmpty : a < b }
+        let stretched = Stretched.find(list.compactMap { e in e.area.map { ($0, ActionDue.date(from: e.item.due, meetingDate: e.meeting.startedAt)) } })
+        if let s = stretched {
+            Label("\(s.areas.count) areas want \(name.split(separator: " ").first.map(String.init) ?? name) between \(s.from.formatted(.dateTime.month(.abbreviated).day())) and \(s.to.formatted(.dateTime.month(.abbreviated).day())): \(NextStep.list(s.areas)).",
+                  systemImage: "exclamationmark.triangle.fill")
+                .font(Theme.callout).foregroundStyle(Theme.warning)
+        }
+        ForEach(names, id: \.self) { p in
+            let rows = list.filter { $0.project == p }
+            DeskCard(title: "\(p.isEmpty ? "NOT ABOUT A PROJECT" : p.uppercased()) · \(rows.count)") {
+                ForEach(rows.prefix(15)) { e in
+                    VStack(alignment: .leading, spacing: 0) {
+                        ActionRow(item: e.item, meeting: e.meeting, showSource: true)
+                        if let a = e.area {
+                            Text(homes.isEmpty || homes.contains { $0.id == Subject.key(a) } ? a : "\(a), helping").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct PersonView: View {
     let name: String
     @EnvironmentObject private var store: MeetingStore
@@ -448,11 +487,7 @@ struct PersonView: View {
                         .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                     if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
                 }
-                if !open.isEmpty {
-                    DeskCard(title: "OPEN · \(open.count)") {
-                        ForEach(open.prefix(15), id: \.item.id) { ActionRow(item: $0.item, meeting: $0.meeting, showSource: true) }
-                    }
-                }
+                PersonWork(name: name, open: open)
             }
             .padding(20)
             .frame(maxWidth: 760, alignment: .leading)

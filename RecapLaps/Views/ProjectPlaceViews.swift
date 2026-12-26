@@ -148,11 +148,12 @@ struct ProjectsPlace: View {
     }
 
     var body: some View {
-        let pages = store.projects.sorted { a, b in
+        let teams = store.teamPages
+        let pages = store.products.sorted { a, b in
             let x = Self.order(a.level), y = Self.order(b.level)
             return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
-        let bare = MeetingLibrary.shelves(store.activeMeetings, kind: .projects).filter { s in !pages.contains { $0.matches(s.name) } }
+        let bare = MeetingLibrary.shelves(store.activeMeetings, kind: .projects).filter { s in !store.projects.contains { $0.matches(s.name) } }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
@@ -174,6 +175,19 @@ struct ProjectsPlace: View {
                         }
                         .buttonStyle(.plain)
                     }
+                }
+                if !teams.isEmpty {
+                    Text("TEAMS, NOT PROJECTS").sectionLabel()
+                    ForEach(teams) { t in
+                        Button { push(.project(t.name)) } label: {
+                            let n = t.items.filter { !$0.closed }.count
+                            PlaceRow(title: t.name, detail: n == 0 ? "Work that isn't for one project" : "\(n) \(n == 1 ? "line" : "lines") that \(n == 1 ? "isn't" : "aren't") on a project", symbol: "person.3")
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if !pages.isEmpty, !store.knowHow.areas.isEmpty {
+                    Button { push(.whoOnWhat) } label: { PlaceRow(title: "Who is on what", detail: "Your functional areas across every project", symbol: "square.grid.3x3") }.buttonStyle(.plain)
                 }
                 Button { push(.jira) } label: {
                     PlaceRow(title: "Jira", detail: store.jira.isEmpty ? "Import your plan from Jira" : "Plan, dates to fix and advice, across projects", symbol: "list.bullet.indent")
@@ -246,6 +260,10 @@ struct ProjectPlace: View {
     @State private var adding = false
     @State private var said: ProjectStatus.Item?
     @State private var allActions = false
+    @State private var moving = false
+    @State private var merging = false
+    @State private var deleting = false
+    @Environment(\.dismiss) private var dismiss
 
     private var page: ProjectStatus? { store.project(named: name) }
     private var title: String { page?.name ?? name }
@@ -261,11 +279,18 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if let p = page, store.knowHow.isTeam(p), !store.products.isEmpty, !p.items.allSatisfy(\.closed) {
+                    Button { moving = true } label: {
+                        PlaceRow(title: "\(p.name) is one of your areas", detail: "Move its work to the projects it's for", symbol: "arrow.triangle.branch")
+                    }
+                    .buttonStyle(.plain)
+                }
                 if let p = page { StatusCard(status: p) } else {
                     Text("No status yet. It builds after each meeting about \(name).").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                     Button("Build it from past meetings") { push(.status(name)) }.buttonStyle(SmallButtonStyle(primary: true))
                 }
                 ProjectLineView(line: store.line(for: name), openMeeting: { push(.meeting($0)) }, openJira: { push(.jiraItem($0)) }).glassCard()
+                if page.map({ !store.knowHow.isTeam($0) }) ?? true { ProductAreas(name: title, wide: wide, push: push) }
                 if wide {
                     DeskColumns { actions } right: { others }
                 } else {
@@ -283,6 +308,7 @@ struct ProjectPlace: View {
         .sheet(isPresented: $showBoard) { RiskBoardView(name: title).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showSnapshot) { SnapshotView(name: title).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showReport) { StatusReportView(name: title).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $moving) { TeamMoveView(name: title) { push(.project($0)) }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $adding) { NewActionView(project: title).environmentObject(store).sheetStyle() }
         .sheet(item: $said) { HeardContextSheet(item: $0, project: title).environmentObject(store).sheetStyle() }
     }
@@ -346,8 +372,15 @@ struct ProjectPlace: View {
             row("Ask about it", "Anything said, decided or written about it", "sparkles") { push(.newDiscussion("", DiscussionScope.project(title).raw)) }
             row("On one screen", "To show or send", "rectangle.grid.2x2") { showSnapshot = true }
             row("Status report", "Weekly, one line or for leaders", "doc.plaintext") { showReport = true }
-            row("Everything on the page", "Dates and Jira links, all risks, closed items, merge or delete", "list.bullet.rectangle") { push(.status(title)) }
+            row("Everything on the page", "Dates and Jira links, all risks, closed items", "list.bullet.rectangle") { push(.status(title)) }
+            if let p = page, store.projects.count > 1 {
+                row("This is a team, not a project", "Move \(p.name)'s work to the projects it's for", "arrow.triangle.branch") { moving = true }
+            }
             if let j = store.jiraProject(forPage: title) { row("Jira plan", "Items, dates and advice", "list.bullet.indent") { push(.jiraProject(j)) } }
+            if page != nil {
+                if store.projects.count > 1 { row("Merge into another project", "When two are really one", "arrow.triangle.merge") { merging = true } }
+                row("Delete this project", "Its meetings stay", "trash") { deleting = true }
+            }
             if !meetings.isEmpty {
                 row(meetings.count == 1 ? "1 meeting" : "\(meetings.count) meetings", "Last: \(meetings[0].title), \(ShelfView.day(meetings[0].startedAt))", "waveform") {
                     push(.shelf(MeetingLibrary.Kind.projects.rawValue, title))
@@ -355,6 +388,14 @@ struct ProjectPlace: View {
             }
         }
         .disabled(page == nil && meetings.isEmpty)
+        .confirmationDialog("Merge \(title) into…", isPresented: $merging, titleVisibility: .visible) {
+            ForEach(store.projects.filter { $0.id != page?.id }.sorted { $0.name < $1.name }) { p in
+                Button(p.name) { store.mergeProject(title, into: p.name); push(.project(p.name)) }
+            }
+        } message: { Text("Everything on it joins the other project, and meetings that use this name land there too. You can undo it.") }
+        .confirmationDialog("Delete \(title)?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete project", role: .destructive) { store.deleteProject(title); dismiss() }
+        } message: { Text("Its meetings and actions stay. Its status, dates, risks and decisions go. You can undo it.") }
     }
 
     private func row(_ t: String, _ d: String, _ s: String, _ go: @escaping () -> Void) -> some View {

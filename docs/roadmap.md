@@ -490,3 +490,12 @@ three places, the settling after a meeting, the project line, Find or ask, updat
 
 Waits for a yes, because each saves something new: related actions, an action linked to a Jira item, how an action was asked for, who finished what in a meeting
 (the morning and evening updates count what was ticked off on the device), heard again, a notice at 10:30 and 16:00.
+
+## 0.13: projects by functional area (approved 2026-12-25)
+
+**Model:** a project is a product. Under it the work is split by functional area, the same thing as a Component in Jira. People belong to an area and can work in others, on any project. A team is never a project.
+
+- **Story: see a project by area.** As a program manager I want each project's work split by functional area so I can see who has what and what is late in each. On iPad and Mac each area is a track in time order; on iPhone it is a list, and an area opens as an ordered list.
+- **Story: see handoffs.** As a program manager I want to see which work waits on another area's so I can act before a date slips. Jira links and meetings suggest them; nothing counts until the user says yes.
+- **Story: put a team where it belongs.** As a user who listed a team as a project I want its work moved to the products it is for, marked as that team's, with one Undo.
+- **Story: who is on what.** As a program manager I want areas against projects so I can see where nobody is assigned and who is stretched.
