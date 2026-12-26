@@ -113,7 +113,7 @@ enum Demo {
         var talk = Discussion(scope: .meeting(pastID))
         talk.actionID = a.id
         var turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: "Schedule a meeting for this")
-        turn.draft = MailDraft(kind: .meeting, to: ["Marcus Lee", "Luis Vega", "Luis", "Owen Clark"], subject: "Rollback plan", length: "30 minutes",
+        turn.draft = MailDraft(kind: .meeting, to: ["Marcus Lee", "Luis Vega", "Luis", "Owen Clark", "Priya Shaw"], subject: "Rollback plan", length: "30 minutes",
                                purpose: "Agree who does what if the cutover has to be undone.", agenda: ["Who decides", "The steps back", "How long it takes"])
         talk.turns = [turn]
         store.saveDiscussion(talk)
