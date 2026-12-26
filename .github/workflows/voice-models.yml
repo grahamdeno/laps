@@ -1,0 +1,33 @@
+# Fetches the two on-device voice models once and keeps them on the branch voice-models-files, so the app ships with them and
+# never downloads anything. Runs only on this branch; uploads and deploys nothing else.
+name: Voice models
+on:
+  push:
+    branches: [voice-models]
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'PY'
+          import json, os, urllib.request as u, hashlib
+          repo = "FluidInference/speaker-diarization-coreml"
+          info = json.load(u.urlopen(f"https://huggingface.co/api/models/{repo}"))
+          sha = info["sha"]
+          print("REVISION", sha, "LICENSE", info.get("cardData", {}).get("license"), info.get("tags"))
+          want = ("pyannote_segmentation.mlmodelc/", "wespeaker_v2.mlmodelc/", "README.md", "LICENSE")
+          lines = [f"revision {sha}", f"license {info.get('cardData', {}).get('license')}"]
+          for f in info["siblings"]:
+              p = f["rfilename"]
+              if not p.startswith(want): continue
+              data = u.urlopen(f"https://huggingface.co/{repo}/resolve/{sha}/{p}").read()
+              os.makedirs(os.path.dirname("out/" + p) or "out", exist_ok=True)
+              open("out/" + p, "wb").write(data)
+              lines.append(f"{hashlib.sha256(data).hexdigest()}  {len(data)}  {p}")
+              print(len(data), p)
+          open("out/SOURCE.txt", "w").write("\n".join(lines) + "\n")
+          PY
+          cd out && git init -q && git config user.name models && git config user.email models@users.noreply.github.com
+          git add -A && git commit -qm "Voice models" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/voice-models-files
