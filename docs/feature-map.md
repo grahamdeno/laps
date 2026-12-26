@@ -32,6 +32,8 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.18): what a date, owner or decision was before | none | A project's page, Everything on the page |
 | New (0.18): What Jonas has learned | none | Settings; Today, Quick checks |
 | New (0.19): tube drums, heard and felt | none | Done, Looks right, Undo, Merge, Inbox empty, Start, End, your name; Settings, Drums |
+| New (0.20): follow-ups already written (off until turned on) | none | Today; Settings, Follow-ups |
+| New (0.20): Gone quiet | none | Work, Actions; Today |
 | Questions: the few to ask first with why, the rest by project, one at a time, who to ask, ask in a meeting, saved answers | Questions | Work, Questions |
 | New (0.13): change a line's wording; hand a risk to someone by email, Teams or a meeting | none | Tap a risk, date or ask |
 | Risks: ROAM board, drag, owner, likelihood, impact, move, what was said | A project's risks | Work, Risks across projects; a project's page, All risks |

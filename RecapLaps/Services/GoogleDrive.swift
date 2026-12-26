@@ -140,7 +140,9 @@ final class GoogleDrive: ObservableObject {
 
     /// Chats and discussions about one meeting (an action's chat, or Discuss this meeting), for its Doc. 0.9.1.
     nonisolated static func followUps(_ m: Meeting, _ all: [Discussion]) -> [Discussion] {
-        all.filter { $0.scopeValue == .meeting(m.id) && $0.turns.contains { $0.answer != nil } }
+        // Follow-ups Jonas wrote by itself stay on the user's devices (0.20).
+        all.map { d in var x = d; x.turns.removeAll { $0.question.hasPrefix(FollowUps.marker) }; return x }
+            .filter { $0.scopeValue == .meeting(m.id) && $0.turns.contains { $0.answer != nil } }
             .sorted { $0.createdAt < $1.createdAt }
     }
 
