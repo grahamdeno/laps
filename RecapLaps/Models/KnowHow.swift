@@ -173,7 +173,10 @@ struct KnowHow: Codable, Equatable {
     /// The address for a name ("Dana Reyes", "Dana R.", "Dana"). Nil when nobody or more than one person fits: a wrong
     /// address is worse than none.
     func address(for name: String) -> String? {
-        let want = Self.plain(name)
+        let exact = addresses(for: name)
+        // Two addresses for one person: the user picks (0.16).
+        if !exact.isEmpty { return exact.count == 1 ? exact[0] : nil }
+        let want = Self.plain(PersonName.clean(name))
         guard !want.isEmpty else { return nil }
         func one(_ hits: [Contact]) -> String? {
             // Someone's address the user typed settles it.
@@ -181,16 +184,23 @@ struct KnowHow: Codable, Equatable {
             let use = mine.isEmpty ? hits : mine
             return Set(use.map(\.id)).count == 1 ? use[0].email : nil
         }
-        let exact = contacts.filter { Self.plain($0.name) == want }
-        if !exact.isEmpty { return one(exact) }
         let parts = want.split(separator: " ").map(String.init)
         return one(contacts.filter { c in
-            let p = Self.plain(c.name).split(separator: " ").map(String.init)
+            let p = PersonName.key(c.name).split(separator: " ").map(String.init)
             guard p.first == parts.first else { return false }
             guard parts.count > 1, let last = parts.last else { return true }
             // "Dana R." fits Dana Reyes; "Dana Ruiz" doesn't.
             return last.count == 1 && p.count > 1 && p.last?.hasPrefix(last) == true
         })
+    }
+
+    /// Every address known for someone, by their full name. One the user typed or picked is the only one.
+    func addresses(for name: String) -> [String] {
+        let k = PersonName.key(name)
+        guard !k.isEmpty else { return [] }
+        let all = contacts.filter { PersonName.key($0.name) == k }
+        var seen = Set<String>()
+        return (all.contains(where: \.byUser) ? all.filter(\.byUser) : all).filter { seen.insert($0.id).inserted }.map(\.email)
     }
 
     /// "Reyes, Dana (Contractor)" and "Dana Reyes" are the same person: lower case, first name first, letters only.

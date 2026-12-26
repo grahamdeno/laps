@@ -65,6 +65,27 @@ final class TodayTalkTests: XCTestCase {
         XCTAssertEqual(read, cal.date(from: DateComponents(year: 2026, month: 12, day: 28)))
     }
 
+    func testAMoveAlwaysMovesIt() {
+        func day(_ d: Int, _ m: Int = 12, _ y: Int = 2026) -> Date { cal.date(from: DateComponents(year: y, month: m, day: d))! }
+        let none = TodayTalk.nextMove(due: nil, now: now, calendar: cal)
+        XCTAssertEqual(none.name, "Monday")
+        XCTAssertEqual(none.until, day(27), "off Today through the weekend")
+        XCTAssertEqual(TodayTalk.nextMove(due: day(20), now: now, calendar: cal).due, none.due, "late: from today, not from when it was due")
+        XCTAssertEqual(TodayTalk.nextMove(due: day(28), now: now, calendar: cal).name, "Tuesday", "already due Monday")
+        XCTAssertEqual(TodayTalk.nextMove(due: day(6, 1, 2027), now: now, calendar: cal).name, "Jan 7", "too far off for a weekday's name")
+    }
+
+    @MainActor func testSomethingMovedStaysOffTodayUntilThen() {
+        let log = TodayLog()
+        let id = "moved-" + UUID().uuidString, now = Date(), until = now.addingTimeInterval(86_400)
+        log.did("Moved", leaving: (id, until)) { UndoCenter.shared.record("Moved") {} }
+        XCTAssertTrue(log.left(now).contains(id))
+        XCTAssertTrue(log.left(until).contains(id))
+        XCTAssertFalse(log.left(until.addingTimeInterval(86_400)).contains(id))
+        if let line = log.lines.last { log.undo(line) } else { XCTFail("no line") }
+        XCTAssertFalse(log.left(now).contains(id), "Undo brings it back")
+    }
+
     func testWhatIsSaidCarriesWhatItsAbout() {
         let t = topics([action("Send the list.", mine: true, dueIn: 0)])[0]
         XCTAssertEqual(TodayTalk.question("she has it", about: t), "About \u{201C}Send the list\u{201D}: she has it")

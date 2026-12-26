@@ -170,6 +170,18 @@ enum TodayTalk {
         return (f.string(from: d), due)
     }
 
+    /// Where "Move it to" goes: the workday after today, or after the day it's already due, so a move always moves it.
+    /// `until`: the last day it stays off Today.
+    static func nextMove(due: Date?, now: Date = Date(), calendar: Calendar = .current) -> (name: String, due: String, until: Date) {
+        let from = max(due ?? now, now)
+        let next = nextWorkday(after: from, calendar: calendar)
+        var day = calendar.startOfDay(for: from)
+        repeat { day = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400) } while calendar.isDateInWeekend(day)
+        // A weekday's name is only clear within the week.
+        let near = day.timeIntervalSince(calendar.startOfDay(for: now)) < 6.5 * 86_400
+        return (near ? next.name : next.due, next.due, calendar.date(byAdding: .day, value: -1, to: day) ?? now)
+    }
+
     /// What the user typed or said, with what it's about, so an answer like "she has it" makes sense in Ask.
     static func question(_ said: String, about t: Topic?) -> String {
         guard let t else { return said }
@@ -202,40 +214,52 @@ final class TodayLog: ObservableObject {
 
     static func day(_ now: Date = Date()) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: now)
-        return "\(c.year ?? 0)-\(c.month ?? 0)-\(c.day ?? 0)"
+        return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
     func left(_ now: Date = Date()) -> Set<String> {
         let today = Self.day(now)
-        return Set(leftOn.filter { $0.value == today }.keys)
+        return Set(leftOn.filter { $0.value >= today }.keys)
     }
 
     func leave(_ id: String, _ text: String, now: Date = Date()) {
-        let today = Self.day(now)
-        leftOn = leftOn.filter { $0.value == today }
-        leftOn[id] = today
-        UserDefaults.standard.set(leftOn, forKey: Self.key)
+        hide(id, until: now, now: now)
         lines.append(Line(text: text, undo: nil, leftID: id))
         inRound += 1
     }
 
-    /// Runs a change and keeps a line for it, only when something really changed.
-    func did(_ text: String, _ change: () -> Void) {
+    /// The last day it stays off Today, by id.
+    private func hide(_ id: String, until: Date, now: Date = Date()) {
+        let today = Self.day(now)
+        leftOn = leftOn.filter { $0.value >= today }
+        leftOn[id] = Self.day(until)
+        UserDefaults.standard.set(leftOn, forKey: Self.key)
+    }
+
+    private func show(_ id: String) {
+        leftOn[id] = nil
+        UserDefaults.standard.set(leftOn, forKey: Self.key)
+    }
+
+    /// Runs a change and keeps a line for it, only when something really changed. `leaving`: moved to another day, so it's off
+    /// Today until then even when it's still first on the list (0.15.1).
+    func did(_ text: String, leaving: (id: String, until: Date)? = nil, _ change: () -> Void) {
         let before = UndoCenter.shared.recent.first?.id
         change()
         guard let entry = UndoCenter.shared.recent.first?.id, entry != before else { return }
         let line = Line(text: text, undo: entry, leftID: nil)
         lines.append(line)
         inRound += 1
-        UndoCenter.shared.whenUndone(entry) { [weak self] in self?.remove(line.id) }
+        if let leaving { hide(leaving.id, until: leaving.until) }
+        UndoCenter.shared.whenUndone(entry) { [weak self] in
+            if let leaving { self?.show(leaving.id) }
+            self?.remove(line.id)
+        }
     }
 
     func undo(_ line: Line) {
         if let e = line.undo { UndoCenter.shared.undo(e); return }
-        if let id = line.leftID {
-            leftOn[id] = nil
-            UserDefaults.standard.set(leftOn, forKey: Self.key)
-        }
+        if let id = line.leftID { show(id) }
         remove(line.id)
     }
 

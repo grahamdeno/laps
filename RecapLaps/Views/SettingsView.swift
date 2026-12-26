@@ -31,7 +31,7 @@ struct SettingsView: View {
                         row("Your meetings in Claude", GoogleDrive.shared.connected && GoogleDrive.isOn ? "Saving to Google Drive" : "Off")
                     }
                     NavigationLink { PeopleView().environmentObject(store) } label: {
-                        row("People", store.people.count == 1 ? "1 name and role" : "\(store.people.count) names and roles")
+                        row("People", "Names, roles and addresses")
                     }
                     NavigationLink { RecentChangesView() } label: {
                         row("Recent changes", UndoCenter.shared.recent.isEmpty ? "None yet" : "\(UndoCenter.shared.recent.count) to undo")

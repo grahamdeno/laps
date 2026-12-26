@@ -40,6 +40,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Decisions, position, snapshot, status report, discuss | Status page, desk page | A project's page |
 | Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
 | Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Find or ask); new: morning and evening, by project or person |
+| New (0.16): People, everyone once with a clean name and address; find, add, paste from Outlook | none | Settings, People; Find or ask, People; Schedule it |
 | People, areas, who covers what, addresses, area notes | People | Find or ask, People |
 | Discussions, follow-ups, scope, delete | Discussions | Find or ask |
 | Search | Home, Meetings | Find or ask: also people, actions, questions, risks, dates, decisions and Jira |

@@ -5,7 +5,7 @@ import XCTest
 final class ScreensTests: XCTestCase {
     static let screens = ["home", "brief", "live", "answer", "questions", "ask", "topic", "meeting", "summary", "settle", "settings", "setup",
                           "work", "risks", "tasks", "projects", "project", "tracks", "who", "across", "jiraplan", "maps", "orgmap", "processmap",
-                          "inbox", "people", "area", "person", "find", "update", "teamupdate", "personupdate", "report"]
+                          "inbox", "people", "peoplebook", "schedule", "addpeople", "area", "person", "find", "update", "teamupdate", "personupdate", "report"]
 
     override func setUp() { continueAfterFailure = true }
 

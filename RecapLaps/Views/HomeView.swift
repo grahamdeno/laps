@@ -10,6 +10,7 @@ struct HomeView: View {
     @AppStorage("setupDone") private var setupDone = false
     @State private var showSetup = false
     @State private var showJoin = false
+    @State private var sample = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -26,6 +27,13 @@ struct HomeView: View {
 
     enum Route: Hashable { case meeting(UUID) }
 
+    /// Pages that open over others, for the pictures.
+    @ViewBuilder private var samples: some View {
+        if Demo.screen == "peoplebook" { NavigationStack { PeopleView() } }
+        else if Demo.screen == "addpeople" { AddPeopleSheet(invite: { _ in }) }
+        else if let a = Demo.scheduled(store) { ScheduleSheet(item: a, meetingID: Demo.pastID) }
+    }
+
     var body: some View {
         PlacesView(phone: isPhone, hasKey: hasKey, record: { session = MeetingSession(store: store) }, follow: { showJoin = true },
                    settings: { showSettings = true })
@@ -40,6 +48,7 @@ struct HomeView: View {
             startRequest.title = nil
             session = MeetingSession(store: store, title: title)
         }
+        .sheet(isPresented: $sample) { samples.environmentObject(store).sheetStyle() }
         .coverOrSheet(isPresented: $showJoin) { CompanionView() }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView {
@@ -54,6 +63,7 @@ struct HomeView: View {
                 switch Demo.screen {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
+                case "schedule", "peoplebook", "addpeople": sample = true
                 case let s where Self.overHome.contains(s): session = MeetingSession(store: store)
                 default: break
                 }
