@@ -65,7 +65,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .addAction: return "Add this action?"
         case .addQuestion: return "Add this question?"
         case .lineWording, .questionWording: return "Change the wording?"
-        case .riskOwner: return "Who has this risk?"
+        case .riskOwner: return "Change the owner?"
         case .riskBoard: return "Move it on the board?"
         case .riskScore: return "Change the score?"
         case .riskMove: return "Move to another project?"
