@@ -120,7 +120,9 @@ final class VoicesTests: XCTestCase {
         XCTAssertEqual(fixed.laps[0].said?.first, "Priya Shah")
         XCTAssertTrue(fixed.summary?.contains("ask Dana R.") == true, "people talk about each other")
         XCTAssertEqual(meeting().namingVoice("Voice 1", "Dana Reyes").voices?.first?.seconds, 14, "two that were one person")
-        XCTAssertEqual(meeting().namingVoice("Voice 1", " "), meeting().namingVoice("Voice 1", "Voice 1"))
+        let same = meeting()
+        XCTAssertEqual(same.namingVoice("Voice 1", " "), same)
+        XCTAssertEqual(same.namingVoice("Voice 1", "Voice 1"), same)
     }
 
     func testWhatTheAIGets() {
