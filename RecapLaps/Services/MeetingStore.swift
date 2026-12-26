@@ -38,6 +38,12 @@ final class MeetingStore: ObservableObject {
     /// Slides, stories and practice (0.21, made.json).
     @Published private(set) var made = MadeBook()
     private var madeReadable = true
+    /// Jobs, what was done without asking, and how new features are doing (0.22, jobs.json).
+    @Published private(set) var work = WorkBook() { didSet { Features.keep(work) } }
+    private var workReadable = true
+    /// Triage answers, rules and PI plans (0.23, triage.json).
+    @Published private(set) var triage = TriageBook()
+    private var triageReadable = true
     /// False while knowhow.json is there but can't be read, so it's never written over.
     private var knowHowReadable = true
     private var noticedMade: [Noticed]?
@@ -120,6 +126,8 @@ final class MeetingStore: ObservableObject {
     private var mapsURL: URL { directory.appendingPathComponent("maps.json") }
     private var learnedURL: URL { directory.appendingPathComponent("learned.json") }
     private var madeURL: URL { directory.appendingPathComponent("made.json") }
+    private var workURL: URL { directory.appendingPathComponent("jobs.json") }
+    private var triageURL: URL { directory.appendingPathComponent("triage.json") }
 
     private func url(for id: UUID) -> URL {
         directory.appendingPathComponent("meeting-\(id.uuidString).json")
@@ -146,7 +154,7 @@ final class MeetingStore: ObservableObject {
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
             var name = String(file.lastPathComponent.dropFirst())
             name.removeLast(".icloud".count)
-            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json", "learned.json", "made.json"].contains(name) { arriving = true }
+            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json", "learned.json", "made.json", "jobs.json", "triage.json"].contains(name) { arriving = true }
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
@@ -228,6 +236,8 @@ final class MeetingStore: ObservableObject {
         loadMaps()
         loadLearned()
         loadMade()
+        loadWork()
+        loadTriage()
         if !unsavedDiscussions.isEmpty, discussionsReadable {
             discussions = Self.mergeDiscussions(discussions, unsavedDiscussions)
             unsavedDiscussions = []
@@ -344,7 +354,7 @@ final class MeetingStore: ObservableObject {
         let oldRanking = ranking
         let oldDiscussions = discussions
         let oldJira = jira
-        let oldKnowHow = knowHow, oldMaps = mapBook, oldLearned = learned, oldMade = made
+        let oldKnowHow = knowHow, oldMaps = mapBook, oldLearned = learned, oldMade = made, oldWork = work, oldTriage = triage
         Self.copyNewer(from: directory, to: newDirectory)
         // Off the main thread: there can be many photos (Fable 0.9.2 #15).
         let from = directory, to = newDirectory
@@ -374,6 +384,10 @@ final class MeetingStore: ObservableObject {
         learnedReadable = true
         made = MadeBook()
         madeReadable = true
+        work = WorkBook()
+        workReadable = true
+        triage = TriageBook()
+        triageReadable = true
         load()
         if !oldGlossary.isEmpty { importTerms(oldGlossary) }
         if !oldPeople.isEmpty { importPeople(oldPeople) }
@@ -409,6 +423,14 @@ final class MeetingStore: ObservableObject {
         if !oldMade.isEmpty, made.isEmpty || oldMade.updatedAt > made.updatedAt {
             made = made.isEmpty ? oldMade : MadeBook.merge(mine: SyncMerge.asStored(oldMade), theirs: made, base: nil)
             writeMade()
+        }
+        if !oldWork.isEmpty, work.isEmpty || oldWork.updatedAt > work.updatedAt {
+            work = work.isEmpty ? oldWork : WorkBook.merge(mine: SyncMerge.asStored(oldWork), theirs: work, base: nil)
+            writeWork()
+        }
+        if !oldTriage.isEmpty, triage.isEmpty || oldTriage.updatedAt > triage.updatedAt {
+            triage = triage.isEmpty ? oldTriage : TriageBook.merge(mine: SyncMerge.asStored(oldTriage), theirs: triage, base: nil)
+            writeTriage()
         }
         // Discussions: the newer copy of each, none dropped (0.8.5).
         let merged = Self.mergeDiscussions(discussions, oldDiscussions)
@@ -552,6 +574,7 @@ final class MeetingStore: ObservableObject {
         if projectsLoaded { forgetInProjects(id) } else { pendingForget.append(id) }
         forgetInKnowHow(id)
         changeLearned { $0.forget(id) }
+        changeWork { $0.forget(id) }
     }
 
     /// Takes a meeting's quotes and title out of every status page (it was deleted for good).
@@ -1007,6 +1030,117 @@ final class MeetingStore: ObservableObject {
         writeMade()
     }
 
+    // MARK: Triage and the PI plan (0.23)
+
+    private func loadTriage() {
+        let there = FileManager.default.fileExists(atPath: triageURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".triage.json.icloud").path)
+        guard let data = try? Data(contentsOf: triageURL), let k = try? Self.decoder.decode(TriageBook.self, from: data) else {
+            triageReadable = !there
+            return
+        }
+        var now = k
+        if unsaved.contains("triage") {
+            now = TriageBook.merge(mine: SyncMerge.asStored(triage), theirs: k,
+                                base: seen["triage"].flatMap { try? Self.decoder.decode(TriageBook.self, from: $0) })
+        }
+        triageReadable = true
+        seen["triage"] = data
+        let (merged, read) = SyncConflicts.fold(SyncConflicts.waiting(triageURL), into: now,
+                                                decode: { try? Self.decoder.decode(TriageBook.self, from: $0) },
+                                                merge: { TriageBook.merge(mine: $0, theirs: $1, base: nil) })
+        triage = merged
+        if merged == k { unsaved.remove("triage"); SyncConflicts.settle(read) }
+        else if writeTriage() { SyncConflicts.settle(read) }
+    }
+
+    @discardableResult
+    private func writeTriage() -> Bool {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".triage.json.icloud").path)
+        guard triageReadable, !placeholder else { return notSaved("triage", triageURL) }
+        switch onDisk("triage", triageURL) {
+        case .same, .missing: break
+        case .unreadable:
+            triageReadable = false
+            return notSaved("triage", triageURL)
+        case .changed(let disk):
+            guard let theirs = try? Self.decoder.decode(TriageBook.self, from: disk) else {
+                triageReadable = false
+                return notSaved("triage", triageURL)
+            }
+            triage = TriageBook.merge(mine: SyncMerge.asStored(triage), theirs: theirs,
+                                    base: seen["triage"].flatMap { try? Self.decoder.decode(TriageBook.self, from: $0) })
+        }
+        return writeShared(triage, "triage", triageURL)
+    }
+
+    func changeTriage(_ change: (inout TriageBook) -> Void) {
+        var b = triage
+        change(&b)
+        guard b != triage else { return }
+        b.updatedAt = Date()
+        triage = b.trimmed()
+        writeTriage()
+    }
+
+    // MARK: Jobs and new features (0.22)
+
+    private func loadWork() {
+        let there = FileManager.default.fileExists(atPath: workURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".jobs.json.icloud").path)
+        guard let data = try? Data(contentsOf: workURL), let k = try? Self.decoder.decode(WorkBook.self, from: data) else {
+            workReadable = !there
+            return
+        }
+        var now = k
+        if unsaved.contains("jobs") {
+            now = WorkBook.merge(mine: SyncMerge.asStored(work), theirs: k,
+                                base: seen["jobs"].flatMap { try? Self.decoder.decode(WorkBook.self, from: $0) })
+        }
+        workReadable = true
+        seen["jobs"] = data
+        let (merged, read) = SyncConflicts.fold(SyncConflicts.waiting(workURL), into: now,
+                                                decode: { try? Self.decoder.decode(WorkBook.self, from: $0) },
+                                                merge: { WorkBook.merge(mine: $0, theirs: $1, base: nil) })
+        work = merged
+        if merged == k { unsaved.remove("jobs"); SyncConflicts.settle(read) }
+        else if writeWork() { SyncConflicts.settle(read) }
+    }
+
+    @discardableResult
+    private func writeWork() -> Bool {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".jobs.json.icloud").path)
+        guard workReadable, !placeholder else { return notSaved("jobs", workURL) }
+        switch onDisk("jobs", workURL) {
+        case .same, .missing: break
+        case .unreadable:
+            workReadable = false
+            return notSaved("jobs", workURL)
+        case .changed(let disk):
+            guard let theirs = try? Self.decoder.decode(WorkBook.self, from: disk) else {
+                workReadable = false
+                return notSaved("jobs", workURL)
+            }
+            work = WorkBook.merge(mine: SyncMerge.asStored(work), theirs: theirs,
+                                    base: seen["jobs"].flatMap { try? Self.decoder.decode(WorkBook.self, from: $0) })
+        }
+        return writeShared(work, "jobs", workURL)
+    }
+
+    func changeWork(_ change: (inout WorkBook) -> Void) {
+        var b = work
+        change(&b)
+        guard b != work else { return }
+        b.updatedAt = Date()
+        work = b.trimmed()
+        writeWork()
+    }
+
+    /// Everything `LivingDocs.more` is written from has been read (0.23).
+    var workFilesReady: Bool { workReadable && triageReadable && madeReadable && mapsReadable }
+    /// jobs.json was read, or isn't there.
+    var workReady: Bool { workReadable }
+
     // MARK: Jira (0.9)
 
     /// Changes the Jira book and records how to put it back.
@@ -1016,7 +1150,7 @@ final class MeetingStore: ObservableObject {
         jiraReadable && !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".jira.json.icloud").path)
     }
 
-    private func changeJira(_ label: String, _ change: (inout JiraBook) -> Void) {
+    func changeJira(_ label: String, _ change: (inout JiraBook) -> Void) {
         guard jiraChangeable else {
             try? FileManager.default.startDownloadingUbiquitousItem(at: jiraURL)
             Platform.announce("Jira is still coming down from iCloud. Try again in a moment.")
@@ -1105,7 +1239,7 @@ final class MeetingStore: ObservableObject {
     }
 
     /// One item's fields; on an existing item each change goes to the change list ("Now" stays what Jira has).
-    private static func jiraSet(_ b: inout JiraBook, _ key: String, _ fields: [String: String], why: String) {
+    static func jiraSet(_ b: inout JiraBook, _ key: String, _ fields: [String: String], why: String) {
         guard let i = b.items.firstIndex(where: { $0.key == key }) else { return }
         for (field, value) in fields.sorted(by: { $0.key < $1.key }) {
             let item = b.items[i]
@@ -1116,6 +1250,10 @@ final class MeetingStore: ObservableObject {
             case "Component/s": from = item.components.joined(separator: ", ")
             case "Acceptance Criteria": from = item.acceptance
             case "Parent Link", "Epic Link": from = item.parent ?? ""
+            case "Priority": from = item.priority ?? ""
+            case "Assignee": from = item.assignee ?? ""
+            case "Status": from = item.status
+            case "PI": from = item.pi ?? ""
             default: continue
             }
             guard from != value else { continue }

@@ -3,6 +3,8 @@ import SwiftUI
 // Pieces the pages share, and the iPad and Mac pages for discussions, today's calendar and prep.
 
 enum DeskRoute: Hashable {
+    /// The morning, out loud (0.24).
+    case morning
     case meeting(UUID)
     case status(String)
     case area(String)
@@ -44,6 +46,14 @@ enum DeskRoute: Hashable {
     case changeRisks(String)
     /// Something made from a project (0.21).
     case make(MakeKind, String)
+    /// Jobs (0.22): the page, a ready-made one about to start (its project may be empty), one result, and a project's one conversation.
+    case jobs
+    case jobStart(JobKind, String)
+    case job(UUID)
+    case thread(String)
+    /// Jira triage and the PI plan (0.23).
+    case triage
+    case piPlan
 }
 
 // MARK: Shared pieces
