@@ -474,6 +474,9 @@ Merging anything else to `main` uploads and deploys nothing.
   project's page: still true (a decision nobody mentioned for 6 weeks on an active project), does this replace it (the status call's "replaces"; the AI never closes the older one). **History**
   (`Models/ItemHistory.swift`): `saveProject` and `StatusBook.apply` remember every date, owner and wording a line had, with the meeting; Undo and Not right take the entry out. It goes to Drive on the project's Doc, and with status calls
   and Ask lookups. Data (approved 2026-12-26; older files load; tested): new `learned.json`; optional `Item.versions`, `mayReplace`, `stillTrueAt` in projects.json. An older version that saves a page drops its history.
+- **Tube drums (0.19, approved 2026-12-26):** `Services/TubeDrums.swift` marks what the user did with a short sound and a thump on each hit (`Drum`; Core Haptics, iPhone only; files `drum-*.wav`, made by code, nothing
+  sampled). Only the user's own taps play one; one tap is one drum (`weight`). **Never a sound while a microphone is open** (`LiveTranscriber.micOpen`): "Your name was said" is felt only, and start plays before the
+  microphone opens (0.7 seconds later with sound on, at once with it off). System sounds, so silent mode mutes them. Settings, Drums: Sound and Feel, kept on this device. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

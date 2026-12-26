@@ -43,6 +43,7 @@ final class PendingDone: ObservableObject {
             return
         }
         pending.insert(item.id)
+        TubeDrums.play(.done)
         Platform.announce("Done")
         tasks[item.id] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: Self.delay)

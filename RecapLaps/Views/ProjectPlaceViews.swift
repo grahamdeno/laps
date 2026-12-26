@@ -377,7 +377,7 @@ struct ProjectPlace: View {
         }
         .confirmationDialog("Merge \(title) into…", isPresented: $merging, titleVisibility: .visible) {
             ForEach(store.projects.filter { $0.id != page?.id }.sorted { $0.name < $1.name }) { p in
-                Button(p.name) { store.mergeProject(title, into: p.name); push(.project(p.name)) }
+                Button(p.name) { store.mergeProject(title, into: p.name); TubeDrums.play(.merge); push(.project(p.name)) }
             }
         } message: { Text("Everything on it joins the other project, and meetings that use this name land there too. You can undo it.") }
         .confirmationDialog("Delete \(title)?", isPresented: $deleting, titleVisibility: .visible) {

@@ -55,6 +55,7 @@ enum ChatChanges {
             keep(back)
         }
         keep(c)
+        TubeDrums.play(c.isMerge || kind == .mergeProjects ? .merge : kind == .done ? .done : .right)
         Platform.announce("\(c.receipt): \(c.item)")
     }
 

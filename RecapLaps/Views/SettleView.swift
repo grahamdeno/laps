@@ -158,6 +158,7 @@ struct SettleView: View {
             FlowButtons {
                 Button("Yes, \(new.words.lowercased())") {
                     store.changeProject("Status: \(new.words)", from: page, to: StatusBook.confirm(p.id, in: page))
+                    TubeDrums.play(.right)
                     if last { finished.append(page.name) }
                 }
                 .buttonStyle(SmallButtonStyle(primary: true))

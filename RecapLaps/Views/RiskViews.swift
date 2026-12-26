@@ -150,7 +150,10 @@ struct MergeRiskMenu: View {
         if !others.isEmpty {
             Menu {
                 ForEach(others) { o in
-                    Button(o.text) { store.mergeLines(item.id, with: [o.id], text: item.text, in: project) }
+                    Button(o.text) {
+                        store.mergeLines(item.id, with: [o.id], text: item.text, in: project)
+                        TubeDrums.play(.merge)
+                    }
                 }
             } label: { Label("Merge another into this", systemImage: "arrow.triangle.merge") }
         }

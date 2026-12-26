@@ -563,3 +563,8 @@ As a program manager, I say what should change and confirm it, so my records sta
 - History of every date, owner and wording on a project's page, with the meeting that changed it.
 - What Jonas has learned: rules, likes, changes, and how many suggestions are kept.
 - Later: find by meaning on the device, patterns over time.
+
+## 0.19: Tube drums (approved 2026-12-26)
+
+- Short original drum sounds with a thump on every hit, for eight moments. Felt but never heard while recording. Sound and feel have their own switches.
+- Next, waiting for a yes: follow-up drafts ready when Today opens; a nudge on what went quiet.
