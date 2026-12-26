@@ -144,6 +144,26 @@ extension MeetingStore {
 }
 
 extension MeetingStore {
+    /// The user says a meeting is, or isn't, about a project (0.13). Up to 3, as the summary is told; the page of one just added
+    /// takes in the meeting. Undoable.
+    func linkMeeting(_ id: UUID, to project: String, _ on: Bool) {
+        guard var m = meeting(id), m.record != nil else { return }
+        let was = (project: m.project, projects: m.record?.projects ?? [])
+        var names = MeetingLibrary.projects(of: m).filter { MeetingLibrary.key($0) != MeetingLibrary.key(project) }
+        if on { names = Array((names + [project]).prefix(3)) }
+        m.record?.projects = names
+        // The first is kept as the user's choice, so writing the summary again doesn't lose it.
+        m.project = names.first
+        save(m)
+        UndoCenter.shared.record(on ? "Linked to \(project)" : "Not about \(project)") { [weak self] in
+            guard let self, var back = self.meeting(id) else { return }
+            back.record?.projects = was.projects
+            back.project = was.project
+            self.save(back)
+        }
+        if on, self.project(named: project) != nil { Task { await StatusUpdater.update(meetingID: id, store: self) } }
+    }
+
     /// Marks a question suggested in a past meeting as asked (or no longer needed), so it stops coming back. Undoable.
     func markAsked(_ question: String, inMeeting id: UUID) {
         guard var m = meeting(id) else { return }
