@@ -810,7 +810,10 @@ struct ProjectsSettings: View {
 
     private func rebuild() async {
         store.rebuildingProjects = true   // the documents in Drive wait until the pages are back
+        // The user's own names stay: each project starts again empty (0.13).
+        let named = store.projects.map { ProjectStatus(name: $0.name, aliases: $0.aliases, updatedAt: Date()) }
         backup = store.resetProjects()
+        for p in named { store.saveProject(p) }
         let list = meetings
         for (i, m) in list.enumerated() {
             progress = "Rewriting summaries: \(i + 1) of \(list.count)"

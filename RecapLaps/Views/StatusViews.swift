@@ -195,8 +195,8 @@ struct ProjectStatusView: View {
                         .disabled(status == nil || store.projects.count < 2)
                     Button(role: .destructive) { showDelete = true } label: { Label("Delete this page", systemImage: "trash") }
                         .disabled(status == nil)
-                } label: { Text("Report").foregroundStyle(Theme.accentText) }
-                .accessibilityLabel("Report and more")
+                } label: { Image(systemName: "ellipsis.circle").foregroundStyle(Theme.accentText) }
+                .accessibilityLabel("More: report, merge, delete")
             }
         }
         .sheet(isPresented: $showConfirm) {
@@ -226,6 +226,7 @@ struct ProjectStatusView: View {
 
     private func build() async {
         building = true
+        if store.project(named: name) == nil { store.addProject(name) }
         for m in unfolded.sorted(by: { $0.startedAt < $1.startedAt }) {
             await StatusUpdater.update(meetingID: m.id, store: store)
         }

@@ -391,6 +391,7 @@ private struct TodayMore: View {
                 Button(action: settings) { PlaceRow(title: "Add your Claude key", detail: "For briefs, summaries and answers. Transcription works without it.", symbol: "key") }.buttonStyle(.plain)
             }
             InboxPrompts()
+            NewProjectNames()
             if !steps.isEmpty {
                 Button { push(.settle) } label: {
                     PlaceRow(title: "What changed", detail: NextStep.list(steps.map { $0.project ?? "Your actions" }.prefix(4).map { $0 }), symbol: "checkmark.circle", count: Inbox.needYou(inbox))

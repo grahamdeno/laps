@@ -48,6 +48,14 @@ enum Demo {
                 .init(action: .add, ref: nil, kind: .risk, text: "Vendor demo may move again", heard: nil)], gaps: ["When is the vendor demo?"]),
             to: ProjectStatus(name: "BEACON", updatedAt: Date()), meetingID: UUID(), meetingTitle: "BEACON standup", date: Date()))
         if ["tracks", "productarea", "who", "team"].contains(screen) { seedAreas(store) }
+        if screen == "projects" || screen == "who" {
+            var n = Meeting.new(startedAt: Date().addingTimeInterval(-3 * 86_400))
+            n.title = "Reporting catch-up"
+            n.endedAt = n.startedAt.addingTimeInterval(900)
+            n.summary = "- A new report was asked for"
+            n.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["VEGA reports"])
+            store.save(n)
+        }
         var talk = Discussion(scope: .project("ORION"))
         talk.turns = [Discussion.Turn(id: UUID(), askedAt: Date(), question: "Where does ORION stand?",
                                       answer: "**At risk.** The copy test failed, so the cutover moved to Jan 9.\n\nThe new date still needs CAB approval.")]
