@@ -45,7 +45,8 @@ enum Quiet {
         guard words.count >= 2 else { return false }
         let need = max(2, Int((Double(words.count) * 0.7).rounded(.up)))
         var parts = (m.summary ?? "").components(separatedBy: "\n")
-        parts += (m.actions ?? []).map(\.text) + (m.record?.decisions ?? []) + (m.record?.risks ?? []) + (m.record?.openQuestions ?? [])
+        parts += (m.actions ?? []).map(\.text)
+        if let r = m.record { parts += r.decisions; parts += r.risks; parts += r.openQuestions }
         for l in m.laps { parts += l.threadPieces; parts += l.notes ?? [] }
         return parts.contains { GapMatch.words($0).intersection(words).count >= need }
     }
