@@ -59,6 +59,7 @@ enum Demo {
             UserDefaults.standard.set(screen == "teamupdate" ? "" : Subject.key("Operations"), forKey: "updateTeam")
         }
         if ["mergecard", "manycards", "risktalk"].contains(screen) { seedChanges(store) }
+        if ["followups", "quiet"].contains(screen) { seedQuiet(store) }
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
@@ -122,6 +123,27 @@ enum Demo {
         turn.changes = screen == "manycards" ? [merge, owner] : [merge]
         talk.turns = [turn]
         store.saveDiscussion(talk)
+    }
+
+    /// Actions nobody has mentioned for a while, with one follow-up already written (0.20).
+    @MainActor
+    static func seedQuiet(_ store: MeetingStore) {
+        var m = Meeting.new(startedAt: Date().addingTimeInterval(-9 * 86_400))
+        m.title = "Vendor sync"
+        m.endedAt = m.startedAt.addingTimeInterval(1800)
+        m.summary = "- The review waits on the vendor list"
+        m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["ORION"])
+        let list = ActionItem(id: UUID(), text: "Send the vendor list", done: false, owner: "Dana Reyes")
+        m.actions = [list, ActionItem(id: UUID(), text: "Approve the copy window", done: false, owner: "Marcus Lee"), ActionItem(id: UUID(), text: "Share the training dates with Priya", done: false, owner: "Pat", mine: true)]
+        store.save(m)
+        var d = Discussion(scope: .meeting(m.id))
+        d.actionID = list.id
+        var t = Discussion.Turn(id: UUID(), askedAt: Date(), question: FollowUps.marker, answer: "Here's a draft.")
+        t.draft = MailDraft(kind: .email, to: ["Dana Reyes"], subject: "Vendor list", body: "Hi Dana,\n\nChecking on the vendor list. We can't book the review until we have it. Is anything in the way, or could you send it by Tuesday?\n\nThanks,\nPat")
+        d.turns = [t]
+        store.saveDiscussion(d)
+        if var p = store.project(named: "BEACON") { p.lastMeetingDate = Date().addingTimeInterval(-16 * 86_400); store.saveProject(p) }
+        store.changeLearned { $0.settle("never:Luis Vega") }
     }
 
     /// Corrections made more than once, ratings, a date that moved twice and decisions to check (0.18).

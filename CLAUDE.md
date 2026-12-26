@@ -477,6 +477,10 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Tube drums (0.19, approved 2026-12-26):** `Services/TubeDrums.swift` marks what the user did with a short sound and a thump on each hit (`Drum`; Core Haptics, iPhone only; files `drum-*.wav`, made by code, nothing
   sampled). Only the user's own taps play one; one tap is one drum (`weight`). **Never a sound while a microphone is open** (`LiveTranscriber.micOpen`): "Your name was said" is felt only, and start plays before the
   microphone opens (0.7 seconds later with sound on, at once with it off). System sounds, so silent mode mutes them. Settings, Drums: Sound and Feel, kept on this device. No stored data changed.
+- **Follow-ups and Gone quiet (0.20, approved 2026-12-26):** `Quiet.find` (`Models/Quiet.swift`, on the device) lists actions others have, actions the user owes someone and projects that no meeting mentioned for a while (5 days,
+  settable; projects 14; not before a due date; nothing older than 60 days). It leans to "it was mentioned", and says plainly that Jonas can't see email. **Write follow-ups for me** (`Services/FollowUps.swift`, off by default) is the one AI call besides
+  a meeting brief's first line made without a tap: when Today opens, one call per quiet action others have, at most 3 a day on each device. The draft is a turn in the action's own chat (question starts with `FollowUps.marker`), never exported to Drive, never
+  sent by the app. Answered, fine and "never follow up with" are settled keys in `learned.json` (`quiet:`, `never:`); no new stored fields. Mail's outcome goes on the draft, and the count of quiet days starts again.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

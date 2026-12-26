@@ -567,4 +567,8 @@ As a program manager, I say what should change and confirm it, so my records sta
 ## 0.19: Tube drums (approved 2026-12-26)
 
 - Short original drum sounds with a thump on every hit, for eight moments. Felt but never heard while recording. Sound and feel have their own switches.
-- Next, waiting for a yes: follow-up drafts ready when Today opens; a nudge on what went quiet.
+
+## 0.20: Follow-ups and Gone quiet (approved 2026-12-26)
+
+- Gone quiet: what the user waits on, what they owe someone, and projects no meeting has touched. Worked out on the device.
+- Follow-ups written when Today opens, off until the user turns it on, with a daily limit and a list of people to leave alone. The user sends each from Mail.

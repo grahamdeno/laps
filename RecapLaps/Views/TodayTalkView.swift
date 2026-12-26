@@ -37,12 +37,14 @@ struct TodayTalkView: View {
     var wide = false
     /// Something typed or said, answered in Ask.
     let ask: (String) -> Void
+    var push: (DeskRoute) -> Void = { _ in }
     /// The place's own cards, under the conversation. Saying it your way opens on the card it's about (0.12).
     var extra: AnyView? = nil
     @State private var saying: String?
     @State private var showHandled = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var log = TodayLog.shared
+    @ObservedObject private var follow = FollowUps.shared
     @StateObject private var voice = VoiceTalk()
     @State private var draft = ""
     /// A meeting whose brief the user opened early, and one they put aside to see the whole day.
@@ -92,7 +94,9 @@ struct TodayTalkView: View {
     }
 
     private func day(now: Date) -> some View {
-        let topics = store.todayTopics(now: now, left: log.left(now))
+        // One with a follow-up already written is on its own card.
+        let written = Set(follow.items.filter { FollowUps.ready($0, store) != nil }.map { "a-" + $0.id })
+        let topics = store.todayTopics(now: now, left: log.left(now).union(written))
         let topic = log.inRound < TodayTalk.round ? topics.first : nil
         let opening = store.todayOpening(now: now)
         return ScrollView {
@@ -127,6 +131,7 @@ struct TodayTalkView: View {
                 .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        FollowUpToday(wide: wide, push: push)
         if let topic {
             VStack(alignment: .leading, spacing: 12) {
                 Text(leftWords(min(count, TodayTalk.round - log.inRound))).sectionLabel()
