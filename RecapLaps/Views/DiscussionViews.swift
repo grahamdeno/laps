@@ -42,7 +42,7 @@ struct DiscussionView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     header
                     if discussion.turns.isEmpty && !working {
-                        if voice.phase == .idle { JonasWave().frame(height: 200) }
+                        if voice.phase == .idle, !risks { JonasWave().frame(height: 200) }
                         Text(risks ? "Say it your way, like \u{201C}merge the two about testing and give it to Dana\u{201D}. You confirm every change with a tap."
                              : "Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -91,7 +91,7 @@ struct DiscussionView: View {
                 } else {
                     send(q)
                 }
-            } else if discussion.turns.isEmpty {
+            } else if discussion.turns.isEmpty, !risks {   // beside the risks, the keyboard would cover them
                 typing = true
             }
         }
