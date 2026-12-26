@@ -19,10 +19,11 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
             case .unknown: return "Not known yet"
             }
         }
-        /// A symbol beside the words, so colour is never the only signal.
+        /// A symbol beside the words, so colour is never the only signal. On track is only an outline and trouble is filled, so they
+        /// differ at a glance without colour (0.15).
         var symbol: String {
             switch self {
-            case .onTrack: return "checkmark.circle.fill"
+            case .onTrack: return "checkmark.circle"
             case .atRisk: return "exclamationmark.triangle.fill"
             case .offTrack: return "xmark.octagon.fill"
             case .unknown: return "questionmark.circle"

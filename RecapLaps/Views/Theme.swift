@@ -17,12 +17,13 @@ enum Theme {
     static var inkFaint: Color { c("InkFaint") }
     static var accent: Color { c("Accent") }
     static var accentText: Color { c("AccentText") }
+    /// Good news, done and listening: blue, not green, so red-green colour blindness never hides which is which from `warning` (0.15).
     static var live: Color { c("Live") }
-    /// Risks (0.9.2): Not ROAMed or likely and high impact (red), Owned (yellow), Mitigated (green), Accepted or not
+    /// Risks (0.9.2): Not ROAMed or likely and high impact (red), Owned (yellow), Mitigated (blue), Accepted or not
     /// scored (grey). Fills and dots only; words beside them carry the meaning, so colour is never the only signal.
     static var riskRed: Color { c("RiskRed") }
     static var riskYellow: Color { c("RiskYellow") }
-    static var riskGreen: Color { c("RiskGreen") }
+    static var riskBlue: Color { c("RiskBlue") }
     static var riskGrey: Color { c("RiskGrey") }
     static var onAccent: Color { c("OnAccent") }
     /// Thin lines, progress, badges and switches: plum in light, platinum in dark (plum is near-invisible on the

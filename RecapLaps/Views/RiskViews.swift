@@ -8,13 +8,13 @@ extension RiskBoard.Column {
         switch self {
         case .notRoamed: return Theme.riskRed
         case .owned: return Theme.riskYellow
-        case .mitigated: return Theme.riskGreen
+        case .mitigated: return Theme.riskBlue
         case .accepted, .resolved: return Theme.riskGrey
         }
     }
 }
 
-/// The red, yellow, green, grey bar: a project's open risks by ROAM column. Counts are written beside it.
+/// The red, yellow, blue, grey bar: a project's open risks by ROAM column. Counts are written beside it.
 struct RoamBar: View {
     let status: ProjectStatus
     var showCount = true
@@ -27,8 +27,8 @@ struct RoamBar: View {
         let share = most.map { CGFloat(total) / CGFloat(max($0, total, 1)) } ?? 1
         HStack(spacing: 8) {
             GeometryReader { geo in
-                HStack(spacing: 0) {
-                    ForEach([(c.notRoamed, Theme.riskRed), (c.owned, Theme.riskYellow), (c.mitigated, Theme.riskGreen),
+                HStack(spacing: 2) {
+                    ForEach([(c.notRoamed, Theme.riskRed), (c.owned, Theme.riskYellow), (c.mitigated, Theme.riskBlue),
                              (c.accepted, Theme.riskGrey)].enumerated().map { $0 }, id: \.offset) { _, part in
                         if part.0 > 0 {
                             Rectangle().fill(part.1).frame(width: geo.size.width * share * CGFloat(part.0) / CGFloat(max(total, 1)))

@@ -445,6 +445,8 @@ Merging anything else to `main` uploads and deploys nothing.
   An action's owner words are read as people or a group (`Models/OwnerNames.swift`): shared work shows under each person. **Names to check:** one person under two spellings, a first
   name alone, someone in no team. The app only asks; an answer (`MeetingStore.sameName`) corrects actions, risks, teams and the people list as one Undo; "two people" is kept on this device
   (`namesSettled`). On screen a functional area is a **Team** everywhere; code, stored data and prompts keep `FunctionalArea`, `area`. No new saved fields.
+- **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
+  RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
