@@ -194,6 +194,7 @@ final class LearnedTests: XCTestCase {
         XCTAssertEqual(done.open(.decision).map(\.text), ["Go live on a Tuesday morning"])
         XCTAssertEqual(done.open(.decision)[0].timeline.map(\.text), ["Go live on a Friday night", "Go live on a Tuesday morning"])
         XCTAssertTrue(done.proposals.isEmpty)
+        XCTAssertTrue(ItemHistory.wasReplaced(done.items[0], on: done))
     }
 
     func testTheReplyCanSayWhatADecisionReplaces() {

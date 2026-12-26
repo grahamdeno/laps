@@ -43,6 +43,11 @@ enum ItemHistory {
         return p
     }
 
+    /// A closed decision a newer one took the place of: it shows as the newer one's history, not beside it.
+    static func wasReplaced(_ it: ProjectStatus.Item, on page: ProjectStatus) -> Bool {
+        it.closed && page.open(it.kind).contains { ($0.versions ?? []).dropLast().contains { $0.text == it.text } }
+    }
+
     /// Takes the newest change off, for Not right.
     static func dropLast(_ it: inout ProjectStatus.Item) {
         guard var v = it.versions else { return }

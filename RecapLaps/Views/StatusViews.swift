@@ -130,7 +130,7 @@ struct ProjectStatusView: View {
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
                     }
                     ForEach(ProjectStatus.Kind.allCases, id: \.self) { kind in
-                        let items = kind == .decision ? s.items.filter { $0.kind == .decision } : s.open(kind)
+                        let items = kind == .decision ? s.items.filter { $0.kind == .decision && !ItemHistory.wasReplaced($0, on: s) } : s.open(kind)
                         if !items.isEmpty {
                             switch kind {
                             case .milestone: MilestoneTimeline(items: items, status: s)
