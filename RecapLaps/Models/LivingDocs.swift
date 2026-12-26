@@ -168,7 +168,7 @@ enum LivingDocs {
             return Array(out.suffix(40))
         }
         for a in k.areas {
-            body += h("Functional area: \(a.name)")
+            body += h("Team: \(a.name)")
             body += part("How it should go", notes.filter { $0.scope == .area && Subject.key($0.about ?? "") == a.id }.map(dated))
             var who = a.lead.map { ["\($0) leads"] } ?? []
             who += a.members

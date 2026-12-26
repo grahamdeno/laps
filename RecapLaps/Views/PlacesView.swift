@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The new layout's frame (0.12): Today, Work and Projects, the same three on every device. On iPhone they're tabs, with Find or ask
-/// and Record above them; on iPad and Mac a sidebar holds them with the projects by name. Every earlier screen opens from one of these
-/// (docs/feature-map.md). Settings, Appearance, New layout goes back.
+/// The app's frame (0.12; the only one from 0.15): Today, Work and Projects, the same three on every device. On iPhone they're tabs, with Find or ask
+/// and Record above them; on iPad and Mac a sidebar holds them with the projects by name. Every other screen opens from one of these
+/// (docs/feature-map.md).
 enum Place: String, CaseIterable, Identifiable {
     case today, work, projects
     var id: String { rawValue }
@@ -30,8 +30,9 @@ struct PlacesView: View {
 
     private static let find = "find"
     private static let projectPrefix = "project:"
+    private static let across = "across"
 
-    private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) ? Place.projects.rawValue : Place.today.rawValue) : selection }
+    private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) || selection == Self.across ? Place.projects.rawValue : Place.today.rawValue) : selection }
     private func path(_ key: String) -> Binding<NavigationPath> {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
     }
@@ -198,10 +199,11 @@ struct PlacesView: View {
     private var projects: [ProjectStatus] { store.products }
 
     private var placeMenu: some View {
-        let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Find or ask" : String(selection.dropFirst(Self.projectPrefix.count)))
+        let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Find or ask" : selection == Self.across ? "Across projects" : String(selection.dropFirst(Self.projectPrefix.count)))
         return Menu {
             ForEach(Place.allCases) { p in Button { select(p.rawValue) } label: { Label(p.title, systemImage: p.symbol) } }
             if !projects.isEmpty { Menu("Projects by name") { ForEach(projects) { p in Button(p.name) { select(Self.projectPrefix + p.name) } } } }
+            if store.hasSharedMeetings { Button("Across projects") { select(Self.across) } }
             Divider()
             Button(action: follow) { Label("Follow iPhone", systemImage: "ipad.and.iphone") }
             Button(action: settings) { Label("Settings", systemImage: "gearshape") }
@@ -234,6 +236,7 @@ struct PlacesView: View {
                             .tag(Self.projectPrefix + p.name)
                             .accessibilityLabel("\(p.name), \(p.level.words)")
                     }
+                    if store.hasSharedMeetings { Label("Across projects", systemImage: "arrow.triangle.branch").tag(Self.across) }
                 } header: { Text("PROJECTS").sectionLabel() }
             }
         }
@@ -263,12 +266,26 @@ struct PlacesView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) { Button(action: settings) { Image(systemName: "gearshape") }.accessibilityLabel("Settings") }
+            #if os(iOS)
+            // Apple's own button came out black on the dark sidebar, so this is ours, in the same colour as Settings (0.15).
+            ToolbarItem(placement: .primaryAction) {
+                Button { withAnimation { columns = .detailOnly } } label: { Image(systemName: "sidebar.leading") }
+                    .accessibilityLabel("Hide sidebar")
+            }
+            #endif
         }
+        #if os(iOS)
+        .toolbar(removing: .sidebarToggle)
+        .toolbarBackground(Theme.surface, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        #endif
     }
 
     @ViewBuilder private var detail: some View {
         if selection.hasPrefix(Self.projectPrefix) {
             ProjectPlace(name: String(selection.dropFirst(Self.projectPrefix.count)), wide: true, push: push)
+        } else if selection == Self.across {
+            AcrossProjectsView(wide: true, push: push)
         } else if selection == Self.find {
             FindPlace(wide: true, push: push, follow: follow)
         } else {
@@ -280,7 +297,7 @@ struct PlacesView: View {
     @ViewBuilder private func root(_ p: Place) -> some View {
         switch p {
         case .today:
-            TodayTalkView(wide: !phone, listTitle: "", showList: {}, ask: { push(.newDiscussion($0, "all")) }, embedded: true,
+            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) },
                           extra: AnyView(TodayMore(hasKey: hasKey, push: push, settings: settings)))
         case .work: WorkPlace(wide: !phone, push: push)
         case .projects: ProjectsPlace(wide: !phone, push: push)
@@ -306,6 +323,12 @@ struct PlacesView: View {
         case "tracks": if phone { open(.project("LYRA"), in: .projects) } else { selection = Self.projectPrefix + "LYRA" }
         case "productarea": open(.productArea("LYRA", Subject.key("Infrastructure")), in: .projects)
         case "who": open(.whoOnWhat, in: .projects)
+        case "across": if phone { open(.across, in: .projects) } else { selection = Self.across }
+        case "teamupdate", "personupdate": open(.update("Evening"))
+        case "maps": open(.maps)
+        case "orgmap": open(.map(Demo.orgMapID))
+        case "processmap": open(.map(Demo.processMapID))
+        case "jiraplan": open(.jira, in: .projects)
         case "team": if phone { open(.project("OPS TEAM"), in: .projects) } else { selection = Self.projectPrefix + "OPS TEAM" }
         case "find": if phone { open(.find) } else { selection = Self.find }
         case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); selection = "work"
@@ -338,9 +361,12 @@ private struct PlaceRoutes: ViewModifier {
         case .project(let name): ProjectPlace(name: name, wide: !phone, push: push)
         case .productArea(let p, let a): ProductAreaView(project: p, areaID: a, push: push)
         case .whoOnWhat: WhoOnWhat(wide: !phone, push: push)
+        case .across: AcrossProjectsView(wide: !phone, push: push)
+        case .maps: MapsView(wide: !phone, push: push)
+        case .map(let id): MapPage(id: id, wide: !phone)
         case .area(let id): AreaView(id: id) { push(.person($0)) }
         case .person(let name): PersonView(name: name)
-        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) })
+        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) })
         case .questions:
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }
@@ -361,9 +387,9 @@ private struct PlaceRoutes: ViewModifier {
         case .find: FindPlace(wide: !phone, push: push, follow: follow)
         case .archived: MeetingListView(kind: .archived)
         case .deleted: MeetingListView(kind: .deleted)
-        case .jira: DeskJiraView(push: push)
+        case .jira: JiraPlanView(wide: !phone, push: push)
         case .jiraItem(let key): JiraItemView(key: key, push: push)
-        case .jiraProject(let p): DeskJiraView(push: push, initialProject: p)
+        case .jiraProject(let p): JiraPlanView(wide: !phone, push: push, initialProject: p)
         case .jiraSend: JiraSendView(push: push)
         }
     }

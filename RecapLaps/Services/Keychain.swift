@@ -95,6 +95,20 @@ enum Keychain {
         }
     }
 
+    // MARK: Private things that follow the user between devices: end to end encrypted by Apple, on the user's own devices only.
+
+    static func readSynced(_ account: String) -> String? { value(account, synced: true) ?? value(account, synced: false) }
+
+    @discardableResult
+    static func saveSynced(_ value: String, account: String) -> Bool {
+        store(value, account, synced: true) || store(value, account, synced: false)
+    }
+
+    static func deleteSynced(_ account: String) {
+        SecItemDelete(query(account, synced: true) as CFDictionary)
+        SecItemDelete(query(account, synced: false) as CFDictionary)
+    }
+
     // MARK: Other secrets (Google Drive sign-in): this device only, never synced.
 
     static func read(_ account: String) -> String? { value(account, synced: false) }

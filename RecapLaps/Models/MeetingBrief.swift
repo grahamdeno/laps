@@ -41,21 +41,33 @@ struct MeetingBrief: Equatable {
 
     // MARK: Building it
 
+    /// `asked`: questions the user said they'd ask here (0.15), always first. Then what someone coming can answer.
     /// `answers`: who could answer a question on a project, best first (`KnowHow.whoToAsk`).
     static func build(title: String, start: Date, attendees: [String], prep: PrepSheet, pages all: [ProjectStatus], meetings: [Meeting],
                       jira: (ProjectStatus) -> [JiraItem], answers: (String, ProjectStatus?) -> [String] = { _, _ in [] },
-                      missing: [InviteGap] = [], now: Date = Date(), calendar: Calendar = .current) -> MeetingBrief {
+                      asked: [String] = [], missing: [InviteGap] = [], now: Date = Date(), calendar: Calendar = .current) -> MeetingBrief {
         let keys = Set(prep.projects.map(MeetingLibrary.key))
         let pages = all.filter { p in keys.contains(MeetingLibrary.key(p.name)) || p.aliases.contains { keys.contains(MeetingLibrary.key($0)) } }
         let many = pages.count > 1
         func on(_ p: String, _ s: String) -> String { many ? "\(p). \(s)" : s }
         var b = MeetingBrief(title: title, start: start, projects: prep.projects, room: attendees)
 
-        b.asks = prep.asks.prefix(3).map { a in
+        var mine: [Line] = []
+        for text in asked {
+            let page = all.first { p in p.openGaps.contains { GapMatch.similar($0, text) } }
+            let who = answers(text, page).first { isHere($0, attendees) }
+            let detail = [who.map { "For \(first($0))." }, "You said you'd ask this."].compactMap { $0 }.joined(separator: " ")
+            mine.append(Line(id: "ask-" + MeetingLibrary.key(text), text: text, detail: detail))
+        }
+        var forSomeone: [Line] = [], others: [Line] = []
+        for a in prep.asks where !asked.contains(where: { GapMatch.similar($0, a.text) }) {
             let page = pages.first { MeetingLibrary.key($0.name) == MeetingLibrary.key(a.project ?? "") }
             let who = answers(a.text, page).first { isHere($0, attendees) }
-            return Line(id: "ask-" + MeetingLibrary.key(a.text), text: a.text, detail: [who.map { "For \(first($0))." }, a.why + "."].compactMap { $0 }.joined(separator: " "))
+            let detail = [who.map { "For \(first($0))." }, a.why + "."].compactMap { $0 }.joined(separator: " ")
+            let line = Line(id: "ask-" + MeetingLibrary.key(a.text), text: a.text, detail: detail)
+            if who == nil { others.append(line) } else { forSomeone.append(line) }
         }
+        b.asks = mine + (forSomeone + others).prefix(max(3 - mine.count, 0))
 
         // Only what's between the user and someone coming, late first.
         var owed: [(due: Date?, line: Line)] = []

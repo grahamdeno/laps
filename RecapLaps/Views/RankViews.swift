@@ -83,7 +83,7 @@ enum RankAxis: String, Identifiable {
 /// Every action item: ranked (default) or by date, with a PICK chart. On iPad and Mac the list and the chart sit
 /// side by side, This or that runs beside the chart with arrow keys, and dots can be dragged. From 0.8.4.
 struct ActionItemsView: View {
-    enum Mode: String { case ranked, byDate, pick }
+    enum Mode: String { case ranked, byDate }
 
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("actionsMineOnly") private var mineOnly = false
@@ -92,8 +92,7 @@ struct ActionItemsView: View {
     @State private var showDismissed = false
     @State private var selection: UUID?
     @State private var ranking: RankAxis?
-    /// The new layout (0.12): whose work, by person and area; on iPhone the PICK chart is gone, on iPad and Mac it can be put away.
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
+    /// On iPad and Mac the PICK chart is beside the list and can be put away; iPhone has the list (0.12).
     @AppStorage("showPick") private var showPick = true
     @State private var filter = WorkFilter.all
     #if os(iOS)
@@ -107,21 +106,18 @@ struct ActionItemsView: View {
         return true
         #endif
     }
-    private var mode: Mode {
-        let m = Mode(rawValue: modeRaw) ?? .ranked
-        return (isWide || newLayout) && m == .pick ? .ranked : m
-    }
+    private var mode: Mode { Mode(rawValue: modeRaw) ?? .ranked }
 
     /// Whether an item is this person's and this area's.
     private func included(_ item: ActionItem) -> Bool {
-        guard newLayout, filter != .all else { return true }
+        guard filter != .all else { return true }
         return filter.includes(item, area: filter.area == nil ? nil : store.knowHow.area(for: item.text, tagged: item.area)?.id)
     }
 
     var body: some View {
-        let r = RankedActions(store: store, mineOnly: mineOnly, include: newLayout && filter != .all ? { included($0) } : nil)
+        let r = RankedActions(store: store, mineOnly: mineOnly, include: filter != .all ? { included($0) } : nil)
         Group {
-            if isWide && newLayout && !showPick && ranking == nil {
+            if isWide && !showPick && ranking == nil {
                 listPane(r)
             } else if isWide {
                 HStack(spacing: 0) {
@@ -130,14 +126,6 @@ struct ActionItemsView: View {
                     Rectangle().fill(Theme.hairline).frame(width: 0.5)
                     widePane(r)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else if mode == .pick {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        pickers
-                        PickPanel(ranked: r, selection: $selection, wide: false, rank: { ranking = $0 })
-                    }
-                    .padding(16)
                 }
             } else {
                 listPane(r)
@@ -169,11 +157,10 @@ struct ActionItemsView: View {
                 Text("Everyone").tag(false)
             }
             .pickerStyle(.segmented)
-            if newLayout { whoAndArea }
+            whoAndArea
             Picker("View", selection: Binding(get: { mode.rawValue }, set: { modeRaw = $0 })) {
                 Text("Ranked").tag(Mode.ranked.rawValue)
                 Text("By date").tag(Mode.byDate.rawValue)
-                if !isWide && !newLayout { Text("PICK").tag(Mode.pick.rawValue) }
             }
             .pickerStyle(.segmented)
         }
@@ -195,11 +182,11 @@ struct ActionItemsView: View {
             }
             if !store.knowHow.areas.isEmpty {
                 Menu {
-                    Button("Every area") { filter.area = nil }
+                    Button("Every team") { filter.area = nil }
                     Divider()
                     ForEach(store.knowHow.areas) { a in Button(a.name) { filter.area = a.id } }
                 } label: { filterLabel(areaWords, on: filter.area != nil) }
-                .accessibilityLabel("Area: \(areaWords)")
+                .accessibilityLabel("Team: \(areaWords)")
             }
             Spacer(minLength: 0)
             if isWide {
@@ -218,7 +205,7 @@ struct ActionItemsView: View {
         case .person(let p): return p
         }
     }
-    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every area" }
+    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every team" }
 
     private func filterLabel(_ words: String, on: Bool) -> some View {
         HStack(spacing: 4) {
@@ -263,7 +250,7 @@ struct ActionItemsView: View {
                 Text("\(r.list.count) open · \(done.count) done · \(dismissed.count) not actions").sectionLabel()
             }
             if r.list.isEmpty && maybe.isEmpty {
-                Text(newLayout && filter != .all ? "Nothing open for this choice." : mineOnly ? "Nothing of yours yet." : "Claude lists action items when it writes a meeting's summary.")
+                Text(filter != .all ? "Nothing open for this choice." : mineOnly ? "Nothing of yours yet." : "Claude lists action items when it writes a meeting's summary.")
                     .foregroundStyle(Theme.inkSecondary)
             }
             if mode == .byDate { byDate(r) } else { ranked(r) }

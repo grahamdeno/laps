@@ -48,6 +48,23 @@ extension MeetingStore {
         }
     }
 
+    /// Who could answer it, best first; nobody listed means nobody.
+    func whoCanAnswer(_ q: OpenQuestion) -> [KnowHow.Ask] {
+        guard let area = knowHow.area(for: q.text, tagged: q.area) else { return [] }
+        let on = q.projects.isEmpty ? answerPage(q).map { [$0] } ?? [] : q.projects
+        return knowHow.whoToAsk(area, projects: on)
+    }
+
+    /// Asked, and nobody has answered yet.
+    func isWaiting(_ q: OpenQuestion) -> Bool {
+        q.projects.contains { project(named: $0)?.gapState(q.text)?.state == .asked }
+    }
+
+    /// The few worth asking first (0.15). `today`: meetings still ahead.
+    func askFirst(_ questions: [OpenQuestion], today: [UpcomingMeeting], now: Date = Date()) -> [AskFirst.Pick] {
+        AskFirst.picks(questions, pages: projects, today: today, waiting: isWaiting, answers: { self.whoCanAnswer($0).map(\.name) }, now: now)
+    }
+
     /// The page an answer is kept on, when there is one.
     func answerPage(_ q: OpenQuestion) -> String? {
         if let p = q.projects.first { return p }
@@ -56,7 +73,8 @@ extension MeetingStore {
     }
 }
 
-/// The questions and nothing else. On the desk the chosen one opens beside them; on iPhone it's pushed.
+/// The few to ask first, each with its reason, then the rest folded under its project (0.15). On the desk the chosen one
+/// opens beside them; on iPhone it's pushed.
 struct QuestionsHome: View {
     var beside = false
     let discuss: (OpenQuestion) -> Void
@@ -64,23 +82,47 @@ struct QuestionsHome: View {
     @State private var chosen: String?
     @State private var going = false
     @State private var showAnswers = false
+    /// Going through the first few only.
+    @State private var run: [String] = []
+    @State private var opened: Set<String> = []
+    @State private var allOf: Set<String> = []
+    @State private var today: [UpcomingMeeting] = []
+
+    private struct Fold: Identifiable {
+        var id: String
+        var questions: [OpenQuestion]
+    }
+    private static let shown = 5
 
     var body: some View {
         let all = store.openQuestions
-        let groups = Dictionary(grouping: all, by: \.group)
-        let order = all.map(\.group).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        let first = store.askFirst(all, today: today)
+        let folds = self.folds(all, first)
+        let list = first.map(\.question) + folds.flatMap(\.questions)
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    deskTitle("Questions", all.isEmpty ? "Nothing left to answer" : "\(all.count) to answer")
-                    ForEach(order, id: \.self) { g in
-                        Text(g.uppercased()).sectionLabel().padding(.top, 8)
-                        ForEach(groups[g] ?? []) { q in row(q, on: beside && current(all)?.id == q.id) }
+                    deskTitle("Questions", words(all.count, first.count))
+                    if !first.isEmpty {
+                        Text("ASK THESE FIRST").sectionLabel().padding(.top, 8)
+                        ForEach(first) { p in firstRow(p, on: beside && current(list)?.id == p.id) }
+                        if first.count > 1 {
+                            Button("Go through these \(first.count)") { run = first.map(\.id); chosen = run.first; going = !beside }
+                                .buttonStyle(PrimaryButtonStyle())
+                        }
+                    }
+                    if !folds.isEmpty {
+                        if !first.isEmpty { Text("THE REST").sectionLabel().padding(.top, 8) }
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(folds) { f in
+                                if f.id != folds.first?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+                                fold(f, open: isOpen(f, folds, first), on: beside ? current(list)?.id : nil)
+                            }
+                        }
+                        .glassCard()
                     }
                     if all.isEmpty {
                         Text("New ones show up after your next meeting.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    } else if !beside {
-                        Button("Go through them one at a time") { chosen = all.first?.id; going = true }.buttonStyle(PrimaryButtonStyle()).padding(.top, 8)
                     }
                     let n = store.answers().count
                     if n > 0 {
@@ -95,11 +137,11 @@ struct QuestionsHome: View {
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .frame(width: beside && !all.isEmpty ? 340 : nil)
-            if beside, let q = current(all) {
+            .frame(width: beside && !all.isEmpty ? 360 : nil)
+            if beside, let q = current(list) {
                 Rectangle().fill(Theme.hairline).frame(width: 0.5)
                 ScrollView {
-                    QuestionPage(q: q, next: { next(after: q, in: all) }, discuss: { discuss(q) }).id(q.id)
+                    QuestionPage(q: q, pick: first.first { $0.id == q.id }, next: { next(after: q, in: list) }, discuss: { discuss(q) }).id(q.id)
                         .padding(28).frame(maxWidth: 620).frame(maxWidth: .infinity)
                 }
             }
@@ -107,70 +149,151 @@ struct QuestionsHome: View {
         .screenBackground()
         .navigationTitle("Questions")
         .inlineTitle()
-        .navigationDestination(isPresented: $going) {
-            let left = store.openQuestions
-            ScrollView {
-                if let q = left.first(where: { $0.id == chosen }) ?? left.first {
-                    QuestionPage(q: q, next: { next(after: q, in: left) }, discuss: { discuss(q) }).id(q.id).padding(20)
-                } else {
-                    Text("All done. New questions show up after your next meeting.").font(Theme.callout).foregroundStyle(Theme.ink).padding(20)
-                }
-            }
-            .screenBackground()
-            .navigationTitle(left.count == 1 ? "1 to go" : "\(left.count) to go")
-            .inlineTitle()
-        }
+        .onAppear { today = CalendarReminders.shared.todaysMeetings().filter { $0.start > Date() } }
+        .navigationDestination(isPresented: $going) { one(list, first) }
         .sheet(isPresented: $showAnswers) { AnswersView().environmentObject(store).sheetStyle() }
     }
 
-    private func current(_ all: [OpenQuestion]) -> OpenQuestion? { all.first { $0.id == chosen } ?? all.first }
-
-    /// The one after it, so answering or skipping moves on by itself.
-    private func next(after q: OpenQuestion, in all: [OpenQuestion]) {
-        guard let i = all.firstIndex(where: { $0.id == q.id }), all.count > 1 else { chosen = nil; return }
-        chosen = all[(i + 1) % all.count].id
+    private func words(_ all: Int, _ first: Int) -> String {
+        if all == 0 { return "Nothing left to answer" }
+        if first == 0 { return "\(all) to answer" }
+        return all == first ? "\(first) to ask first" : "\(first) to ask first. \(all - first) more can wait."
     }
 
-    private func row(_ q: OpenQuestion, on: Bool) -> some View {
-        Button { chosen = q.id; if !beside { going = true } } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(q.text).font(Theme.callout.weight(.medium)).foregroundStyle(Theme.ink)
-                if waiting(q) { Text("Waiting on an answer").font(Theme.caption).foregroundStyle(Theme.accentText) }
+    /// iPhone: one question on its own page.
+    @ViewBuilder private func one(_ list: [OpenQuestion], _ first: [AskFirst.Pick]) -> some View {
+        let left = run.isEmpty ? list : list.filter { run.contains($0.id) }
+        ScrollView {
+            if let q = left.first(where: { $0.id == chosen }) ?? left.first {
+                QuestionPage(q: q, pick: first.first { $0.id == q.id }, next: { next(after: q, in: list) }, discuss: { discuss(q) }).id(q.id).padding(20)
+            } else {
+                Text(list.isEmpty ? "All done. New questions show up after your next meeting." : "Those are done. The rest can wait.")
+                    .font(Theme.callout).foregroundStyle(Theme.ink).padding(20)
             }
-            .multilineTextAlignment(.leading)
+        }
+        .screenBackground()
+        .navigationTitle(left.count == 1 ? "1 to go" : "\(left.count) to go")
+        .inlineTitle()
+    }
+
+    /// By project, then what's been asked, then what came up in meetings and nobody asked.
+    private func folds(_ all: [OpenQuestion], _ first: [AskFirst.Pick]) -> [Fold] {
+        let taken = Set(first.map(\.id))
+        var asked: [OpenQuestion] = [], unasked: [OpenQuestion] = [], out: [Fold] = []
+        for q in all where !taken.contains(q.id) {
+            if store.isWaiting(q) { asked.append(q) }
+            else if q.unasked { unasked.append(q) }
+            else if let i = out.firstIndex(where: { $0.id == q.group }) { out[i].questions.append(q) }
+            else { out.append(Fold(id: q.group, questions: [q])) }
+        }
+        if !asked.isEmpty { out.append(Fold(id: "Asked, waiting to hear", questions: asked)) }
+        if !unasked.isEmpty { out.append(Fold(id: "Came up in meetings", questions: unasked)) }
+        return out
+    }
+
+    /// With nothing to ask first, the first group is open so the page is never only headings.
+    private func isOpen(_ f: Fold, _ folds: [Fold], _ first: [AskFirst.Pick]) -> Bool {
+        first.isEmpty && f.id == folds.first?.id ? !opened.contains(f.id) : opened.contains(f.id)
+    }
+
+    private func current(_ list: [OpenQuestion]) -> OpenQuestion? { list.first { $0.id == chosen } ?? list.first }
+
+    /// The one after it, so answering or skipping moves on by itself. Going through the first few stops at the last of them.
+    private func next(after q: OpenQuestion, in list: [OpenQuestion]) {
+        if let i = run.firstIndex(of: q.id) {
+            if i + 1 < run.count { chosen = run[i + 1]; return }
+            run = []
+            if !beside { going = false; return }
+        }
+        guard let i = list.firstIndex(where: { $0.id == q.id }), list.count > 1 else { chosen = nil; return }
+        chosen = list[(i + 1) % list.count].id
+    }
+
+    private func choose(_ q: OpenQuestion) { run = []; chosen = q.id; if !beside { going = true } }
+
+    private func firstRow(_ p: AskFirst.Pick, on: Bool) -> some View {
+        Button { choose(p.question) } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(p.question.text).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text(p.reasons.first ?? "").font(Theme.caption.weight(.medium)).foregroundStyle(p.urgent ? Theme.warning : Theme.inkSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                if let who = p.who { Face(worker: ProductWork.Worker(name: who, helping: false)) }
+            }
             .glassCard()
             .overlay { if on { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 2) } }
         }
         .buttonStyle(.plain)
+        .accessibilityHint(p.who.map { "\($0) could answer it" } ?? "")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    private func waiting(_ q: OpenQuestion) -> Bool {
-        q.projects.contains { store.project(named: $0)?.gapState(q.text)?.state == .asked }
+    @ViewBuilder private func fold(_ f: Fold, open: Bool, on: String?) -> some View {
+        Button { if opened.contains(f.id) { opened.remove(f.id) } else { opened.insert(f.id) } } label: {
+            HStack(spacing: 10) {
+                Text(f.id).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Text("\(f.questions.count)").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                Image(systemName: open ? "chevron.up" : "chevron.down").font(Theme.caption2.weight(.semibold)).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(f.id), \(f.questions.count)")
+        .accessibilityValue(open ? "Open" : "Folded")
+        if open {
+            let list = allOf.contains(f.id) ? f.questions : Array(f.questions.prefix(Self.shown))
+            ForEach(list) { q in restRow(q, on: on == q.id) }
+            if list.count < f.questions.count {
+                Button("Show \(f.questions.count - list.count) more") { allOf.insert(f.id) }
+                    .buttonStyle(.plain).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    .accessibilityLabel("Show \(f.questions.count - list.count) more from \(f.id)")
+            }
+        }
+    }
+
+    private func restRow(_ q: OpenQuestion, on: Bool) -> some View {
+        Button { choose(q) } label: {
+            Text(q.text).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                .padding(.vertical, 10).padding(.horizontal, 8)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(on ? Theme.surfaceRaised : Color.clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
 /// One question: the answer, who to ask, and nothing else in the way.
 struct QuestionPage: View {
     let q: OpenQuestion
+    /// Why it's among the first to ask, when it is.
+    var pick: AskFirst.Pick? = nil
     let next: () -> Void
     let discuss: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var answer = ""
     @State private var mail: OutgoingMail?
     @State private var notice: String?
+    @State private var asking: Bool?
 
     var body: some View {
         let meeting = q.meetingID.flatMap { store.meeting($0) }
         let page = store.answerPage(q)
         let area = store.knowHow.area(for: q.text, tagged: q.area)
-        let who = area.map { store.knowHow.whoToAsk($0, projects: q.projects.isEmpty ? page.map { [$0] } ?? [] : q.projects) } ?? []
+        let who = store.whoCanAnswer(q)
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text((q.projects.isEmpty ? meeting?.title ?? "A meeting" : q.projects.joined(separator: " and ")).uppercased()).sectionLabel()
                 Text(q.text).font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 Text(q.unasked ? "It was suggested in the meeting and nobody asked it." : "Your \(q.projects.joined(separator: " and ")) report can't say this yet.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                ForEach(pick?.reasons ?? [], id: \.self) { why in
+                    Text(why + ".").font(Theme.callout.weight(.medium)).foregroundStyle(pick?.urgent == true && why == pick?.reasons.first ? Theme.warning : Theme.ink)
+                }
             }
             if page != nil {
                 DeskCard(title: "WHAT'S THE ANSWER?") {
@@ -192,7 +315,10 @@ struct QuestionPage: View {
                             Text(p.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                     }
-                    Button("Email \(NextStep.names([first]))") { write(to: first, meeting) }.buttonStyle(SmallButtonStyle(primary: false))
+                    FlowButtons {
+                        if let at = pick?.meeting { askAt(at) }
+                        Button("Email \(NextStep.names([first]))") { write(to: first, meeting) }.buttonStyle(SmallButtonStyle(primary: false))
+                    }
                 }
             } else if let area {
                 Text("This is \(area.name), and no one is listed for it.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -222,6 +348,19 @@ struct QuestionPage: View {
         next()
         store.answerQuestion(q, s, a)
         Platform.announce(s == .answered ? "Saved" : "Done")
+    }
+
+    /// Puts it first in that meeting's brief, or takes it back out. It stays a question until it's answered.
+    @ViewBuilder private func askAt(_ m: UpcomingMeeting) -> some View {
+        let id = MeetingBrief.id(m.title, m.start)
+        let on = asking ?? AskAt.questions(id).contains(q.text)
+        Button(on ? "In your \(AskFirst.time(m.start)) brief" : "Ask at \(AskFirst.time(m.start))") {
+            AskAt.set(q.text, id, !on)
+            asking = !on
+            Platform.announce(on ? "Taken out of the brief" : "Added to the brief")
+        }
+        .buttonStyle(SmallButtonStyle(primary: !on))
+        .accessibilityHint(on ? "Takes it out of the brief for \(m.title)" : "Puts it first in the brief for \(m.title)")
     }
 
     /// Filled in from the question itself; nothing goes to the AI.

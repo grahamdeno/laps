@@ -303,19 +303,13 @@ final class RiskAndPositionTests: XCTestCase {
         XCTAssertEqual(p.positionText, "")
     }
 
-    func testBoardGridAndCounts() {
+    func testBoardCounts() {
         var p = ProjectStatus(name: "Shed", updatedAt: Date())
         p.items = [risk("Rain", roam: nil, l: 3, i: 3), risk("Wood late", roam: "owned"), risk("Paint", roam: "mitigated", l: 1, i: 1),
                    risk("Neighbour", roam: "accepted"), risk("Their deadline", out: true), risk("Odd", roam: "someday")]
         let c = RiskBoard.counts(p)
         XCTAssertEqual(c.notRoamed, 2, "an unknown column reads as Not ROAMed")
         XCTAssertEqual(c.owned, 1); XCTAssertEqual(c.mitigated, 1); XCTAssertEqual(c.accepted, 1)
-        let g = RiskBoard.grid(p)
-        XCTAssertEqual(g.cells[0][2].map(\.text), ["Rain"], "likely and high impact is top right")
-        XCTAssertEqual(g.cells[2][0].map(\.text), ["Paint"])
-        XCTAssertEqual(g.unscored.count, 3, "outside-our-plan risks are left out")
-        XCTAssertEqual(RiskBoard.heat(likelihood: 3, impact: 3), 2)
-        XCTAssertEqual(RiskBoard.heat(likelihood: 1, impact: 2), 0)
     }
 
     func testClaudesSuggestionNeverReplacesWhatTheUserSet() {

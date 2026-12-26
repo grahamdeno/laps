@@ -50,6 +50,18 @@ final class MeetingSession: ObservableObject {
     private var briefTasks: [UUID: Task<Void, Never>] = [:]
     private var undoTimer: Task<Void, Never>?
 
+    // MARK: Who is talking (0.14)
+    /// Where each lap's phrases sit on the audio clock, for naming them as voices become clear. Live only.
+    private var times: [UUID: [TimedText?]] = [:]
+    private var carryTimes: [TimedText?] = []
+    /// What each voice is called in this meeting: the user's word, or someone Jonas knows.
+    private var voiceNames: [Int: String] = [:]
+    private var knownHere: Set<Int> = []
+    private var voiceNumbers: [Int: Int] = [:]
+    private var voiceWatch: AnyCancellable?
+    /// Voices the user said Later to.
+    @Published private(set) var askLater: Set<String> = []
+
     /// How far back a brief reaches.
     enum Scope: Equatable {
         case minutes(Int)
@@ -433,6 +445,9 @@ final class MeetingSession: ObservableObject {
         pieceWatch = transcriber.$settledPieces.sink { [weak self] pieces in
             Task { @MainActor in self?.noteSettled(pieces) }
         }
+        voiceWatch = transcriber.$heard.sink { [weak self] h in
+            Task { @MainActor in self?.placeVoices(h) }
+        }
         ActiveMeeting.shared.session = self
         Platform.keepAwake(true)
         persist()
@@ -471,6 +486,7 @@ final class MeetingSession: ObservableObject {
         briefTasks[id] = nil
         working.remove(id)
         carryPieces = last.threadPieces + carryPieces
+        carryTimes = (times.removeValue(forKey: last.id) ?? last.threadPieces.map { _ in nil }) + carryTimes
         pendingNotes = (last.notes ?? []) + pendingNotes
         pendingPhotos = (last.photos ?? []) + pendingPhotos
         lapStartedAt = last.startedAt
@@ -481,6 +497,9 @@ final class MeetingSession: ObservableObject {
 
     @discardableResult
     private func closeLap(pieces: [String], briefIt: Bool = true) -> UUID {
+        let clock: [TimedText?] = transcriber.closedTimes.count == pieces.count ? transcriber.closedTimes : pieces.map { _ in nil }
+        let lapTimes = carryTimes + clock
+        carryTimes = []
         let pieces = carryPieces + pieces
         carryPieces = []
         let now = Date()
@@ -495,6 +514,7 @@ final class MeetingSession: ObservableObject {
         }
         lap.photos = pendingPhotos.isEmpty ? nil : pendingPhotos
         pendingPhotos = []
+        if lapTimes.count == pieces.count { times[lap.id] = lapTimes; lap.said = said(lapTimes) }
         meeting.laps.append(lap)
         lapStartedAt = now
         persist()
@@ -711,7 +731,9 @@ final class MeetingSession: ObservableObject {
     func end() async {
         guard isListening else { return }
         let rest = await stopListening()
+        placeVoices(transcriber.heard)
         if !rest.isEmpty || !pendingNotes.isEmpty || !carryPieces.isEmpty { closeLap(pieces: rest) }
+        keepVoices()
         meeting.endedAt = Date()
         persist()
         if meeting.laps.isEmpty && !Self.hasBriefs(meeting) {
@@ -732,6 +754,109 @@ final class MeetingSession: ObservableObject {
     var projectGaps: [(project: String, gaps: [String])] {
         StatusBook.related(meeting, projects: store.projects, past: store.keptMeetings)
             .filter { !$0.openGaps.isEmpty }.map { (project: $0.name, gaps: $0.openGaps) }
+    }
+
+    /// Puts names on everything said so far, as voices become clear.
+    private func placeVoices(_ h: VoiceFollower.Heard?) {
+        guard let h, !discarded, meeting.endedAt == nil else { return }
+        if AppSettings.knowVoices {
+            for v in h.book.voices where v.seconds >= 4 && voiceNames[v.id] == nil {
+                if let n = VoiceBook.match(v.vector, among: KnownVoices.shared.people), !voiceNames.values.contains(n) {
+                    voiceNames[v.id] = n
+                    knownHere.insert(v.id)
+                }
+            }
+        }
+        // Two voices that turned out to be one keep the name either had.
+        for (id, n) in voiceNames where h.book.resolve(id) != id {
+            voiceNames[id] = nil
+            if voiceNames[h.book.resolve(id)] == nil { voiceNames[h.book.resolve(id)] = n }
+        }
+        relabel(h)
+    }
+
+    private func relabel(_ h: VoiceFollower.Heard) {
+        var changed = false
+        for i in meeting.laps.indices {
+            guard let t = times[meeting.laps[i].id] else { continue }
+            let now = said(t)
+            if now != meeting.laps[i].said { meeting.laps[i].said = now; changed = true }
+        }
+        var list: [MeetingVoice] = []
+        for v in h.book.voices.sorted(by: { $0.id < $1.id }) where v.seconds >= 3 {
+            let l = label(v.id)
+            if let i = list.firstIndex(where: { $0.label == l }) { list[i].seconds += v.seconds } else {
+                list.append(MeetingVoice(label: l, seconds: v.seconds.rounded(), known: knownHere.contains(v.id) ? true : nil))
+            }
+        }
+        let mine = h.mine.reduce(0) { $0 + $1.end - $1.start }
+        if mine >= 3, !list.contains(where: { $0.label == VoiceLabel.you }) { list.insert(MeetingVoice(label: VoiceLabel.you, seconds: mine.rounded()), at: 0) }
+        let next = list.isEmpty ? nil : list
+        // Seconds alone aren't worth a save each time.
+        let names = next?.map(\.label) != meeting.voices?.map(\.label)
+        meeting.voices = next
+        if changed || names { persist() }
+    }
+
+    private func label(_ id: Int) -> String {
+        if let n = voiceNames[id] { return n }
+        if voiceNumbers[id] == nil { voiceNumbers[id] = (voiceNumbers.values.max() ?? 0) + 1 }
+        return VoiceLabel.unnamed(voiceNumbers[id] ?? 1)
+    }
+
+    /// Who said each phrase, as far as it's clear.
+    private func said(_ t: [TimedText?]) -> [String]? {
+        guard let h = transcriber.heard, !h.turns.isEmpty || !h.mine.isEmpty else { return nil }
+        let out = t.map { p -> String in
+            guard let p else { return "" }
+            let mine = h.mine.reduce(0) { $0 + max(0, min($1.end, p.end) - max($1.start, p.start)) }
+            if mine > (p.end - p.start) * 0.5 { return VoiceLabel.you }
+            return VoiceMatch.voice(from: p.start, to: p.end, in: h.turns, resolve: h.book.resolve).map(label) ?? ""
+        }
+        return out.contains { !$0.isEmpty } ? out : nil
+    }
+
+    /// The last few things said and by whom, for the live screen.
+    var talking: [VoiceLabel.Run] {
+        guard let now = said(transcriber.settledTimes), now.count == transcriber.settledPieces.count else {
+            guard let l = meeting.laps.last, let s = l.said, let p = l.pieces, transcriber.settledPieces.isEmpty else { return [] }
+            return VoiceLabel.runs(p, s).suffix(4)
+        }
+        return VoiceLabel.runs(transcriber.settledPieces, now).suffix(4)
+    }
+
+    /// A voice worth asking about: heard for a while, no name yet.
+    var unnamedVoice: MeetingVoice? {
+        (meeting.voices ?? []).first { !$0.isNamed && $0.seconds >= 8 && !askLater.contains($0.label) }
+    }
+
+    /// Who it could be: invited or listed, and not already one of the voices.
+    var voiceChoices: [String] {
+        let taken = Set((meeting.voices ?? []).map { KnowHow.plain($0.label) })
+        let me = KnowHow.plain(AppSettings.userName)
+        let others = speakerChoices.filter { !taken.contains(KnowHow.plain($0)) && KnowHow.plain($0) != me }
+        return (taken.contains("you") ? [] : [VoiceLabel.you]) + others
+    }
+
+    func askAboutVoiceLater(_ label: String) { askLater.insert(label) }
+
+    /// The user says whose voice it is.
+    func nameVoice(_ from: String, _ to: String) {
+        guard let h = transcriber.heard else { return }
+        let n = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty, n != from else { return }
+        for v in h.book.voices where label(v.id) == from { voiceNames[v.id] = n; knownHere.remove(v.id) }
+        meeting = meeting.namingVoice(from, n)
+        relabel(h)
+        persist()
+        Platform.announce("That's \(n)")
+    }
+
+    /// What each voice sounded like, until the app closes, so one can be turned on when it's named afterwards.
+    private func keepVoices() {
+        guard let h = transcriber.heard else { return }
+        relabel(h)
+        VoiceMemory.shared.keep(Dictionary(h.book.voices.filter { $0.seconds >= 8 }.map { (label($0.id), $0.vector) }, uniquingKeysWith: { a, _ in a }), for: meeting.id)
     }
 
     /// Tags who was talking in a lap. Later briefs and the summary use the names.
@@ -913,6 +1038,16 @@ final class MeetingSession: ObservableObject {
             }
             meeting.archived = stored.archived
             meeting.deletedAt = stored.deletedAt
+            // Once it has ended, voices are named on the meeting's own page, and words can come from a Teams transcript (0.14).
+            if meeting.endedAt != nil, stored.endedAt != nil {
+                meeting.voices = stored.voices
+                meeting.summary = stored.summary ?? meeting.summary
+                meeting.record = stored.record ?? meeting.record
+                for i in meeting.laps.indices {
+                    guard let l = stored.laps.first(where: { $0.id == meeting.laps[i].id }) else { continue }
+                    meeting.laps[i].said = l.said; meeting.laps[i].pieces = l.pieces; meeting.laps[i].transcript = l.transcript
+                }
+            }
             for i in meeting.laps.indices where meeting.laps[i].speakers == nil {
                 meeting.laps[i].speakers = stored.laps.first(where: { $0.id == meeting.laps[i].id })?.speakers
             }

@@ -19,10 +19,11 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
             case .unknown: return "Not known yet"
             }
         }
-        /// A symbol beside the words, so colour is never the only signal.
+        /// A symbol beside the words, so colour is never the only signal. On track is only an outline and trouble is filled, so they
+        /// differ at a glance without colour (0.15).
         var symbol: String {
             switch self {
-            case .onTrack: return "checkmark.circle.fill"
+            case .onTrack: return "checkmark.circle"
             case .atRisk: return "exclamationmark.triangle.fill"
             case .offTrack: return "xmark.octagon.fill"
             case .unknown: return "questionmark.circle"
@@ -639,6 +640,16 @@ enum StatusReport {
         var id: String { rawValue }
     }
 
+    /// One report over several projects.
+    static func compose(_ pages: [ProjectStatus], format: Format, now: Date = Date(),
+                        signals: (ProjectStatus) -> [String] = { _ in [] }) -> String {
+        guard !pages.isEmpty else { return "" }
+        if format == .oneLine { return pages.map { text($0, format: .oneLine, now: now, signals: signals($0)) }.joined(separator: "\n") }
+        let week = now.formatted(.dateTime.month(.abbreviated).day())
+        let head = format == .leadership ? "Leadership update, week of \(week)" : "Weekly report, week of \(week)"
+        return head + "\n\n" + pages.map { text($0, format: format, now: now, signals: signals($0)) }.joined(separator: "\n")
+    }
+
     struct Section: Equatable { var title: String; var lines: [String] }
 
     /// Why a project is At risk or Off track, for a reader who sees nothing else (0.9.8): the user's own reason, else
@@ -846,27 +857,10 @@ enum RiskBoard {
         projects.map { let c = counts($0); return c.notRoamed + c.owned + c.mitigated + c.accepted }.max() ?? 0
     }
 
-    /// Counts for the red, yellow, green, grey bar: not ROAMed, owned, mitigated, accepted (open risks only).
+    /// Counts for the red, yellow, blue, grey bar: not ROAMed, owned, mitigated, accepted (open risks only).
     static func counts(_ s: ProjectStatus) -> (notRoamed: Int, owned: Int, mitigated: Int, accepted: Int) {
         let c = cards(s)
         return (c[.notRoamed]?.count ?? 0, c[.owned]?.count ?? 0, c[.mitigated]?.count ?? 0, c[.accepted]?.count ?? 0)
-    }
-
-    /// Open risks by likelihood (rows, 3 likely first) and impact (columns, 1 low first); unscored ones apart.
-    static func grid(_ s: ProjectStatus) -> (cells: [[[ProjectStatus.Item]]], unscored: [ProjectStatus.Item]) {
-        var cells = Array(repeating: Array(repeating: [ProjectStatus.Item](), count: 3), count: 3)
-        var unscored: [ProjectStatus.Item] = []
-        for it in s.open(.risk) where it.outOfPlan != true {
-            guard let l = it.likelihood, let i = it.impact, (1...3).contains(l), (1...3).contains(i) else { unscored.append(it); continue }
-            cells[3 - l][i - 1].append(it)
-        }
-        return (cells, unscored)
-    }
-
-    /// Heat of a cell: 2 red (likely or high together), 1 yellow, 0 green.
-    static func heat(likelihood l: Int, impact i: Int) -> Int {
-        let score = l * i
-        return score >= 6 ? 2 : score >= 3 ? 1 : 0
     }
 
     /// Days a risk has been open, from the meeting that first raised it.

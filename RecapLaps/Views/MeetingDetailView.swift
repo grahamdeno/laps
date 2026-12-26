@@ -32,6 +32,7 @@ struct MeetingDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         header(m)
+                        if !m.isDeleted { VoicesRow(meeting: m) }
                         // Reading text can be selected and copied.
                         summarySection(m).textSelection(.enabled)
                         statusRows(m)

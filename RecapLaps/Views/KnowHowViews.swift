@@ -34,7 +34,7 @@ struct NoteSheet: View {
         switch s {
         case .action: return ("Just this action", "A reminder for you, used when you ask about it")
         case .project: return ("A project", "Used whenever that project comes up")
-        case .area: return ("A functional area", "Used whenever that area's work comes up")
+        case .area: return ("A team", "Used whenever that team's work comes up")
         case .topic: return ("A subject", "Your own words, used whenever they come up in any project")
         case .everything: return ("Everything", "Always kept in mind")
         }
@@ -74,7 +74,7 @@ struct NoteSheet: View {
                         }
                     }
                     if scope == .area {
-                        Picker("Functional area", selection: $areaName) {
+                        Picker("Team", selection: $areaName) {
                             Text("Choose").tag("")
                             ForEach(store.knowHow.areas) { Text($0.name).tag($0.name) }
                             if !areaName.isEmpty, store.knowHow.area(named: areaName)?.name != areaName { Text(areaName).tag(areaName) }

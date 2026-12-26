@@ -503,3 +503,38 @@ Waits for a yes, because each saves something new: related actions, an action li
 - **Story: own my risks.** As a program manager I want to open a risk to change its wording, owner, handling, area and scores, and hand it to someone as an action, so a risk never sits with nobody.
 - **Story: manage a project in one place.** As a user I want rename, merge, delete and report in one menu beside the project's name.
 - **Story: who is on what.** As a program manager I want areas against projects so I can see where nobody is assigned and who is stretched.
+
+## 0.14: who is talking (approved 2026-12-25)
+
+- **Story: names on what was said.** As a user I want each line of a meeting to show who said it, so actions and decisions have the right owner.
+- **Story: name a voice once.** As a user I want to say whose voice it is, during the meeting or after, and have the name used everywhere in it.
+- **Story: know people next time.** As a user I want the app to know people I choose, and to forget them when I say. Requirement: what a voice sounds like stays on the user's own devices, encrypted, and never goes to the AI or a server.
+- **Story: a call on my Mac.** As a user I want the app to hear the call and my microphone together, with my words marked as mine.
+- **Story: use the Teams transcript.** As a user I want to add a transcript file from Teams, for a call I didn't record or for exact names on one I did.
+- **Limit:** on iPhone and iPad an app can't hear a call on the same device. Put the call on another device's speaker, or add its transcript.
+
+## 0.15: Across projects, the Jira page and Maps (approved 2026-12-25)
+
+- **Story: one look across projects.** As a program manager I want to see who is wanted in two places at once and what isn't on a project yet, instead of one long list.
+- **Story: a combined meeting by project.** As a user I want a meeting about several projects sorted by project, so I can read the one I need.
+- **Story: a plan I can read.** As a user I want Jira's roadmap at full width with nothing overlapping, and what's wrong with the plan said first.
+- **Story: draw my organization by talking.** As a user I want the AI to ask me who works for whom and draw it as I answer.
+- **Story: draw how work runs.** As a user I want to be interviewed about a process and get a map with a row for each functional area that I can correct, share and keep.
+- **Requirement:** what the AI took from meetings is marked until I confirm it. Every change can be undone.
+- **Later:** maps used in briefs and advice; maps kept in Drive with the other documents (each needs its own yes, since more would leave the device).
+
+## 0.15: updates by team, and names (approved 2026-12-25)
+
+- **Story: the same update three ways.** As a program manager I want the morning, evening and weekly updates by project, by team or by person, and the person view for one team, so each reader gets what they need.
+- **Story: one name per person.** As a user I want to be asked when two spellings may be one person, and have my answer correct everything.
+- **Requirement:** work given to a team or shared by several people is shown that way, and work nobody has is never dropped. Only work due soon is called "Now".
+- **Wording:** "Team" replaces "functional area" on every screen.
+- **Clean-up:** the screens from before 0.12 and the switch back to them are gone; there is one layout.
+
+## 0.15: Questions, ask these first (approved 2026-12-25)
+
+As a program manager with dozens of open questions, I see the few that matter now and why, so I can get them answered.
+
+- At most five first, each with a reason from the records. The rest folded by project with counts; asked ones kept apart.
+- "Ask at" a meeting later today puts the question first in that meeting's brief.
+- Worked out on the device. No stored data changed.

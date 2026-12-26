@@ -53,6 +53,7 @@ struct SettingsView: View {
                     #else
                     NavigationLink { ReadAloudSettings() } label: { value("Read briefs aloud", AppSettings.speakBriefs ? "Headphones" : "Off") }
                     #endif
+                    NavigationLink { VoicesSettings() } label: { value("Voices", AppSettings.tellVoices ? "Who is talking" : "Off") }
                 }
 
                 Section("Briefs") {
@@ -408,7 +409,7 @@ struct ListenSettings: View {
                 }
                 .onChange(of: macSource) { _, v in MacListenSource.current = v }
             } footer: {
-                Text("Everything this Mac plays hears a Teams or Zoom call directly, with no microphone. Takes effect at the next meeting.")
+                Text("The call and your microphone hears a Teams or Zoom call directly, and your own words, which are marked as yours. Headphones work best. Takes effect at the next meeting.")
             }
         }
     }
@@ -431,7 +432,6 @@ struct ReadAloudSettings: View {
 
 struct LookSettings: View {
     @AppStorage("appearance") private var appearance = "dark"
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     var body: some View {
         DetailPage(title: "Appearance") {
             Section {
@@ -443,11 +443,6 @@ struct LookSettings: View {
                 .pickerStyle(.inline)
                 .labelsHidden()
             }
-            Section {
-                Toggle("New layout", isOn: $newLayout).tint(Theme.switchOn)
-            } footer: {
-                Text("Today, Work and Projects, with Find or ask everywhere. Turn it off and the screens you had before are back at once. Both use the same information, so nothing is lost either way. This \(Platform.deviceWord) only.")
-            }
         }
     }
 }
@@ -458,6 +453,7 @@ struct PrivacyNote: View {
             Section {
                 Text("Speech is turned into text by Apple's speech recognizer, on this \(Platform.deviceWord) when it supports it.")
                 Text("When you talk to Jonas, your words are turned into text the same way and sent like a typed question; the sound isn't kept. Answers are spoken by Apple's voices on this \(Platform.deviceWord).")
+                Text("Voices are told apart on this \(Platform.deviceWord). The transcript then goes to the AI with a first name and last initial before each line, or \u{201C}Voice 2\u{201D} for someone without a name. What a voice sounds like never leaves your own devices.")
                 Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
                 Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so Claude can suggest status changes.")
                 Text("In a discussion with your meetings, each follow-up question goes to the AI with the earlier questions and answers of that discussion and the meetings' records. Discussions are kept on this \(Platform.deviceWord) and in your own iCloud.")
@@ -471,8 +467,8 @@ struct PrivacyNote: View {
                 Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, From the calendar invite. A name you tap as who's talking goes the same way.")
                 Text("When a meeting has a project, briefs also send that project's status page, open actions, what's still open and matching Jira items. You can leave any of them out from the line under the meeting's title.")
                 Text("With Google Drive connected, your meetings (with everyone invited) and discussions are saved to your own Drive. Project pages with your position, risks, decisions and open actions, a list of what's open now, your people list and your glossary are kept current there. Transcripts are included unless you turn them off. Jonas can see only the files it made there.")
-                Text("Your standing notes go to the AI when they apply: with briefs, summaries, questions and chats about that action, project, functional area or subject, or always for one marked Everything. With Google Drive connected, they're kept there too, with your functional areas and who's in them, in one document called \u{201C}Jonas · how we work\u{201D}.")
-                Text("When you set up your organization, what you paste or photograph and your people list go to the AI once, with full names. After that your functional areas go with each summary and project update, and when a question needs them, as first names and last initials. Answers you save to open questions go with that project's briefs, summaries and updates, and when you ask Jonas something.")
+                Text("Your standing notes go to the AI when they apply: with briefs, summaries, questions and chats about that action, project, team or subject, or always for one marked Everything. With Google Drive connected, they're kept there too, with your teams and who's in them, in one document called \u{201C}Jonas · how we work\u{201D}.")
+                Text("When you set up your organization, what you paste or photograph and your people list go to the AI once, with full names. After that your teams go with each summary and project update, and when a question needs them, as first names and last initials. Answers you save to open questions go with that project's briefs, summaries and updates, and when you ask Jonas something. When you talk through a map, your answers, the map, your teams and people list, and either who meets with whom or lines from your meetings and notes about it go to the AI. Maps stay on your devices and in your own iCloud.")
                 Text("Email addresses come from the last year of invites on your calendar, or from you. They're kept with your meetings, in your own iCloud with sync on. They never go to the AI or to Google Drive; they're used only in the emails and invites you open.")
                 Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")

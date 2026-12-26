@@ -47,7 +47,18 @@ enum Demo {
             StatusBook.Update(level: .onTrack, note: "Search is being tuned.", changes: [
                 .init(action: .add, ref: nil, kind: .risk, text: "Vendor demo may move again", heard: nil)], gaps: ["When is the vendor demo?"]),
             to: ProjectStatus(name: "BEACON", updatedAt: Date()), meetingID: UUID(), meetingTitle: "BEACON standup", date: Date()))
+        if screen == "tasks", var p = store.project(named: "ORION") {
+            p.gaps += ["Does security need to see the copy first?", "Is the holiday cover agreed?", "How many records need cleaning?", "Where do the training notes go?",
+                       "Who tells the help desk?", "Is there a spare laptop for the demo?", "Which reports can be retired?"]
+            store.saveProject(p)
+        }
         if ["tracks", "productarea", "who", "team"].contains(screen) { seedAreas(store) }
+        if ["teamupdate", "personupdate"].contains(screen) {
+            seedAreas(store)
+            UserDefaults.standard.set(screen == "teamupdate" ? "Team" : "Person", forKey: "updateView")
+            UserDefaults.standard.set(screen == "teamupdate" ? "" : Subject.key("Operations"), forKey: "updateTeam")
+        }
+        if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
         if screen == "projects" || screen == "who" {
             var n = Meeting.new(startedAt: Date().addingTimeInterval(-3 * 86_400))
             n.title = "Reporting catch-up"
@@ -135,6 +146,60 @@ enum Demo {
         store.saveProject(t)
     }
 
+    static let orgMapID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B1")!
+    static let processMapID = UUID(uuidString: "00000000-0000-0000-0000-0000000000B2")!
+
+    /// A combined meeting, two maps and a Jira plan, all made up (0.15).
+    @MainActor
+    static func seedNewPages(_ store: MeetingStore) {
+        seedAreas(store)
+        let f = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        var m = Meeting.new(startedAt: Date().addingTimeInterval(-2 * 86_400))
+        m.title = "Combined standup"
+        m.endedAt = m.startedAt.addingTimeInterval(900)
+        m.summary = "- Short standup before the break\n- LYRA: the copy test is late\n- BEACON: search is faster now"
+        m.record = MeetingRecord(decisions: ["BEACON keeps the current search"], openQuestions: [], risks: [], projects: ["LYRA", "BEACON", "ORION"])
+        m.actions = [ActionItem(id: UUID(), text: "Review the draft slides", done: false, mine: true),
+                     ActionItem(id: UUID(), text: "Tune the search alerts", done: false, owner: "Sam Ortiz", due: Date().addingTimeInterval(6 * 86_400).formatted(f), project: "BEACON")]
+        store.save(m)
+
+        var o = WorkMap(kind: .organization, title: "Your organization")
+        o.id = orgMapID
+        func person(_ id: String, _ t: String, _ a: String, _ sure: Bool = true) { o.boxes.append(.init(id: id, title: t, detail: a, area: a, sure: sure)) }
+        person("a", "Morgan Hale", "Program lead"); person("b", "Marcus Lee", "Operations"); person("c", "Luis Vega", "Infrastructure"); person("d", "Dana Reyes", "Cyber Security")
+        person("e", "Sam Ortiz", "Operations"); person("f", "Owen Clark", "DevOps"); person("g", "Ravi Shah", "Data Engineering", false); person("h", "Kim Park", "Product")
+        for (x, y) in [("a", "b"), ("a", "c"), ("a", "d"), ("b", "e"), ("c", "f")] { o.link(x, y, sure: true) }
+        o.link("c", "g", sure: false)
+        o.turns = [.init(mine: true, text: "Luis runs infrastructure. Owen is his."), .init(mine: false, text: "Ravi came up with Luis in 4 meetings. Does Ravi work for him too?")]
+        o.choices = ["Yes", "No, for Dana"]
+
+        var p = WorkMap(kind: .process, title: "Bringing on a customer")
+        p.id = processMapID
+        func step(_ id: String, _ t: String, _ a: String?, asks: Bool = false, _ sure: Bool = true) { p.boxes.append(.init(id: id, title: t, area: a, asks: asks, sure: sure)) }
+        step("a", "Request comes in", "Operations"); step("b", "Security questions sent", "Cyber Security"); step("c", "Customer answers", "Customer")
+        step("d", "Complete?", "Cyber Security", asks: true); step("e", "Space is set up", "Infrastructure"); step("f", "Data is checked", nil, false)
+        p.link("a", "b", sure: true); p.link("b", "c", sure: true); p.link("c", "d", sure: true)
+        p.link("d", "e", label: "Yes", sure: true); p.link("d", "c", label: "No", sure: true); p.link("e", "f", sure: false)
+        p.turns = [.init(mine: true, text: "Security checks the answers. If anything is missing it goes back to the customer."), .init(mine: false, text: "Added. Who checks the data once it is copied?")]
+        p.choices = ["Data Engineering", "Operations"]
+        store.changeMaps { $0.maps = [o, p] }
+
+        func item(_ key: Int, _ type: String, _ t: String, _ status: String = "To Do", _ due: Int? = nil, under: Int? = nil, who: String? = nil) -> JiraItem {
+            var j = JiraItem(key: "LYRA-\(key)", summary: t, type: type, status: status)
+            j.targetEnd = due.map { Date().addingTimeInterval(Double($0) * 86_400) }
+            j.parent = under.map { "LYRA-\($0)" }
+            j.assignee = who
+            return j
+        }
+        var items = [item(1, "Initiative", "Move to the new site"), item(2, "Initiative", "Release and adoption"), item(3, "Initiative", "Data checks"), item(4, "Initiative", "Yearly audit"),
+                     item(10, "Milestone", "Firewall rules", "To Do", -30, under: 1), item(11, "Epic", "Cutover", "In Progress", 15, under: 1, who: "Luis Vega"),
+                     item(12, "Milestone", "First release", "To Do", -20, under: 2), item(13, "Milestone", "Training plan", "To Do", -16, under: 2),
+                     item(14, "Epic", "Second release", "To Do", 52, under: 2), item(15, "Epic", "First checks", "To Do", 27, under: 3), item(16, "Epic", "On-call handover", "To Do")]
+        for n in 0..<15 { items.append(item(20 + n, "Milestone", "Rollout step \(n + 1)", "To Do", 6, under: 2)) }
+        for n in 0..<8 { items.append(item(40 + n, "Story", "Sample story \(n + 1)", n < 3 ? "Done" : "To Do", under: n < 5 ? 11 : 14)) }
+        store.importJira(items, source: "sample.csv")
+    }
+
     static let pastID = UUID(uuidString: "00000000-0000-0000-0000-0000000000A1")!
 
     static func brief(_ what: String, stands: String, value: [String], topics: [String], questions: [String],
@@ -172,6 +237,9 @@ enum Demo {
                               terms: [("Cutover", "the moment the app switches to the new database")],
                               headline: "Cutover planned for Friday night.")
         lap.brief = lap.briefData?.plainText
+        lap.pieces = ["We plan to copy the database Friday night and switch Monday.", "Pat, can you put the cutover on the CAB agenda?", "I will ask them for a date by Wednesday."]
+        lap.said = ["Ravi S.", "Voice 2", "You"]
+        a.voices = [MeetingVoice(label: "You", seconds: 540), MeetingVoice(label: "Ravi S.", seconds: 840, known: true), MeetingVoice(label: "Voice 2", seconds: 360)]
         a.laps = [lap]
 
         var b = Meeting.new(startedAt: Date().addingTimeInterval(-2 * day))

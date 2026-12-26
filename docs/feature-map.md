@@ -1,9 +1,9 @@
 # Feature map: every feature and where it is
 
-For the new layout (0.12). Rule from the product owner (2026-12-25): **nothing the app can do disappears without his yes.** Check this list before each release.
-Settings, Appearance, New layout turned off brings back every earlier screen; both layouts use the same information.
+Rule from the product owner (2026-12-25): **nothing the app can do disappears without his yes.** Check this list before each release.
+The screens from before 0.12 were removed in 0.15, on his word; "Before" says where a feature used to be.
 
-| Feature | Before | New layout |
+| Feature | Before | Now |
 |---|---|---|
 | Today as a conversation, answers that do the work, Undo, Listen | Today | Today |
 | Say it your way, by typing or voice | Bar at the bottom of Today | On the card it's about ("Say it your way") |
@@ -13,13 +13,20 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Find or ask, To check (the whole Inbox, with its keys) |
 | Notes and answers that differ, serious risks nobody owns, who isn't invited | Inbox | Today, and To check |
 | Record; Follow a meeting | Home, sidebar | On every place; Find or ask (iPhone), sidebar (iPad, Mac) |
+| New (0.15): updates by team, with a team filter, for morning, evening and weekly; names to check | by project or by person, morning and evening only | Today, the update |
+| New (0.15): Across projects | Shared capacity (its list opens from the new page) | Projects, Across projects; the sidebar |
+| New (0.15): the Jira page, with the roadmap at full width and what to fix; the advice list | Jira; Today, Jira advice | Projects, Jira |
+| New (0.15): Maps, the organization and how work runs, drawn by talking | none | Find or ask, Maps; People, Maps |
+| New (0.14): who is talking, names for voices, known voices | tapping who is talking (kept where voices can't be told apart) | Recording screen; a meeting's page, Who was talking; Settings, Voices |
+| New (0.14): add a Teams transcript | none | Find or ask; Who was talking |
+| New (0.14): the Mac hears the call and the microphone together | one or the other | Settings, Listen to |
 | Live meeting, briefs, slide back, Ask, notes, photos, files, speakers | Recording screen | The same; brief style is in ••• |
 | After a meeting: summary, keep or drop actions | End screen | The settling, with the whole summary one tap away |
 | Actions ranked, by date, Mine or Everyone, drag, This or that, top 3 | Actions | Work, Actions; new: by person and by area |
 | PICK chart | Actions | Work, Actions on iPad and Mac (can be put away). **Left iPhone (approved)** |
 | Action menu: done, not an action, mine, maybe, project, ask, note, schedule, edit | Actions | The same menu everywhere an action shows |
 | New action with Email, Teams or a meeting | none | Work (+), a project's page |
-| Questions one at a time, who to ask, saved answers | Questions | Work, Questions |
+| Questions: the few to ask first with why, the rest by project, one at a time, who to ask, ask in a meeting, saved answers | Questions | Work, Questions |
 | New (0.13): change a line's wording; hand a risk to someone by email, Teams or a meeting | none | Tap a risk, date or ask |
 | Risks: ROAM board, drag, owner, likelihood, impact, move, what was said | A project's risks | Work, Risks across projects; a project's page, All risks |
 | Likelihood × impact grid | A project's risks | **Left (approved)**; the scores stay on the cards |

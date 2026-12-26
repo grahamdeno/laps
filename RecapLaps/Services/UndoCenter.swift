@@ -133,7 +133,6 @@ struct WithUndoBar<Content: View>: View {
 /// The Undo bar, shown at the bottom of every screen after a change.
 struct UndoBar: View {
     @ObservedObject var center = UndoCenter.shared
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var onDesk: Bool { sizeClass == .regular }
@@ -156,7 +155,7 @@ struct UndoBar: View {
             .padding(.horizontal, 16)
             // On a desk it has its own room under the page, so it never covers a button (0.12).
             .padding(.top, onDesk ? 6 : 0)
-            .padding(.bottom, onDesk ? 8 : newLayout ? 132 : 92)
+            .padding(.bottom, onDesk ? 8 : 132)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
