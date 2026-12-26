@@ -4,6 +4,8 @@ import SwiftUI
 struct ChatChangeCards: View {
     let changes: [ChatChange]
     let keep: (ChatChange) -> Void
+    /// The user is putting a card in their own words: the screen brings its buttons into view (0.18).
+    var onEdit: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var undo = UndoCenter.shared
 
@@ -91,7 +93,7 @@ struct ChatChangeCards: View {
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(editing[c.id]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true)
                     if c.hasWording, editing[c.id] == nil {
-                        Button("Change it") { editing[c.id] = c.value ?? c.item }.buttonStyle(SecondaryButtonStyle())
+                        Button("Change it") { editing[c.id] = c.value ?? c.item; onEdit() }.buttonStyle(SecondaryButtonStyle())
                     }
                     Button(c.declineButton) { ChatChanges.decline(c, keep: keep) }
                         .buttonStyle(SecondaryButtonStyle())

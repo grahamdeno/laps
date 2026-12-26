@@ -90,6 +90,12 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var reportUses: String? = nil
         /// The functional area whose work a risk is (0.10).
         var area: String? = nil
+        /// What it said before, oldest first and ending with now (0.18, ItemHistory.swift); nil until it changes.
+        var versions: [Version]? = nil
+        /// The older decision this one seems to go against, until the user says which stands (0.18).
+        var mayReplace: UUID? = nil
+        /// When the user last said a decision nobody had mentioned for a while still holds (0.18).
+        var stillTrueAt: Date? = nil
 
         static let firmAt = 3
         var firmness: Int { confirmed ? 3 : min(heardCount, 2) }
@@ -312,6 +318,8 @@ enum StatusBook {
             var impact: Int? = nil
             var outOfPlan: Bool? = nil
             var area: String? = nil
+            /// A new decision: the older one it goes against, by its handle (0.18).
+            var replaces: String? = nil
         }
         var level: ProjectStatus.Level?
         var note: String?
@@ -389,8 +397,10 @@ enum StatusBook {
                     s.items[i].sources.append(source(c.heard))
                     continue
                 }
-                let item = ProjectStatus.Item(id: UUID(), kind: kind, text: text, heardCount: 1, confirmed: false,
+                var item = ProjectStatus.Item(id: UUID(), kind: kind, text: text, heardCount: 1, confirmed: false,
                                               closed: false, sources: [source(c.heard)], updatedAt: date)
+                if kind == .decision, let old = c.replaces.flatMap({ refs[$0.lowercased()] }),
+                   s.items.contains(where: { $0.id == old && $0.kind == .decision && !$0.closed }) { item.mayReplace = old }
                 s.items.append(item)
                 if let r = c.ref { added[r.lowercased()] = item.id }
                 suggest(c, at: s.items.count - 1)
@@ -464,7 +474,7 @@ enum StatusBook {
             s.lastMeetingDate = date
         }
         s.updatedAt = max(s.updatedAt, date)
-        return s
+        return ItemHistory.recorded(s, since: status, now: date)
     }
 
     /// Nearly the same words: stricter than questions, since a new risk must never be dropped as an old one.
@@ -566,6 +576,10 @@ enum StatusBook {
                 s.items[i].sources[j].heard = nil
                 s.items[i].sources[j].meetingTitle = "A deleted meeting"
             }
+            for j in (s.items[i].versions ?? []).indices where s.items[i].versions?[j].source?.meetingID == meetingID {
+                s.items[i].versions?[j].source?.heard = nil
+                s.items[i].versions?[j].source?.meetingTitle = "A deleted meeting"
+            }
         }
         s.proposals.removeAll { $0.meetingID == meetingID }
         s.needs.removeAll { $0.meetingID == meetingID && $0.state == .suggested }
@@ -610,6 +624,7 @@ enum StatusBook {
             if let i, let was = s.items[i].previousText {
                 s.items[i].text = was
                 s.items[i].previousText = nil
+                ItemHistory.dropLast(&s.items[i])
                 s.items[i].sources.removeAll { $0.meetingID == p.meetingID }
                 s.items[i].heardCount = max(1, s.items[i].sources.count)
             }

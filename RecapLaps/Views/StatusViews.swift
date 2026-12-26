@@ -134,7 +134,7 @@ struct ProjectStatusView: View {
                         if !items.isEmpty {
                             switch kind {
                             case .milestone: MilestoneTimeline(items: items, status: s)
-                            case .decision: DecisionList(items: items)
+                            case .decision: DecisionList(items: items, project: s.name)
                             case .risk: RiskSection(status: s)
                             case .ask: AskList(items: items, status: s)
                             default: itemsCard(kind.heading, items, s)
@@ -255,6 +255,7 @@ struct ProjectStatusView: View {
                     if let was = it.previousText {
                         Text("was: \(was)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
+                    HistoryLink(item: it, project: s.name)
                     HStack(spacing: 6) {
                         FirmMark(item: it)
                         if let src = it.sources.last {
@@ -406,6 +407,7 @@ struct StatusConfirmView: View {
         if !waiting.smaller.isEmpty { keepFolded = true }
         store.changeProject(confirm ? "Confirmed: \(l.main.text)" : "Put back: \(l.main.text)", from: s,
                             to: confirm ? StatusBook.confirm(l, in: s) : StatusBook.reject(l, in: s))
+        store.judged(kept: confirm ? 1 : 0, not: confirm ? 0 : 1)
         Platform.announce(confirm ? "Confirmed" : "Put back")
     }
 }
@@ -664,6 +666,7 @@ struct MilestoneTimeline: View {
                 if let was = r.item.previousText {
                     Text("was: \(was)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
+                HistoryLink(item: r.item, project: status.name)
                 jiraLine(r)
                 HStack(spacing: 6) {
                     FirmMark(item: r.item)
@@ -692,6 +695,7 @@ struct MilestoneTimeline: View {
 /// the rest in a quieter line; the newest three meetings open, the rest a tap away.
 struct DecisionList: View {
     let items: [ProjectStatus.Item]
+    var project = ""
     @State private var showAll = false
 
     var body: some View {
@@ -715,6 +719,7 @@ struct DecisionList: View {
                                 if !parts.rest.isEmpty {
                                     Text(parts.rest).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                                 }
+                                HistoryLink(item: it, project: project)
                             }
                         }
                         .accessibilityElement(children: .combine)

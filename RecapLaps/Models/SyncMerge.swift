@@ -288,6 +288,10 @@ extension ProjectStatus.Item {
         out.jiraKey = keep { $0.jiraKey }
         out.reportUses = keep { $0.reportUses }
         out.area = keep { $0.area }
+        out.versions = ItemHistory.merge(mine, theirs, base, into: out)
+        out.mayReplace = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.mayReplace }
+        out.stillTrueAt = [mine.stillTrueAt, theirs.stillTrueAt].compactMap { $0 }.max()
+        if let base, mine.stillTrueAt == nil || theirs.stillTrueAt == nil { out.stillTrueAt = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.stillTrueAt } }
         return out
     }
 }

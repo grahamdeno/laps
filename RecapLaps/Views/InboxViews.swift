@@ -512,6 +512,7 @@ struct DeskInboxView: View {
         guard let s = store.project(named: project) else { return }
         store.changeProject(confirm ? "Confirmed: \(l.main.text)" : "Put back: \(l.main.text)", from: s,
                             to: confirm ? StatusBook.confirm(l, in: s) : StatusBook.reject(l, in: s))
+        store.judged(kept: confirm ? 1 : 0, not: confirm ? 0 : 1)
         Platform.announce(confirm ? "Confirmed" : "Put back")
     }
 

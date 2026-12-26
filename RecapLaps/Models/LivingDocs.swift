@@ -100,6 +100,7 @@ enum LivingDocs {
             guard let a = named[n.from], let b = named[n.to], !a.closed, !b.closed else { return nil }
             return "\(b.text)\(b.area.map { " (\($0))" } ?? "") waits on \(a.text)\(a.area.map { " (\($0))" } ?? "")"
         })
+        out += list("How dates, owners and decisions changed", s.items.filter { !$0.closed }.compactMap { ItemHistory.line($0, day: day) })
         let risks = s.open(.risk)
         out += list("Open risks", risks.filter { $0.outOfPlan != true }.map(risk))
         out += list("Heard as risks, but outside this plan", risks.filter { $0.outOfPlan == true }.map(\.text))
