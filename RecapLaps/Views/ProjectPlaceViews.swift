@@ -353,6 +353,7 @@ struct ProjectPlace: View {
                     actions
                     others
                 }
+                if let page { MakeRows(project: page.name, push: push) }
                 more(meetings)
             }
             .padding(wide ? 24 : 16)

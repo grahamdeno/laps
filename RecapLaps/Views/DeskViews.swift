@@ -42,6 +42,8 @@ enum DeskRoute: Hashable {
     /// Everything gone quiet (0.20).
     case quiet
     case changeRisks(String)
+    /// Something made from a project (0.21).
+    case make(MakeKind, String)
 }
 
 // MARK: Shared pieces

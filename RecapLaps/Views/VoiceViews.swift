@@ -5,6 +5,8 @@ import SwiftUI
 /// is never needed (0.9.7).
 struct TalkButton: View {
     @ObservedObject var voice: VoiceTalk
+    /// A wide button with these words, before and while listening, instead of the round one (0.21).
+    var words: (idle: String, hearing: String)? = nil
     /// Names and terms the recognizer may hear.
     let terms: () -> [String]
     let send: (String) -> Void
@@ -15,19 +17,14 @@ struct TalkButton: View {
     @State private var ending = false
 
     var body: some View {
-        Image(systemName: voice.isHearing ? "waveform" : "mic.fill")
-            .font(Theme.iconLarge)
-            .foregroundStyle(voice.isHearing ? Theme.onAccent : Theme.accentText)
-            .frame(width: 48, height: 48)
-            .background(Circle().fill(voice.isHearing ? Theme.accent : Theme.surfaceRaised))
-            .contentShape(Circle())
+        face
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($pressed) { _, now, _ in now = true }
                 .onChanged { slidUp = $0.translation.height < -80 })
             .onChange(of: pressed) { _, down in if down { press() } else { release() } }
             .help("Talk to Jonas (⇧⌘T)")
             .accessibilityElement()
-            .accessibilityLabel(voice.isHearing ? "Send what I said" : "Talk to Jonas")
+            .accessibilityLabel(voice.isHearing ? "Send what I said" : words == nil ? "Talk to Jonas" : "Answer out loud")
             .accessibilityHint(voice.isHearing ? "" : "Starts listening. Tap again to send.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { toggle() }
@@ -35,6 +32,22 @@ struct TalkButton: View {
                 Button("") { toggle() }.keyboardShortcut("t", modifiers: [.command, .shift])
                     .opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
+    }
+
+    @ViewBuilder private var face: some View {
+        if let words {
+            Text(!voice.isHearing ? words.idle : voice.latched ? "Tap again to send" : words.hearing).font(Theme.lapButton).foregroundStyle(Theme.onAccent)
+                .frame(maxWidth: .infinity, minHeight: 58)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent)).platinumRail(cornerRadius: Theme.Radius.card)
+                .contentShape(Rectangle())
+        } else {
+            Image(systemName: voice.isHearing ? "waveform" : "mic.fill")
+                .font(Theme.iconLarge)
+                .foregroundStyle(voice.isHearing ? Theme.onAccent : Theme.accentText)
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(voice.isHearing ? Theme.accent : Theme.surfaceRaised))
+                .contentShape(Circle())
+        }
     }
 
     private func press() {

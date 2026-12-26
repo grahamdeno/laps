@@ -338,6 +338,10 @@ struct PlacesView: View {
         case "learned": open(.learned)
         case "drums", "followset": settings()
         case "quiet": open(.quiet)
+        case "slides": open(.make(.slides, "ORION"), in: .projects)
+        case "onepage": open(.make(.page, "ORION"), in: .projects)
+        case "story": open(.make(.story, "ORION"), in: .projects)
+        case "practice": open(.make(.practice, "ORION"), in: .projects)
         case "risks", "risktalk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         default: selection = "today"
         }
@@ -381,6 +385,7 @@ private struct PlaceRoutes: ViewModifier {
         case .checks: ChecksPage(push: push)
         case .learned: LearnedView(wide: !phone)
         case .quiet: QuietPage(wide: !phone, push: push)
+        case .make(let k, let p): MakePage(kind: k, project: p, wide: !phone)
         case .discussions:
             if phone { DiscussionListView { d in push(d.map { DeskRoute.discussion($0.id) } ?? DeskRoute.newDiscussion("", "all")) } } else { DeskDiscussionsView() }
         case .inbox:
