@@ -47,6 +47,11 @@ enum Demo {
             StatusBook.Update(level: .onTrack, note: "Search is being tuned.", changes: [
                 .init(action: .add, ref: nil, kind: .risk, text: "Vendor demo may move again", heard: nil)], gaps: ["When is the vendor demo?"]),
             to: ProjectStatus(name: "BEACON", updatedAt: Date()), meetingID: UUID(), meetingTitle: "BEACON standup", date: Date()))
+        if screen == "tasks", var p = store.project(named: "ORION") {
+            p.gaps += ["Does security need to see the copy first?", "Is the holiday cover agreed?", "How many records need cleaning?", "Where do the training notes go?",
+                       "Who tells the help desk?", "Is there a spare laptop for the demo?", "Which reports can be retired?"]
+            store.saveProject(p)
+        }
         if ["tracks", "productarea", "who", "team"].contains(screen) { seedAreas(store) }
         if ["teamupdate", "personupdate"].contains(screen) {
             seedAreas(store)

@@ -51,7 +51,7 @@ extension MeetingStore {
                                       guard let area = self.knowHow.area(for: q, tagged: page?.gapAreas[MeetingLibrary.key(q)]) else { return [] }
                                       return self.knowHow.whoToAsk(area, projects: prep.projects).map(\.name)
                                   },
-                                  missing: inviteGaps(u, projects: prep.projects), now: now)
+                                  asked: AskAt.questions(MeetingBrief.id(u.title, u.start)), missing: inviteGaps(u, projects: prep.projects), now: now)
     }
 
     /// Areas with a serious open risk on the meeting's projects when nobody from them is coming; one at most.

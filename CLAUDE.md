@@ -445,6 +445,10 @@ Merging anything else to `main` uploads and deploys nothing.
   An action's owner words are read as people or a group (`Models/OwnerNames.swift`): shared work shows under each person. **Names to check:** one person under two spellings, a first
   name alone, someone in no team. The app only asks; an answer (`MeetingStore.sameName`) corrects actions, risks, teams and the people list as one Undo; "two people" is kept on this device
   (`namesSettled`). On screen a functional area is a **Team** everywhere; code, stored data and prompts keep `FunctionalArea`, `area`. No new saved fields.
+- **Questions, ask these first (0.15, approved 2026-12-25):** at most five, each with its reason (`Models/AskFirst.swift`, worked out on the device): tied to a dated milestone, part
+  of why a project is at risk, someone who can answer it is in a meeting still ahead today, or more than one project needs it. No reason, no place there. The rest is folded by project, then
+  "Asked, waiting to hear" and "Came up in meetings"; nothing is left out. "Ask at 2:00" puts it first in that meeting's brief (`AskAt`, this device only, a day); a brief lists what
+  someone coming can answer before other questions.
 - **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
   RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action

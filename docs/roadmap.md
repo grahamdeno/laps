@@ -530,3 +530,11 @@ Waits for a yes, because each saves something new: related actions, an action li
 - **Requirement:** work given to a team or shared by several people is shown that way, and work nobody has is never dropped. Only work due soon is called "Now".
 - **Wording:** "Team" replaces "functional area" on every screen.
 - **Clean-up:** the screens from before 0.12 and the switch back to them are gone; there is one layout.
+
+## 0.15: Questions, ask these first (approved 2026-12-25)
+
+As a program manager with dozens of open questions, I see the few that matter now and why, so I can get them answered.
+
+- At most five first, each with a reason from the records. The rest folded by project with counts; asked ones kept apart.
+- "Ask at" a meeting later today puts the question first in that meeting's brief.
+- Worked out on the device. No stored data changed.
