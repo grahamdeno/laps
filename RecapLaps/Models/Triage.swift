@@ -282,7 +282,13 @@ struct Triage: Equatable {
             l.suggested = .low
             l.why = hasPlan ? "It isn't in the PI plan, and nothing waits on it." : "Nothing waits on it and it has no date soon."
         }
-        l.weight = (l.suggested == .high ? 100 : l.suggested == .medium ? 50 : 0) + Double(l.waiting.count * 10) + Double(l.objective?.value ?? 0) + (committed ? 10 : 0) + (days.map { max(0, 14 - Double($0)) } ?? 0)
+        // In steps: one long sum is too much for the compiler.
+        var weight: Double = l.suggested == .high ? 100 : l.suggested == .medium ? 50 : 0
+        weight += Double(l.waiting.count * 10)
+        weight += Double(l.objective?.value ?? 0)
+        if committed { weight += 10 }
+        if let d = days { weight += max(0, 14 - Double(d)) }
+        l.weight = weight
 
         // What to do with an older one.
         let age = l.age ?? 0
@@ -291,8 +297,14 @@ struct Triage: Equatable {
         else if l.suggested != .low { l.advice = .keep; l.adviceWhy = l.why }
         else if age > 180, l.lastHeard == nil { l.advice = .close; l.adviceWhy = "Half a year old, and nobody talks about it. If it matters, someone will ask again." }
         else { l.advice = .next; l.adviceWhy = hasPlan ? "Not this PI. Decide again when you plan the next one." : "Nothing needs it now. Decide again when you plan." }
-        l.worry = Double(min(age, 400)) / 4 + (l.lastHeard == nil ? 30 : 0) + (i.assignee == nil ? 10 : 0) + (l.twin != nil ? 60 : 0) + (l.saidDone != nil ? 80 : 0)
-            + (l.was == .high && l.suggested == .low ? 50 : 0) + ((days ?? 1) < 0 ? 40 : 0)
+        var worry: Double = Double(min(age, 400)) / 4
+        if l.lastHeard == nil { worry += 30 }
+        if i.assignee == nil { worry += 10 }
+        if l.twin != nil { worry += 60 }
+        if l.saidDone != nil { worry += 80 }
+        if l.was == .high, l.suggested == .low { worry += 50 }
+        if let d = days, d < 0 { worry += 40 }
+        l.worry = worry
 
         l.checks = [
             i.description.isEmpty && i.acceptance.isEmpty ? .init(ok: false, lead: "Not clear yet.", text: "No description or acceptance criteria") : .init(ok: true, lead: "Clear enough to start.", text: ""),
