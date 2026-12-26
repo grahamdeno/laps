@@ -135,10 +135,7 @@ enum AppLookup {
                 if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }
                 line += " [id \(i.id.uuidString)]"
-<<<<<<< HEAD
-=======
                 if let past = ItemHistory.line(i, day: { f.string(from: $0) }) { line += "\n  How it changed: " + past }
->>>>>>> v0180
                 out += line + "\n"
             }
             out += p.answersText

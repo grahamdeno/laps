@@ -110,16 +110,10 @@ struct DiscussionView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text("\(inScope.count) \(inScope.count == 1 ? "MEETING" : "MEETINGS") · \(scope.words(store.keptMeetings).uppercased())").sectionLabel()
-<<<<<<< HEAD
-            Text(discussion.turns.isEmpty ? (risks ? "What should change?" : "Ask your meetings") : discussion.title)
-                .font(Theme.title()).foregroundStyle(Theme.ink)
-                .accessibilityAddTraits(.isHeader)
-=======
             // Once there's a question it's right below, so it isn't said twice (0.18).
             if discussion.turns.isEmpty {
                 Text(risks ? "What should change?" : "Ask your meetings").font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             }
->>>>>>> v0180
         }
     }
 

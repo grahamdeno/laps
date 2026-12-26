@@ -59,10 +59,7 @@ enum Demo {
             UserDefaults.standard.set(screen == "teamupdate" ? "" : Subject.key("Operations"), forKey: "updateTeam")
         }
         if ["mergecard", "manycards", "risktalk"].contains(screen) { seedChanges(store) }
-<<<<<<< HEAD
-=======
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
->>>>>>> v0180
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
         if screen == "projects" || screen == "who" {
@@ -127,8 +124,6 @@ enum Demo {
         store.saveDiscussion(talk)
     }
 
-<<<<<<< HEAD
-=======
     /// Corrections made more than once, ratings, a date that moved twice and decisions to check (0.18).
     @MainActor
     static func seedLearned(_ store: MeetingStore) {
@@ -155,7 +150,6 @@ enum Demo {
         store.saveNote(StandingNote(text: "Database work goes to Ravi first.", scope: .everything))
     }
 
->>>>>>> v0180
     /// Names the way a directory writes them, someone with two addresses, and a meeting to set up (0.16).
     @MainActor
     static func seedPeople(_ store: MeetingStore) {

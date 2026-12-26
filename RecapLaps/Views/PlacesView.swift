@@ -333,11 +333,8 @@ struct PlacesView: View {
         case "find": if phone { open(.find) } else { selection = Self.find }
         case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); selection = "work"
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
-<<<<<<< HEAD
-=======
         case "checks": open(.checks)
         case "learned": open(.learned)
->>>>>>> v0180
         case "risks", "risktalk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         default: selection = "today"
         }

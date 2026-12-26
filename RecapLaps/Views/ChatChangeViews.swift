@@ -93,11 +93,7 @@ struct ChatChangeCards: View {
                         .buttonStyle(PrimaryButtonStyle())
                         .disabled(editing[c.id]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true)
                     if c.hasWording, editing[c.id] == nil {
-<<<<<<< HEAD
-                        Button("Change it") { editing[c.id] = c.value ?? c.item }.buttonStyle(SecondaryButtonStyle())
-=======
                         Button("Change it") { editing[c.id] = c.value ?? c.item; onEdit() }.buttonStyle(SecondaryButtonStyle())
->>>>>>> v0180
                     }
                     Button(c.declineButton) { ChatChanges.decline(c, keep: keep) }
                         .buttonStyle(SecondaryButtonStyle())

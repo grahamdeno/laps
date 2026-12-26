@@ -27,13 +27,10 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Action menu: done, not an action, mine, maybe, project, ask, note, schedule, edit | Actions | The same menu everywhere an action shows |
 | New action with Email, Teams or a meeting | none | Work (+), a project's page |
 | New (0.17): change anything by talking; merge risks | none | Any conversation; Work, Risks |
-<<<<<<< HEAD
-=======
 | New (0.18): great or off on what the AI wrote | none | Under each brief, summary, answer and draft |
 | New (0.18): quick checks, at most three a day | none | Today; a project's page |
 | New (0.18): what a date, owner or decision was before | none | A project's page, Everything on the page |
 | New (0.18): What Jonas has learned | none | Settings; Today, Quick checks |
->>>>>>> v0180
 | Questions: the few to ask first with why, the rest by project, one at a time, who to ask, ask in a meeting, saved answers | Questions | Work, Questions |
 | New (0.13): change a line's wording; hand a risk to someone by email, Teams or a meeting | none | Tap a risk, date or ask |
 | Risks: ROAM board, drag, owner, likelihood, impact, move, what was said | A project's risks | Work, Risks across projects; a project's page, All risks |
