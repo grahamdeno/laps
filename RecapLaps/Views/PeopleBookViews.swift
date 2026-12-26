@@ -73,6 +73,7 @@ struct PersonRow: View {
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
         }
+        .padding(.vertical, 6)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
