@@ -413,6 +413,7 @@ Merging anything else to `main` uploads and deploys nothing.
   line, by project or person, written on the device; done dates come from `DoneLog` (this device, two weeks). **New action** (`WorkPlaceViews.swift`): who, when and
   project read from the words on the device; Email, Teams (`TeamsLink.swift`, guard rule 8, opened by the system, never fetched) or a meeting; never sent by the
   app. One tap that changes several things is one Undo (`UndoCenter.together`). On iPad and Mac the Undo bar has its own room under the page (`WithUndoBar`).
+  From 0.12.2 every Undo notice is one yellow bar with dark words (`UndoNotice`, colorsets `SmokeNotice`, `SmokeOnNotice`, used for nothing else); larger and in the middle on iPad and Mac.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

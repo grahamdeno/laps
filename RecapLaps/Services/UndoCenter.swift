@@ -67,6 +67,32 @@ final class UndoCenter: ObservableObject {
     }
 }
 
+/// What just happened, and Undo: one look everywhere, yellow so it stands out from the page (0.12.2).
+struct UndoNotice: View {
+    let text: String
+    var large = false
+    let undo: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(text).font(large ? Theme.heading() : Theme.callout.weight(.semibold)).foregroundStyle(Theme.onNotice).lineLimit(2)
+            Spacer(minLength: 8)
+            Button(action: undo) {
+                Label("Undo", systemImage: "arrow.uturn.backward").font(Theme.callout.weight(.bold)).foregroundStyle(Theme.notice)
+                    .padding(.horizontal, 14).frame(minHeight: 44)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.onNotice))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .fixedSize()
+            .accessibilityLabel("Undo: \(text)")
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.notice))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.onNotice.opacity(0.25), lineWidth: 0.5))
+    }
+}
+
 /// Undo as a line inside a screen's own button bar (0.12.1).
 struct InlineUndo: View {
     @ObservedObject private var center = UndoCenter.shared
@@ -74,13 +100,7 @@ struct InlineUndo: View {
         // A stack, not a group: it has to be there with nothing to undo, to say it's here.
         VStack(spacing: 0) {
             if let e = center.showing {
-                HStack(spacing: 12) {
-                    Text(e.label).font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(1)
-                    Spacer(minLength: 8)
-                    Button("Undo") { center.undo(e.id) }
-                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44)
-                        .accessibilityLabel("Undo: \(e.label)")
-                }
+                UndoNotice(text: e.label) { center.undo(e.id) }.padding(.bottom, 4)
             }
         }
         .onAppear { center.ownBars += 1 }
@@ -122,34 +142,22 @@ struct UndoBar: View {
     #endif
 
     var body: some View {
-        // iPad and Mac (0.9.9): a small bar at the bottom right, clear of the sidebar, and
-        // above the reply bars that sit at the bottom of a chat.
+        // iPad and Mac (0.9.9): in its own room under the page. From 0.12.2 in the middle and larger,
+        // because the corner was out of sight.
         VStack { bar }
-            .frame(maxWidth: .infinity, alignment: onDesk ? .trailing : .center)
+            .frame(maxWidth: .infinity, alignment: .center)
             .animation(.easeOut(duration: 0.2), value: center.showing?.id)
     }
 
     @ViewBuilder private var bar: some View {
         if let e = center.showing {
-            HStack(spacing: 12) {
-                Text(e.label).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(2)
-                Spacer(minLength: 8)
-                Button("Undo") { center.undo(e.id) }
-                    .font(Theme.callout.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-                    .frame(minHeight: 44)
-            }
-            .padding(.horizontal, 14)
-            .frame(maxWidth: onDesk ? 460 : .infinity)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
+            UndoNotice(text: e.label, large: onDesk) { center.undo(e.id) }
+            .frame(maxWidth: onDesk ? 640 : .infinity)
             .padding(.horizontal, 16)
             // On a desk it has its own room under the page, so it never covers a button (0.12).
             .padding(.top, onDesk ? 6 : 0)
             .padding(.bottom, onDesk ? 8 : newLayout ? 132 : 92)
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .accessibilityElement(children: .combine)
-            .accessibilityAction(named: "Undo") { center.undo(e.id) }
         }
     }
 }

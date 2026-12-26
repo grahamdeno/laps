@@ -35,6 +35,9 @@ enum Theme {
     /// Switches: the system green, which reads as "on" in light and dark (platinum looked off in dark, 0.6.1).
     static var switchOn: Color { Color.green }
     static var warning: Color { c("Warning") }
+    /// The Undo notice, and only that: yellow, so it's seen from anywhere on the screen, with dark words in light and dark (0.12.2).
+    static var notice: Color { c("Notice") }
+    static var onNotice: Color { c("OnNotice") }
 
     /// The icon's wave, only in `JonasWave` (0.9.7). Decoration: never text, never the only signal.
     static var waveEdge: Color { c("WaveEdge") }
