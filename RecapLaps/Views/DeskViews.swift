@@ -239,7 +239,8 @@ struct DeskView: View {
                 } header: { Text("PROJECTS").sectionLabel() }
             }
         }
-        .navigationTitle("Jonas")
+        // No app name on the screen: whoever opened it knows (0.12.2).
+        .navigationTitle("").inlineTitle()
         .scrollContentBackground(.hidden)
         .background(Theme.surface)
         .safeAreaInset(edge: .bottom) {
