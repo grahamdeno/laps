@@ -112,9 +112,31 @@ extension MeetingStore {
         }
     }
 
+    /// The user's own words for a line on a project's page (0.13): theirs, so it's firm.
+    func editLine(_ id: UUID, text: String, in project: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        editProject(project, label: "Changed the wording") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }), p.items[i].text != t else { return }
+            p.items[i].previousText = p.items[i].text
+            p.items[i].text = t
+            p.items[i].confirmed = true
+            p.items[i].reportUses = nil
+            p.items[i].updatedAt = Date()
+            p.proposals.removeAll { $0.itemID == id && $0.action != .close }
+        }
+    }
+
+    /// Everyone the user listed, by name: people and whoever is in a functional area.
+    var everyone: [String] {
+        var out: [String] = []
+        for n in people.map(\.name) + knowHow.areas.flatMap(\.everyone) where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
+        return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
     /// The functional area whose work a line is (0.13).
     func setArea(_ id: UUID, to area: String?, in project: String) {
-        editProject(project, label: area.map { "Moved to \($0)" } ?? "Not in an area") { p in
+        editProject(project, label: area.map { "Moved to \($0)" } ?? "Not in a team") { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
             p.items[i].area = area
         }
@@ -144,6 +166,69 @@ extension MeetingStore {
 }
 
 extension MeetingStore {
+    /// Names a voice in a finished meeting (0.14): on its transcript, in what the AI wrote, and on lines of project pages that came from it.
+    func nameVoice(_ from: String, _ to: String, in id: UUID) {
+        guard let before = meeting(id) else { return }
+        let n = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        let after = before.namingVoice(from, n)
+        guard after != before else { return }
+        UndoCenter.shared.together("That's \(n)") {
+            save(after)
+            VoiceMemory.shared.rename(from, n, in: id)
+            UndoCenter.shared.record("That's \(n)") { [weak self] in
+                guard let self, var now = self.meeting(id) else { return }
+                VoiceMemory.shared.rename(n, from, in: id)
+                now.voices = before.voices
+                now.actions = before.actions; now.summary = before.summary; now.record = before.record
+                for i in now.laps.indices { if let l = before.laps.first(where: { $0.id == now.laps[i].id }) { now.laps[i] = l } }
+                self.save(now)
+            }
+            guard !VoiceLabel.isNamed(from) else { return }
+            let short = n == VoiceLabel.you ? "You" : TeamName.short(n)
+            func named(_ s: String) -> String { s.replacingOccurrences(of: NSRegularExpression.escapedPattern(for: from) + "(?![0-9])", with: NSRegularExpression.escapedTemplate(for: short), options: .regularExpression) }
+            for p in projects where p.items.contains(where: { $0.sources.last?.meetingID == id && ($0.text + ($0.roamOwner ?? "")).contains(from) }) {
+                editProject(p.name, label: "That's \(n)") { page in
+                    for i in page.items.indices where page.items[i].sources.last?.meetingID == id {
+                        page.items[i].text = named(page.items[i].text)
+                        page.items[i].roamOwner = page.items[i].roamOwner.map(named)
+                    }
+                }
+            }
+        }
+    }
+
+    /// A transcript from Teams (0.14): a meeting of its own, or the words and names of one recorded here. Returns the meeting.
+    @discardableResult
+    func addTranscript(_ lines: [TranscriptFile.Line], title: String, startedAt: Date, joining: UUID?) -> UUID? {
+        let me = AppSettings.userName
+        guard !lines.isEmpty else { return nil }
+        if let id = joining, let before = meeting(id) {
+            save(TranscriptFile.joined(lines, to: before, me: me))
+            UndoCenter.shared.record("Used the Teams transcript") { [weak self] in
+                guard let self, var now = self.meeting(id) else { return }
+                for i in now.laps.indices {
+                    guard let l = before.laps.first(where: { $0.id == now.laps[i].id }) else { continue }
+                    now.laps[i].said = l.said; now.laps[i].pieces = l.pieces; now.laps[i].transcript = l.transcript
+                }
+                now.voices = before.voices
+                self.save(now)
+            }
+            Task { _ = await Summarizer.summarize(meetingID: id, store: self) }
+            return id
+        }
+        let m = TranscriptFile.meeting(lines, title: title, startedAt: startedAt, me: me)
+        save(m)
+        UndoCenter.shared.record("Added \(m.title)") { [weak self] in self?.softDelete(m.id) }
+        if Date().timeIntervalSince(startedAt) < SummaryQueue.maxAge - 86_400 {
+            SummaryQueue.add(m.id)
+            SummaryQueue.resume(store: self)
+        } else {
+            // The queue gives up on old meetings; this one was just asked for.
+            Task { _ = await Summarizer.summarize(meetingID: m.id, store: self) }
+        }
+        return m.id
+    }
+
     /// The user says a meeting is, or isn't, about a project (0.13). Up to 3, as the summary is told; the page of one just added
     /// takes in the meeting. Undoable.
     func linkMeeting(_ id: UUID, to project: String, _ on: Bool) {

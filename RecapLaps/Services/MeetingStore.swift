@@ -29,6 +29,9 @@ final class MeetingStore: ObservableObject {
 
     /// Standing notes, addresses and who handles what (0.10, knowhow.json).
     @Published private(set) var knowHow = KnowHow() { didSet { noticedMade = nil } }
+    /// The user's maps: their organization and how work runs (0.15, maps.json).
+    @Published private(set) var mapBook = MapBook()
+    private var mapsReadable = true
     /// False while knowhow.json is there but can't be read, so it's never written over.
     private var knowHowReadable = true
     private var noticedMade: [Noticed]?
@@ -108,6 +111,7 @@ final class MeetingStore: ObservableObject {
     private var discussionsURL: URL { directory.appendingPathComponent("discussions.json") }
     private var jiraURL: URL { directory.appendingPathComponent("jira.json") }
     private var knowHowURL: URL { directory.appendingPathComponent("knowhow.json") }
+    private var mapsURL: URL { directory.appendingPathComponent("maps.json") }
 
     private func url(for id: UUID) -> URL {
         directory.appendingPathComponent("meeting-\(id.uuidString).json")
@@ -134,7 +138,7 @@ final class MeetingStore: ObservableObject {
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
             var name = String(file.lastPathComponent.dropFirst())
             name.removeLast(".icloud".count)
-            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json"].contains(name) { arriving = true }
+            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json"].contains(name) { arriving = true }
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
@@ -213,6 +217,7 @@ final class MeetingStore: ObservableObject {
             jiraReadable = !jiraFile
         }
         loadKnowHow()
+        loadMaps()
         if !unsavedDiscussions.isEmpty, discussionsReadable {
             discussions = Self.mergeDiscussions(discussions, unsavedDiscussions)
             unsavedDiscussions = []
@@ -329,7 +334,7 @@ final class MeetingStore: ObservableObject {
         let oldRanking = ranking
         let oldDiscussions = discussions
         let oldJira = jira
-        let oldKnowHow = knowHow
+        let oldKnowHow = knowHow, oldMaps = mapBook
         Self.copyNewer(from: directory, to: newDirectory)
         // Off the main thread: there can be many photos (Fable 0.9.2 #15).
         let from = directory, to = newDirectory
@@ -353,6 +358,8 @@ final class MeetingStore: ObservableObject {
         jiraReadable = true
         knowHow = KnowHow()
         knowHowReadable = true
+        mapBook = MapBook()
+        mapsReadable = true
         load()
         if !oldGlossary.isEmpty { importTerms(oldGlossary) }
         if !oldPeople.isEmpty { importPeople(oldPeople) }
@@ -376,6 +383,10 @@ final class MeetingStore: ObservableObject {
         if !oldKnowHow.isEmpty, knowHow.isEmpty || oldKnowHow.updatedAt > knowHow.updatedAt {
             knowHow = knowHow.isEmpty ? oldKnowHow : KnowHow.merge(mine: SyncMerge.asStored(oldKnowHow), theirs: knowHow, base: nil)
             writeKnowHow()
+        }
+        if !oldMaps.maps.isEmpty, mapBook.maps.isEmpty || oldMaps.updatedAt > mapBook.updatedAt {
+            mapBook = mapBook.maps.isEmpty ? oldMaps : MapBook.merge(mine: SyncMerge.asStored(oldMaps), theirs: mapBook, base: nil)
+            writeMaps()
         }
         // Discussions: the newer copy of each, none dropped (0.8.5).
         let merged = Self.mergeDiscussions(discussions, oldDiscussions)
@@ -812,6 +823,59 @@ final class MeetingStore: ObservableObject {
                 if k.notes[i].meetingID == id { k.notes[i].meetingID = nil }
             }
         }
+    }
+
+    // MARK: Maps (0.15)
+
+    private func loadMaps() {
+        let there = FileManager.default.fileExists(atPath: mapsURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".maps.json.icloud").path)
+        guard let data = try? Data(contentsOf: mapsURL), let k = try? Self.decoder.decode(MapBook.self, from: data) else {
+            mapsReadable = !there
+            return
+        }
+        var now = k
+        if unsaved.contains("maps") {
+            now = MapBook.merge(mine: SyncMerge.asStored(mapBook), theirs: k,
+                                base: seen["maps"].flatMap { try? Self.decoder.decode(MapBook.self, from: $0) })
+        }
+        mapsReadable = true
+        seen["maps"] = data
+        let (merged, read) = SyncConflicts.fold(SyncConflicts.waiting(mapsURL), into: now,
+                                                decode: { try? Self.decoder.decode(MapBook.self, from: $0) },
+                                                merge: { MapBook.merge(mine: $0, theirs: $1, base: nil) })
+        mapBook = merged
+        if merged == k { unsaved.remove("maps"); SyncConflicts.settle(read) }
+        else if writeMaps() { SyncConflicts.settle(read) }
+    }
+
+    @discardableResult
+    private func writeMaps() -> Bool {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".maps.json.icloud").path)
+        guard mapsReadable, !placeholder else { return notSaved("maps", mapsURL) }
+        switch onDisk("maps", mapsURL) {
+        case .same, .missing: break
+        case .unreadable:
+            mapsReadable = false
+            return notSaved("maps", mapsURL)
+        case .changed(let disk):
+            guard let theirs = try? Self.decoder.decode(MapBook.self, from: disk) else {
+                mapsReadable = false
+                return notSaved("maps", mapsURL)
+            }
+            mapBook = MapBook.merge(mine: SyncMerge.asStored(mapBook), theirs: theirs,
+                                    base: seen["maps"].flatMap { try? Self.decoder.decode(MapBook.self, from: $0) })
+        }
+        return writeShared(mapBook, "maps", mapsURL)
+    }
+
+    func changeMaps(_ change: (inout MapBook) -> Void) {
+        var b = mapBook
+        change(&b)
+        guard b != mapBook else { return }
+        b.updatedAt = Date()
+        mapBook = b
+        writeMaps()
     }
 
     // MARK: Jira (0.9)

@@ -6,18 +6,20 @@ import Foundation
 
 /// Where the Mac app listens: everything the Mac plays (a Teams call, a video), or the microphone.
 enum MacListenSource: String, CaseIterable, Identifiable {
+    case both
     case thisMac = "system"
     case microphone = "mic"
     var id: String { rawValue }
     var label: String {
         switch self {
+        case .both: return "The call and your microphone"
         case .thisMac: return "Everything this Mac plays"
         case .microphone: return "Microphone"
         }
     }
 
     static var current: MacListenSource {
-        get { MacListenSource(rawValue: UserDefaults.standard.string(forKey: "macListenSource") ?? "") ?? .thisMac }
+        get { MacListenSource(rawValue: UserDefaults.standard.string(forKey: "macListenSource") ?? "") ?? .both }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "macListenSource") }
     }
 }
@@ -44,7 +46,7 @@ final class MacAudioSource {
 
     /// Points the engine's input at what the Mac plays, when that's the chosen source.
     func attach(to engine: AVAudioEngine) throws {
-        guard MacListenSource.current == .thisMac else { return }
+        guard MacListenSource.current != .microphone else { return }
         if aggregateID == kAudioObjectUnknown { try create() }
         guard let unit = engine.inputNode.audioUnit else { throw Failure.device(-1) }
         var device = aggregateID

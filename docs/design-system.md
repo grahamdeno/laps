@@ -19,9 +19,13 @@ One set of choices, in `RecapLaps/Views/Theme.swift` and the `Smoke*` colorsets.
 Screen titles, segmented switches and search fields get Geist through `Platform.applyTypeface()`. Every size follows Dynamic Type.
 
 ## Colour: named only
+
+**Never red against green (2026-12-25).** About 1 in 12 men can't easily tell them apart. Good is blue, trouble is orange or red, and the difference also shows without colour: on
+track is an outline, at risk is filled, off track is a solid label. Risks: red, yellow, blue, grey, with a gap between the parts of a bar. Check a new pair with a red-green
+simulation before using it.
 Ground, surface, surface raised, hairline; ink, ink secondary, ink faint; accent (plum #4C0135), accent text,
 on-accent; line (plum in light, platinum in dark) for thin lines, progress, badges, switches; rail (platinum edge on
-plum buttons in dark); live (green), warning (amber). Tints are a named colour at a set opacity: 0.08 to 0.16.
+plum buttons in dark); live (blue: good, done, listening), warning (orange). Tints are a named colour at a set opacity: 0.08 to 0.16.
 
 ## Corners: three sizes
 `Theme.Radius.small` 10 (chips, small buttons), `.control` 14 (rows, boxes, fields, banners), `.card` 18 (cards,

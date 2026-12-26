@@ -71,6 +71,16 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: speakKey) }
     }
 
+    /// Tell voices apart while recording, and know people the user turned on (0.14). Both on this device.
+    static var tellVoices: Bool {
+        get { UserDefaults.standard.object(forKey: "tellVoices") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "tellVoices") }
+    }
+    static var knowVoices: Bool {
+        get { UserDefaults.standard.object(forKey: "knowVoices") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "knowVoices") }
+    }
+
     /// The voice Jonas speaks with (0.9.7). Nil: the best of Apple's voices on this device.
     static var voiceID: String? {
         get { UserDefaults.standard.string(forKey: "voiceID") }

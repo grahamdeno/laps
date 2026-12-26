@@ -209,7 +209,7 @@ Merging anything else to `main` uploads and deploys nothing.
   Challenge bottom-right. From 0.9.9 (approved 2026-12-25) actions split in half by payoff, then each half in half by effort
   (`PickPlaces`), so Implement is never empty; the app's own list starts with Implement, worked out for the items shown. Rank payoff and Rank effort run
   This or that on one axis; dots drag; Kill/Keep only suggests Move to Maybe. iPad and Mac: list and chart side by
-  side, This or that beside the chart, labelled dots, hover text, arrow-key picks. Every change can be undone.
+  side, This or that beside the chart, numbered dots (no words on the chart, 2026-12-25), hover text, arrow-key picks. Every change can be undone.
 - **Discussions (0.8.5):** Ask is a thread (`Models/Discussion.swift`, `Views/DiscussionViews.swift`).
   Each follow-up sends the last 10 turns in full and the earlier questions in a line, with records chosen for the
   thread's last questions; Claude adds up to 3 FOLLOW-UPS (one tap) and at most one ACTION, which "Add to my
@@ -403,10 +403,9 @@ Merging anything else to `main` uploads and deploys nothing.
   (`MeetingBriefPrompt`: title, first name and last initial when the invite switch is on, and the items shown), kept a day on this device
   (`meetingLeadLines`). Without it the brief opens with the first question. For two hours after a meeting, Today starts with what it left.
 - **The new layout (0.12, approved 2026-12-25):** three places on every device, Today, Work and Projects, with Record and Find or ask always in reach
-  (`Views/PlacesView.swift`; tabs on iPhone, a sidebar on iPad and Mac). **Settings, Appearance, New layout** switches between it and every earlier screen at once
-  (`NewLayout`, this device only). Rules from the product owner: nothing the app can do disappears without his yes, and nothing about how information is saved
-  changed, so going back loses nothing. `docs/feature-map.md` lists every feature with its place; keep it true. Only three things left the new layout: the
-  likelihood × impact grid, Today as a list, and the PICK chart on iPhone. The earlier screens stay in the app until he says otherwise.
+  (`Views/PlacesView.swift`; tabs on iPhone, a sidebar on iPad and Mac). The earlier screens and the switch back to them were removed in 0.15 on the product owner's word (2026-12-25); this is the only layout. Rule from
+  the product owner: nothing the app can do disappears without his yes. `docs/feature-map.md` lists every feature with its place; keep it true. Three things left with the
+  earlier layout: the likelihood × impact grid, Today as a list, and the PICK chart on iPhone.
   After a meeting, **the settling** (`Models/Settle.swift`, `Views/SettleView.swift`): one project at a time, its line, what changed and who does what, one "That's
   right" (folded lines wait), the status asked by itself, Later leaves it on Today. **The line** (`ProjectLine`): the last four meetings, now, the next dates.
   **Find or ask** (`FindView.swift`, `Finder`) finds on the device; asking goes to Ask. **Updates** (`DailyUpdate`, `UpdateView.swift`): morning, evening, weekly, for leaders, one
@@ -424,6 +423,34 @@ Merging anything else to `main` uploads and deploys nothing.
   that saves a page drops its waits.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
+- **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,
+  shipped in `Resources/VoiceModels`, revision and checksums in SOURCE.txt, credits in Settings, Voices; nothing is downloaded; no graphics chip, which iOS refuses with the screen
+  off). Only with SpeechAnalyzer (iOS 26, macOS 26). Ten seconds at a time; the sound is let go after. `Models/Voices.swift` holds the rest: `VoiceBook` (which voice is which),
+  `namingVoice` ("Voice 2" is replaced in what the AI wrote; a real name being corrected isn't). The live screen asks "Who is this?" after 8 seconds of a new voice; Later puts it
+  off. The AI gets a short name before each line (`VoiceLabel.text`), told it can be wrong. **What a voice sounds like** is kept only for people the user turns on, one by one,
+  in `KnownVoices` (iCloud Keychain), else in memory until the app closes; guard rule 9: nothing that sends may touch it. **Mac:** Listen to has The call and your microphone
+  (`MacMicrophone`, now the default); when the microphone is clearly louder than the call it's the user. **Teams transcripts** (.vtt, `TranscriptFile`): a new meeting, or the words and names of a recorded one, whose
+  briefs and notes stay; one Undo. iPhone and iPad can't hear a call on the same device (Apple). Data: optional `Lap.said`, `Meeting.voices` (older files load; approved
+  2026-12-25); an older version that saves a meeting drops them. Tuned without real meetings yet: thresholds in `VoiceBook`.
+- **Across projects, the Jira page and Maps (0.15, approved 2026-12-25):** Shared capacity's place is **Across projects** (`Models/AcrossProjects.swift`): who two
+  projects want within three days, actions from combined meetings nobody put on a project, and the last combined meeting sorted by project; the earlier list opens from it.
+  **Jira** is `JiraPlanView` (`Models/JiraPlan.swift`): a sentence, then Roadmap (full width, dates too close to draw apart are one point with a number), To fix, All items;
+  import, the query and Send to Jira in the … menu; the advice list is under To fix. **Maps** (`Models/WorkMap.swift`, `Services/MapPrompt.swift`,
+  `Views/MapViews.swift`): the organization, or how a piece of work runs, drawn while the AI asks one question at a time. It changes only the map; what it took from meetings stays
+  dashed ("sure" false) until the user confirms it, and a guess never moves someone the user placed. Undo takes out only its own change (`WorkMap.merge` with the saved copy as base). The app
+  draws it; Mermaid, picture and PDF are for sharing. Calls to the AI only on the user's tap or answer: the map, the talk, areas and people (first name, last initial), and who meets
+  with whom or meeting lines and notes about the subject. New `maps.json` (`MapBook`), synced and merged like `knowhow.json`; never sent to Drive.
+- **Updates by project, team or person; "Team" (0.15, approved 2026-12-25):** the morning, evening and weekly updates can be seen three ways, with a team filter on project and
+  person (`DailyUpdate.View`, `UpdateView.swift`); the week by project with no filter is still the full report. Now holds only work due in the next days; the rest is Coming up or Open, no date.
+  An action's owner words are read as people or a group (`Models/OwnerNames.swift`): shared work shows under each person. **Names to check:** one person under two spellings, a first
+  name alone, someone in no team. The app only asks; an answer (`MeetingStore.sameName`) corrects actions, risks, teams and the people list as one Undo; "two people" is kept on this device
+  (`namesSettled`). On screen a functional area is a **Team** everywhere; code, stored data and prompts keep `FunctionalArea`, `area`. No new saved fields.
+- **Questions, ask these first (0.15, approved 2026-12-25):** at most five, each with its reason (`Models/AskFirst.swift`, worked out on the device): tied to a dated milestone, part
+  of why a project is at risk, someone who can answer it is in a meeting still ahead today, or more than one project needs it. No reason, no place there. The rest is folded by project, then
+  "Asked, waiting to hear" and "Came up in meetings"; nothing is left out. "Ask at 2:00" puts it first in that meeting's brief (`AskAt`, this device only, a day); a brief lists what
+  someone coming can answer before other questions.
+- **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
+  RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
@@ -440,4 +467,4 @@ Minimum iOS 18 (iPhone portrait; iPad any orientation) and macOS 15.
 ## Always reviewed in full
 
 Stored data, `PhotoStore.swift`, `TopicsViews.swift` (camera), `GoogleDrive.swift`, `DeviceLink.swift`, `CloudSync.swift`, `MacAudioSource.swift`, entitlements, `CalendarReminders.swift`, `Keychain.swift`, `ClaudeClient.swift`, `LiveTranscriber.swift`, `VoiceTalk.swift`, `ModernEngine.swift`, `LegacyTranscriber.swift`, Info.plist keys, the privacy manifest,
-the privacy guard, CI workflows, new dependencies.
+the privacy guard, CI workflows, new dependencies, `VoiceEngine.swift`, `KnownVoices.swift`.

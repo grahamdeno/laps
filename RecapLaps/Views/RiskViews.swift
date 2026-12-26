@@ -8,13 +8,13 @@ extension RiskBoard.Column {
         switch self {
         case .notRoamed: return Theme.riskRed
         case .owned: return Theme.riskYellow
-        case .mitigated: return Theme.riskGreen
+        case .mitigated: return Theme.riskBlue
         case .accepted, .resolved: return Theme.riskGrey
         }
     }
 }
 
-/// The red, yellow, green, grey bar: a project's open risks by ROAM column. Counts are written beside it.
+/// The red, yellow, blue, grey bar: a project's open risks by ROAM column. Counts are written beside it.
 struct RoamBar: View {
     let status: ProjectStatus
     var showCount = true
@@ -27,8 +27,8 @@ struct RoamBar: View {
         let share = most.map { CGFloat(total) / CGFloat(max($0, total, 1)) } ?? 1
         HStack(spacing: 8) {
             GeometryReader { geo in
-                HStack(spacing: 0) {
-                    ForEach([(c.notRoamed, Theme.riskRed), (c.owned, Theme.riskYellow), (c.mitigated, Theme.riskGreen),
+                HStack(spacing: 2) {
+                    ForEach([(c.notRoamed, Theme.riskRed), (c.owned, Theme.riskYellow), (c.mitigated, Theme.riskBlue),
                              (c.accepted, Theme.riskGrey)].enumerated().map { $0 }, id: \.offset) { _, part in
                         if part.0 > 0 {
                             Rectangle().fill(part.1).frame(width: geo.size.width * share * CGFloat(part.0) / CGFloat(max(total, 1)))
@@ -136,16 +136,13 @@ struct MoveRiskMenu: View {
     }
 }
 
-/// The ROAM board and the likelihood × impact grid for one project.
+/// One project's ROAM board.
 struct RiskBoardView: View {
     let name: String
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
-    @State private var view = 0
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     @State private var showResolved = false
     @State private var context: ProjectStatus.Item?
-    @State private var cell: (Int, Int)?
 
     private var status: ProjectStatus? { store.project(named: name) }
 
@@ -153,17 +150,9 @@ struct RiskBoardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    // The grid left with the new layout (0.12); the scores stay on the cards.
-                    if !newLayout {
-                        Picker("View", selection: $view) {
-                            Text("ROAM board").tag(0)
-                            Text("Likelihood × impact").tag(1)
-                        }
-                        .pickerStyle(.segmented)
-                    }
                     if let s = status {
                         RoamBar(status: s)
-                        if view == 0 || newLayout { board(s) } else { grid(s) }
+                        board(s)
                     }
                 }
                 .padding()
@@ -224,53 +213,6 @@ struct RiskBoardView: View {
     }
 
     private func card(_ it: ProjectStatus.Item, _ s: ProjectStatus) -> some View { RiskCard(it: it, s: s) { context = it } }
-
-    // MARK: Grid
-
-    @ViewBuilder private func grid(_ s: ProjectStatus) -> some View {
-        let g = RiskBoard.grid(s)
-        let rows = ["Likely", "Possible", "Unlikely"]
-        let cols = ["Low impact", "Medium", "High impact"]
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text("").frame(width: 70)
-                ForEach(cols, id: \.self) { c in Text(c).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity) }
-            }
-            ForEach(0..<3, id: \.self) { r in
-                HStack(spacing: 6) {
-                    Text(rows[r]).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(width: 70, alignment: .leading)
-                    ForEach(0..<3, id: \.self) { c in
-                        let items = g.cells[r][c]
-                        let heat = RiskBoard.heat(likelihood: 3 - r, impact: c + 1)
-                        let color = heat == 2 ? Theme.riskRed : heat == 1 ? Theme.riskYellow : Theme.riskGreen
-                        Button { cell = (r, c) } label: {
-                            Text("\(items.count)")
-                                .font(Theme.heading())
-                                .foregroundStyle(Theme.ink)
-                                .frame(maxWidth: .infinity, minHeight: 64)
-                                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                                    .fill(color.opacity(items.isEmpty ? 0.12 : heat == 2 ? 0.45 : 0.3)))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(rows[r]), \(cols[c]): \(items.count) risks")
-                    }
-                }
-            }
-            HStack(spacing: 8) {
-                Text("\(g.unscored.count)").font(Theme.callout.weight(.bold)).foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 36)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.riskGrey.opacity(0.25)))
-                Text("Not scored yet. Claude suggests a score after each meeting; set one from a card's More menu.")
-                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            }
-            .padding(.top, 4)
-            let shown: [ProjectStatus.Item] = cell.map { g.cells[$0.0][$0.1] } ?? g.unscored
-            if !shown.isEmpty {
-                Text(cell.map { "\(rows[$0.0]) · \(cols[$0.1])".uppercased() } ?? "NOT SCORED").sectionLabel().padding(.top, 8)
-                ForEach(shown) { it in card(it, s) }
-            }
-        }
-    }
 }
 
 /// One risk: what it is, who has it, and everything that can be done with it. On a project's board, and across projects (0.12).
@@ -284,7 +226,12 @@ struct RiskCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if showProject { Text(s.name.uppercased()).sectionLabel() }
-            Text(it.text).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Button(action: said) {
+                Text(it.text).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens it to change or hand over")
             Text(cardLine(it))
                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             if it.roamSuggested == true {
@@ -320,7 +267,7 @@ struct RiskCard: View {
                         Button(v.1) { store.editRisk(it.id, in: s.name, label: "Impact: \(v.1)") { $0.impact = v.0 } }
                     }
                 }
-                Button("What was said", action: said)
+                Button("Open: change, hand over, what was said", action: said)
                 MoveRiskMenu(ids: [it.id], project: s.name)
                 Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
             } label: {
@@ -347,47 +294,6 @@ struct RiskCard: View {
     private func score(_ it: ProjectStatus.Item) -> String? {
         guard let l = it.likelihood, let i = it.impact, (1...3).contains(l), (1...3).contains(i) else { return nil }
         return "\(["", "unlikely", "possible", "likely"][l]), \(["", "low", "medium", "high"][i]) impact"
-    }
-}
-
-/// Every project's open risks as one bar each, red first (desk Projects and Today).
-struct RiskPortfolio: View {
-    let projects: [ProjectStatus]
-    var open: ((String) -> Void)? = nil
-
-    var body: some View {
-        let withRisks = projects.filter { !$0.open(.risk).isEmpty }
-            .sorted { RiskBoard.counts($0).notRoamed > RiskBoard.counts($1).notRoamed }
-        if !withRisks.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Text("RISKS BY PROJECT").sectionLabel()
-                    Spacer()
-                    legend("Not ROAMed", Theme.riskRed); legend("Owned", Theme.riskYellow)
-                    legend("Mitigated", Theme.riskGreen); legend("Accepted", Theme.riskGrey)
-                }
-                ForEach(withRisks) { p in
-                    Button { open?(p.name) } label: {
-                        HStack(spacing: 12) {
-                            Text(p.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                                .frame(width: 160, alignment: .leading).lineLimit(2)
-                            RoamBar(status: p, most: RiskBoard.mostOpen(projects))
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .glassCard()
-        }
-    }
-
-    private func legend(_ t: String, _ c: Color) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(c).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(t).font(Theme.caption2).foregroundStyle(Theme.inkSecondary)
-        }
     }
 }
 
@@ -477,6 +383,8 @@ struct HeardContextSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var before = 4
     @State private var after = 4
+    @State private var wording = false
+    @State private var typed = ""
 
     private var source: ProjectStatus.Source? { item.sources.last(where: { $0.heard != nil }) ?? item.sources.last }
 
@@ -484,12 +392,15 @@ struct HeardContextSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    let now = store.project(named: project)?.items.first { $0.id == item.id }
                     Text("\(item.kind.single) · \(project)".uppercased()).sectionLabel()
-                    Text(item.text).font(Theme.title()).foregroundStyle(Theme.ink)
-                    if item.kind == .risk {
-                        MoveRiskMenu(ids: [item.id], project: project) { dismiss() }
-                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    Text((now ?? item).text).font(Theme.title()).foregroundStyle(Theme.ink)
+                    if let now {
+                        Button { typed = now.text; wording = true } label: { Label("Change the wording", systemImage: "pencil") }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        if now.kind == .risk { RiskEditor(it: now, project: project, moved: { dismiss() }) }
                     }
+                    if item.kind == .risk { Text("WHAT WAS SAID").sectionLabel().padding(.top, 6) }
                     if let src = source, let m = store.meeting(src.meetingID) {
                         Text("\(src.meetingTitle) · \(src.date.formatted(date: .abbreviated, time: .shortened))")
                             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
@@ -533,9 +444,86 @@ struct HeardContextSheet: View {
                 .textSelection(.enabled)
             }
             .screenBackground()
-            .navigationTitle("What was said")
+            .navigationTitle(item.kind == .risk ? "Risk" : "What was said")
             .inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .alert("Change the wording", isPresented: $wording) {
+                TextField("Wording", text: $typed)
+                Button("Save") { store.editLine(item.id, text: typed, in: project) }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+}
+
+/// Everything the user can set on a risk, in one place (0.13): who has it, how it's handled, its area and scores; and handing it to
+/// someone, as an action they can be sent.
+struct RiskEditor: View {
+    let it: ProjectStatus.Item
+    let project: String
+    let moved: () -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var handing = false
+
+    private static let likely = ["Not set", "Unlikely", "Possible", "Likely"], impact = ["Not set", "Low", "Medium", "High"]
+
+    var body: some View {
+        let area = store.knowHow.area(for: it.text, tagged: it.area)
+        VStack(alignment: .leading, spacing: 10) {
+            DeskCard {
+                row("Who has it", it.roamOwner ?? "Nobody", warn: it.roamOwner == nil) {
+                    let ask = area.map { store.knowHow.whoToAsk($0, projects: [project]) } ?? []
+                    ForEach(ask) { p in Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { owner(p.name) } }
+                    if !ask.isEmpty { Divider() }
+                    ForEach(store.everyone, id: \.self) { n in Button(n) { owner(n) } }
+                    if it.roamOwner != nil { Divider(); Button("Nobody") { owner(nil) } }
+                }
+                row("How it's handled", (it.closed ? RiskBoard.Column.resolved : RiskBoard.Column(stored: it.roam)).words) {
+                    ForEach(RiskBoard.Column.allCases) { c in Button(c.words) { store.moveRisk(it.id, to: c, in: project) } }
+                }
+                if !store.knowHow.areas.isEmpty {
+                    row("Team", area?.name ?? "Not set") {
+                        ForEach(store.knowHow.areas) { a in Button(a.name) { store.setArea(it.id, to: a.name, in: project) } }
+                    }
+                }
+                row("Likelihood", Self.word(Self.likely, it.likelihood)) {
+                    ForEach([3, 2, 1], id: \.self) { v in Button(Self.likely[v]) { store.editRisk(it.id, in: project, label: "Likelihood: \(Self.likely[v])") { $0.likelihood = v } } }
+                }
+                row("Impact", Self.word(Self.impact, it.impact)) {
+                    ForEach([3, 2, 1], id: \.self) { v in Button(Self.impact[v]) { store.editRisk(it.id, in: project, label: "Impact: \(Self.impact[v])") { $0.impact = v } } }
+                }
+            }
+            FlowButtons {
+                Button { handing = true } label: { Label("Hand it to someone", systemImage: "person.badge.plus") }.buttonStyle(SmallButtonStyle(primary: true))
+                    .accessibilityHint("Makes an action you can email or send in Teams, and makes them the owner")
+                MoveRiskMenu(ids: [it.id], project: project, done: moved)
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).padding(.horizontal, 8).frame(minHeight: 44)
+            }
+        }
+        .sheet(isPresented: $handing) {
+            NewActionView(project: project, start: "Take care of this risk: \(it.text)", person: it.roamOwner) { who in
+                store.editRisk(it.id, in: project, label: "\(who) has it") { r in
+                    r.roamOwner = who
+                    if RiskBoard.Column(stored: r.roam) == .notRoamed { r.roam = RiskBoard.Column.owned.stored }
+                }
+            }
+            .environmentObject(store).sheetStyle()
+        }
+    }
+
+    private static func word(_ w: [String], _ v: Int?) -> String { v.flatMap { w.indices.contains($0) ? w[$0] : nil } ?? w[0] }
+
+    private func owner(_ n: String?) { store.editRisk(it.id, in: project, label: n.map { "\($0) has it" } ?? "Nobody has it") { $0.roamOwner = n } }
+
+    private func row(_ label: String, _ value: String, warn: Bool = false, @ViewBuilder _ items: () -> some View) -> some View {
+        HStack {
+            Text(label).font(Theme.callout).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            Menu { items() } label: {
+                HStack(spacing: 4) { Text(value).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(warn ? Theme.warning : Theme.accentText).frame(minHeight: 44)
+            }
+            .accessibilityLabel("\(label): \(value)")
         }
     }
 }

@@ -83,7 +83,7 @@ enum RankAxis: String, Identifiable {
 /// Every action item: ranked (default) or by date, with a PICK chart. On iPad and Mac the list and the chart sit
 /// side by side, This or that runs beside the chart with arrow keys, and dots can be dragged. From 0.8.4.
 struct ActionItemsView: View {
-    enum Mode: String { case ranked, byDate, pick }
+    enum Mode: String { case ranked, byDate }
 
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("actionsMineOnly") private var mineOnly = false
@@ -92,8 +92,7 @@ struct ActionItemsView: View {
     @State private var showDismissed = false
     @State private var selection: UUID?
     @State private var ranking: RankAxis?
-    /// The new layout (0.12): whose work, by person and area; on iPhone the PICK chart is gone, on iPad and Mac it can be put away.
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
+    /// On iPad and Mac the PICK chart is beside the list and can be put away; iPhone has the list (0.12).
     @AppStorage("showPick") private var showPick = true
     @State private var filter = WorkFilter.all
     #if os(iOS)
@@ -107,21 +106,18 @@ struct ActionItemsView: View {
         return true
         #endif
     }
-    private var mode: Mode {
-        let m = Mode(rawValue: modeRaw) ?? .ranked
-        return (isWide || newLayout) && m == .pick ? .ranked : m
-    }
+    private var mode: Mode { Mode(rawValue: modeRaw) ?? .ranked }
 
     /// Whether an item is this person's and this area's.
     private func included(_ item: ActionItem) -> Bool {
-        guard newLayout, filter != .all else { return true }
+        guard filter != .all else { return true }
         return filter.includes(item, area: filter.area == nil ? nil : store.knowHow.area(for: item.text, tagged: item.area)?.id)
     }
 
     var body: some View {
-        let r = RankedActions(store: store, mineOnly: mineOnly, include: newLayout && filter != .all ? { included($0) } : nil)
+        let r = RankedActions(store: store, mineOnly: mineOnly, include: filter != .all ? { included($0) } : nil)
         Group {
-            if isWide && newLayout && !showPick && ranking == nil {
+            if isWide && !showPick && ranking == nil {
                 listPane(r)
             } else if isWide {
                 HStack(spacing: 0) {
@@ -130,14 +126,6 @@ struct ActionItemsView: View {
                     Rectangle().fill(Theme.hairline).frame(width: 0.5)
                     widePane(r)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            } else if mode == .pick {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
-                        pickers
-                        PickPanel(ranked: r, selection: $selection, wide: false, rank: { ranking = $0 })
-                    }
-                    .padding(16)
                 }
             } else {
                 listPane(r)
@@ -169,11 +157,10 @@ struct ActionItemsView: View {
                 Text("Everyone").tag(false)
             }
             .pickerStyle(.segmented)
-            if newLayout { whoAndArea }
+            whoAndArea
             Picker("View", selection: Binding(get: { mode.rawValue }, set: { modeRaw = $0 })) {
                 Text("Ranked").tag(Mode.ranked.rawValue)
                 Text("By date").tag(Mode.byDate.rawValue)
-                if !isWide && !newLayout { Text("PICK").tag(Mode.pick.rawValue) }
             }
             .pickerStyle(.segmented)
         }
@@ -195,11 +182,11 @@ struct ActionItemsView: View {
             }
             if !store.knowHow.areas.isEmpty {
                 Menu {
-                    Button("Every area") { filter.area = nil }
+                    Button("Every team") { filter.area = nil }
                     Divider()
                     ForEach(store.knowHow.areas) { a in Button(a.name) { filter.area = a.id } }
                 } label: { filterLabel(areaWords, on: filter.area != nil) }
-                .accessibilityLabel("Area: \(areaWords)")
+                .accessibilityLabel("Team: \(areaWords)")
             }
             Spacer(minLength: 0)
             if isWide {
@@ -218,7 +205,7 @@ struct ActionItemsView: View {
         case .person(let p): return p
         }
     }
-    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every area" }
+    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every team" }
 
     private func filterLabel(_ words: String, on: Bool) -> some View {
         HStack(spacing: 4) {
@@ -263,7 +250,7 @@ struct ActionItemsView: View {
                 Text("\(r.list.count) open · \(done.count) done · \(dismissed.count) not actions").sectionLabel()
             }
             if r.list.isEmpty && maybe.isEmpty {
-                Text(newLayout && filter != .all ? "Nothing open for this choice." : mineOnly ? "Nothing of yours yet." : "Claude lists action items when it writes a meeting's summary.")
+                Text(filter != .all ? "Nothing open for this choice." : mineOnly ? "Nothing of yours yet." : "Claude lists action items when it writes a meeting's summary.")
                     .foregroundStyle(Theme.inkSecondary)
             }
             if mode == .byDate { byDate(r) } else { ranked(r) }
@@ -445,16 +432,16 @@ struct PickPanel: View {
             if ranked.payoff.isEmpty {
                 Text("No open actions to place.").foregroundStyle(Theme.inkSecondary)
             } else {
-                PickChart(ranked: ranked, selection: $selection, labels: wide, place: place)
-                    .frame(maxWidth: wide ? 640 : .infinity)
-                    .aspectRatio(1, contentMode: .fit)
-                HStack {
-                    Text("↓ more effort")
-                    Spacer()
-                    Text("more payoff →")
+                // The names sit outside the square, so no number covers them.
+                VStack(spacing: 8) {
+                    corners(.possible, .implement)
+                    PickChart(ranked: ranked, selection: $selection, place: place).aspectRatio(1, contentMode: .fit)
+                    corners(.kill, .challenge)
                 }
-                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                .accessibilityHidden(true)
+                .frame(maxWidth: wide ? 640 : .infinity)
+                if selection.map({ ranked.payoff.contains($0) }) != true {
+                    Text("Tap a number to read it. Drag one to move it.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                }
                 if let id = selection, let row = ranked.rows[id], ranked.payoff.contains(id) { selected(row) }
                 HStack(spacing: 10) {
                     Button { rank(.payoff) } label: { Text("Rank payoff").frame(maxWidth: .infinity) }
@@ -468,6 +455,20 @@ struct PickPanel: View {
                 legend
             }
         }
+    }
+
+    private func corners(_ left: PickQuadrant, _ right: PickQuadrant) -> some View {
+        HStack(alignment: .top) {
+            ForEach([left, right], id: \.self) { q in
+                VStack(alignment: q == left ? .leading : .trailing, spacing: 1) {
+                    Text(q.words.uppercased()).font(Theme.label()).foregroundStyle(Theme.ink)
+                    Text(q.detail).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(q == left ? .leading : .trailing)
+                .frame(maxWidth: .infinity, alignment: q == left ? .leading : .trailing)
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     private func selected(_ row: RankedActions.Row) -> some View {
@@ -561,11 +562,10 @@ struct PickPanel: View {
 }
 
 /// The chart itself. Each dot is at its payoff place (left to right) and its effort place among its half (top to bottom),
-/// so no two share a spot (`PickPlaces`). Tap to select, drag to move, hover on Mac for the words, and VoiceOver actions for every move.
+/// so no two share a spot (`PickPlaces`). Numbers only (2026-12-25): the words covered each other. Tap to select, drag to move, hover on Mac for the words, and VoiceOver actions for every move.
 struct PickChart: View {
     let ranked: RankedActions
     @Binding var selection: UUID?
-    let labels: Bool
     let place: (UUID, PickPlaces) -> Void
     @State private var dragging: UUID?
     @State private var dragOffset: CGSize = .zero
@@ -579,10 +579,6 @@ struct PickChart: View {
                 RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5)
                 Rectangle().fill(Theme.line.opacity(0.5)).frame(width: 0.5, height: side).offset(x: side / 2)
                 Rectangle().fill(Theme.line.opacity(0.5)).frame(width: side, height: 0.5).offset(y: side / 2)
-                quadrantLabel(.possible, x: 0, y: 0, side: side, bottom: false)
-                quadrantLabel(.implement, x: side / 2, y: 0, side: side, bottom: false)
-                quadrantLabel(.kill, x: 0, y: side / 2, side: side, bottom: true)
-                quadrantLabel(.challenge, x: side / 2, y: side / 2, side: side, bottom: true)
                 ForEach(ranked.payoff, id: \.self) { id in
                     dot(id, n: n, side: side)
                 }
@@ -592,19 +588,6 @@ struct PickChart: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("PICK chart")
-    }
-
-    private func quadrantLabel(_ q: PickQuadrant, x: CGFloat, y: CGFloat, side: CGFloat, bottom: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            if bottom { Spacer(minLength: 0) }
-            Text(q.words.uppercased()).font(Theme.label()).foregroundStyle(Theme.inkSecondary)
-            Text(q.detail).font(Theme.caption2).foregroundStyle(Theme.inkFaint)
-            if !bottom { Spacer(minLength: 0) }
-        }
-        .padding(10)
-        .frame(width: side / 2, height: side / 2, alignment: .leading)
-        .offset(x: x, y: y)
-        .accessibilityHidden(true)
     }
 
     private static let pad: CGFloat = 26
@@ -618,30 +601,17 @@ struct PickChart: View {
         let c = center(id, side: side)
         let q = ranked.quadrant(id)
         let isSel = selection == id
-        let size: CGFloat = labels ? 34 : 30
+        // Smaller when there are many, so fewer touch.
+        let size: CGFloat = isSel ? 36 : n > 24 ? 26 : 32
         let text = ranked.rows[id]?.item.text ?? ""
         let off = dragging == id ? dragOffset : .zero
         let traits: AccessibilityTraits = isSel ? [.isButton, .isSelected] : [.isButton]
-        if labels {
-            // On iPad and Mac the words run away from the nearer edge: left for the right half (Fable #6).
-            let onLeft = q == .implement || q == .challenge
-            // On the chart's ground, so an axis line never runs through the words and reads as a strike-through.
-            Text(text).font(Theme.caption2).foregroundStyle(isSel ? Theme.ink : Theme.inkSecondary)
-                .lineLimit(1)
-                .padding(.horizontal, 4)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.surface))
-                .frame(width: 150, alignment: onLeft ? .trailing : .leading)
-                .position(x: onLeft ? c.x - 22 - 4 - 75 : c.x + 22 + 4 + 75, y: c.y)
-                .offset(off)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
         // Gestures and VoiceOver sit on the 44 pt dot itself, before it's placed (Fable #22).
         ZStack {
             Circle().fill(q == .implement ? Theme.accent : Theme.surfaceRaised)
-            Circle().strokeBorder(isSel ? Theme.accentText : Theme.line, lineWidth: isSel ? 2 : 1)
+            Circle().strokeBorder(isSel ? Theme.accentText : Theme.line, lineWidth: isSel ? 3 : 1)
             Text("\(ranked.listRank(id))")
-                .font(Theme.caption.weight(.bold))
+                .font((n > 24 && !isSel ? Theme.caption2 : Theme.caption).weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(q == .implement ? Theme.onAccent : Theme.ink)
         }
         .frame(width: size, height: size)

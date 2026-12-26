@@ -48,6 +48,7 @@ struct SettleView: View {
     private var writing: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(meeting?.title ?? "").font(Theme.title()).foregroundStyle(Theme.ink)
+            if let meeting { VoicesRow(meeting: meeting) }
             if let id = meeting?.id, let why = summaries.failed[id] {
                 SummaryFailed(meetingID: id, why: why)
                 Spacer()
@@ -76,6 +77,7 @@ struct SettleView: View {
         let step = left.first
         return ScrollView {
             VStack(alignment: .leading, spacing: 18) {
+                if let meeting { VoicesRow(meeting: meeting) }
                 if let step { page(step) } else { end }
                 if meeting?.summary != nil { summary }
             }

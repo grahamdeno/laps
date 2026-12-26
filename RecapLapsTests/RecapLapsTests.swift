@@ -2056,27 +2056,14 @@ final class DiscussionAndDeskTests: XCTestCase {
         XCTAssertEqual(prep.terms.map(\.term), ["CDN"])
     }
 
-    func testTodayShowsStatusMovesAndOverdue() {
-        let now = Date()
-        var page = ProjectStatus(name: "COMET", level: .atRisk, updatedAt: now)
-        page.previousLevel = .onTrack
-        page.levelChangedAt = now.addingTimeInterval(-3600)
-        var late = action("Send the list")
-        late.due = "today"
-        let m = meeting("COMET weekly", daysAgo: 3, actions: [late], now: now)
-        let c = DeskToday.changes(projects: [page], meetings: [m], now: now)
-        XCTAssertTrue(c.contains { $0.title == "COMET is at risk (was On track)" })
-        XCTAssertTrue(c.contains { $0.kind == .overdue })
-    }
-
     @MainActor
     func testReportsCombineChosenProjects() {
         let a = ProjectStatus(name: "COMET", level: .atRisk, note: "No owner yet.", updatedAt: Date())
         let b = ProjectStatus(name: "BEACON", level: .onTrack, updatedAt: Date())
-        let one = DeskReportsView.compose([a, b], format: .oneLine)
+        let one = StatusReport.compose([a, b], format: .oneLine)
         XCTAssertEqual(one.components(separatedBy: "\n").count, 2)
-        XCTAssertTrue(DeskReportsView.compose([a], format: .weekly).hasPrefix("Weekly report, week of"))
-        XCTAssertEqual(DeskReportsView.compose([], format: .weekly), "")
+        XCTAssertTrue(StatusReport.compose([a], format: .weekly).hasPrefix("Weekly report, week of"))
+        XCTAssertEqual(StatusReport.compose([], format: .weekly), "")
     }
 
     @MainActor

@@ -81,49 +81,6 @@ struct PrepSheet: Equatable {
     }
 }
 
-/// What moved since yesterday, for Today.
-enum DeskToday {
-    struct Change: Identifiable, Equatable {
-        enum Kind: Equatable { case status(ProjectStatus.Level), overdue, gap, decided }
-        var id: String
-        var kind: Kind
-        var title: String
-        var detail: String
-        var project: String?
-    }
-
-    static func changes(projects: [ProjectStatus], meetings: [Meeting], now: Date = Date()) -> [Change] {
-        let since = now.addingTimeInterval(-36 * 3600)
-        var out: [Change] = []
-        for p in projects {
-            if let at = p.levelChangedAt, at >= since, p.level != .unknown {
-                let was = p.previousLevel.map { $0 == .unknown ? "" : " (was \($0.words))" } ?? ""
-                out.append(Change(id: "s-\(p.id)", kind: .status(p.level), title: "\(p.name) is \(p.level.words.lowercased())\(was)",
-                                  detail: p.note.isEmpty ? "Changed \(at.formatted(.relative(presentation: .named)))" : StatusReport.firstSentence(p.note),
-                                  project: p.name))
-            }
-            for d in p.items where d.kind == .decision && d.updatedAt >= since && !d.closed {
-                out.append(Change(id: "d-\(d.id)", kind: .decided, title: "\(p.name): \(d.text)", detail: "Decided", project: p.name))
-            }
-        }
-        let overdue = meetings.flatMap { m in (m.actions ?? []).filter { a in
-            a.mine == true && !a.done && !a.isDismissed && !a.isMaybe
-                && ActionDue.bucket(ActionDue.date(from: a.due, meetingDate: m.startedAt), now: now) == .overdue
-        } }
-        if !overdue.isEmpty {
-            out.append(Change(id: "overdue", kind: .overdue,
-                              title: overdue.count == 1 ? "1 of yours is overdue" : "\(overdue.count) of yours are overdue",
-                              detail: overdue.prefix(2).map(\.text).joined(separator: " · "), project: nil))
-        }
-        for p in projects where !p.openGaps.isEmpty {
-            out.append(Change(id: "g-\(p.id)", kind: .gap, title: "\(p.name) report can't say: \(p.openGaps[0])",
-                              detail: p.openGaps.count > 1 ? "and \(p.openGaps.count - 1) more" : "Ask at the next \(p.name) meeting",
-                              project: p.name))
-        }
-        return out
-    }
-}
-
 /// Two questions that ask the same thing (most of their words shared), so they're shown once (0.9.3).
 enum GapMatch {
     static func words(_ s: String) -> Set<String> {

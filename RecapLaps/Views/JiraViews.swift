@@ -21,6 +21,49 @@ extension MeetingStore {
     }
 }
 
+extension MeetingStore {
+    /// Dates said in meetings for Jira items the status pages link to.
+    func jiraHeardDates() -> [String: Date] {
+        var out: [String: Date] = [:]
+        for page in projects {
+            // Only this page's own Jira project (Fable review: a match across projects gave false "meeting said").
+            let cands = JiraMilestones.dated(jiraItems(forPage: page.name))
+            guard !cands.isEmpty else { continue }
+            for r in MilestoneOrder.rows(page.open(.milestone)) {
+                guard let due = r.due, r.item.reportUses != "jira", let l = JiraMilestones.link(r.item, among: cands) else { continue }
+                out[l.item.key] = due
+            }
+        }
+        return out
+    }
+
+    /// The date problems as a file to work through in Jira; nil when it can't be written.
+    func jiraFixList(_ project: String) -> URL? {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jira-fix", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let u = dir.appendingPathComponent("Jira date fixes \(project).csv")
+        let csv = JiraMilestones.fixListCSV(jira.items.filter { $0.project == project }, heard: jiraHeardDates())
+        return (try? Data(csv.utf8).write(to: u, options: [.atomic, .completeFileProtection])) != nil ? u : nil
+    }
+
+    /// Brings in a Jira export and says what changed.
+    func importJira(from result: Result<URL, Error>) -> String? {
+        guard case .success(let url) = result else { return nil }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let items = try JiraImport.parse(try Data(contentsOf: url))
+            let d = importJira(items, source: url.lastPathComponent)
+            return "Imported \(items.count) items." + (d.isEmpty ? "" : " Since last time: \(d.added.count) new, \(d.closed.count) closed, \(d.moved.count) moved, \(d.slipped.count) slipped.")
+                + (d.landed.isEmpty ? "" : " \(d.landed.count) proposed items are now in Jira.")
+        } catch let e as JiraImportError {
+            return e.message
+        } catch {
+            return "Couldn't read that file."
+        }
+    }
+}
+
 /// Runs an advice action. Shared by Today and the Jira screen.
 @MainActor
 enum JiraActions {
@@ -62,15 +105,16 @@ enum JiraActions {
 
 struct JiraAdviceCard: View {
     let push: (DeskRoute) -> Void
-    let openJira: () -> Void
+    /// Nil when it's already on the Jira page.
+    let openJira: (() -> Void)?
     @EnvironmentObject private var store: MeetingStore
     @EnvironmentObject private var chat: JiraChat
 
     var body: some View {
         let all = JiraAdvisor.advice(store.jira)
         let shown = Array(all.prefix(6))
-        DeskCard(title: "JIRA ADVICE · \(shown.count) OF \(all.count)", trailing: AnyView(
-            Button("Jira ›", action: openJira).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44))) {
+        DeskCard(title: "JIRA ADVICE · \(shown.count) OF \(all.count)", trailing: openJira.map { go in AnyView(
+            Button("Jira ›", action: go).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)) }) {
             if all.isEmpty {
                 Text("Nothing to advise. New advice comes with your next export or meeting.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             }
@@ -102,6 +146,7 @@ struct JiraAdviceCard: View {
 /// A 44 pt button for cards.
 struct SmallButtonStyle: ButtonStyle {
     var primary: Bool
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.caption.weight(.semibold))
@@ -109,109 +154,19 @@ struct SmallButtonStyle: ButtonStyle {
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(primary ? Theme.accent : Theme.surfaceRaised))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
 
 // MARK: Jira overview
 
-struct DeskJiraView: View {
-    let push: (DeskRoute) -> Void
-    var initialProject: String = ""
-    @EnvironmentObject private var store: MeetingStore
-    @EnvironmentObject private var chat: JiraChat
-    @State private var project = ""
-    @State private var importing = false
-    @State private var importNote: String?
-    @State private var addingProject = false
-    @State private var newProject = ""
-
+struct JiraSinceLast: View {
+    let book: JiraBook
     var body: some View {
-        let b = store.jira
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .bottom, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Jira").font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                        Text(b.importedAt.map { "\(b.items.filter { !$0.proposed }.count) items · imported \($0.formatted(.relative(presentation: .named)))\(b.source.map { " from \($0)" } ?? "")" }
-                             ?? "Bring in a Jira export to get advice.")
-                            .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    }
-                    Spacer()
-                    Button { importing = true } label: { Label("Import export", systemImage: "square.and.arrow.down") }
-                        .buttonStyle(SmallButtonStyle(primary: b.isEmpty))
-                    Button { push(.jiraSend) } label: { Text("Send to Jira · \(b.changes.count)") }
-                        .buttonStyle(SmallButtonStyle(primary: !b.changes.isEmpty)).disabled(b.changes.isEmpty)
-                    Button { chat.focus = nil; chat.visible = true } label: { Label("Talk it through", systemImage: "bubble.left.and.bubble.right") }
-                        .buttonStyle(SmallButtonStyle(primary: false))
-                }
-                if let note = importNote { Text(note).font(Theme.callout).foregroundStyle(Theme.ink).glassCard() }
-                if b.isEmpty { emptyState } else { content(b) }
-            }
-            .padding(24)
-        }
-        .screenBackground()
-        .navigationTitle("Jira")
-        .inlineTitle()
-        .onAppear {
-            chat.focus = nil
-            if project.isEmpty { project = initialProject.isEmpty ? (b.projects.first ?? "") : initialProject }
-        }
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.html, .commaSeparatedText, .plainText, .data]) { result in
-            guard case .success(let url) = result else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do {
-                let items = try JiraImport.parse(try Data(contentsOf: url))
-                let d = store.importJira(items, source: url.lastPathComponent)
-                importNote = "Imported \(items.count) items." + (d.isEmpty ? "" : " Since last time: \(d.added.count) new, \(d.closed.count) closed, \(d.moved.count) moved, \(d.slipped.count) slipped.")
-                    + (d.landed.isEmpty ? "" : " \(d.landed.count) proposed items are now in Jira.")
-                if project.isEmpty { project = store.jira.projects.first ?? "" }
-            } catch let e as JiraImportError {
-                importNote = e.message
-            } catch {
-                importNote = "Couldn't read that file."
-            }
-        }
-        .alert("Project with no items yet", isPresented: $addingProject) {
-            TextField("Jira project key", text: $newProject)
-            Button("Add") { store.jiraSetEmptyProjects(store.jira.emptyProjects + [newProject]); newProject = "" }
-            Button("Cancel", role: .cancel) { newProject = "" }
-        } message: { Text("The app suggests a starting structure for it.") }
-    }
-
-    private var emptyState: some View {
-        DeskCard(title: "HOW TO EXPORT") {
-            Text("In Jira, search with this query, then Export › Word or Export › CSV (All fields).").font(Theme.callout).foregroundStyle(Theme.ink)
-            Text(JiraExport.jql([])).font(Theme.caption).foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
-            Text("Put your project keys in place of KEY1, KEY2. Nothing is sent anywhere by importing.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            Button { addingProject = true } label: { Label("A project with no items yet", systemImage: "plus") }
-                .buttonStyle(SmallButtonStyle(primary: false))
-        }
-    }
-
-    @ViewBuilder private func content(_ b: JiraBook) -> some View {
-        if let d = b.lastDiff, !d.isEmpty {
+        if let d = book.lastDiff, !d.isEmpty {
             DeskCard(title: "SINCE THE IMPORT BEFORE") {
                 diffLine("New", d.added); diffLine("Closed", d.closed); diffLine("Moved to another parent", d.moved)
                 diffLine("Target date later", d.slipped); diffLine("No longer in the export", d.gone)
-            }
-        }
-        FlowButtons {
-            ForEach(b.projects, id: \.self) { p in
-                Button(p) { project = p }.buttonStyle(SmallButtonStyle(primary: p == project))
-            }
-            Button { addingProject = true } label: { Label("Project", systemImage: "plus") }.buttonStyle(SmallButtonStyle(primary: false))
-        }
-        DeskColumns(rightWidth: 360) {
-            initiatives(b)
-            DeskCard(title: "HEALTH · \(project)") { JiraHealth(book: b, project: project) }
-        } right: {
-            milestones(b)
-            DeskCard(title: "EXPORT QUERY") {
-                Text(JiraExport.jql(b.projects)).font(Theme.caption).foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
-                Button("Copy") { Platform.pasteboardString = JiraExport.jql(b.projects); Platform.announce("Copied") }
-                    .buttonStyle(SmallButtonStyle(primary: false))
             }
         }
     }
@@ -226,8 +181,16 @@ struct DeskJiraView: View {
             }
         }
     }
+}
 
-    private func initiatives(_ b: JiraBook) -> some View {
+/// Every initiative with how far along it is, and epics that have none.
+struct JiraInitiatives: View {
+    let project: String
+    let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let b = store.jira
         let inis = b.items.filter { $0.project == project && $0.isInitiative }
         let started = inis.filter { b.rollup($0.key).total > 0 }
         let notStarted = inis.filter { b.rollup($0.key).total == 0 }
@@ -263,10 +226,6 @@ struct DeskJiraView: View {
                 }
             }
         }
-    }
-
-    private func milestones(_ b: JiraBook) -> some View {
-        JiraMilestonesCard(project: project, push: push)
     }
 }
 
@@ -784,47 +743,22 @@ struct JiraMilestonesCard: View {
     let project: String
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
-    @State private var roadmap = false
     @State private var showAll: Set<String> = []
-    @State private var fixURL: URL?
 
     var body: some View {
-        let all = store.jira.items
-        let mine = all.filter { $0.project == project }
+        let mine = store.jira.items.filter { $0.project == project }
         let ms = JiraMilestones.dated(mine)
-        let heard = heardDates()
+        let heard = store.jiraHeardDates()
         let problems: Int = ms.reduce(0) { total, m in total + JiraMilestones.problems(m, among: mine, heard: heard[m.key]).count }
         let late = ms.filter { JiraMilestones.group($0) == .late }.count
         let heading: String = "MILESTONES · \(late) LATE" + (problems > 0 ? " · \(problems) DATE PROBLEMS" : "")
         DeskCard(title: heading) {
-            HStack(spacing: 6) {
-                Picker("View", selection: $roadmap) {
-                    Text("List").tag(false)
-                    Text("Roadmap").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-                Spacer()
-                if problems > 0 {
-                    if let u = fixURL {
-                        ShareLink(item: u) { Label("Fix list (\(problems))", systemImage: "square.and.arrow.up") }
-                            .buttonStyle(SmallButtonStyle(primary: true))
-                    } else {
-                        Button("Make fix list") { makeFixList(heard) }.buttonStyle(SmallButtonStyle(primary: false))
-                    }
-                }
-            }
             if ms.isEmpty { Text("No dated milestones, epics or initiatives.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-            if roadmap {
-                JiraRoadmap(items: ms, all: all, push: push)
-            } else {
-                ForEach(JiraMilestones.Group.allCases.filter { $0 != .done }) { g in
-                    let items = ms.filter { JiraMilestones.group($0) == g }.sorted { $0.targetEnd! < $1.targetEnd! }
-                    if !items.isEmpty { group(g, items, all: mine, heard: heard) }
-                }
+            ForEach(JiraMilestones.Group.allCases.filter { $0 != .done }) { g in
+                let items = ms.filter { JiraMilestones.group($0) == g }.sorted { $0.targetEnd! < $1.targetEnd! }
+                if !items.isEmpty { group(g, items, all: mine, heard: heard) }
             }
         }
-        .onChange(of: store.jira.items) { _, _ in fixURL = nil }
     }
 
     @ViewBuilder private func group(_ g: JiraMilestones.Group, _ items: [JiraItem], all: [JiraItem], heard: [String: Date]) -> some View {
@@ -871,114 +805,5 @@ struct JiraMilestonesCard: View {
         Text(t).font(Theme.caption2.weight(.bold)).foregroundStyle(Theme.ink)
             .padding(.horizontal, 7).padding(.vertical, 2)
             .background(Capsule().fill(Theme.riskYellow.opacity(0.3)))
-    }
-
-    /// Dates said in meetings for Jira items the status pages link to.
-    private func heardDates() -> [String: Date] {
-        var out: [String: Date] = [:]
-        for page in store.projects {
-            // Only this page's own Jira project (Fable review: a match across projects gave false "meeting said").
-            let cands = JiraMilestones.dated(store.jiraItems(forPage: page.name))
-            guard !cands.isEmpty else { continue }
-            for r in MilestoneOrder.rows(page.open(.milestone)) {
-                guard let due = r.due, r.item.reportUses != "jira", let l = JiraMilestones.link(r.item, among: cands) else { continue }
-                out[l.item.key] = due
-            }
-        }
-        return out
-    }
-
-    private func makeFixList(_ heard: [String: Date]) {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("jira-fix", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let u = dir.appendingPathComponent("Jira date fixes \(project).csv")
-        let csv = JiraMilestones.fixListCSV(store.jira.items.filter { $0.project == project }, heard: heard)
-        if (try? Data(csv.utf8).write(to: u, options: [.atomic, .completeFileProtection])) != nil { fixURL = u }
-    }
-}
-
-/// Months across, one row per initiative, each epic or milestone at its target end: solid when committed, outlined
-/// when not, red when late, a yellow ring when its date has a problem. Tap one for the item.
-struct JiraRoadmap: View {
-    let items: [JiraItem]
-    let all: [JiraItem]
-    let push: (DeskRoute) -> Void
-
-    var body: some View {
-        let now = Date()
-        let cal = Calendar.current
-        // From a month back at most, so one old item doesn't push the window into the past (Fable review).
-        let earliest = min(items.compactMap(\.targetEnd).min() ?? now, now)
-        let floor = cal.date(byAdding: .month, value: -1, to: now)!
-        let start = cal.date(from: cal.dateComponents([.year, .month], from: max(earliest, floor)))!
-        let end = cal.date(byAdding: .month, value: 5, to: start)!
-        let span = end.timeIntervalSince(start)
-        let lanes = Dictionary(grouping: items.filter { ($0.targetEnd ?? .distantFuture) < end }) { it in
-            it.parent.flatMap { p in all.first { $0.key == p }?.summary } ?? (it.isInitiative ? it.summary : "No initiative")
-        }.sorted { $0.key < $1.key }
-        VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { geo in
-                let w = geo.size.width - 170
-                ZStack(alignment: .topLeading) {
-                    ForEach(0..<5, id: \.self) { m in
-                        let d = cal.date(byAdding: .month, value: m, to: start)!
-                        Text(d.formatted(.dateTime.month(.abbreviated))).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink)
-                            .offset(x: 170 + w * CGFloat(d.timeIntervalSince(start) / span))
-                    }
-                    Rectangle().fill(Theme.line).frame(width: 2, height: 22)
-                        .offset(x: 170 + w * CGFloat(now.timeIntervalSince(start) / span))
-                }
-            }
-            .frame(height: 24)
-            ForEach(lanes, id: \.key) { lane in
-                GeometryReader { geo in
-                    let w = geo.size.width - 170
-                    ZStack(alignment: .leading) {
-                        Text(lane.key).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                            .frame(width: 160, alignment: .leading)
-                        ForEach(lane.value) { it in
-                            let x = 170 + w * CGFloat(max(0, it.targetEnd!.timeIntervalSince(start)) / span)
-                            let late = !it.isDone && it.targetEnd! < now
-                            let c = (it.commitment ?? "").lowercased()
-                            let committed = c.contains("commit") && !c.contains("uncommit") && !c.contains("not commit")
-                            let problem = !JiraMilestones.problems(it, among: all.filter { $0.project == it.project }).isEmpty
-                            Button { push(.jiraItem(it.key)) } label: {
-                                JiraIcon.key(it.key, type: it.type, tinted: !(late || committed)).font(Theme.caption2.weight(.bold))
-                                    .foregroundStyle(late || committed ? Theme.onAccent : Theme.accentText)
-                                    .padding(.horizontal, 6).padding(.vertical, 3)
-                                    .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
-                                        .fill(late ? Theme.riskRed : committed ? Theme.accent : Theme.surface))
-                                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous)
-                                        .strokeBorder(problem ? Theme.riskYellow : Theme.line, lineWidth: problem ? 2.5 : 1))
-                            }
-                            .buttonStyle(.plain)
-                            .offset(x: min(x, geo.size.width - 70))
-                            .accessibilityLabel("\(it.type) \(it.key), \(it.summary), \(it.targetEnd!.formatted(date: .abbreviated, time: .omitted))\(late ? ", late" : "")")
-                        }
-                    }
-                }
-                .frame(height: 44)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-            }
-            // Dated items past the window, so a short roadmap never reads as the whole one (0.9.5).
-            let beyond = items.filter { ($0.targetEnd ?? .distantPast) >= end }.count
-            if beyond > 0 {
-                Text("+\(beyond) later than \(cal.date(byAdding: .day, value: -1, to: end)!.formatted(.dateTime.month(.wide)))")
-                    .font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).padding(.top, 6)
-            }
-            HStack(spacing: 12) {
-                legend(Theme.accent, "Committed"); legend(Theme.surface, "Not committed"); legend(Theme.riskRed, "Late")
-                legend(Theme.riskYellow, "Date problem")
-            }
-            .padding(.top, 8)
-        }
-    }
-
-    private func legend(_ c: Color, _ t: String) -> some View {
-        HStack(spacing: 4) {
-            RoundedRectangle(cornerRadius: Theme.Radius.small).fill(c).frame(width: 16, height: 10)
-                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.small).strokeBorder(Theme.line, lineWidth: 0.5))
-            Text(t).font(Theme.caption2).foregroundStyle(Theme.inkSecondary)
-        }
     }
 }

@@ -21,6 +21,16 @@ enum LapSlicer {
             .filter { !$0.isEmpty }
     }
 
+    /// The same phrases with where each sits on the audio clock (0.14).
+    static func timed(_ finals: [TimedText], from: Double, to: Double?) -> [TimedText] {
+        let tolerance = 0.05
+        return finals.compactMap { p in
+            let t = p.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty, p.start >= from - tolerance, to.map({ p.start < $0 - tolerance }) ?? true else { return nil }
+            return TimedText(start: p.start, end: p.end, text: t)
+        }
+    }
+
     /// Text whose start is at or after `from` and before `to` (no end when `to` is nil).
     /// A piece that starts within 50 ms before a boundary counts as after it.
     static func text(_ finals: [TimedText], from: Double, to: Double?) -> String {
@@ -48,6 +58,11 @@ final class AudioFeeder: @unchecked Sendable {
     private var frames: Int64 = 0
     private var finished = false
     private var smoothedLevel: Float = 0
+    /// Follows who is talking (0.14), and on the Mac the microphone heard on top of the call.
+    var voices: VoiceFollower?
+    #if os(macOS)
+    var microphone: MacMicrophone?
+    #endif
 
     /// Recent loudness of the microphone (root mean square, 0 to 1), smoothed.
     var level: Float {
@@ -101,8 +116,23 @@ final class AudioFeeder: @unchecked Sendable {
             guard error == nil, converted.frameLength > 0 else { return }
             output = converted
         }
+        listen(output)
         frames += Int64(output.frameLength)
         continuation.yield(AnalyzerInput(buffer: output))
+    }
+
+    /// Adds the microphone to the call, and hands the sound to whoever follows the voices.
+    private func listen(_ b: AVAudioPCMBuffer) {
+        var mine: Bool?
+        #if os(macOS)
+        if let microphone {
+            let words = microphone.next(Int(b.frameLength))
+            mine = SoundSamples.isMine(microphone: SoundSamples.loudness(words), call: SoundSamples.loudness(SoundSamples.floats(b)))
+            SoundSamples.mix(words, into: b)
+        }
+        #endif
+        guard let voices else { return }
+        voices.feed(SoundSamples.resampled(SoundSamples.floats(b), from: outFormat.sampleRate), at: Double(frames) / outFormat.sampleRate, mine: mine)
     }
 
     func finish() {
@@ -138,6 +168,11 @@ final class ModernEngine {
     private var resultsTask: Task<Void, Never>?
     private var observers: [NSObjectProtocol] = []
     private var running = false
+    /// Follows who is talking, when asked to (0.14).
+    var voices: VoiceFollower?
+    #if os(macOS)
+    private var microphone: MacMicrophone?
+    #endif
 
     var fedSeconds: Double { feeder?.fedSeconds ?? 0 }
     var level: Float { feeder?.level ?? 0 }
@@ -166,6 +201,14 @@ final class ModernEngine {
         let feeder = AudioFeeder(outFormat: format, continuation: continuation)
         self.analyzer = analyzer
         self.feeder = feeder
+        feeder.voices = voices
+        #if os(macOS)
+        if !microphoneOnly, MacListenSource.current == .both, let mic = MacMicrophone(rate: format.sampleRate) {
+            // Without the microphone the call is still heard.
+            do { try mic.start(); microphone = mic; feeder.microphone = mic }
+            catch { onProblem?("Only the call is heard: the microphone didn't start.") }
+        }
+        #endif
 
         resultsTask = Task { [weak self] in
             do {
@@ -205,6 +248,10 @@ final class ModernEngine {
         observers = []
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
+        #if os(macOS)
+        microphone?.stop()
+        microphone = nil
+        #endif
         feeder?.finish()
         try? await analyzer?.finalizeAndFinishThroughEndOfInput()
         try? await Task.sleep(nanoseconds: 300_000_000)

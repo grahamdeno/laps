@@ -1,14 +1,16 @@
 import SwiftUI
 
-/// The status label: symbol and words, so colour is never the only signal. From 0.8.
+/// The status label: symbol and words, so colour is never the only signal (0.8). Quiet outline, tinted, then solid as it gets worse;
+/// blue and orange, never green and red (0.15).
 struct StatusPill: View {
     let level: ProjectStatus.Level
     var body: some View {
         Label(level.words, systemImage: level.symbol)
             .font(Theme.caption.weight(.semibold))
-            .foregroundStyle(color)
+            .foregroundStyle(level == .offTrack ? Theme.ground : color)
             .padding(.horizontal, 10).padding(.vertical, 4)
-            .background(Capsule().fill(color.opacity(0.14)))
+            .background(Capsule().fill(level == .offTrack ? color : level == .atRisk ? color.opacity(0.16) : Color.clear))
+            .overlay(Capsule().strokeBorder(level == .offTrack ? Color.clear : color.opacity(level == .atRisk ? 0.6 : 0.35), lineWidth: 1))
     }
     private var color: Color {
         switch level {

@@ -14,6 +14,7 @@
 #   7. Only ActionChatViews.swift may open a mail draft (Apple's mail sheet, or the Mac's email sharing), so mail
 #      only ever opens for the user to finish and send themselves (0.9.1).
 #   8. Only TeamsLink.swift may name Microsoft's chat link, which the system opens on the user's tap; nothing is fetched (0.12).
+#   9. What a voice sounds like stays in KnownVoices.swift and the files that work it out: nothing that sends may name it (0.14).
 # Usage: scripts/privacy-guard.sh [source-dir]   (default: RecapLaps)
 #        scripts/privacy-guard.sh --self-test
 set -euo pipefail
@@ -33,6 +34,8 @@ LINK_FILES='^DeviceLink\.swift$'
 LINK_APIS='MCSession[^a-zA-Z]|MCNearbyService|MCPeerID\(|MCAdvertiserAssistant|MCBrowserViewController'
 MAIL_FILES='^ActionChatViews\.swift$'
 MAIL_APIS='MFMailComposeViewController|composeEmail|mailto:'
+VOICE_FILES='^(KnownVoices|VoiceEngine|Voices|MeetingSession|VoiceNameViews|ProjectEdits)\.swift$'
+VOICE_APIS='KnownVoice|VoiceMemory|VoiceBook'
 BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'
 
 check() {
@@ -85,6 +88,13 @@ check() {
     fi
   done < <(grep -rlE "$MAIL_APIS" "$dir" --include='*.swift' || true)
 
+  while IFS= read -r file; do
+    if ! [[ "$(basename "$file")" =~ $VOICE_FILES ]]; then
+      echo "FAIL: $file touches what voices sound like"
+      fail=1
+    fi
+  done < <(grep -rlE "$VOICE_APIS" "$dir" --include='*.swift' || true)
+
   if grep -rnE "import ($BANNED)" "$dir" --include='*.swift'; then
     echo "FAIL: analytics or tracking SDK imported"
     fail=1
@@ -95,7 +105,7 @@ check() {
 self_test() {
   local tmp; tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' RETURN
-  mkdir -p "$tmp/clean" "$tmp/host" "$tmp/net" "$tmp/sdk" "$tmp/cal" "$tmp/link" "$tmp/ghost" "$tmp/cam" "$tmp/mail" "$tmp/teams"
+  mkdir -p "$tmp/clean" "$tmp/host" "$tmp/net" "$tmp/sdk" "$tmp/cal" "$tmp/link" "$tmp/ghost" "$tmp/cam" "$tmp/mail" "$tmp/teams" "$tmp/voice"
   printf 'let u = URL(string: "https://api.anthropic.com/v1/messages")!\nURLSession.shared\n' > "$tmp/clean/ClaudeClient.swift"
   printf 'let s = "plain"\n' > "$tmp/clean/Other.swift"
   printf 'let u = URL(string: "https://example.com/x")!\n' > "$tmp/host/ClaudeClient.swift"
@@ -113,8 +123,10 @@ self_test() {
   check "$tmp/clean" >/dev/null || { echo "SELF-TEST FAIL: clean tree rejected"; return 1; }
   printf 'let u = "https://teams.microsoft.com/l/chat/0/0"\n' > "$tmp/clean/TeamsLink.swift"
   printf 'let u = "https://teams.microsoft.com/l/chat/0/0"\n' > "$tmp/teams/HomeView.swift"
+  printf 'let p = KnownVoices.shared\n' > "$tmp/clean/VoiceEngine.swift"
+  printf 'let p = KnownVoices.shared.people\n' > "$tmp/voice/ClaudeClient.swift"
   check "$tmp/clean" >/dev/null || { echo "SELF-TEST FAIL: clean tree with the Teams link rejected"; return 1; }
-  for bad in host net sdk cal link ghost cam mail teams; do
+  for bad in host net sdk cal link ghost cam mail teams voice; do
     if check "$tmp/$bad" >/dev/null; then echo "SELF-TEST FAIL: $bad case not caught"; return 1; fi
   done
   echo "Self-test passed."

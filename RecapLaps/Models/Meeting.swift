@@ -23,6 +23,8 @@ struct Lap: Codable, Identifiable, Equatable {
     var briefData: BriefData?
     /// Photos the user took during this lap. They go with this lap's brief. From 0.4.
     var photos: [MeetingPhoto]?
+    /// Who said each of `pieces`, in the same order: a name, "You", "Voice 2", or empty when it isn't clear. From 0.14.
+    var said: [String]? = nil
 }
 
 /// A question the user asked Claude during a meeting, answered from the meeting so far (and, if chosen, past
@@ -182,6 +184,8 @@ struct Meeting: Codable, Identifiable, Equatable {
     var savedForLater: [String]?
     /// PDFs and text files the user added during the meeting (photos stay in `Lap.photos`). From 0.9.2.
     var files: [MeetingFile]?
+    /// The voices heard, for naming them (Voices.swift). From 0.14.
+    var voices: [MeetingVoice]? = nil
 
     var isArchived: Bool { archived ?? false }
     var isDeleted: Bool { deletedAt != nil }

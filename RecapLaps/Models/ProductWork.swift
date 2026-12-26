@@ -103,7 +103,7 @@ struct ProductWork {
     func step(_ id: String) -> WorkStep? { steps.first { $0.id == id } }
     var toCheck: [Wait] { waits.filter { !$0.confirmed } }
 
-    static let unplaced = "Not in an area yet"
+    static let unplaced = "Not in a team yet"
 
     // MARK: Building
 

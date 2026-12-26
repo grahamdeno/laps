@@ -17,12 +17,13 @@ enum Theme {
     static var inkFaint: Color { c("InkFaint") }
     static var accent: Color { c("Accent") }
     static var accentText: Color { c("AccentText") }
+    /// Good news, done and listening: blue, not green, so red-green colour blindness never hides which is which from `warning` (0.15).
     static var live: Color { c("Live") }
-    /// Risks (0.9.2): Not ROAMed or likely and high impact (red), Owned (yellow), Mitigated (green), Accepted or not
+    /// Risks (0.9.2): Not ROAMed or likely and high impact (red), Owned (yellow), Mitigated (blue), Accepted or not
     /// scored (grey). Fills and dots only; words beside them carry the meaning, so colour is never the only signal.
     static var riskRed: Color { c("RiskRed") }
     static var riskYellow: Color { c("RiskYellow") }
-    static var riskGreen: Color { c("RiskGreen") }
+    static var riskBlue: Color { c("RiskBlue") }
     static var riskGrey: Color { c("RiskGrey") }
     static var onAccent: Color { c("OnAccent") }
     /// Thin lines, progress, badges and switches: plum in light, platinum in dark (plum is near-invisible on the
@@ -128,6 +129,7 @@ extension View {
 /// The one main action on a screen.
 /// A text button beside a primary one: raised fill, ink text, a hairline edge (0.8.4).
 struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.heading())
@@ -136,11 +138,13 @@ struct SecondaryButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surfaceRaised))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
-            .opacity(configuration.isPressed ? 0.7 : 1)
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
 
 struct PrimaryButtonStyle: ButtonStyle {
+    /// A button that can't be used yet looks it (0.15: "Move them" looked ready before an area was chosen).
+    @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.heading())
@@ -149,7 +153,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .frame(minHeight: 52)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
             .platinumRail(cornerRadius: Theme.Radius.card)
-            .opacity(configuration.isPressed ? 0.8 : 1)
+            .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.8 : 1)
     }
 }
 

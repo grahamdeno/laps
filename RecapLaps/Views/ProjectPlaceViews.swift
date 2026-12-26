@@ -156,7 +156,6 @@ struct ProjectsPlace: View {
             return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
         let heard = store.newProjectNames
-        let bare = MeetingLibrary.shelves(store.activeMeetings, kind: .projects).filter { s in s.name == MeetingLibrary.shared }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
@@ -172,14 +171,8 @@ struct ProjectsPlace: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 320 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
                     ForEach(pages) { p in Button { push(.project(p.name)) } label: { card(p) }.buttonStyle(.plain) }
                 }
-                if !bare.isEmpty {
-                    Text("ACROSS PROJECTS").sectionLabel()
-                    ForEach(bare) { s in
-                        Button { push(s.name == MeetingLibrary.shared ? .shelf(s.kind.rawValue, s.name) : .project(s.name)) } label: {
-                            PlaceRow(title: s.name, detail: s.meetingIDs.count == 1 ? "1 meeting" : "\(s.meetingIDs.count) meetings")
-                        }
-                        .buttonStyle(.plain)
-                    }
+                if store.hasSharedMeetings {
+                    Button { push(.across) } label: { PlaceRow(title: "Across projects", detail: "Who is wanted in two places, and your combined meetings", symbol: "arrow.triangle.branch") }.buttonStyle(.plain)
                 }
                 if !teams.isEmpty {
                     Text("TEAMS, NOT PROJECTS").sectionLabel()
@@ -192,7 +185,7 @@ struct ProjectsPlace: View {
                     }
                 }
                 if !pages.isEmpty, !store.knowHow.areas.isEmpty {
-                    Button { push(.whoOnWhat) } label: { PlaceRow(title: "Who is on what", detail: "Your functional areas across every project", symbol: "square.grid.3x3") }.buttonStyle(.plain)
+                    Button { push(.whoOnWhat) } label: { PlaceRow(title: "Who is on what", detail: "Your teams across every project", symbol: "square.grid.3x3") }.buttonStyle(.plain)
                 }
                 Button { push(.jira) } label: {
                     PlaceRow(title: "Jira", detail: store.jira.isEmpty ? "Import your plan from Jira" : "Plan, dates to fix and advice, across projects", symbol: "list.bullet.indent")
@@ -344,7 +337,7 @@ struct ProjectPlace: View {
                 }
                 if let p = page, store.knowHow.isTeam(p), !store.products.isEmpty, !p.items.allSatisfy(\.closed) {
                     Button { moving = true } label: {
-                        PlaceRow(title: "\(p.name) is one of your areas", detail: "Move its work to the projects it's for", symbol: "arrow.triangle.branch")
+                        PlaceRow(title: "\(p.name) is one of your teams", detail: "Move its work to the projects it's for", symbol: "arrow.triangle.branch")
                     }
                     .buttonStyle(.plain)
                 }
@@ -396,7 +389,7 @@ struct ProjectPlace: View {
     }
 
     @ViewBuilder private var actions: some View {
-        let rows = DeskProjectPage.actions(for: title, store: store)
+        let rows = store.rankedActions(for: title)
         DeskCard(title: "WHO DOES WHAT · \(rows.count)", trailing: AnyView(
             Button { adding = true } label: { Label("New action", systemImage: "plus").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }.buttonStyle(.plain))) {
             if rows.isEmpty { Text("No open actions.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }

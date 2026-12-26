@@ -52,8 +52,6 @@ struct LiveMeetingView: View {
     private var allNotes: [String] { session.meeting.laps.flatMap { $0.notes ?? [] } + session.pendingNotes }
     /// Set when the meeting ends: the screen turns into its summary.
     @State private var endedID: UUID?
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     @State private var nameText = ""
     @State private var showThread = false
     @State private var showHeard = false
@@ -129,8 +127,7 @@ struct LiveMeetingView: View {
 
     var body: some View {
         if let id = endedID {
-            if newLayout { SettleView(meetingID: id) { dismiss() }.environmentObject(store) }
-            else { EndSummaryView(meetingID: id) { dismiss() }.environmentObject(store) }
+            SettleView(meetingID: id) { dismiss() }.environmentObject(store)
         } else {
             liveBody
         }
@@ -162,13 +159,19 @@ struct LiveMeetingView: View {
                               waiting: session.pendingPhotos.count + (session.meeting.files ?? []).filter { $0.seen != true }.count)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers) { session.tagSpeaker($0) }
+                // Voices told apart by the device take the place of tapping who's talking, once there are any (0.14).
+                if (session.meeting.voices ?? []).isEmpty {
+                    SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers) { session.tagSpeaker($0) }
+                } else if !wide {
+                    TalkingPanel(session: session, transcriber: transcriber)
+                }
                 undoBar
                 controlBar
             }
             .frame(maxWidth: 640)
             if wide {
                 VStack(spacing: 12) {
+                    if !(session.meeting.voices ?? []).isEmpty { TalkingPanel(session: session, transcriber: transcriber, wide: true) }
                     // Still open on the project stays in view beside the meeting (0.9.2).
                     if session.focusProject != nil {
                         ScrollView {
@@ -263,7 +266,6 @@ struct LiveMeetingView: View {
 
     // MARK: Top row
 
-    private var styleInMenu: Bool { typeSize.isAccessibilitySize || newLayout }
     private var stylePicker: some View {
         Picker("Brief style", selection: $modeRaw) {
             Text("Understand").tag(BriefMode.understand.rawValue)
@@ -295,10 +297,9 @@ struct LiveMeetingView: View {
                     .frame(minHeight: 44)
             }
             Spacer(minLength: 4)
-            // With large text, or in the new layout, it's in the menu: End must never be pushed off the screen (0.12).
-            if !styleInMenu { stylePicker.pickerStyle(.segmented).fixedSize() }
+            // The style is in the menu: End must never be pushed off the screen (0.12).
             Menu {
-                if styleInMenu { stylePicker }
+                stylePicker
                 if !wide {
                     Button { noteText = ""; showNote = true } label: { Label("Add a note", systemImage: "pencil") }
                 }
@@ -934,118 +935,6 @@ private struct WorkingLine: View {
         .accessibilityHidden(true)
     }
 }
-
-/// After a meeting ends: what happened and what's yours to do, with one decision, keep the actions.
-struct EndSummaryView: View {
-    @EnvironmentObject private var store: MeetingStore
-    let meetingID: UUID
-    let done: () -> Void
-    @State private var dropped: Set<UUID> = []
-    @ObservedObject private var summaries = SummaryState.shared
-
-    private var meeting: Meeting? { store.meeting(meetingID) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            if let m = meeting {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(header(m)).sectionLabel()
-                    Text(m.title).font(Theme.title()).foregroundStyle(Theme.ink)
-                }
-                if let summary = m.summary {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 16) {
-                            Text(summary).font(Theme.body).foregroundStyle(Theme.ink)
-                                .padding(16)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-                            let actions = m.actions ?? []
-                            if !actions.isEmpty {
-                                Text("Actions from this meeting").sectionLabel()
-                                ForEach(actions) { a in
-                                    Button {
-                                        if dropped.contains(a.id) { dropped.remove(a.id) } else { dropped.insert(a.id) }
-                                    } label: {
-                                        HStack(spacing: 12) {
-                                            Image(systemName: dropped.contains(a.id) ? "square" : "checkmark.square.fill")
-                                                .foregroundStyle(dropped.contains(a.id) ? Theme.inkSecondary : Theme.accentText)
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                Text(a.text).font(Theme.callout)
-                                                    .foregroundStyle(dropped.contains(a.id) ? Theme.inkSecondary : Theme.ink)
-                                                    .strikethrough(dropped.contains(a.id))
-                                                    .multilineTextAlignment(.leading)
-                                                // Who owes it, so other people's actions aren't read as yours (0.5).
-                                                let who = [a.mine == true ? "You" : a.owner, a.due.map { "due \($0)" }].compactMap { $0 }.joined(separator: " · ")
-                                                if !who.isEmpty {
-                                                    Text(who).font(Theme.caption)
-                                                        .foregroundStyle(a.mine == true ? Theme.accentText : Theme.inkSecondary)
-                                                }
-                                            }
-                                            Spacer(minLength: 0)
-                                        }
-                                        .padding(12)
-                                        .frame(minHeight: 44)
-                                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .accessibilityValue(dropped.contains(a.id) ? "Not kept" : "Kept")
-                                    .accessibilityHint("Tap to keep or drop this action.")
-                                }
-                                Text("Tap an action to drop it from your list.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                            }
-                        }
-                    }
-                } else if let why = summaries.failed[meetingID] {
-                    SummaryFailed(meetingID: meetingID, why: why)
-                    Spacer()
-                } else {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text(Keychain.readAPIKey() == nil ? "Add your Claude key in Settings to get a summary." : "Writing the summary and your actions…")
-                            .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    }
-                    Spacer()
-                }
-            }
-            Spacer(minLength: 0)
-            Button(action: keep) {
-                Text(buttonTitle)
-                    .font(Theme.lapButton)
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(maxWidth: .infinity, minHeight: 64)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
-                    .platinumRail(cornerRadius: Theme.Radius.card)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(20)
-        .frame(maxWidth: 640)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .screenBackground()
-    }
-
-    private var keptCount: Int { (meeting?.actions ?? []).filter { !dropped.contains($0.id) }.count }
-
-    private var buttonTitle: String {
-        guard meeting?.summary != nil, keptCount > 0 else { return "Done" }
-        // Everyone's actions are kept with the meeting; only the reader's are "mine" (0.6.1).
-        let mine = (meeting?.actions ?? []).filter { !dropped.contains($0.id) && $0.mine == true }.count
-        if mine == keptCount { return keptCount == 1 ? "Keep my action" : "Keep my \(keptCount) actions" }
-        return keptCount == 1 ? "Keep 1 action" : "Keep \(keptCount) actions"
-    }
-
-    private func keep() {
-        store.keepActions(meetingID, dropping: dropped)
-        done()
-    }
-
-    private func header(_ m: Meeting) -> String {
-        let mins = Int(((m.endedAt ?? Date()).timeIntervalSince(m.startedAt) / 60).rounded())
-        let briefs = m.laps.filter { $0.brief != nil }.count + m.rebriefs.filter { $0.text != nil }.count
-        return "\(mins) min · \(briefs == 1 ? "1 brief" : "\(briefs) briefs")"
-    }
-}
-
 
 /// The summary didn't come: what happened, that nothing is lost, and Try again (0.12).
 struct SummaryFailed: View {

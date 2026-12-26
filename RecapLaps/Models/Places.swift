@@ -1,12 +1,5 @@
 import Foundation
 
-/// The new layout (0.12, approved 2026-12-25): three places, Today, Work and Projects, with Record and Find or ask always in
-/// reach. A switch in Settings, Appearance puts the earlier screens back at once: both read and write the same information.
-enum NewLayout {
-    static let key = "newLayout"
-    static let byDefault = true
-}
-
 /// Whose work shows in Work: everyone's, the user's, nobody's, one person's, and one functional area's or all.
 struct WorkFilter: Equatable {
     enum Who: Hashable { case everyone, me, noOne, person(String) }
@@ -112,13 +105,15 @@ enum DoneLog {
     }
 }
 
-/// The morning and evening updates (0.12): what was done, what's being done, what that makes possible and what's in the way, by
-/// project or by person. Written on the device from what's stored. It never says nothing was done, only that nothing was heard.
+/// The morning, evening and weekly updates (0.12; by team from 0.15): what was done, what's being done, what's in the way and what that
+/// makes possible, by project, by team or by person. Written on the device from what's stored. It never says nothing was done, only that nothing was heard.
 enum DailyUpdate {
     enum Kind: String, CaseIterable, Identifiable {
         case morning = "Morning", evening = "Evening", weekly = "Weekly", leadership = "Leaders", oneLine = "One line"
         var id: String { rawValue }
         var isDaily: Bool { self == .morning || self == .evening }
+        /// Can be looked at by project, by team or by person.
+        var hasViews: Bool { isDaily || self == .weekly }
         var format: StatusReport.Format { self == .leadership ? .leadership : self == .oneLine ? .oneLine : .weekly }
     }
 
@@ -128,93 +123,166 @@ enum DailyUpdate {
         var due: Date?
         var done: Bool
         var projects: [String]
+        /// Everyone whose work it is, when that's more or other than `owner` says.
+        var people: [String] = []
+        /// Given to a whole team or group.
+        var group: String? = nil
+        /// The functional area's name.
+        var team: String? = nil
+        var who: [String] { !people.isEmpty ? people : group != nil || owner.isEmpty ? [] : [owner] }
+        func has(_ person: String) -> Bool { who.contains { OwnerNames.key($0) == OwnerNames.key(person) } }
+        func isTeam(_ id: String?) -> Bool { id == nil || team.map(Subject.key) == id }
+    }
+
+    enum View: String, CaseIterable, Identifiable {
+        case project = "Project", team = "Team", person = "Person"
+        var id: String { rawValue }
     }
 
     struct Part: Equatable, Identifiable {
         var name: String
         var rows: [Row]
+        /// A project's status, a team's people, or a person's team.
+        var under = ""
         var id: String { name }
         /// Lines nobody has confirmed yet, marked where they stand.
         var unconfirmed: Int { rows.filter { !$0.confirmed }.count }
     }
     struct Row: Equatable, Identifiable {
-        enum Head: String, CaseIterable { case done = "Done", now = "Now", next = "Makes possible", blocked = "In the way" }
+        enum Head: String, CaseIterable { case done = "Done", now = "Now", blocked = "In the way", next = "Makes possible", later = "Coming up", undated = "Open, no date" }
         var head: Head
         var text: String
         var confirmed = true
-        var id: String { head.rawValue + text }
+        /// Whose it is, which project and when.
+        var note = ""
+        var id: String { head.rawValue + text + note }
     }
 
     /// The start of the stretch it covers: since the last workday's start in the morning, today in the evening.
     static func start(_ kind: Kind, now: Date, calendar: Calendar = .current) -> Date {
         let today = calendar.startOfDay(for: now)
+        if kind == .weekly { return calendar.date(byAdding: .day, value: -7, to: today) ?? today }
         guard kind == .morning else { return today }
         var d = calendar.date(byAdding: .day, value: -1, to: today) ?? today
         while calendar.isDateInWeekend(d) { d = calendar.date(byAdding: .day, value: -1, to: d) ?? today }
         return d
     }
 
-    static func byProject(_ kind: Kind, pages: [ProjectStatus], actions: [Action], now: Date = Date(), calendar: Calendar = .current) -> [Part] {
+    /// `team`: only that team's work (the area's id).
+    static func byProject(_ kind: Kind, pages: [ProjectStatus], actions: [Action], team: String? = nil, now: Date = Date(), calendar: Calendar = .current) -> [Part] {
         let from = start(kind, now: now, calendar: calendar)
         return pages.map { page in
             var s = page
-            s.items.removeAll { $0.outOfPlan == true }
-            let own = actions.filter { a in a.projects.contains { page.matches($0) } }
-            var rows: [Row] = own.filter(\.done).map { Row(head: .done, text: line($0)) }
+            s.items.removeAll { $0.outOfPlan == true || (team != nil && $0.area.map(Subject.key) != team) }
+            let own = actions.filter { a in a.isTeam(team) && a.projects.contains { page.matches($0) } }
+            var rows = work(own, now: now, calendar: calendar) { names($0) }
+            var more: [Row] = []
             for i in s.items where i.updatedAt >= from {
-                if i.closed, i.kind != .decision { rows.append(Row(head: .done, text: i.kind == .risk ? "No longer a risk: \(i.text)" : i.text, confirmed: i.isFirm)) }
-                else if !i.closed, i.kind == .decision { rows.append(Row(head: .done, text: "Decided: \(i.text)", confirmed: i.isFirm)) }
+                if i.closed, i.kind != .decision { more.append(Row(head: .done, text: i.kind == .risk ? "No longer a risk: \(i.text)" : i.text, confirmed: i.isFirm)) }
+                else if !i.closed, i.kind == .decision { more.append(Row(head: .done, text: "Decided: \(i.text)", confirmed: i.isFirm)) }
             }
-            rows += current(own, now: now, calendar: calendar).map { Row(head: .now, text: line($0)) }
             if let m = MilestoneOrder.rows(s.open(.milestone), calendar: calendar).first(where: { ($0.due ?? .distantFuture) >= calendar.startOfDay(for: now) }) {
-                rows.append(Row(head: .next, text: m.item.text, confirmed: m.item.isFirm))
+                more.append(Row(head: .next, text: m.item.text, confirmed: m.item.isFirm))
             }
-            rows += late(own, now: now, calendar: calendar).map { Row(head: .blocked, text: line($0) + ", late") }
             let serious = s.open(.risk).filter { ($0.likelihood ?? 0) * ($0.impact ?? 0) >= ChangeLines.serious && RiskBoard.Column(stored: $0.roam) != .accepted }
-            rows += serious.prefix(2).map { Row(head: .blocked, text: $0.text + ($0.roamOwner.map { " (\($0))" } ?? " (nobody owns it)"), confirmed: $0.isFirm) }
-            return Part(name: page.name, rows: rows)
+            more += serious.prefix(2).map { Row(head: .blocked, text: $0.text, confirmed: $0.isFirm, note: $0.roamOwner ?? "nobody owns it") }
+            rows += more
+            return Part(name: page.name, rows: rows, under: page.level == .unknown ? "" : page.level.words)
         }
+        .filter { team == nil || !$0.rows.isEmpty }
     }
 
-    static func byPerson(_ kind: Kind, actions: [Action], me: String = "You", now: Date = Date(), calendar: Calendar = .current) -> [Part] {
+    /// Every team with work, in the user's order; work no team has comes last, so nothing disappears.
+    static func byTeam(_ actions: [Action], teams: [FunctionalArea], now: Date = Date(), calendar: Calendar = .current) -> [Part] {
+        var order = teams.map { (id: $0.id, name: $0.name) }
+        for a in actions { if let t = a.team, !order.contains(where: { $0.id == Subject.key(t) }) { order.append((Subject.key(t), t)) } }
+        var out = order.map { t -> Part in
+            let own = actions.filter { $0.team.map(Subject.key) == t.id }
+            var who: [String] = []
+            for n in own.flatMap(\.who) where !who.contains(where: { OwnerNames.key($0) == OwnerNames.key(n) }) { who.append(n) }
+            var under: String = who.prefix(5).map { first($0) }.joined(separator: ", ")
+            if who.count > 5 { under += " and \(who.count - 5) more" }
+            return Part(name: t.name, rows: work(own, now: now, calendar: calendar) { join([$0.projects.first, names($0)]) }, under: under)
+        }
+        let rest = actions.filter { $0.team == nil }
+        out.append(Part(name: noTeam, rows: work(rest, now: now, calendar: calendar) { join([$0.projects.first, names($0)]) }))
+        return out.filter { !$0.rows.isEmpty }
+    }
+
+    /// `home`: the teams someone is in, by name. With `team`, only that team's people, all their work; someone in no team shows with
+    /// the work they have in it. What was given to a whole team is its own entry.
+    static func byPerson(_ kind: Kind, actions: [Action], me: String = "You", team: String? = nil, home: (String) -> [String] = { _ in [] },
+                         now: Date = Date(), calendar: Calendar = .current) -> [Part] {
         var order: [String] = []
-        for a in actions where !order.contains(where: { KnowHow.plain($0) == KnowHow.plain(a.owner) }) { order.append(a.owner) }
-        return order.map { who in
-            let own = actions.filter { KnowHow.plain($0.owner) == KnowHow.plain(who) }
-            func t(_ a: Action) -> String { a.text + (a.projects.first.map { " (\($0))" } ?? "") }
-            return Part(name: who.isEmpty ? "Nobody yet" : who,
-                        rows: own.filter(\.done).map { Row(head: .done, text: t($0)) }
-                            + current(own, now: now, calendar: calendar).map { Row(head: .now, text: t($0)) }
-                            + late(own, now: now, calendar: calendar).map { Row(head: .blocked, text: t($0) + ", late") })
+        for n in actions.flatMap(\.who) where !order.contains(where: { OwnerNames.key($0) == OwnerNames.key(n) }) { order.append(n) }
+        var out: [Part] = order.compactMap { who in
+            let homes = home(who)
+            var own = actions.filter { $0.has(who) }
+            if let team, !homes.contains(where: { Subject.key($0) == team }) {
+                guard homes.isEmpty else { return nil }
+                own = own.filter { $0.isTeam(team) }
+            }
+            return Part(name: who, rows: work(own, now: now, calendar: calendar) { a in
+                let others = a.who.filter { OwnerNames.key($0) != OwnerNames.key(who) }.map(first)
+                let away = a.team.flatMap { t in homes.isEmpty || homes.contains { Subject.key($0) == Subject.key(t) } ? nil : "helping \(t)" }
+                return join([a.projects.first, others.isEmpty ? nil : "with " + NextStep.list(others), away])
+            }, under: homes.joined(separator: ", "))
         }
-        .filter { !$0.rows.isEmpty }
-        // Nobody's work last, then by name; the user's own first.
-        .sorted { a, b in
-            func rank(_ p: Part) -> Int { p.name == me ? 0 : p.name == "Nobody yet" ? 2 : 1 }
-            return rank(a) != rank(b) ? rank(a) < rank(b) : a.name < b.name
+        .sorted { a, b in (a.name == me) != (b.name == me) ? a.name == me : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
+        var groups: [String] = []
+        for a in actions where a.isTeam(team) { if let g = a.group, a.who.isEmpty, !groups.contains(where: { $0.caseInsensitiveCompare(g) == .orderedSame }) { groups.append(g) } }
+        for g in groups.sorted() {
+            out.append(Part(name: g, rows: work(actions.filter { $0.isTeam(team) && $0.who.isEmpty && $0.group?.caseInsensitiveCompare(g) == .orderedSame }, now: now, calendar: calendar) { $0.projects.first ?? "" }, under: "Given to the group"))
         }
+        out.append(Part(name: "Nobody yet", rows: work(actions.filter { $0.isTeam(team) && $0.who.isEmpty && $0.group == nil }, now: now, calendar: calendar) { $0.projects.first ?? "" }))
+        return out.filter { !$0.rows.isEmpty }
     }
 
-    private static func current(_ list: [Action], now: Date, calendar: Calendar) -> [Action] {
+    static let noTeam = "No team yet"
+    private static func first(_ n: String) -> String { n.contains("(") ? n : n.split(separator: " ").first.map(String.init) ?? n }
+    private static func names(_ a: Action) -> String { a.who.isEmpty ? a.group ?? "nobody has it" : NextStep.list(a.who) }
+    private static func join(_ s: [String?]) -> String { s.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") }
+
+    /// Some work, sorted by when. Now is only what's due in the next days; what has no date says so and isn't claimed to be under way.
+    private static func work(_ list: [Action], now: Date, calendar: Calendar, note: (Action) -> String) -> [Row] {
+        let day = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        func row(_ a: Action, _ head: Row.Head) -> Row {
+            var when: String?
+            if let d = a.due, !a.done {
+                if head == .blocked {
+                    let n = max(1, calendar.dateComponents([.day], from: calendar.startOfDay(for: d), to: calendar.startOfDay(for: now)).day ?? 1)
+                    when = n == 1 ? "1 day late" : "\(n) days late"
+                } else { when = d.formatted(day) }
+            }
+            return Row(head: head, text: a.text, note: join([note(a), when]))
+        }
+        func some(_ l: [Action], _ head: Row.Head, _ most: Int) -> [Row] {
+            l.prefix(most).map { row($0, head) } + (l.count > most ? [Row(head: head, text: "\(l.count - most) more")] : [])
+        }
         let open = list.filter { !$0.done }
-        let soon = open.filter { let b = ActionDue.bucket($0.due, now: now, calendar: calendar); return b != .overdue && b <= .thisWeek }
-        // Nothing dated soon: the first ones on the list, so it doesn't look like nobody is doing anything.
-        return Array((soon.isEmpty ? open.filter { ActionDue.bucket($0.due, now: now, calendar: calendar) != .overdue } : soon).prefix(soon.isEmpty ? 2 : 5))
+        func at(_ which: (ActionDue.Bucket) -> Bool) -> [Action] { open.filter { which(ActionDue.bucket($0.due, now: now, calendar: calendar)) } }
+        var out: [Row] = list.filter(\.done).map { row($0, .done) }
+        out += some(at { $0 != .overdue && $0 <= .thisWeek }, .now, 6)
+        out += some(at { $0 == .overdue }, .blocked, 5)
+        out += some(at { $0 == ActionDue.Bucket.later }, .later, 3)
+        out += some(at { $0 == ActionDue.Bucket.none }, .undated, 3)
+        return out
     }
-    private static func late(_ list: [Action], now: Date, calendar: Calendar) -> [Action] {
-        Array(list.filter { !$0.done && ActionDue.bucket($0.due, now: now, calendar: calendar) == .overdue }.prefix(4))
-    }
-    private static func line(_ a: Action) -> String { a.owner.isEmpty ? a.text : "\(a.owner): \(a.text)" }
 
-    static func text(_ kind: Kind, parts: [Part], now: Date = Date()) -> String {
-        var out = "\(kind.rawValue) update, \(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))\n"
+    static func text(_ kind: Kind, parts: [Part], filter: String? = nil, now: Date = Date()) -> String {
+        var out = "\(kind.rawValue) update\(filter.map { ", \($0)" } ?? ""), \(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))\n"
         for p in parts {
-            out += "\n\(p.name)\n"
+            out += "\n\(p.name)\(p.under.isEmpty ? "" : " (\(p.under))")\n"
             if p.rows.isEmpty { out += "- Nothing heard\n"; continue }
             for h in Row.Head.allCases {
                 let rows = p.rows.filter { $0.head == h }
                 guard !rows.isEmpty else { continue }
-                out += "\(h.rawValue):\n" + rows.map { "- \($0.text)\($0.confirmed ? "" : " (not confirmed)")" }.joined(separator: "\n") + "\n"
+                out += "\(h.rawValue):\n"
+                for r in rows {
+                    out += "- \(r.text)"
+                    if !r.note.isEmpty { out += " (\(r.note))" }
+                    out += r.confirmed ? "\n" : " (not confirmed)\n"
+                }
             }
         }
         return out
