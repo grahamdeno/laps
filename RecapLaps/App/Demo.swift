@@ -58,6 +58,7 @@ enum Demo {
             UserDefaults.standard.set(screen == "teamupdate" ? "Team" : "Person", forKey: "updateView")
             UserDefaults.standard.set(screen == "teamupdate" ? "" : Subject.key("Operations"), forKey: "updateTeam")
         }
+        if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
         if screen == "projects" || screen == "who" {
             var n = Meeting.new(startedAt: Date().addingTimeInterval(-3 * 86_400))
@@ -96,6 +97,29 @@ enum Demo {
             gaps: ["No CAB date for the cutover.", "Who owns the copy-test fix?"])
         return StatusBook.apply(second, to: s, meetingID: m2, meetingTitle: "Standup", date: Date().addingTimeInterval(-3600))
     }
+
+    /// Names the way a directory writes them, someone with two addresses, and a meeting to set up (0.16).
+    @MainActor
+    static func seedPeople(_ store: MeetingStore) {
+        store.changeKnowHow { k in
+            k.contacts = [Contact(name: "Lee, Marcus T CTR ORG HQ (USA)", email: "marcus.lee@example.com"), Contact(name: "Shah, Priya CTR ORG HQ (USA)", email: "priya.shah@example.com"),
+                          Contact(name: "Vega, Luis", email: "luis.vega@example.com"), Contact(name: "Luis Vega", email: "lvega@partner.example.com"),
+                          Contact(name: "Park, Kim (Contractor)", email: "kim.park@example.com"), Contact(name: "Ortiz, Sam J CTR ORG", email: "sam.ortiz@example.com")]
+        }
+        store.setPeople([Person(name: "Marcus Lee", role: "Security lead"), Person(name: "Luis Vega", role: "Infrastructure"), Person(name: "Owen Clark", role: "DevOps")])
+        guard var m = store.meeting(pastID), let a = scheduled(store) else { return }
+        m.attendees = ["Shah, Priya CTR ORG HQ (USA)", "Park, Kim (Contractor)", "Ortiz, Sam J CTR ORG", "Lee, Marcus T CTR ORG HQ (USA)"]
+        store.save(m)
+        var talk = Discussion(scope: .meeting(pastID))
+        talk.actionID = a.id
+        var turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: "Schedule a meeting for this")
+        turn.draft = MailDraft(kind: .meeting, to: ["Marcus Lee", "Luis Vega", "Luis", "Owen Clark", "Priya Shaw"], subject: "Rollback plan", length: "30 minutes",
+                               purpose: "Agree who does what if the cutover has to be undone.", agenda: ["Who decides", "The steps back", "How long it takes"])
+        talk.turns = [turn]
+        store.saveDiscussion(talk)
+    }
+
+    @MainActor static func scheduled(_ store: MeetingStore) -> ActionItem? { store.meeting(pastID)?.actions?.first { $0.text.hasPrefix("Set up a session") } }
 
     /// A made-up product with its work split by functional area, and a team that was listed as a project (0.13).
     @MainActor

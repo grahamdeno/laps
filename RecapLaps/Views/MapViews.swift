@@ -124,11 +124,13 @@ struct MapsView: View {
         }
     }
 
+    private static func when(_ d: Date) -> String { Calendar.current.isDateInToday(d) ? "today" : ShelfView.day(d) }
+
     static func line(_ m: WorkMap) -> String {
         let n = m.boxes.count, bare = m.kind == .process ? m.boxes.filter { ($0.area ?? "").isEmpty }.count : 0
         let what = m.kind == .organization ? "\(n) \(n == 1 ? "person" : "people")" : "\(n) \(n == 1 ? "step" : "steps")"
         let open = bare > 0 ? "\(bare) with nobody named" : m.toConfirm > 0 ? "\(m.toConfirm) to confirm" : nil
-        return [what, open, "changed \(ShelfView.day(m.updatedAt))"].compactMap { $0 }.joined(separator: ", ")
+        return [what, open, "changed " + when(m.updatedAt)].compactMap { $0 }.joined(separator: ", ")
     }
 
     private func start(_ t: String) { if let id = store.startMap(.process, title: t) { push(.map(id)) } }

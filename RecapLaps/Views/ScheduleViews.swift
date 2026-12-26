@@ -19,8 +19,11 @@ struct ScheduleView: View {
     /// Asked in an alert, not a field: on the desk, letters typed on the page are the Inbox's keys.
     @State private var askingEmail = false
     @State private var workEmail = ""
-    @State private var addressing: Choice?
-    @State private var typedAddress = ""
+    @State private var addressing: PersonEntry?
+    @State private var adding = false
+    @State private var allOthers = false
+    /// Names the user said aren't the same person, or not to ask about.
+    @AppStorage("namesSettled") private var settledRaw = ""
     @State private var outgoing: OutgoingMail?
     @State private var sentTurn: UUID?
 
@@ -28,7 +31,7 @@ struct ScheduleView: View {
         var name: String
         var why: String
         var on: Bool
-        var id: String { KnowHow.plain(name) }
+        var id: String { PersonName.key(name) }
     }
 
     private static let lengths = ["30 minutes", "45 minutes", "1 hour"]
@@ -80,15 +83,9 @@ struct ScheduleView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("Meeting details go here. It's kept on this \(Platform.deviceWord) only.") }
-        .alert("Address for \(addressing?.name ?? "")", isPresented: Binding(get: { addressing != nil }, set: { if !$0 { addressing = nil } })) {
-            TextField("name@work.com", text: $typedAddress).emailContent()
-            Button("Save") {
-                if let c = addressing, !store.setAddress(typedAddress, for: c.name) {
-                    notice = "That doesn't look like an email address, so nothing was saved."
-                }
-                addressing = nil
-            }
-            Button("Cancel", role: .cancel) { addressing = nil }
+        .sheet(item: $addressing) { AddressSheet(entry: $0).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $adding) {
+            AddPeopleSheet(invite: include, coming: Set(people.filter(\.on).map(\.id))).environmentObject(store).sheetStyle()
         }
     }
 
@@ -117,44 +114,115 @@ struct ScheduleView: View {
     }
 
     private var who: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text("WHO").sectionLabel()
-            if people.isEmpty { Text("Nobody was named. Add them in your calendar.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-            ForEach(people) { c in
-                HStack(alignment: .top, spacing: 8) {
-                    Button { if let i = people.firstIndex(where: { $0.id == c.id }) { people[i].on.toggle() } } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            Image(systemName: c.on ? "checkmark.square.fill" : "square").font(Theme.iconLarge).foregroundStyle(Theme.accentText)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(c.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                                Text(c.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                                if let e = store.knowHow.address(for: c.name) { Text(e).font(Theme.caption).foregroundStyle(Theme.ink) }
-                            }
-                            .multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+        let book = store.peopleBook()
+        let coming = people.filter(\.on), others = people.filter { !$0.on }
+        let checks = sameChecks(book)
+        return VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("COMING, \(coming.count)").sectionLabel()
+                if coming.isEmpty { Text("Nobody yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                rows(coming, book)
+                Button { adding = true } label: { Label("Find or add someone", systemImage: "plus") }.buttonStyle(SmallButtonStyle(primary: false)).padding(.top, 6)
+                if !addresses.isEmpty {
+                    Button("Copy \(addresses.count) \(addresses.count == 1 ? "address" : "addresses")") {
+                        Platform.pasteboardString = addresses.joined(separator: "; ")
+                        say("Copied. Paste into your invite.")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(c.on ? .isSelected : [])
-                    if store.knowHow.address(for: c.name) == nil {
-                        Button("Add address") { typedAddress = ""; addressing = c }
-                            .font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
-                    }
+                    .buttonStyle(SecondaryButtonStyle())
                 }
             }
-            if !addresses.isEmpty {
-                Button("Copy \(addresses.count) \(addresses.count == 1 ? "address" : "addresses")") {
-                    Platform.pasteboardString = addresses.joined(separator: "; ")
-                    say("Copied. Paste into your invite.")
+            .glassCard()
+            ForEach(checks) { c in same(c, book).glassCard() }
+            if !others.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("ALSO AT \((meeting?.title ?? "that meeting").uppercased())").sectionLabel()
+                    rows(allOthers ? others : Array(others.prefix(6)), book)
+                    if !allOthers, others.count > 6 {
+                        Button("Show \(others.count - 6) more") { allOthers = true }
+                            .buttonStyle(.plain).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    }
                 }
-                .buttonStyle(SecondaryButtonStyle())
+                .glassCard()
             }
-            Text("Addresses come from your own calendar invites. They're kept with your meetings and never go to the AI.")
+            Text("Addresses come from your own calendar invites or from you. They're kept with your meetings and never go to the AI.")
                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
         }
-        .glassCard()
+    }
+
+    private func rows(_ list: [Choice], _ book: PeopleBook) -> some View {
+        ForEach(list) { c in
+            let e = book.person(c.name) ?? PersonEntry(name: c.name, detail: "", emails: [], known: true)
+            HStack(spacing: 8) {
+                Button { if let i = people.firstIndex(where: { $0.id == c.id }) { people[i].on.toggle() } } label: {
+                    PersonRow(entry: e, why: c.on && !c.why.isEmpty ? c.why : nil, on: c.on)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(c.on ? "Takes them out" : "Adds them to the meeting")
+                if e.emails.count != 1 {
+                    Button(e.emails.isEmpty ? "Add" : "Pick") { addressing = e }
+                        .buttonStyle(.plain).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44)
+                        .accessibilityLabel(e.emails.isEmpty ? "Add an address for \(e.name)" : "Pick an address for \(e.name)")
+                }
+            }
+        }
+    }
+
+    /// Two entries that may be one person: a first name alone, or a name spelled the way it sounded.
+    private func sameChecks(_ book: PeopleBook) -> [OwnerNames.Check] {
+        let on = people.filter(\.on).map(\.name)
+        let bare = on.filter { (book.person($0)?.emails ?? []).isEmpty }.map { PersonName.key($0).split(separator: " ").map(String.init) }.filter { $0.count > 1 }
+        let sounds = book.entries.filter { e in
+            let w = e.id.split(separator: " ").map(String.init)
+            return !e.emails.isEmpty && w.count > 1 && bare.contains { $0 != w && OwnerNames.close($0[0], w[0]) && OwnerNames.close($0[$0.count - 1], w[w.count - 1]) }
+        }.map(\.name)
+        let known = people.map(\.name).filter { $0.contains(" ") } + sounds
+        return OwnerNames.checks([(people: on, team: nil)], known: known, teams: [], me: AppSettings.userName,
+                                 settled: Set(settledRaw.split(separator: "\n").map(String.init)))
+    }
+
+    @ViewBuilder private func same(_ c: OwnerNames.Check, _ book: PeopleBook) -> some View {
+        switch c.kind {
+        case .spelling(let a, let b):
+            // The one with an address is how they spell it themselves.
+            let right = (book.person(b)?.emails.isEmpty == false && book.person(a)?.emails.isEmpty != false) ? b : a
+            let wrong = right == a ? b : a
+            sameRow("Is \(wrong) the same person as \(right)?", [right], c) { _ in join(wrong, right) }
+        case .short(let n, let could):
+            sameRow(could.count == 1 ? "Is \(n) the same person as \(could[0])?" : "Who is \(n)?", could, c) { join(n, $0) }
+        case .team: EmptyView()
+        }
+    }
+
+    private func sameRow(_ title: String, _ could: [String], _ c: OwnerNames.Check, _ yes: @escaping (String) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+            FlowButtons {
+                ForEach(could, id: \.self) { n in
+                    Button(could.count == 1 ? "Yes, same person" : n) { yes(n) }.buttonStyle(SmallButtonStyle(primary: n == could.first))
+                }
+                Button(could.count == 1 ? "No" : "Someone else") { settledRaw = settledRaw.isEmpty ? c.id : settledRaw + "\n" + c.id }
+                    .buttonStyle(SmallButtonStyle(primary: false))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// One person from here on, everywhere in the app, with Undo.
+    private func join(_ from: String, _ to: String) {
+        store.sameName(from, to)
+        let old = PersonName.key(from), new = PersonName.key(to)
+        guard let i = people.firstIndex(where: { $0.id == old }) else { return }
+        let was = people.remove(at: i)
+        if let j = people.firstIndex(where: { $0.id == new }) { people[j].on = people[j].on || was.on }
+        else { people.insert(Choice(name: to, why: was.why, on: was.on), at: min(i, people.count)) }
+        say("Got it. \(from) is \(to).")
+    }
+
+    private func include(_ names: [String]) {
+        for n in names {
+            if let i = people.firstIndex(where: { $0.id == PersonName.key(n) }) { people[i].on = true }
+            else { people.append(Choice(name: PersonName.clean(n), why: "Added by you", on: true)) }
+        }
     }
 
     private var send: some View {
@@ -186,7 +254,7 @@ struct ScheduleView: View {
                 problem = "The AI didn't write the details this time. Try again."
                 return
             }
-            d.to = d.to.map { MeetingFocus.matchPerson($0, people: store.people)?.name ?? $0 }
+            d.to = d.to.map(fullName)
             take(d)
         } catch {
             problem = ClaudeClient.message(for: error)
@@ -198,25 +266,36 @@ struct ScheduleView: View {
     private func take(_ d: MailDraft) {
         draft = d
         if let l = d.length, Self.lengths.contains(l), sentTurn == nil, people.isEmpty { length = l }
-        let me = KnowHow.plain(AppSettings.userName)
+        let me = PersonName.key(AppSettings.userName), mail = AppSettings.workEmail.lowercased()
         let area = store.knowHow.area(for: item.text + " " + d.subject, tagged: item.area)
         let known = area.map { store.knowHow.whoToAsk($0, projects: meeting.map { item.projects(in: $0) } ?? []) } ?? []
         var out: [Choice] = []
-        func add(_ name: String?, _ why: String, on: Bool) {
-            guard let name, !name.isEmpty, !["you", "unknown", "none"].contains(name.lowercased()) else { return }
-            let c = Choice(name: name, why: why, on: on)
-            guard c.id != me, !c.id.isEmpty, !out.contains(where: { $0.id == c.id }) else { return }
+        func add(_ raw: String?, _ why: String, on: Bool) {
+            guard let raw, !raw.isEmpty, !["you", "unknown", "none"].contains(raw.lowercased()) else { return }
+            let c = Choice(name: fullName(raw), why: why, on: on)
+            // The user is going already, whatever name their invites use.
+            let isMe = c.id == me || (!mail.isEmpty && store.knowHow.addresses(for: c.name).contains { $0.lowercased() == mail })
+            guard !isMe, !c.id.isEmpty, !out.contains(where: { $0.id == c.id }) else { return }
             out.append(c)
         }
         for n in d.to { add(n, "Named for this", on: true) }
-        add(item.mine == true ? nil : item.owner, "Owns the action", on: true)
+        // "Dana and Ravi" is two people.
+        if item.mine != true { for n in OwnerNames.read(item.owner, knowHow: store.knowHow).people { add(n, "Owns the action", on: true) } }
         for p in known { add(p.name, p.why, on: true) }
-        for n in (meeting?.attendees ?? []).prefix(12) {
-            add(MeetingFocus.matchPerson(n, people: store.people)?.name ?? n, "Was invited to \(meeting?.title ?? "that meeting")", on: false)
-        }
+        for n in (meeting?.attendees ?? []).prefix(60) { add(n, "", on: false) }
+        // Anyone the user added stays.
+        for p in people where p.why == "Added by you" && !out.contains(where: { $0.id == p.id }) { out.append(p) }
         // Someone the user already ticked or cleared stays that way.
         for i in out.indices { if let was = people.first(where: { $0.id == out[i].id }) { out[i].on = was.on } }
         people = out
+    }
+
+    /// Clean, and in full when it's clear whose first name it is.
+    private func fullName(_ raw: String) -> String {
+        let n = PersonName.clean(raw), words = n.split(separator: " ")
+        // "Sam" or "Sam K." can be matched to the people list; a full name is only ever itself.
+        guard words.count == 1 || (words.count == 2 && words[1].filter(\.isLetter).count == 1) else { return n }
+        return MeetingFocus.matchPerson(n, people: store.people).map { PersonName.clean($0.name) } ?? n
     }
 
     // MARK: Mail

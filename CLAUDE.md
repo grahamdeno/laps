@@ -449,6 +449,15 @@ Merging anything else to `main` uploads and deploys nothing.
   of why a project is at risk, someone who can answer it is in a meeting still ahead today, or more than one project needs it. No reason, no place there. The rest is folded by project, then
   "Asked, waiting to hear" and "Came up in meetings"; nothing is left out. "Ask at 2:00" puts it first in that meeting's brief (`AskAt`, this device only, a day); a brief lists what
   someone coming can answer before other questions.
+- **Moving something on Today (0.15.1):** "Move it to" goes to the workday after today, or after the day it's already due (`TodayTalk.nextMove`), and the item is off Today until then
+  (`TodayLog.did(leaving:)`, this device), even when nothing else is due.
+- **People, once each (0.16, approved 2026-12-26):** `Models/PeopleBook.swift` (on the device) joins the people list, teams, who was at recent meetings and the user's invites into one entry
+  a person, with a clean name (`PersonName`: "Reyes, Dana M CTR ORG HQ (USA)" is Dana Reyes; a middle initial isn't someone else). Two addresses are never guessed between: the user picks
+  (`AddressSheet`), and that settles it. Schedule it shows who's coming, who else was there, and "Is James the same person as James Myers?" once. `AddPeopleSheet` finds, adds or reads a pasted To
+  line (`PastedPeople`); whoever is added is saved. Settings, People is the whole list. Invites with over 30 people give addresses only for people already known; one with no name gives it from
+  the address. Saved as before (people.json, `KnowHow.contacts`); addresses still never go to the AI, Drive or a log.
+- **Inbox words (0.16):** "Keep" is "Looks right" on an action and "Keep in Maybe" on an idea.
+- **Emails never say what wrote them (0.16).**
 - **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
   RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action

@@ -172,8 +172,14 @@ struct QuestionsHome: View {
             }
         }
         .screenBackground()
-        .navigationTitle(left.count == 1 ? "1 to go" : "\(left.count) to go")
+        .navigationTitle("\(toGo(left)) to go")
         .inlineTitle()
+    }
+
+    /// Going through the first few, one skipped counts as gone through.
+    private func toGo(_ left: [OpenQuestion]) -> Int {
+        guard let i = run.firstIndex(where: { $0 == chosen }) else { return left.count }
+        return run[i...].filter { id in left.contains { $0.id == id } }.count
     }
 
     /// By project, then what's been asked, then what came up in meetings and nobody asked.
@@ -316,7 +322,7 @@ struct QuestionPage: View {
                         }
                     }
                     FlowButtons {
-                        if let at = pick?.meeting { askAt(at) }
+                        if let at = pick?.meeting { askAt(at, pick?.who) }
                         Button("Email \(NextStep.names([first]))") { write(to: first, meeting) }.buttonStyle(SmallButtonStyle(primary: false))
                     }
                 }
@@ -351,10 +357,11 @@ struct QuestionPage: View {
     }
 
     /// Puts it first in that meeting's brief, or takes it back out. It stays a question until it's answered.
-    @ViewBuilder private func askAt(_ m: UpcomingMeeting) -> some View {
+    @ViewBuilder private func askAt(_ m: UpcomingMeeting, _ who: String?) -> some View {
         let id = MeetingBrief.id(m.title, m.start)
         let on = asking ?? AskAt.questions(id).contains(q.text)
-        Button(on ? "In your \(AskFirst.time(m.start)) brief" : "Ask at \(AskFirst.time(m.start))") {
+        let name = who.map { MeetingBrief.first($0) + " " } ?? ""
+        Button(on ? "In your \(AskFirst.time(m.start)) brief" : "Ask \(name)at \(AskFirst.time(m.start))") {
             AskAt.set(q.text, id, !on)
             asking = !on
             Platform.announce(on ? "Taken out of the brief" : "Added to the brief")

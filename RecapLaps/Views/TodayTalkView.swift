@@ -40,6 +40,7 @@ struct TodayTalkView: View {
     /// The place's own cards, under the conversation. Saying it your way opens on the card it's about (0.12).
     var extra: AnyView? = nil
     @State private var saying: String?
+    @State private var showHandled = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var log = TodayLog.shared
     @StateObject private var voice = VoiceTalk()
@@ -126,20 +127,6 @@ struct TodayTalkView: View {
                 .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        if !log.lines.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(log.lines) { line in
-                    HStack(spacing: 10) {
-                        Text(line.text).font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                        Spacer(minLength: 0)
-                        Button("Undo") { log.undo(line) }
-                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44)
-                            .accessibilityLabel("Undo: \(line.text)")
-                    }
-                    Divider().overlay(Theme.hairline)
-                }
-            }
-        }
         if let topic {
             VStack(alignment: .leading, spacing: 12) {
                 Text(leftWords(min(count, TodayTalk.round - log.inRound))).sectionLabel()
@@ -150,6 +137,7 @@ struct TodayTalkView: View {
             }
             .glassCard()
             .id(topic.id)
+            handled
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 Text(count == 0 ? "That is all that needs you right now." : "Those were the ones that matter most. \(count == 1 ? "1 more can wait." : "\(count) more can wait.")")
@@ -157,6 +145,36 @@ struct TodayTalkView: View {
                 if count > 0 { Button("Keep going") { log.keepGoing() }.buttonStyle(SmallButtonStyle(primary: true)) }
             }
             .glassCard()
+            handled
+        }
+    }
+
+    /// What was settled or put aside today: one line under the card, opened to undo any of it (0.16; it used to push the card off the screen).
+    @ViewBuilder private var handled: some View {
+        if !log.lines.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Button { withAnimation(.easeOut(duration: 0.2)) { showHandled.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text(log.words).font(Theme.caption)
+                        Image(systemName: showHandled ? "chevron.up" : "chevron.down").font(Theme.caption2.weight(.semibold)).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Theme.inkSecondary).frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showHandled ? "Open" : "Folded")
+                if showHandled {
+                    ForEach(log.lines) { line in
+                        HStack(spacing: 10) {
+                            Text(line.text).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            Spacer(minLength: 0)
+                            Button("Undo") { log.undo(line) }
+                                .font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44)
+                                .accessibilityLabel("Undo: \(line.text)")
+                        }
+                        Divider().overlay(Theme.hairline)
+                    }
+                }
+            }
         }
     }
 
@@ -195,13 +213,13 @@ struct TodayTalkView: View {
     @ViewBuilder private func options(_ t: TodayTalk.Topic, _ now: Date) -> some View {
         switch t.kind {
         case .mine(let mid, let aid):
-            if let item = store.meeting(mid)?.actions?.first(where: { $0.id == aid }) {
-                let next = TodayTalk.nextWorkday(after: now)
+            if let m = store.meeting(mid), let item = m.actions?.first(where: { $0.id == aid }) {
+                let next = TodayTalk.nextMove(due: ActionDue.date(from: item.due, meetingDate: m.startedAt), now: now)
                 reply("Yes, it's done", first: true) { done(t, mid, aid) }
                 if NextStep.needsMeeting(item.text) { reply("Schedule it") { scheduling = Target(item: item, meetingID: mid) } }
                 else { reply("Help me with it") { chatting = Target(item: item, meetingID: mid, start: "Help me get this done. If it needs an email, draft it.") } }
                 reply("Move it to \(next.name)") {
-                    log.did("Moved to \(next.name): \(t.subject)") {
+                    log.did("Moved to \(next.name): \(t.subject)", leaving: (t.id, next.until)) {
                         store.updateAction(meetingID: mid, actionID: aid, label: "Moved to \(next.name)") { $0.due = next.due }
                     }
                 }

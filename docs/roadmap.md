@@ -538,3 +538,12 @@ As a program manager with dozens of open questions, I see the few that matter no
 - At most five first, each with a reason from the records. The rest folded by project with counts; asked ones kept apart.
 - "Ask at" a meeting later today puts the question first in that meeting's brief.
 - Worked out on the device. No stored data changed.
+
+## 0.16: People, once each (approved 2026-12-26)
+
+As someone setting up a meeting, I pick people by a clean name with the right address, so I never fix a list by hand.
+
+- One entry a person, from the people list, teams, meetings and invites; missing or double addresses are shown and fixed in place.
+- Add someone by typing or by pasting a To line; they're saved for every meeting after.
+- "Keep" in the Inbox says what it does; emails don't say what wrote them; moving something on Today works.
+- No new stored data.

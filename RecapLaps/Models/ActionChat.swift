@@ -32,8 +32,8 @@ struct MailDraft: Codable, Equatable {
         guard kind == .meeting else { return body }
         let who = invite.isEmpty ? "" : "Invite (paste into the invite's To line):\n\(invite.joined(separator: "; "))\n\n"
         let day = meetingDate.formatted(.dateTime.month(.abbreviated).day())
-        // "The Jonas app": the name alone would read as a person.
-        return who + meetingDetails + "\nWritten with the Jonas app, for the action \u{201C}\(action)\u{201D} (\(meetingTitle), \(day))."
+        // Never says what wrote it (product owner, 2026-12-26).
+        return who + meetingDetails + "\nFor the action \u{201C}\(action)\u{201D} (\(meetingTitle), \(day))."
     }
 
     /// What the meeting is, without the line about where it came from.
