@@ -38,6 +38,9 @@ struct JiraItem: Codable, Identifiable, Equatable, Hashable {
     var proposed: Bool = false
     /// The target project of a proposed item (its key is "NEW-n").
     var projectKey: String? = nil
+    /// As Jira has it, and when it was made (0.23, for triage).
+    var priority: String? = nil
+    var created: Date? = nil
 
     var id: String { key }
     var project: String { projectKey ?? String(key.split(separator: "-").first ?? Substring(key)) }
@@ -96,6 +99,8 @@ extension JiraItem {
         points = try? c.decodeIfPresent(String.self, forKey: .points)
         proposed = (try? c.decodeIfPresent(Bool.self, forKey: .proposed)) ?? false
         projectKey = try? c.decodeIfPresent(String.self, forKey: .projectKey)
+        priority = try? c.decodeIfPresent(String.self, forKey: .priority)
+        created = try? c.decodeIfPresent(Date.self, forKey: .created)
     }
 }
 
@@ -242,6 +247,10 @@ struct JiraBook: Codable, Equatable {
             case (.update, "Component/s"): return Set(f.components) == Set(Self.componentList(c.to))
             case (.update, "Parent Link"), (.update, "Epic Link"): return f.parent == c.to
             case (.update, "Acceptance Criteria"): return JiraItem.lines(f.acceptance) == JiraItem.lines(c.to)
+            case (.update, "Priority"): return JiraPriority(jira: f.priority) == JiraPriority(jira: c.to)
+            case (.update, "Assignee"): return f.assignee.map { TeamName.short($0) == TeamName.short(c.to) } ?? false
+            case (.update, "Status"): return f.isDone
+            case (.update, "PI"): return (f.pi ?? "") != c.from
             case (.link, _): return f.links.contains { $0.key == c.to.split(separator: " ").last.map(String.init) }
             default: return false
             }
@@ -285,6 +294,10 @@ struct JiraBook: Codable, Equatable {
         case "Component/s": item.components = componentList(c.to)
         case "Acceptance Criteria": item.acceptance = c.to
         case "Parent Link", "Epic Link": item.parent = c.to.isEmpty ? nil : c.to
+        case "Priority": item.priority = c.to.isEmpty ? nil : c.to
+        case "Assignee": item.assignee = c.to.isEmpty ? nil : c.to
+        case "Status": item.status = c.to
+        case "PI": item.pi = c.to.isEmpty ? nil : c.to
         default: break
         }
     }
@@ -376,6 +389,9 @@ enum JiraImport {
             it.pi = nonEmpty(fields["PI"])
             it.commitment = nonEmpty(fields["PI Commitment"])
             it.targetEnd = date(fields["Target end"])
+            it.priority = nonEmpty(fields["Priority"])
+            // In a row of its own, or beside the title.
+            it.created = date(fields["Created"]) ?? date(firstMatch(clean(String(b.prefix(4000))), "Created: *([0-9]{1,2}/[A-Za-z]{3}/[0-9]{2,4})"))
             it.epicName = nonEmpty(fields["Epic Name"])
             if let e = raw["Epic Link"] { it.epicLinkRaw = firstMatch(e, "/browse/([A-Z][A-Z0-9]+-[0-9]+)") ?? nonEmpty(fields["Epic Link"]) }
             if let p = raw["Parent Link"] { it.parentLinkRaw = firstMatch(p, "/browse/([A-Z][A-Z0-9]+-[0-9]+)") ?? nonEmpty(fields["Parent Link"]) }
@@ -418,6 +434,8 @@ enum JiraImport {
             it.pi = one("pi", in: row)
             it.commitment = one("pi commitment", in: row)
             it.targetEnd = date(one("target end", in: row))
+            it.priority = one("priority", in: row)
+            it.created = date(one("created", in: row))
             it.epicName = one("epic name", in: row)
             it.epicLinkRaw = one("epic link", in: row)
             it.parentLinkRaw = one("parent link", in: row)
@@ -535,7 +553,7 @@ enum JiraImport {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = TimeZone(identifier: "UTC")
         for fmt in ["dd/MMM/yy h:mm a", "dd/MMM/yy", "d/MMM/yy", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "dd/MMM/yyyy",
-                    "M/d/yyyy H:mm", "M/d/yyyy", "MM/dd/yyyy"] {
+                    "M/d/yyyy H:mm", "M/d/yyyy", "MM/dd/yyyy", "dd/MMM/yyyy h:mm a", "yyyy-MM-dd HH:mm:ss", "M/d/yy H:mm", "M/d/yy"] {
             f.dateFormat = fmt
             if let d = f.date(from: s) { return d }
         }
