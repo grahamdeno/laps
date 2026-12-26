@@ -283,6 +283,7 @@ struct SlidesPage: View {
             Button("Present") { presenting = true }.buttonStyle(SmallButtonStyle(primary: false))
             Button(changing ? "Close" : "Change it") { withAnimation(.easeOut(duration: 0.2)) { changing.toggle() } }.buttonStyle(SmallButtonStyle(primary: false))
         }
+        ThumbBar(kind: "slides", target: deck.id.uuidString, text: deck.slides.map(\.title).joined(separator: "\n"), project: page.name)
         if changing {
             VoiceStatus(voice: voice)
             HStack(spacing: 8) {
@@ -482,6 +483,7 @@ struct OnePageMaker: View {
                     Platform.copyPicture(d)
                     problem = nil
                     copied = true
+                    store.used(Feature.make.rawValue)
                     Platform.announce("Picture copied")
                 }
                 .buttonStyle(SmallButtonStyle(primary: true))
@@ -558,6 +560,7 @@ struct StoryPage: View {
                 Button("Write it again") { make() }.buttonStyle(SmallButtonStyle(primary: false)).disabled(working)
             }
             Problem(words: voice.problem)
+            ThumbBar(kind: "story", target: s.id.uuidString, text: s.text, project: page.name)
         } else if !working {
             Text("The turns that brought it to today, in order: dates that moved, decisions, risks. Only what's on the page, nothing guessed.").font(Theme.callout).foregroundStyle(Theme.ink)
             Button("Write it") { make() }.buttonStyle(SmallButtonStyle(primary: true))
