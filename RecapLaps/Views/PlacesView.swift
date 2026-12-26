@@ -266,7 +266,19 @@ struct PlacesView: View {
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) { Button(action: settings) { Image(systemName: "gearshape") }.accessibilityLabel("Settings") }
+            #if os(iOS)
+            // Apple's own button came out black on the dark sidebar, so this is ours, in the same colour as Settings (0.15).
+            ToolbarItem(placement: .primaryAction) {
+                Button { withAnimation { columns = .detailOnly } } label: { Image(systemName: "sidebar.leading") }
+                    .accessibilityLabel("Hide sidebar")
+            }
+            #endif
         }
+        #if os(iOS)
+        .toolbar(removing: .sidebarToggle)
+        .toolbarBackground(Theme.surface, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        #endif
     }
 
     @ViewBuilder private var detail: some View {
