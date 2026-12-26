@@ -142,6 +142,8 @@ struct ProjectsPlace: View {
     var wide = false
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
+    @State private var adding = false
+    @State private var typed = ""
 
     private static func order(_ l: ProjectStatus.Level) -> Int {
         switch l { case .offTrack: return 0; case .atRisk: return 1; case .onTrack: return 2; case .unknown: return 3 }
@@ -153,22 +155,25 @@ struct ProjectsPlace: View {
             let x = Self.order(a.level), y = Self.order(b.level)
             return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
-        let bare = MeetingLibrary.shelves(store.activeMeetings, kind: .projects).filter { s in !store.projects.contains { $0.matches(s.name) } }
+        let heard = store.newProjectNames
+        let bare = MeetingLibrary.shelves(store.activeMeetings, kind: .projects).filter { s in s.name == MeetingLibrary.shared }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
                     deskTitle("Projects")
                     Spacer()
+                    Button { typed = ""; adding = true } label: { Label("New", systemImage: "plus") }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("New project")
                     Button("Write an update") { push(.update("")) }.buttonStyle(SmallButtonStyle(primary: false)).disabled(pages.isEmpty)
                 }
-                if pages.isEmpty, bare.isEmpty {
-                    Text("A project shows up here after your first meeting about it.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                NewProjectNames(most: 5)
+                if pages.isEmpty, heard.isEmpty {
+                    Text("Name a project, or record a meeting and Jonas asks about the names it hears.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 320 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
                     ForEach(pages) { p in Button { push(.project(p.name)) } label: { card(p) }.buttonStyle(.plain) }
                 }
                 if !bare.isEmpty {
-                    Text("FROM MEETINGS, NO STATUS YET").sectionLabel()
+                    Text("ACROSS PROJECTS").sectionLabel()
                     ForEach(bare) { s in
                         Button { push(s.name == MeetingLibrary.shared ? .shelf(s.kind.rawValue, s.name) : .project(s.name)) } label: {
                             PlaceRow(title: s.name, detail: s.meetingIDs.count == 1 ? "1 meeting" : "\(s.meetingIDs.count) meetings")
@@ -198,6 +203,11 @@ struct ProjectsPlace: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground()
+        .alert("New project", isPresented: $adding) {
+            TextField("Name", text: $typed)
+            Button("Add") { store.addProject(typed) }
+            Button("Cancel", role: .cancel) {}
+        }
     }
 
     private func card(_ p: ProjectStatus) -> some View {
@@ -219,6 +229,52 @@ struct ProjectsPlace: View {
         }
         .glassCard()
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Names heard in meetings that aren't one of the user's projects: only the user makes a project, and names it (0.13).
+struct NewProjectNames: View {
+    var most = 1
+    @EnvironmentObject private var store: MeetingStore
+    @State private var naming: String?
+    @State private var typed = ""
+
+    var body: some View {
+        let list = store.newProjectNames
+        ForEach(list.prefix(most), id: \.name) { h in
+            DeskCard(title: "IS THIS A PROJECT?") {
+                Text(h.name).font(Theme.heading()).foregroundStyle(Theme.ink)
+                Text(h.meetings == 1 ? "Heard in 1 meeting" : "Heard in \(h.meetings) meetings").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                FlowButtons {
+                    Button("Yes, name it") { typed = h.name; naming = h.name }.buttonStyle(SmallButtonStyle(primary: true))
+                    if !store.products.isEmpty {
+                        Menu {
+                            ForEach(store.products) { p in
+                                Button(p.name) { store.addName(h.name, to: p.name); Task { await StatusUpdater.catchUp(p.name, store: store) } }
+                            }
+                        } label: { Text("Part of…").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).padding(.horizontal, 8).frame(minHeight: 44) }
+                        .accessibilityLabel("\(h.name) is part of another project")
+                    }
+                    Button("No") { store.notAProject(h.name) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("No, \(h.name) isn't a project")
+                }
+            }
+        }
+        if list.count > most, most > 1 { Text("\(list.count - most) more after these.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+        Color.clear.frame(height: 0).accessibilityHidden(true)
+            .alert("Name the project", isPresented: Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })) {
+                TextField("Name", text: $typed)
+                Button("Add") { add(naming) }
+                Button("Cancel", role: .cancel) {}
+            }
+    }
+
+    private func add(_ heard: String?) {
+        guard let heard else { return }
+        let n = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        // A name they already use: it's that project.
+        if let p = store.project(named: n) { store.addName(heard, to: p.name) } else { store.addProject(n, heardAs: heard) }
+        Task { await StatusUpdater.catchUp(n, store: store) }
     }
 }
 
@@ -275,7 +331,11 @@ struct ProjectPlace: View {
         let meetings = store.projectMeetings(name)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                deskTitle(title, page.flatMap { $0.aliases.isEmpty ? nil : "Also called \($0.aliases.joined(separator: ", "))" })
+                HStack(alignment: .top) {
+                    deskTitle(title, page.flatMap { $0.aliases.isEmpty ? nil : "Also called \($0.aliases.joined(separator: ", "))" })
+                    Spacer(minLength: 8)
+                    if page != nil { menu }
+                }
                 if let p = page, !p.proposals.isEmpty {
                     Button { checking = true } label: {
                         PlaceRow(title: p.proposals.count == 1 ? "Check 1 change" : "Check \(p.proposals.count) changes", detail: "From your meetings. One tap confirms them together.", symbol: "checkmark.circle")
@@ -311,6 +371,25 @@ struct ProjectPlace: View {
         .sheet(isPresented: $showBoard) { RiskBoardView(name: title).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showSnapshot) { SnapshotView(name: title).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showReport) { StatusReportView(name: title).environmentObject(store).sheetStyle() }
+        .alert("Rename \(title)", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Rename") {
+                if store.canRename(title, to: newName) { store.renameProject(title, to: newName) }
+                else if newName.trimmingCharacters(in: .whitespacesAndNewlines) != title { nameTaken = true }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("That name can't be used", isPresented: $nameTaken) { Button("OK", role: .cancel) {} } message: {
+            Text("It's empty, or another project has it. To make two projects one, use Merge.")
+        }
+        .confirmationDialog("Merge \(title) into…", isPresented: $merging, titleVisibility: .visible) {
+            ForEach(store.projects.filter { $0.id != page?.id }.sorted { $0.name < $1.name }) { p in
+                Button(p.name) { store.mergeProject(title, into: p.name); push(.project(p.name)) }
+            }
+        } message: { Text("Everything on it joins the other project, and meetings that use this name land there too. You can undo it.") }
+        .confirmationDialog("Delete \(title)?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete project", role: .destructive) { store.deleteProject(title); dismiss() }
+        } message: { Text("Its meetings and actions stay. Its status, dates, risks and decisions go. You can undo it.") }
         .sheet(isPresented: $moving) { TeamMoveView(name: title) { push(.project($0)) }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $adding) { NewActionView(project: title).environmentObject(store).sheetStyle() }
         .sheet(item: $said) { HeardContextSheet(item: $0, project: title).environmentObject(store).sheetStyle() }
@@ -369,22 +448,34 @@ struct ProjectPlace: View {
         }
     }
 
+    /// What's done to the project itself, and ways to send it; what's in it stays on the page.
+    private var menu: some View {
+        Menu {
+            Section {
+                Button { showReport = true } label: { Label("Status report", systemImage: "doc.plaintext") }
+                Button { showSnapshot = true } label: { Label("On one screen", systemImage: "rectangle.grid.2x2") }
+            }
+            Section {
+                Button { newName = title; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                if store.projects.count > 1 {
+                    Button { moving = true } label: { Label("This is a team, not a project", systemImage: "arrow.triangle.branch") }
+                    Button { merging = true } label: { Label("Merge into another project", systemImage: "arrow.triangle.merge") }
+                }
+            }
+            Section { Button(role: .destructive) { deleting = true } label: { Label("Delete", systemImage: "trash") } }
+        } label: {
+            Image(systemName: "ellipsis.circle").font(Theme.iconLarge).foregroundStyle(Theme.accentText).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel("More for \(title)")
+    }
+
     private func more(_ meetings: [Meeting]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("MORE ABOUT \(title.uppercased())").sectionLabel()
             row("Ask about it", "Anything said, decided or written about it", "sparkles") { push(.newDiscussion("", DiscussionScope.project(title).raw)) }
-            row("On one screen", "To show or send", "rectangle.grid.2x2") { showSnapshot = true }
-            row("Status report", "Weekly, one line or for leaders", "doc.plaintext") { showReport = true }
             row("Everything on the page", "Dates and Jira links, all risks, closed items", "list.bullet.rectangle") { push(.status(title)) }
-            if let p = page, store.projects.count > 1 {
-                row("This is a team, not a project", "Move \(p.name)'s work to the projects it's for", "arrow.triangle.branch") { moving = true }
-            }
             if let j = store.jiraProject(forPage: title) { row("Jira plan", "Items, dates and advice", "list.bullet.indent") { push(.jiraProject(j)) } }
-            if page != nil {
-                row("Rename this project", "Meetings that use the old name still land here", "pencil") { newName = title; renaming = true }
-                if store.projects.count > 1 { row("Merge into another project", "When two are really one", "arrow.triangle.merge") { merging = true } }
-                row("Delete this project", "Its meetings stay", "trash") { deleting = true }
-            }
             if !meetings.isEmpty {
                 row(meetings.count == 1 ? "1 meeting" : "\(meetings.count) meetings", "Last: \(meetings[0].title), \(ShelfView.day(meetings[0].startedAt))", "waveform") {
                     push(.shelf(MeetingLibrary.Kind.projects.rawValue, title))
@@ -392,25 +483,6 @@ struct ProjectPlace: View {
             }
         }
         .disabled(page == nil && meetings.isEmpty)
-        .alert("Rename \(title)", isPresented: $renaming) {
-            TextField("Name", text: $newName)
-            Button("Rename") {
-                if store.canRename(title, to: newName) { store.renameProject(title, to: newName) }
-                else if newName.trimmingCharacters(in: .whitespacesAndNewlines) != title { nameTaken = true }
-            }
-            Button("Cancel", role: .cancel) {}
-        }
-        .alert("That name can't be used", isPresented: $nameTaken) { Button("OK", role: .cancel) {} } message: {
-            Text("It's empty, or another project has it. To make two projects one, use Merge.")
-        }
-        .confirmationDialog("Merge \(title) into…", isPresented: $merging, titleVisibility: .visible) {
-            ForEach(store.projects.filter { $0.id != page?.id }.sorted { $0.name < $1.name }) { p in
-                Button(p.name) { store.mergeProject(title, into: p.name); push(.project(p.name)) }
-            }
-        } message: { Text("Everything on it joins the other project, and meetings that use this name land there too. You can undo it.") }
-        .confirmationDialog("Delete \(title)?", isPresented: $deleting, titleVisibility: .visible) {
-            Button("Delete project", role: .destructive) { store.deleteProject(title); dismiss() }
-        } message: { Text("Its meetings and actions stay. Its status, dates, risks and decisions go. You can undo it.") }
     }
 
     private func row(_ t: String, _ d: String, _ s: String, _ go: @escaping () -> Void) -> some View {

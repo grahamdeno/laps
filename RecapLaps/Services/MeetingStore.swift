@@ -1552,6 +1552,53 @@ final class MeetingStore: ObservableObject {
         saveProject(target)
     }
 
+    /// A project the user named (0.13). `heardAs`: what meetings call it, kept so they land here.
+    func addProject(_ name: String, heardAs: String? = nil) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard projectsLoaded, !n.isEmpty, project(named: n) == nil else { return }
+        var p = ProjectStatus(name: n, updatedAt: Date())
+        if let h = heardAs, !p.matches(h) { p.aliases = [h] }
+        saveProject(p)
+        UndoCenter.shared.record("Added \(n)") { [weak self] in
+            // What meetings have added to it since goes too: it was only asked for by this tap.
+            guard let self, let now = self.project(named: n) else { return }
+            self.deleteProject(now.name, remember: false)
+        }
+    }
+
+    /// A name the AI heard is another project's (0.13).
+    func addName(_ heard: String, to name: String) {
+        guard let p = project(named: name), project(named: heard) == nil else { return }
+        var after = p
+        after.aliases.append(heard)
+        changeProject("\(heard) is part of \(p.name)", from: p, to: after)
+    }
+
+    /// A name the AI heard isn't a project (0.13; this device, as when a page is deleted).
+    func notAProject(_ heard: String) {
+        func set(_ on: Bool) {
+            var names = Set(UserDefaults.standard.stringArray(forKey: Self.notProjectsKey) ?? [])
+            if on { names.insert(MeetingLibrary.key(heard)) } else { names.remove(MeetingLibrary.key(heard)) }
+            UserDefaults.standard.set(Array(names), forKey: Self.notProjectsKey)
+            objectWillChange.send()
+            Self.publishAliases(projects)
+        }
+        set(true)
+        UndoCenter.shared.record("\(heard) isn't a project") { set(false) }
+    }
+
+    /// Names meetings use that aren't one of the user's projects or areas yet, most heard first.
+    var newProjectNames: [(name: String, meetings: Int)] {
+        var out: [String: (name: String, meetings: Int)] = [:]
+        for m in keptMeetings {
+            for n in MeetingLibrary.projects(of: m) where project(named: n) == nil && knowHow.area(named: n) == nil {
+                let k = MeetingLibrary.key(n)
+                out[k] = (out[k]?.name ?? n, (out[k]?.meetings ?? 0) + 1)
+            }
+        }
+        return out.values.sorted { $0.meetings != $1.meetings ? $0.meetings > $1.meetings : $0.name < $1.name }
+    }
+
     /// Whether a name can be given to a project: not empty, and not another project's.
     func canRename(_ name: String, to new: String) -> Bool {
         let n = new.trimmingCharacters(in: .whitespacesAndNewlines)

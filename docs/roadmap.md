@@ -498,4 +498,6 @@ Waits for a yes, because each saves something new: related actions, an action li
 - **Story: see a project by area.** As a program manager I want each project's work split by functional area so I can see who has what and what is late in each. On iPad and Mac each area is a track in time order; on iPhone it is a list, and an area opens as an ordered list.
 - **Story: see handoffs.** As a program manager I want to see which work waits on another area's so I can act before a date slips. Jira links and meetings suggest them; nothing counts until the user says yes.
 - **Story: put a team where it belongs.** As a user who listed a team as a project I want its work moved to the products it is for, marked as that team's, with one Undo.
+- **Story: name my own projects.** As a user I want to name projects myself, so the list matches how I run the work. When a meeting uses a new name, the app asks whether it is a project, part of one, or neither.
+- **Story: manage a project in one place.** As a user I want rename, merge, delete and report in one menu beside the project's name.
 - **Story: who is on what.** As a program manager I want areas against projects so I can see where nobody is assigned and who is stretched.

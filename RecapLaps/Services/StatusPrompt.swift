@@ -215,8 +215,10 @@ enum StatusUpdater {
         guard store.projectsReady, let meeting = store.meeting(meetingID), meeting.summary != nil,
               let client = ClaudeClient.current(deep: true) else { return }
         for name in MeetingLibrary.projects(of: meeting) {
-            let current = store.project(named: name)
-                ?? ProjectStatus(name: name, updatedAt: meeting.startedAt)
+            // The user names projects, not the AI (0.13): a name it heard waits for their yes (NewProjectNames). One they chose for
+            // this meeting is theirs.
+            let chosen = meeting.project.map { MeetingLibrary.key($0) == MeetingLibrary.key(name) } ?? false
+            guard let current = store.project(named: name) ?? (chosen ? ProjectStatus(name: name, updatedAt: meeting.startedAt) : nil) else { continue }
             let sent = StatusBook.refs(current)
             guard !current.meetingIDs.contains(meetingID),
                   let request = BriefPrompt.statusUpdate(project: current, meeting: meeting,
@@ -233,5 +235,13 @@ enum StatusUpdater {
             store.saveProject(StatusBook.apply(update, to: latest, meetingID: meetingID,
                                                meetingTitle: meeting.title, date: meeting.startedAt, sentRefs: sent))
         }
+    }
+
+    /// Reads the meetings about a project it hasn't read yet, oldest first: after the user names it, or says a name is part of it.
+    @MainActor
+    static func catchUp(_ name: String, store: MeetingStore) async {
+        guard let page = store.project(named: name) else { return }
+        let waiting = store.projectMeetings(page.name).filter { $0.summary != nil && !page.meetingIDs.contains($0.id) }.prefix(12)
+        for m in waiting.reversed() { await update(meetingID: m.id, store: store) }
     }
 }

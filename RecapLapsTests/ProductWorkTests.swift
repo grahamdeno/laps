@@ -229,6 +229,27 @@ final class ProductWorkTests: XCTestCase {
         XCTAssertEqual(store.project(named: "orion")?.aliases, [])
     }
 
+    @MainActor func testOnlyTheUserMakesAProject() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MeetingStore(directory: dir)
+        var m = Meeting.new(startedAt: day(12, 20))
+        m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Cutover plan", "Operations"])
+        store.save(m)
+        store.addArea("Operations")
+        XCTAssertEqual(store.newProjectNames.map(\.name), ["Cutover plan"], "an area isn't asked about")
+        XCTAssertTrue(store.projects.isEmpty)
+        store.addProject("Orion", heardAs: "Cutover plan")
+        XCTAssertTrue(store.newProjectNames.isEmpty)
+        XCTAssertEqual(store.projectMeetings("Orion").count, 1)
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(store.newProjectNames.count, 1)
+        store.notAProject("Cutover plan")
+        XCTAssertTrue(store.newProjectNames.isEmpty)
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(store.newProjectNames.count, 1)
+    }
+
     func testThreeAreasAtOnceIsStretched() {
         let s = Stretched.find([("Operations", day(12, 28)), ("DevOps", day(12, 30)), ("Infrastructure", day(1, 3, 2027)), ("operations", day(12, 29))], now: now, calendar: cal)
         XCTAssertEqual(s?.areas.count, 3)
