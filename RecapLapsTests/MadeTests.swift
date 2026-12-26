@@ -98,6 +98,8 @@ final class MadeTests: XCTestCase {
     func testOnePageLeavesOutEmptyParts() {
         let p = page([item(.risk, "One database admin"), item(.ask, "Approve the window")])
         XCTAssertEqual(OnePageCard.blocks(p, actions: [], for: .leaders, now: now).map(\.title), ["In the way", "We need"])
+        let dated = OnePageCard.blocks(page([item(.milestone, "Demo \(on(4))")]), actions: [], for: .leaders, now: now)
+        XCTAssertEqual(dated.first?.lines, ["\(on(4)): Demo"])
         XCTAssertEqual(OnePageCard.blocks(p, actions: [], for: .team, now: now).map(\.title), ["In the way"])
     }
 

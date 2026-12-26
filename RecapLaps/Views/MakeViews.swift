@@ -404,7 +404,8 @@ struct OnePageCard: View {
 
     static func blocks(_ p: ProjectStatus, actions: [(item: ActionItem, meeting: Meeting)], for r: Reader, now: Date = Date()) -> [Block] {
         let s = ProjectSnapshot.build(p, actions: actions, now: now)
-        func words(_ l: ProjectSnapshot.Line) -> String { l.text + (l.lead.map { ", " + $0 } ?? "") }
+        // The date is said once, not again at the end of the line's own words.
+        func words(_ l: ProjectSnapshot.Line) -> String { l.lead == "No date" ? l.text : (l.lead.map { $0 + ": " } ?? "") + ProjectLine.title(l.text) }
         let risks = Block(title: "In the way", lines: s.risks.map(\.text)), next = Block(title: "Next", lines: s.next.map(words))
         let known = p.open(.ask).filter { $0.outOfPlan != true }.prefix(3)
         let all: [Block]
@@ -590,6 +591,7 @@ struct StoryPage: View {
                 if from != nil { Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary).padding(.top, 6).accessibilityHidden(true) }
             }
             .contentShape(Rectangle())
+            .fixedSize(horizontal: false, vertical: true)   // its line is as tall as its words, not the page
         }
         .buttonStyle(.plain)
         .disabled(from == nil)
