@@ -1,0 +1,68 @@
+# Walks the real app in the iPhone and iPad simulators on sample data and keeps a picture of every step (walk branch only, never merged).
+name: Walk
+on:
+  push:
+    branches: [walk]
+permissions:
+  contents: write
+jobs:
+  walk:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: new-iphone, device: iPhone, tests: N }
+          - { part: new-ipad, device: iPad, tests: N }
+    runs-on: macos-15-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          brew install xcodegen
+          xcodegen generate
+      - name: Pick and boot a simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          python3 - "${{ matrix.device }}" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          names = [d["name"] for rt in json.load(open("devices.json"))["devices"].values() for d in rt]
+          kind = sys.argv[1]; best = "Pro" if kind == "iPhone" else "iPad Pro"
+          mine = [n for n in names if n.startswith(kind)]
+          print("name=" + next((n for n in mine if best in n), mine[0]))
+          PY
+          cat "$GITHUB_OUTPUT"
+          xcrun simctl boot "$(cut -d= -f2 "$GITHUB_OUTPUT")" || true
+          xcrun simctl bootstatus "$(cut -d= -f2 "$GITHUB_OUTPUT")" -b || true
+      - name: Walk
+        run: |
+          ONLY=$(grep -oE "func test${{ matrix.tests }}[0-9A-Za-z]+" RecapLapsUITests/WalkTests.swift | sed 's/func /-only-testing:RecapLapsUITests\/WalkTests\//' | tr '\n' ' ')
+          walk() {
+            rm -rf walk.xcresult
+            xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens \
+              -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" $ONLY \
+              -resultBundlePath walk.xcresult CODE_SIGNING_ALLOWED=NO > walk.log 2>&1
+          }
+          walk || true
+          grep -E "(WALK\||error:|Test Case|Executed|TEST )" walk.log | tail -150 || true
+          if ! grep -q "WALK|" walk.log; then walk || true; grep -E "(WALK\||error:|Test Case|TEST )" walk.log | tail -150 || true; fi
+      - name: Keep the pictures
+        if: always()
+        run: |
+          mkdir -p out && xcrun xcresulttool export attachments --path walk.xcresult --output-path raw || true
+          python3 - <<'PY'
+          import json, os, shutil
+          if os.path.exists("raw/manifest.json"):
+              for t in json.load(open("raw/manifest.json")):
+                  for a in t.get("attachments", []):
+                      if a["exportedFileName"].endswith(".png"):
+                          shutil.copy("raw/" + a["exportedFileName"], "out/" + a["suggestedHumanReadableName"].split("_0_")[0] + ".png")
+          PY
+          for f in out/*.png; do sips -Z 1400 "$f" >/dev/null; done || true
+          grep -E "(WALK\||error:|Test Case|TEST )" walk.log > out/walk.txt || true
+          cd out && git init -q && git config user.name walk && git config user.email walk@users.noreply.github.com && git add -A && git commit -qm "Walk ${{ matrix.part }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/walk-${{ matrix.part }}
