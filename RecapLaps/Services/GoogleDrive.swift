@@ -43,6 +43,11 @@ final class GoogleDrive: ObservableObject {
         get { UserDefaults.standard.bool(forKey: onKey) }
         set { UserDefaults.standard.set(newValue, forKey: onKey) }
     }
+    /// The PI plan, jobs, stories and maps too (0.23, product owner 2026-12-26: Drive is where other people and Claude can use them).
+    static var includeWork: Bool {
+        get { UserDefaults.standard.object(forKey: "driveIncludeWork") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "driveIncludeWork") }
+    }
     /// Full transcripts in the Docs too. On by default from 0.9.5; a choice the user already made is kept.
     static var includeTranscripts: Bool {
         get { UserDefaults.standard.object(forKey: transcriptKey) as? Bool ?? true }
@@ -301,6 +306,10 @@ final class GoogleDrive: ObservableObject {
         if !store.teamReadable { docs.removeAll { $0.id == LivingDocs.teamID } }
         var saved = d.dictionary(forKey: Self.livingKey) as? [String: String] ?? [:]
         var checked = d.dictionary(forKey: Self.livingCheckedKey) as? [String: Date] ?? [:]
+        // Files not read yet must not look like empty ones.
+        if Self.includeWork, store.workFilesReady {
+            docs += LivingDocs.more(plan: store.piPlan, runs: store.work.runs, stories: store.made.stories, maps: store.maps, before: Set(saved.keys))
+        }
         let plan = LivingDocs.plan(docs, saved: saved, checked: checked,
                                    missing: d.dictionary(forKey: Self.livingMissingKey) as? [String: Date] ?? [:])
         d.set(plan.missing, forKey: Self.livingMissingKey)

@@ -29,7 +29,7 @@ struct WorkPlace: View {
             .frame(maxWidth: wide ? 520 : .infinity)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 16).padding(.top, 6)
-            if partRaw == Part.actions.rawValue, !follow.items.isEmpty {
+            if partRaw == Part.actions.rawValue, store.isOn(.quiet), !follow.items.isEmpty {
                 Button { push(.quiet) } label: { PlaceRow(title: "Gone quiet", symbol: "moon.zzz", count: follow.items.count) }.buttonStyle(.plain)
                     .padding(.horizontal, 16).padding(.top, 10)
             }

@@ -69,6 +69,15 @@ struct HomeView: View {
                 }
                 return
             }
+            // One press to record (0.22), also when it was pressed before this screen was up.
+            RecordMeetingIntent.action = {
+                guard session == nil, !showSetup else { return }
+                showSettings = false
+                showJoin = false
+                store.used(Feature.record.rawValue)
+                if store.isOn(.record) { session = MeetingSession(store: store) }
+            }
+            if RecordMeetingIntent.waiting { RecordMeetingIntent.waiting = false; RecordMeetingIntent.action?() }
             // First run only: anyone with a key or meetings already set up the app before 0.2.1.
             if !setupDone {
                 if hasKey || !store.meetings.isEmpty { setupDone = true } else { showSetup = true }

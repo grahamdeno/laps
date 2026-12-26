@@ -1,0 +1,318 @@
+import Foundation
+
+// Jobs, what Jonas did without asking, and how each new feature is doing (0.22). One file, jobs.json, synced and merged like the others; never sent
+// to Google Drive.
+
+enum JobKind: String, Codable, CaseIterable, Hashable, Identifiable {
+    case own, premortem, agenda, themes, audiences, retro
+    var id: String { rawValue }
+    init(from d: Decoder) throws { self = JobKind(rawValue: (try? d.singleValueContainer().decode(String.self)) ?? "") ?? .own }
+    static let ready: [JobKind] = [.premortem, .agenda, .themes, .audiences, .retro]
+    var title: String {
+        switch self {
+        case .own: return "Your own job"
+        case .premortem: return "Pre-mortem"
+        case .agenda: return "Write an agenda"
+        case .themes: return "What keeps coming up"
+        case .audiences: return "One update, several audiences"
+        case .retro: return "Run a retrospective"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .own: return ""
+        case .premortem: return "It failed. Why?"
+        case .agenda: return "From the purpose, people and time"
+        case .themes: return "Themes across your meetings"
+        case .audiences: return "Same facts, different words"
+        case .retro: return "Ends in actions"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .own: return "sparkles"
+        case .premortem: return "exclamationmark.magnifyingglass"
+        case .agenda: return "list.number"
+        case .themes: return "arrow.triangle.2.circlepath"
+        case .audiences: return "person.3.sequence"
+        case .retro: return "arrow.uturn.backward.circle"
+        }
+    }
+    /// The switch for this one job.
+    var key: String { "job:" + rawValue }
+}
+
+struct JobPart: Codable, Equatable, Identifiable {
+    /// Something to do about it: never done until the user taps and adds it.
+    struct Next: Codable, Equatable { var label: String; var action: String; var owner: String? }
+    var id = UUID()
+    var group: String?
+    var title: String
+    var text: String = ""
+    var minutes: Int?
+    /// What this version leaves out, said plainly.
+    var leftOut: String?
+    /// The page's lines and the meetings it rests on.
+    var items: [UUID] = []
+    var meetings: [UUID] = []
+    var next: Next?
+    var added: Bool?
+}
+
+struct JobRun: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var kind: JobKind
+    var title: String
+    var project: String?
+    var lead: String?
+    var parts: [JobPart] = []
+    /// How many meetings it read, for "5 of 8".
+    var read: Int?
+    var madeAt = Date()
+    var changedAt = Date()
+
+    /// To paste anywhere.
+    var text: String {
+        var out = title + "\n"
+        if let lead, !lead.isEmpty { out += "\n" + lead + "\n" }
+        var group: String?
+        for p in parts {
+            if let g = p.group, g != group { out += "\n\(g)\n"; group = g }
+            let head = p.title.isEmpty ? p.text : p.title + (p.minutes.map { " (\($0) min)" } ?? "") + (p.text.isEmpty ? "" : ": " + p.text)
+            out += (kind == .audiences ? "" : "- ") + head + "\n"
+        }
+        return out
+    }
+}
+
+/// Something Jonas did without asking, with what it takes to undo it, even after the app was closed.
+struct Did: Codable, Equatable, Identifiable {
+    enum Rule: String, Codable, CaseIterable { case date, line, calendar, repeats
+        init(from d: Decoder) throws { self = Rule(rawValue: (try? d.singleValueContainer().decode(String.self)) ?? "") ?? .line }
+        var title: String {
+            switch self {
+            case .date: return "Confirm a date heard in 2 meetings"
+            case .line: return "Confirm a risk, decision or ask heard in 2 meetings"
+            case .calendar: return "Mark a meeting action done when it's on my calendar"
+            case .repeats: return "Drop an action that's word for word the same as a newer one"
+            }
+        }
+        var key: String { "alone:" + rawValue }
+        /// The calendar one was there before 0.22. Dropping repeats waits for the user.
+        var usually: Bool { self != .repeats }
+    }
+    var id = UUID()
+    var rule: Rule
+    var title: String
+    var detail: String
+    var at = Date()
+    var project: String?
+    var itemID: UUID?
+    var meetingID: UUID?
+    var actionID: UUID?
+    var proposals: [ProjectStatus.Proposal] = []
+    var previousText: String?
+    var undoneAt: Date?
+}
+
+/// Uses and AI calls of one feature, on one device on one day, so two devices never count over each other.
+struct UseDay: Codable, Equatable, Identifiable {
+    var key: String
+    var day: Date
+    var device: String
+    var n = 0
+    var calls = 0
+    var id: String { "\(key)|\(Int(day.timeIntervalSince1970))|\(device)" }
+}
+
+/// A switch, when a feature was first there, or an answer to "Keep it?".
+struct WorkMark: Codable, Equatable, Identifiable {
+    var key: String
+    var on: Bool
+    var at = Date()
+    var until: Date?
+    var id: String { key }
+}
+
+struct WorkBook: Codable, Equatable {
+    var runs: [JobRun] = []
+    var did: [Did] = []
+    var uses: [UseDay] = []
+    var marks: [WorkMark] = []
+    var updatedAt: Date = .distantPast
+    var isEmpty: Bool { runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty }
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        runs = ((try? c.decodeIfPresent([Lossy<JobRun>].self, forKey: .runs)) ?? []).compactMap(\.value)
+        did = ((try? c.decodeIfPresent([Lossy<Did>].self, forKey: .did)) ?? []).compactMap(\.value)
+        uses = ((try? c.decodeIfPresent([Lossy<UseDay>].self, forKey: .uses)) ?? []).compactMap(\.value)
+        marks = ((try? c.decodeIfPresent([Lossy<WorkMark>].self, forKey: .marks)) ?? []).compactMap(\.value)
+        updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
+    }
+
+    static func merge(mine: WorkBook, theirs: WorkBook, base: WorkBook?) -> WorkBook {
+        let p = mine.updatedAt >= theirs.updatedAt
+        var out = WorkBook()
+        out.runs = SyncMerge.list(mine.runs, theirs.runs, base?.runs, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
+        // Undone on either device is undone.
+        out.did = SyncMerge.list(mine.did, theirs.did, base?.did, preferMine: p, key: { $0.id }, both: { m, t, _ in m.undoneAt != nil ? m : t })
+        out.uses = SyncMerge.list(mine.uses, theirs.uses, nil, preferMine: p, key: { $0.id }, both: { m, t, _ in
+            var u = m
+            u.n = max(m.n, t.n)
+            u.calls = max(m.calls, t.calls)
+            return u
+        })
+        out.marks = SyncMerge.list(mine.marks, theirs.marks, base?.marks, preferMine: p, key: { $0.key }, both: { m, t, _ in
+            // First seen is the earlier one; a switch is the later one.
+            m.key.hasPrefix("since:") ? (m.at <= t.at ? m : t) : (m.at >= t.at ? m : t)
+        })
+        out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
+        return out.trimmed()
+    }
+
+    func trimmed() -> WorkBook {
+        var b = self
+        b.runs = Array(b.runs.sorted { $0.madeAt < $1.madeAt }.suffix(60))
+        b.did = Array(b.did.sorted { $0.at < $1.at }.suffix(200))
+        b.uses = Array(b.uses.sorted { $0.day < $1.day }.suffix(800))
+        return b
+    }
+
+    /// A meeting deleted for good isn't pointed at any more, and what was said in it goes.
+    mutating func forget(_ meeting: UUID) {
+        for i in runs.indices { for j in runs[i].parts.indices { runs[i].parts[j].meetings.removeAll { $0 == meeting } } }
+        did.removeAll { $0.meetingID == meeting || $0.proposals.contains { $0.meetingID == meeting } }
+    }
+
+    // MARK: Switches
+
+    func mark(_ key: String) -> WorkMark? { marks.first { $0.key == key } }
+    mutating func set(_ key: String, _ on: Bool, until: Date? = nil, now: Date = Date()) {
+        marks.removeAll { $0.key == key }
+        marks.append(WorkMark(key: key, on: on, at: now, until: until))
+    }
+    func isOn(_ key: String, usually: Bool = true) -> Bool { mark(key)?.on ?? usually }
+    var paused: Bool { isOn("pause", usually: false) }
+
+    // MARK: Uses
+
+    mutating func used(_ key: String, calls: Int = 0, count: Int = 1, device: String, now: Date = Date()) {
+        let day = Calendar.current.startOfDay(for: now)
+        var u = UseDay(key: key, day: day, device: device)
+        if let i = uses.firstIndex(where: { $0.id == u.id }) { u = uses.remove(at: i) }
+        u.n += count
+        u.calls += calls
+        uses.append(u)
+    }
+    /// A feature's uses with its parts' ("jobs" counts "job:premortem").
+    func total(_ keys: [String]) -> (n: Int, calls: Int) { uses.filter { keys.contains($0.key) }.reduce((0, 0)) { ($0.0 + $1.n, $0.1 + $1.calls) } }
+}
+
+/// Everything added after 0.18, each with its own switch.
+enum Feature: String, CaseIterable, Hashable, Identifiable {
+    case triage, piplan, jobs, record, alone, thread, make, followups, quiet, drums
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .triage: return "Jira triage"
+        case .piplan: return "PI plan"
+        case .jobs: return "Jobs"
+        case .record: return "One-press Record"
+        case .alone: return "Without asking"
+        case .thread: return "One conversation per project"
+        case .make: return "Slides, stories and practice"
+        case .followups: return "Follow-ups"
+        case .quiet: return "Gone quiet"
+        case .drums: return "Drums"
+        }
+    }
+    var about: String {
+        switch self {
+        case .triage: return "New and older Jira items, one at a time, each with a suggested priority. Your answers go on the change list; Jonas never changes Jira."
+        case .piplan: return "What the teams committed to, from a picture or words. Off, triage uses its simpler rules."
+        case .jobs: return "Hand Jonas a piece of work, your own or a ready-made one."
+        case .record: return "A Record button for the Action button and Control Center. It opens Jonas already recording."
+        case .alone: return "Small things Jonas may do by itself. It never sends or deletes anything, and never changes a project's status."
+        case .thread: return "Ask about it, on a project, picks up where you left off and says what changed since."
+        case .make: return "On a project's page: slides, one page to paste, how it got here, and practice for the hard questions."
+        case .followups: return "Emails written for you when something goes quiet. Set on each device."
+        case .quiet: return "What nobody has mentioned for a while, in Work and on Today."
+        case .drums: return "Sounds and taps when you finish something. Set on each device."
+        }
+    }
+    var usually: Bool { self != .alone && self != .followups }
+    /// What counts as using it.
+    var keys: [String] { self == .jobs ? JobKind.allCases.map(\.key) : [rawValue] }
+
+    static let trial = 14.0
+
+    /// The one to ask "Keep it?" about: on for two weeks, used, and not answered yet.
+    static func toAsk(_ b: WorkBook, isOn: (Feature) -> Bool, uses: (Feature) -> Int, now: Date = Date()) -> Feature? {
+        allCases.first { f in
+            guard isOn(f), uses(f) > 0, let since = b.mark("since:" + f.rawValue)?.at, now.timeIntervalSince(since) >= trial * 86_400 else { return false }
+            guard let answer = b.mark("keep:" + f.rawValue) else { return true }
+            return answer.until.map { $0 <= now } ?? false
+        }
+    }
+}
+
+/// What Jonas may do without asking, found on the device from the records. Nothing here sends, deletes or changes a status.
+enum Alone {
+    struct Found: Equatable { var did: Did; var pageID: String? }
+
+    static func find(_ pages: [ProjectStatus], meetings: [Meeting], isOn: (Did.Rule) -> Bool, already: [Did]) -> [Found] {
+        // Taken back once, it isn't done again to the same thing.
+        let no = Set(already.filter { $0.undoneAt != nil }.compactMap { $0.itemID ?? $0.actionID })
+        var out: [Found] = []
+        for p in pages {
+            for i in p.items where !i.confirmed && !i.closed && i.heardCount >= 2 && i.outOfPlan != true && !no.contains(i.id) {
+                let rule: Did.Rule = i.kind == .milestone ? .date : .line
+                guard isOn(rule) else { continue }
+                let waiting = p.proposals.filter { $0.itemID == i.id }
+                // One that would close it, or might replace an older decision, is the user's call.
+                guard !waiting.isEmpty, waiting.allSatisfy({ $0.action == .add || $0.action == .update }), i.mayReplace == nil else { continue }
+                var seen: [String] = []
+                for s in i.sources.suffix(i.heardCount) where !seen.contains(s.meetingTitle) { seen.append(s.meetingTitle) }
+                out.append(Found(did: Did(rule: rule, title: i.text, detail: "Heard in \(NextStep.list(seen))", project: p.name, itemID: i.id, proposals: waiting, previousText: i.previousText), pageID: p.id))
+            }
+        }
+        if isOn(.repeats) {
+            // The same words, the same person, still open in two meetings: the newer one stays.
+            var newest: [String: UUID] = [:]
+            for m in meetings.filter({ !$0.isDeleted }).sorted(by: { $0.startedAt > $1.startedAt }) {
+                for a in m.actions ?? [] where !a.done && !a.isDismissed {
+                    let key = KnowHow.plain(a.text) + "|" + KnowHow.plain(a.owner ?? "") + "|" + KnowHow.plain(a.project ?? "")
+                    if newest[key] == nil { newest[key] = a.id }
+                    else if !no.contains(a.id) { out.append(Found(did: Did(rule: .repeats, title: a.text, detail: "The same as a newer one. From \(m.title)", project: a.projects(in: m).first, meetingID: m.id, actionID: a.id), pageID: nil)) }
+                }
+            }
+        }
+        return out
+    }
+
+    static func confirm(_ d: Did, on p: ProjectStatus) -> ProjectStatus { d.proposals.reduce(p) { StatusBook.confirm($1.id, in: $0) } }
+
+    /// Back to waiting for the user, unless they changed the line since.
+    static func undo(_ d: Did, on p: ProjectStatus) -> ProjectStatus {
+        var s = p
+        guard let id = d.itemID, let i = s.items.firstIndex(where: { $0.id == id }), s.items[i].text == d.title else { return p }
+        s.items[i].confirmed = false
+        s.items[i].previousText = d.previousText
+        s.proposals += d.proposals.filter { q in !s.proposals.contains { $0.id == q.id } }
+        return s
+    }
+}
+
+/// What moved on a project since the user last asked about it (0.22), worked out on the device.
+enum SinceAsked {
+    static func lines(_ p: ProjectStatus, since: Date, most: Int = 4) -> [String] {
+        var out: [String] = []
+        if let at = p.levelChangedAt, at > since { out.append("It's \(p.level.words.lowercased()) now" + (p.previousLevel.map { ", was \($0.words.lowercased())" } ?? "") + ".") }
+        for i in p.items.filter({ $0.updatedAt > since && $0.outOfPlan != true }).sorted(by: { $0.updatedAt > $1.updatedAt }) {
+            out.append(i.closed ? "Done or closed: \(i.text)" : i.text)
+        }
+        return out.count > most ? Array(out.prefix(most)) + ["And \(out.count - most) more on its page."] : out
+    }
+}

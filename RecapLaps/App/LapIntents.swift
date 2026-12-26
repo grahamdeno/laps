@@ -35,6 +35,10 @@ struct RebriefIntent: AppIntent {
 
 struct RecapLapsShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: RecordMeetingIntent(),
+                    phrases: ["Record a meeting in \(.applicationName)", "Record with \(.applicationName)"],
+                    shortTitle: "Record",
+                    systemImageName: "record.circle")
         AppShortcut(intent: LapIntent(),
                     phrases: ["Lap in \(.applicationName)", "Take a lap in \(.applicationName)"],
                     shortTitle: "Lap",

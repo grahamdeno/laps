@@ -9,6 +9,10 @@ struct DiscussionView: View {
     @State private var answeredHere = false
     /// Opened beside the risks, to change them by talking (0.17).
     private let risks: Bool
+    /// A project's one conversation (0.22): it says what changed since, and keeps older turns folded.
+    private var thread: String? = nil
+    @State private var since: [String] = []
+    @State private var showOlder = false
     @State private var discussion: Discussion
     @State private var draft = ""
     @State private var working = false
@@ -34,6 +38,15 @@ struct DiscussionView: View {
         _startQuestion = State(initialValue: nil)
     }
 
+    /// The project's conversation, picked up where it was left.
+    init(thread project: String, existing: Discussion?) {
+        risks = false
+        thread = project
+        _discussion = State(initialValue: existing ?? Discussion(scope: .project(project)))
+        _startQuestion = State(initialValue: nil)
+    }
+
+    private var older: Int { thread == nil || showOlder ? 0 : max(0, discussion.turns.count - 8) }
     private var scope: DiscussionScope { discussion.scopeValue }
     private var inScope: [Meeting] { scope.meetings(store.keptMeetings) }
     private var projectNames: [String] { store.projects.map(\.name).sorted() }
@@ -50,9 +63,7 @@ struct DiscussionView: View {
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
                     }
-                    ForEach(discussion.turns) { turn in
-                        turnView(turn).id(turn.id)
-                    }
+                    turnList
                     Text("Your questions, the earlier turns of this discussion, and the meetings' summaries, briefs and matching transcripts go to the AI to answer.")
                         .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         .padding(.top, 4)
@@ -85,12 +96,13 @@ struct DiscussionView: View {
             else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
         }
         .screenBackground()
-        .navigationTitle(discussion.turns.isEmpty ? "Ask" : "Discussion")
+        .navigationTitle(thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .primaryAction) { scopeMenu }
         }
         .onAppear {
+            if let thread, since.isEmpty, let last = discussion.turns.last, let p = store.project(named: thread) { since = SinceAsked.lines(p, since: last.askedAt) }
             if let q = startQuestion {
                 startQuestion = nil
                 if q.hasSuffix(": ") || q.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -106,6 +118,22 @@ struct DiscussionView: View {
     }
 
     // MARK: Pieces
+
+    @ViewBuilder private var turnList: some View {
+        if older > 0 {
+            Button("Show \(older) earlier") { showOlder = true }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+        }
+        ForEach(Array(discussion.turns.enumerated()).dropFirst(older), id: \.element.id) { n, turn in
+            if thread != nil, n == 0 || !Calendar.current.isDate(discussion.turns[n - 1].askedAt, inSameDayAs: turn.askedAt) {
+                Text(turn.askedAt.formatted(.dateTime.month(.abbreviated).day())).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
+            }
+            turnView(turn).id(turn.id)
+        }
+        if !since.isEmpty {
+            DeskCard(title: "SINCE YOU LAST ASKED") { ForEach(since, id: \.self) { Text($0).font(Theme.callout).foregroundStyle(Theme.ink) } }
+        }
+    }
+
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -331,6 +359,8 @@ struct DiscussionView: View {
         let turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: q, scopeWords: scope.words(store.keptMeetings))
         discussion.turns.append(turn)
         discussion.updatedAt = Date()
+        since = []
+        if thread != nil { store.used(Feature.thread.rawValue) }
         store.saveDiscussion(discussion)
         // What was confirmed or undone since goes with the question.
         if let d = store.discussions.first(where: { $0.id == discussion.id }) { discussion = d }
@@ -393,6 +423,28 @@ struct DiscussionView: View {
             working = false
             askQueued()
         }
+    }
+}
+
+/// A project's one conversation: the newest one about it, or a new one.
+struct ThreadPage: View {
+    let project: String
+    @EnvironmentObject private var store: MeetingStore
+    @State private var found: Discussion?
+    @State private var looked = false
+
+    var body: some View {
+        Group {
+            if looked { DiscussionView(thread: project, existing: found) } else { Color.clear.screenBackground() }
+        }
+        // Looked up once: a newer one elsewhere must not swap the conversation while it's open.
+        .onAppear { if !looked { found = newest; looked = true } }
+    }
+    private var newest: Discussion? {
+        store.askDiscussions.filter { d in
+            guard case .project(let p) = d.scopeValue else { return false }
+            return MeetingLibrary.key(p) == MeetingLibrary.key(project) || store.project(named: project)?.matches(p) == true
+        }.max { $0.updatedAt < $1.updatedAt }
     }
 }
 

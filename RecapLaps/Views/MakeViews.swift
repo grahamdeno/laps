@@ -283,6 +283,7 @@ struct SlidesPage: View {
             Button("Present") { presenting = true }.buttonStyle(SmallButtonStyle(primary: false))
             Button(changing ? "Close" : "Change it") { withAnimation(.easeOut(duration: 0.2)) { changing.toggle() } }.buttonStyle(SmallButtonStyle(primary: false))
         }
+        ThumbBar(kind: "slides", target: deck.id.uuidString, text: deck.slides.map(\.title).joined(separator: "\n"), project: page.name)
         if changing {
             VoiceStatus(voice: voice)
             HStack(spacing: 8) {
@@ -403,7 +404,8 @@ struct OnePageCard: View {
 
     static func blocks(_ p: ProjectStatus, actions: [(item: ActionItem, meeting: Meeting)], for r: Reader, now: Date = Date()) -> [Block] {
         let s = ProjectSnapshot.build(p, actions: actions, now: now)
-        func words(_ l: ProjectSnapshot.Line) -> String { l.text + (l.lead.map { ", " + $0 } ?? "") }
+        // The date is said once, not again at the end of the line's own words.
+        func words(_ l: ProjectSnapshot.Line) -> String { l.lead == "No date" ? l.text : (l.lead.map { $0 + ": " } ?? "") + ProjectLine.title(l.text) }
         let risks = Block(title: "In the way", lines: s.risks.map(\.text)), next = Block(title: "Next", lines: s.next.map(words))
         let known = p.open(.ask).filter { $0.outOfPlan != true }.prefix(3)
         let all: [Block]
@@ -482,6 +484,7 @@ struct OnePageMaker: View {
                     Platform.copyPicture(d)
                     problem = nil
                     copied = true
+                    store.used(Feature.make.rawValue)
                     Platform.announce("Picture copied")
                 }
                 .buttonStyle(SmallButtonStyle(primary: true))
@@ -558,6 +561,7 @@ struct StoryPage: View {
                 Button("Write it again") { make() }.buttonStyle(SmallButtonStyle(primary: false)).disabled(working)
             }
             Problem(words: voice.problem)
+            ThumbBar(kind: "story", target: s.id.uuidString, text: s.text, project: page.name)
         } else if !working {
             Text("The turns that brought it to today, in order: dates that moved, decisions, risks. Only what's on the page, nothing guessed.").font(Theme.callout).foregroundStyle(Theme.ink)
             Button("Write it") { make() }.buttonStyle(SmallButtonStyle(primary: true))
@@ -587,6 +591,7 @@ struct StoryPage: View {
                 if from != nil { Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary).padding(.top, 6).accessibilityHidden(true) }
             }
             .contentShape(Rectangle())
+            .fixedSize(horizontal: false, vertical: true)   // its line is as tall as its words, not the page
         }
         .buttonStyle(.plain)
         .disabled(from == nil)

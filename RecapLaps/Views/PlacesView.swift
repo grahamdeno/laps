@@ -338,6 +338,14 @@ struct PlacesView: View {
         case "learned": open(.learned)
         case "drums", "followset": settings()
         case "quiet": open(.quiet)
+        case "triage", "triagenoplan": open(.triage, in: .projects)
+        case "piplan": open(.piPlan, in: .projects)
+        case "jobs": open(.jobs)
+        case "jobstart": open(.jobStart(.premortem, "ORION"))
+        case "job-premortem", "job-agenda", "job-themes", "job-audiences", "job-retro":
+            if let r = store.work.runs.first(where: { "job-" + $0.kind.rawValue == Demo.screen }) { open(.job(r.id)) }
+        case "thread": open(.thread("ORION"), in: .projects)
+        case "features": settings()
         case "slides": open(.make(.slides, "ORION"), in: .projects)
         case "onepage": open(.make(.page, "ORION"), in: .projects)
         case "story": open(.make(.story, "ORION"), in: .projects)
@@ -386,6 +394,12 @@ private struct PlaceRoutes: ViewModifier {
         case .learned: LearnedView(wide: !phone)
         case .quiet: QuietPage(wide: !phone, push: push)
         case .make(let k, let p): MakePage(kind: k, project: p, wide: !phone)
+        case .jobs: JobsPage(wide: !phone, push: push)
+        case .jobStart(let k, let p): JobStart(kind: k, project: p, push: push)
+        case .job(let id): JobPage(id: id, wide: !phone, push: push)
+        case .thread(let p): ThreadPage(project: p)
+        case .triage: TriagePage(wide: !phone, push: push)
+        case .piPlan: PlanPage(wide: !phone, push: push)
         case .discussions:
             if phone { DiscussionListView { d in push(d.map { DeskRoute.discussion($0.id) } ?? DeskRoute.newDiscussion("", "all")) } } else { DeskDiscussionsView() }
         case .inbox:
@@ -448,7 +462,13 @@ private struct TodayMore: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Goes through them one project at a time")
             }
-            if !follow.items.isEmpty {
+            KeepQuestion()
+            if store.isOn(.triage), !store.jira.isEmpty { TriageRow(push: push) }
+            if store.isOn(.jobs) {
+                let ready = store.work.runs.max { $0.madeAt < $1.madeAt }
+                Button { push(.jobs) } label: { PlaceRow(title: "Give Jonas a job", detail: ready.map { "Last: \($0.title)" } ?? "A pre-mortem, an agenda, or anything you need done", symbol: "sparkles") }.buttonStyle(.plain)
+            }
+            if store.isOn(.quiet), !follow.items.isEmpty {
                 Button { push(.quiet) } label: { PlaceRow(title: "Gone quiet", detail: "What nobody has mentioned for a while", symbol: "moon.zzz", count: follow.items.count) }.buttonStyle(.plain)
             }
             if rest > 0 {
