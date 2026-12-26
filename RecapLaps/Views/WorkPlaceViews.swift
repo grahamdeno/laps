@@ -49,6 +49,8 @@ struct RisksPlace: View {
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var only: String?
+    /// iPad and Mac: the conversation beside the risks (0.17).
+    @State private var talking = Demo.isOn && Demo.screen == "risktalk"
     @State private var said: Said?
 
     struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
@@ -65,37 +67,62 @@ struct RisksPlace: View {
     }
 
     var body: some View {
+        HStack(spacing: 0) {
+            if wide && talking {
+                board(stacked: true).frame(width: 380)
+                Rectangle().fill(Theme.hairline).frame(width: 0.5)
+                DiscussionView(scope: scope, risks: true).id(scope.raw)
+            } else {
+                board(stacked: !wide)
+            }
+        }
+        .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
+    }
+
+    private var scope: DiscussionScope { only.map { .project($0) } ?? .all }
+
+    private func board(stacked: Bool) -> some View {
         let sets = Self.columns.map { (col: $0.0, words: $0.1, cards: cards($0.0)) }
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if store.projects.contains(where: { !$0.open(.risk).isEmpty }) {
-                    Menu {
-                        Button("Every project") { only = nil }
-                        Divider()
-                        ForEach(store.projects.filter { !$0.open(.risk).isEmpty }.map(\.name).sorted(), id: \.self) { n in Button(n) { only = n } }
-                    } label: {
-                        HStack(spacing: 4) { Text(only ?? "Every project"); Image(systemName: "chevron.down").font(Theme.caption2).accessibilityHidden(true) }
-                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
-                            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+                    FlowButtons {
+                        projectMenu
+                        Button {
+                            if wide { withAnimation(.easeOut(duration: 0.2)) { talking.toggle() } } else { push(.newDiscussion("", scope.raw)) }
+                        } label: { Label(wide && talking ? "Close the conversation" : "Change by talking", systemImage: "bubble.left.and.text.bubble.right") }
+                            .buttonStyle(SmallButtonStyle(primary: false))
+                            .accessibilityHint("Merge, assign or change risks by saying so")
                     }
-                    .accessibilityLabel("Project: \(only ?? "every project")")
                 } else {
                     Text("No open risks. New ones show up here after your next meeting.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
-                if wide {
+                if stacked {
+                    ForEach(sets.filter { !$0.cards.isEmpty }, id: \.words) { s in column(s.col, s.words, s.cards) }
+                } else {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(alignment: .top, spacing: 12) {
                             ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards).frame(width: 235) }
                         }
                     }
-                } else {
-                    ForEach(sets.filter { !$0.cards.isEmpty }, id: \.words) { s in column(s.col, s.words, s.cards) }
                 }
             }
             .padding(wide ? 24 : 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
+    }
+
+    private var projectMenu: some View {
+        Menu {
+            Button("Every project") { only = nil }
+            Divider()
+            ForEach(store.projects.filter { !$0.open(.risk).isEmpty }.map(\.name).sorted(), id: \.self) { n in Button(n) { only = n } }
+        } label: {
+            HStack(spacing: 4) { Text(only ?? "Every project"); Image(systemName: "chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+        }
+        .accessibilityLabel("Project: \(only ?? "every project")")
     }
 
     private func column(_ col: RiskBoard.Column, _ words: String, _ list: [Card]) -> some View {

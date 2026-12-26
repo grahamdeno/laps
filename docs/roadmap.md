@@ -547,3 +547,11 @@ As someone setting up a meeting, I pick people by a clean name with the right ad
 - Add someone by typing or by pasting a To line; they're saved for every meeting after.
 - "Keep" in the Inbox says what it does; emails don't say what wrote them; moving something on Today works.
 - No new stored data.
+
+## 0.17: Changes by talking (approved 2026-12-26)
+
+As a program manager, I say what should change and confirm it, so my records stay right without hunting for the right screen.
+
+- Edit, assign, score, move, close and merge risks; the same for other lines, questions, actions, projects, people, teams, terms, notes and meeting names.
+- Several changes come as one list with ticks. Every change has a receipt and Undo.
+- Never from a conversation: deleting for good, sending mail, changing Jira, addresses, keys, voices.

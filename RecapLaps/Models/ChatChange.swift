@@ -11,6 +11,13 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case answer, status, position, close
         case addAction = "add_action"
         case addQuestion = "add_question"
+        // Anything on a project's page, and what the user keeps about people, words and meetings (0.17).
+        case lineWording = "line_wording", riskOwner = "risk_owner", riskBoard = "risk_board", riskScore = "risk_score", riskMove = "risk_move"
+        case mergeLines = "merge_lines", mergeActions = "merge_actions", mergeQuestions = "merge_questions"
+        case questionWording = "question_wording", questionNotNeeded = "question_not_needed"
+        case renameProject = "rename_project", mergeProjects = "merge_projects"
+        case person, team, term, note
+        case personName = "person_name", meetingName = "meeting_name", meetingProject = "meeting_project"
     }
 
     var id = UUID()
@@ -32,6 +39,11 @@ struct ChatChange: Codable, Identifiable, Equatable {
     var at: Date? = nil
     /// Why it couldn't be done.
     var note: String? = nil
+    /// A merge (0.17): the other items that went into it, by id and in their own words, and who has it and where it sits after.
+    var with: [UUID]? = nil
+    var also: [String]? = nil
+    var owner: String? = nil
+    var column: String? = nil
 
     var known: Kind? { Kind(rawValue: kind) }
     var isWaiting: Bool { state == "waiting" }
@@ -52,6 +64,22 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .close: return "Close this?"
         case .addAction: return "Add this action?"
         case .addQuestion: return "Add this question?"
+        case .lineWording, .questionWording: return "Change the wording?"
+        case .riskOwner: return "Who has this risk?"
+        case .riskBoard: return "Move it on the board?"
+        case .riskScore: return "Change the score?"
+        case .riskMove: return "Move to another project?"
+        case .mergeLines, .mergeActions, .mergeQuestions: return "Merge \(1 + (also?.count ?? 0)) into 1?"
+        case .questionNotNeeded: return "Not needed?"
+        case .renameProject: return "Rename the project?"
+        case .mergeProjects: return "Merge the projects?"
+        case .person: return "Save this person?"
+        case .personName: return "Change their name?"
+        case .team: return "Put them in this team?"
+        case .term: return "Save this term?"
+        case .note: return "Keep this note?"
+        case .meetingName: return "Rename the meeting?"
+        case .meetingProject: return "Link the meeting?"
         case nil: return "Change this?"
         }
     }
@@ -69,6 +97,16 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .status: return "Set status"
         case .position, .addAction, .addQuestion: return "Add"
         case .close: return "Close it"
+        case .lineWording, .questionWording: return "Change wording"
+        case .riskOwner: return "Change owner"
+        case .riskBoard, .riskMove: return "Move it"
+        case .riskScore: return "Change score"
+        case .mergeLines, .mergeActions, .mergeQuestions, .mergeProjects: return "Merge them"
+        case .questionNotNeeded: return "Not needed"
+        case .renameProject, .personName, .meetingName: return "Rename"
+        case .person, .term, .note: return "Save"
+        case .team: return "Add to team"
+        case .meetingProject: return "Link it"
         case nil: return "Change"
         }
     }
@@ -76,8 +114,8 @@ struct ChatChange: Codable, Identifiable, Equatable {
     /// "Not this one" fits an item; something new is simply not added.
     var declineButton: String {
         switch known {
-        case .addAction, .addQuestion, .position: return "Don't add"
-        case .status: return "Don't change"
+        case .addAction, .addQuestion, .position, .note, .person, .term, .team: return "Don't add"
+        case .status, .mergeLines, .mergeActions, .mergeQuestions, .mergeProjects, .renameProject, .personName, .meetingName: return "No"
         default: return "Not this one"
         }
     }
@@ -97,6 +135,17 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .close: return "Closed"
         case .addAction: return "Added to your actions"
         case .addQuestion: return "Added to the questions"
+        case .lineWording, .questionWording: return "Wording changed"
+        case .riskOwner: return "Owner changed"
+        case .riskBoard, .riskMove: return "Moved"
+        case .riskScore: return "Score changed"
+        case .mergeLines, .mergeActions, .mergeQuestions: return "Merged \(1 + (also?.count ?? 0)) into 1"
+        case .mergeProjects: return "Merged"
+        case .questionNotNeeded: return "Marked not needed"
+        case .renameProject, .personName, .meetingName: return "Renamed"
+        case .person, .term, .note: return "Saved"
+        case .team: return "Added to the team"
+        case .meetingProject: return "Linked"
         case nil: return "Changed"
         }
     }
@@ -107,7 +156,16 @@ struct ChatChange: Codable, Identifiable, Equatable {
         switch known {
         case .owner: return "\(was ?? "No owner") → \(value)"
         case .due: return "\(was ?? "No date") → \(value)"
-        case .wording, .move: return "→ \(value)"
+        case .wording, .move, .lineWording, .questionWording, .riskMove, .renameProject, .personName, .meetingName, .meetingProject, .team: return "→ \(value)"
+        case .mergeProjects: return "Goes into \(value)"
+        case .riskOwner: return "\(was ?? "Nobody") → \(value)"
+        case .riskBoard: return "\(was ?? "Nobody owns it") → \(Self.columnWords(value))"
+        case .riskScore: return "\(was ?? "Not scored") → \(Self.scoreWords(value))"
+        case .person: return value
+        case .term: return (was.map { "\($0) → " } ?? "") + value
+        case .mergeLines, .mergeActions, .mergeQuestions:
+            let extra: [String] = [owner.map { "Owner: \($0)" }, known == .mergeActions ? was.map { "Due: \($0)" } : nil, column.map { "Board: \(Self.columnWords($0))" }].compactMap { $0 }
+            return ([value] + extra).joined(separator: "\n")
         case .answer: return "Answer: \(value)"
         case .status:
             let to = ProjectStatus.Level(rawValue: value)?.words ?? value
@@ -116,11 +174,29 @@ struct ChatChange: Codable, Identifiable, Equatable {
         }
     }
 
+    static func columnWords(_ raw: String) -> String {
+        let c = RiskBoard.Column(stored: raw)
+        return c == .notRoamed ? "Nobody owns it" : c.words
+    }
+
+    /// "3,2" is "Likely, medium impact".
+    static func scoreWords(_ raw: String) -> String {
+        let p = raw.split(separator: ",", omittingEmptySubsequences: false).map { Int($0) ?? 0 }
+        guard p.count == 2 else { return raw }
+        let likely = [1: "Unlikely", 2: "Possible", 3: "Likely"][p[0]], impact = [1: "low impact", 2: "medium impact", 3: "high impact"][p[1]]
+        return [likely, impact].compactMap { $0 }.joined(separator: ", ")
+    }
+
+    var isMerge: Bool { known == .mergeLines || known == .mergeActions || known == .mergeQuestions }
+    /// The user can put the words their own way before saying yes.
+    var hasWording: Bool { isMerge || known == .wording || known == .lineWording || known == .questionWording || known == .note || known == .addQuestion || known == .addAction }
+
     /// How the change ended, for the AI's next answer. Names go short, as everywhere.
     var forTheAI: String {
         var what = "\(button): \u{201C}\(item)\u{201D}"
-        if let value, known != .addAction, known != .addQuestion, known != .position {
-            what += " to \(known == .owner ? TeamName.owner(value) : value)"
+        if isMerge { what = "Merge \u{201C}\(([item] + (also ?? [])).joined(separator: "\u{201D}, \u{201C}"))\u{201D} into \u{201C}\(value ?? "")\u{201D}" }
+        else if let value, known != .addAction, known != .addQuestion, known != .position {
+            what += " to \(known == .owner || known == .riskOwner ? TeamName.owner(value) : value)"
         }
         switch state {
         case "done": return "(The app asked about \(what). The reader confirmed and it's saved.)"
@@ -135,7 +211,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
     var spokenDetail: String? { detail?.replacingOccurrences(of: "→ ", with: "to ") }
 
     /// The card's words are the AI's, not an item's own.
-    var writtenByAI: Bool { known == .position || known == .addAction || known == .addQuestion }
+    var writtenByAI: Bool { known == .position || known == .addAction || known == .addQuestion || known == .note || isMerge }
 
     /// Of two copies of one change, the one that says what happened to the records: a change that was made (and
     /// maybe undone) beats a no from another device, and any answer beats waiting. Then the later one.
@@ -165,7 +241,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
 /// Read field by field, so one a later version writes differently never loses the discussion around it.
 extension ChatChange {
     private enum Key: String, CodingKey {
-        case id, kind, meetingID, actionID, project, itemID, item, from, was, value, reason, state, at, note
+        case id, kind, meetingID, actionID, project, itemID, item, from, was, value, reason, state, at, note, with, also, owner, column
     }
 
     init(from decoder: Decoder) throws {
@@ -185,6 +261,10 @@ extension ChatChange {
         state = text(.state) ?? "declined"
         at = (try? c.decodeIfPresent(Date.self, forKey: .at)) ?? nil
         note = text(.note)
+        with = (try? c.decodeIfPresent([UUID].self, forKey: .with)) ?? nil
+        also = (try? c.decodeIfPresent([String].self, forKey: .also)) ?? nil
+        owner = text(.owner)
+        column = text(.column)
     }
 }
 
@@ -204,7 +284,7 @@ enum ChatProposal {
     says so.
     - If more than one item could be meant, list them and ask which one, with no CHANGE line. If they are only \
     wondering or asking a question, no CHANGE line.
-    - Use ids exactly as given to you. Never make one up. Never show one outside a CHANGE line. At most 5 changes.
+    - Use ids exactly as given to you. Never make one up. Never show one outside a CHANGE line. At most 12 changes.
     What "do" can be:
     done, reopen, not_action: "id"
     owner, due, wording: "id" and "value" (a name or "you"; when, in words like "Friday" or "Jan 5"; the new wording)
@@ -215,6 +295,20 @@ enum ChatProposal {
     close: "project" and "id" (a risk, milestone or ask on its page)
     add_action: "value" (the action, starting with a verb)
     add_question: "project" and "value" (the question)
+    line_wording: "id" and "value" (any line on a project's page)
+    risk_owner: "id" and "value" (a name or "you"). risk_board: "id" and "value" (nobody, owned, mitigated, accepted or \
+    resolved). risk_score: "id", "likelihood" and "impact" (each 1 to 3). risk_move: "id" and "value" (a project's name)
+    merge_lines: "ids" (a list of two or more risks, milestones, asks or decisions of one kind on one project), "value" (the one \
+    wording that says what all of them say), and for risks "owner" and "board" when known
+    merge_actions: "ids", "value", and "owner" and "due" when known
+    question_wording: "project", "question" and "value". question_not_needed: "project" and "question"
+    merge_questions: "project", "questions" (a list, copied exactly) and "value"
+    rename_project: "project" and "value". merge_projects: "project" (the one that goes) and "value" (the one that stays)
+    person: "name" and "role". person_name: "name" and "value" (the right name). team: "name" and "value" (a team's name)
+    term: "term" and "value" (what it means). note: "value" (how they do things, in their words) and "project" when it's about one
+    meeting_name: "id" and "value". meeting_project: "id" (a meeting's) and "value" (a project's name)
+    Asked to merge or clean up, look at the page first, then propose each change on its own line. Merge only what is truly the \
+    same thing, and lose nothing either one says. You can't delete anything for good, send mail, change Jira, or see addresses.
     """
 
     /// The reply without its CHANGE lines, and what they said.
@@ -238,6 +332,8 @@ enum ChatProposal {
             var values: [String: String] = [:]
             for (k, v) in obj {
                 if let s = (v as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty { values[k] = s }
+                else if let n = v as? NSNumber { values[k] = n.stringValue }
+                else if let list = v as? [String], !list.isEmpty { values[k] = list.joined(separator: "\n") }
             }
             raw.append(values)
         }
@@ -262,6 +358,8 @@ enum ChatProposal {
         var thisAction: UUID? = nil
         /// Where a new action goes.
         var newActionMeeting: UUID? = nil
+        var teams: [FunctionalArea] = []
+        var terms: [GlossaryTerm] = []
     }
 
     static let notFound = "I couldn't tell which item that is, so there's nothing to confirm. Say which one you mean."
@@ -355,6 +453,13 @@ enum ChatProposal {
                 return .problem("That's already in your actions.")
             }
             return .change(ChatChange(kind: kind.rawValue, meetingID: id, item: value, from: "Goes under \(place(m))"))
+
+        case .lineWording, .riskOwner, .riskBoard, .riskScore, .riskMove, .mergeLines: return line(kind, raw, r)
+        case .questionWording, .questionNotNeeded, .mergeQuestions: return question(kind, raw, r)
+        case .mergeActions: return mergeActions(raw, r)
+        case .renameProject, .mergeProjects: return project(kind, raw, r)
+        case .person, .personName, .team, .term, .note: return kept(kind, raw, r)
+        case .meetingName, .meetingProject: return meeting(kind, raw, r)
         }
     }
 
@@ -372,7 +477,7 @@ enum ChatProposal {
     static func changes(_ raw: [[String: String]], in r: Records) -> (changes: [ChatChange], problems: [String]) {
         var changes: [ChatChange] = []
         var problems: [String] = []
-        for one in raw.prefix(5) {
+        for one in raw.prefix(12) {
             switch resolve(one, in: r) {
             case .change(let c):
                 let twin = changes.contains { $0.kind == c.kind && $0.actionID == c.actionID && $0.itemID == c.itemID && $0.item == c.item }
@@ -381,6 +486,189 @@ enum ChatProposal {
             }
         }
         return (changes, problems)
+    }
+
+    // MARK: 0.17: everything on a project's page, and what's kept about people, words and meetings
+
+    private static func ids(_ raw: [String: String]) -> [UUID] {
+        var seen = Set<UUID>()
+        return (raw["ids"] ?? "").split { $0 == "\n" || $0 == "," || $0 == " " }.compactMap { UUID(uuidString: String($0)) }.filter { seen.insert($0).inserted }
+    }
+
+    /// "you", or a name as the people list has it.
+    static func who(_ raw: String, _ r: Records) -> String {
+        if ["you", "me", "reader", "the reader", "mine"].contains(raw.lowercased()) { return r.readerName.isEmpty ? "You" : r.readerName }
+        return MeetingFocus.matchPerson(raw, people: r.people)?.name ?? raw
+    }
+
+    private static func column(_ raw: String?) -> String? {
+        guard let t = raw?.lowercased().trimmingCharacters(in: .whitespaces) else { return nil }
+        if ["nobody", "nobody owns it", "none", "not_roamed", "not roamed"].contains(t) { return "nobody" }
+        return ["owned", "mitigated", "accepted", "resolved"].contains(t) ? t : nil
+    }
+
+    private static func line(_ kind: ChatChange.Kind, _ raw: [String: String], _ r: Records) -> Found {
+        let list = kind == .mergeLines ? ids(raw) : raw["id"].flatMap(UUID.init(uuidString:)).map { [$0] } ?? []
+        guard let first = list.first, let p = r.projects.first(where: { p in p.items.contains { $0.id == first } }) else { return .problem(notFound) }
+        let items = list.compactMap { id in p.items.first { $0.id == id } }
+        guard items.count == list.count, let it = items.first else {
+            return .problem(kind == .mergeLines ? "Those aren't all on one project, so they can't be merged. Move them to one project first." : notFound)
+        }
+        let value = raw["value"]
+        var c = ChatChange(kind: kind.rawValue, project: p.name, itemID: it.id, item: it.text, from: "\(p.name), \(it.kind.single.lowercased())")
+        if kind != .lineWording, kind != .mergeLines, it.kind != .risk { return .problem("\u{201C}\(it.text)\u{201D} isn't a risk.") }
+        switch kind {
+        case .lineWording:
+            guard let value, value != it.text else { return .problem("Say what it should say instead.") }
+            c.value = value
+        case .riskOwner:
+            guard let value else { return .problem("Say who should have it.") }
+            c.was = it.roamOwner
+            c.value = who(value, r)
+            if c.value == it.roamOwner { return .problem("\(value) already has \u{201C}\(it.text)\u{201D}.") }
+        case .riskBoard:
+            guard let to = column(value) else { return .problem("Say where on the board it goes: owned, mitigated, accepted or resolved.") }
+            c.was = it.closed ? "Resolved" : ChatChange.columnWords(it.roam ?? "")
+            c.value = to
+            if ChatChange.columnWords(to) == c.was { return .problem("\u{201C}\(it.text)\u{201D} is already there.") }
+        case .riskScore:
+            func score(_ k: String) -> Int? { raw[k].flatMap { Int($0) }.flatMap { (1...3).contains($0) ? $0 : nil } }
+            let l = score("likelihood") ?? it.likelihood, i = score("impact") ?? it.impact
+            guard score("likelihood") != nil || score("impact") != nil else { return .problem("Say how likely it is and how much it would hurt.") }
+            if l == it.likelihood, i == it.impact { return .problem("It already has that score.") }
+            c.was = it.likelihood == nil && it.impact == nil ? nil : ChatChange.scoreWords("\(it.likelihood ?? 0),\(it.impact ?? 0)")
+            c.value = "\(l ?? 0),\(i ?? 0)"
+        case .riskMove:
+            guard let value, let to = r.projects.first(where: { $0.matches(value) }) else { return .problem("There's no project called \(value ?? "that") yet.") }
+            if to.name == p.name { return .problem("It's already on \(p.name).") }
+            c.value = to.name
+        default:
+            guard items.count > 1 else { return .problem("Say which ones to merge.") }
+            guard items.allSatisfy({ $0.kind == it.kind }) else { return .problem("Only the same kind of thing can be merged.") }
+            guard !items.contains(where: \.closed) else { return .problem("One of those is already closed.") }
+            c.with = items.dropFirst().map(\.id)
+            c.also = items.dropFirst().map(\.text)
+            c.value = value ?? it.text
+            if it.kind == .risk {
+                c.owner = raw["owner"].map { who($0, r) } ?? items.compactMap(\.roamOwner).first
+                c.column = column(raw["board"]).flatMap { $0 == "resolved" ? nil : $0 }
+            }
+        }
+        return .change(c)
+    }
+
+    private static func question(_ kind: ChatChange.Kind, _ raw: [String: String], _ r: Records) -> Found {
+        guard let name = raw["project"], let p = r.projects.first(where: { $0.matches(name) }) else {
+            return .problem("There's no project page called \(raw["project"] ?? "that") yet.")
+        }
+        func gap(_ q: String) -> String? { p.gaps.first { ProjectStatus.key($0) == ProjectStatus.key(q) } }
+        let asked = kind == .mergeQuestions ? (raw["questions"] ?? "").components(separatedBy: "\n") : [raw["question"] ?? ""]
+        var found: [String] = []
+        for q in asked.compactMap(gap) where !found.contains(q) { found.append(q) }
+        guard let first = found.first else { return .problem(notFound) }
+        var c = ChatChange(kind: kind.rawValue, project: p.name, item: first, from: p.name)
+        switch kind {
+        case .questionNotNeeded: break
+        case .questionWording:
+            guard let v = raw["value"], v != first else { return .problem("Say what it should ask instead.") }
+            c.value = v
+        default:
+            guard found.count > 1 else { return .problem("Say which questions to merge.") }
+            c.also = Array(found.dropFirst())
+            c.value = raw["value"] ?? first
+        }
+        return .change(c)
+    }
+
+    private static func mergeActions(_ raw: [String: String], _ r: Records) -> Found {
+        var found: [(Meeting, ActionItem)] = []
+        for id in ids(raw) {
+            for m in r.meetings { if let a = (m.actions ?? []).first(where: { $0.id == id }) { found.append((m, a)); break } }
+        }
+        guard found.count > 1, found.count == ids(raw).count, let (m, a) = found.first else { return .problem("Say which actions to merge.") }
+        if found.contains(where: { $0.1.done || $0.1.isDismissed }) { return .problem("One of those is already done or off your actions.") }
+        var c = ChatChange(kind: ChatChange.Kind.mergeActions.rawValue, meetingID: m.id, actionID: a.id, item: a.text, from: place(m))
+        c.with = found.dropFirst().map { $0.1.id }
+        c.also = found.dropFirst().map { $0.1.text }
+        c.value = raw["value"] ?? a.text
+        c.owner = raw["owner"].map { who($0, r) } ?? found.compactMap { $0.1.owner }.first
+        c.was = raw["due"] ?? found.compactMap { $0.1.due }.first
+        return .change(c)
+    }
+
+    private static func project(_ kind: ChatChange.Kind, _ raw: [String: String], _ r: Records) -> Found {
+        guard let name = raw["project"], let p = r.projects.first(where: { $0.matches(name) }) else {
+            return .problem("There's no project called \(raw["project"] ?? "that") yet.")
+        }
+        guard let value = raw["value"] else { return .problem("Say the other name.") }
+        var c = ChatChange(kind: kind.rawValue, project: p.name, item: p.name)
+        let other = r.projects.first { $0.matches(value) }
+        if kind == .mergeProjects {
+            guard let other, other.name != p.name else { return .problem("There's no other project called \(value).") }
+            c.value = other.name
+        } else {
+            if let other, other.name != p.name { return .problem("There's already a project called \(other.name). Merge them instead?") }
+            guard value != p.name else { return .problem("It's already called that.") }
+            c.value = value
+        }
+        return .change(c)
+    }
+
+    private static func kept(_ kind: ChatChange.Kind, _ raw: [String: String], _ r: Records) -> Found {
+        let value = raw["value"]
+        switch kind {
+        case .person:
+            guard let n = raw["name"], !n.contains("@") else { return .problem("Say who.") }
+            // "Dana" or "Dana R." can be someone on the list; another full name is another person.
+            let had = r.people.first { PersonName.key($0.name) == PersonName.key(n) || TeamName.short($0.name) == n }
+                ?? (n.contains(" ") ? nil : MeetingFocus.matchPerson(n, people: r.people))
+            guard let role = raw["role"], role != had?.role else { return .problem(had == nil ? "Say what \(n) does." : "That's already their role.") }
+            var c = ChatChange(kind: kind.rawValue, item: had?.name ?? PersonName.clean(n))
+            c.was = had?.role
+            c.value = role
+            return .change(c)
+        case .personName, .team:
+            guard let n = raw["name"], let value else { return .problem("Say who, and what to change.") }
+            let known = r.people.map(\.name) + r.teams.flatMap(\.everyone)
+            let person = known.first { PersonName.key($0) == PersonName.key(n) || TeamName.short($0) == n } ?? MeetingFocus.matchPerson(n, people: r.people)?.name ?? n
+            var c = ChatChange(kind: kind.rawValue, item: person)
+            if kind == .team {
+                guard let t = r.teams.first(where: { $0.id == Subject.key(value) }) else { return .problem("There's no team called \(value) yet.") }
+                if t.everyone.contains(where: { PersonName.key($0) == PersonName.key(person) }) { return .problem("\(person) is already in \(t.name).") }
+                c.value = t.name
+            } else {
+                guard value != person, !value.contains("@") else { return .problem("That's already their name.") }
+                c.value = value
+            }
+            return .change(c)
+        case .term:
+            guard let t = raw["term"], let value else { return .problem("Say the term and what it means.") }
+            let had = r.terms.first { $0.id == t.lowercased() }
+            if had?.meaning == value { return .problem("That's already what it means.") }
+            var c = ChatChange(kind: kind.rawValue, item: had?.term ?? t)
+            c.was = had?.meaning
+            c.value = value
+            return .change(c)
+        default:
+            guard let value else { return .problem("Say what to keep.") }
+            let p = raw["project"].flatMap { n in r.projects.first { $0.matches(n) } }
+            return .change(ChatChange(kind: kind.rawValue, project: p?.name, item: value, from: p.map { "About \($0.name)" } ?? "About everything"))
+        }
+    }
+
+    private static func meeting(_ kind: ChatChange.Kind, _ raw: [String: String], _ r: Records) -> Found {
+        guard let id = raw["id"].flatMap(UUID.init(uuidString:)), let m = r.meetings.first(where: { $0.id == id }) else { return .problem(notFound) }
+        guard let value = raw["value"] else { return .problem("Say what to change it to.") }
+        var c = ChatChange(kind: kind.rawValue, meetingID: id, item: m.title, from: place(m))
+        if kind == .meetingName {
+            guard value != m.title else { return .problem("It's already called that.") }
+            c.value = value
+        } else {
+            guard let p = r.projects.first(where: { $0.matches(value) }) else { return .problem("There's no project called \(value) yet.") }
+            if MeetingLibrary.projects(of: m).contains(where: p.matches) { return .problem("It's already linked to \(p.name).") }
+            c.value = p.name
+        }
+        return .change(c)
     }
 
     private static func place(_ m: Meeting) -> String {
