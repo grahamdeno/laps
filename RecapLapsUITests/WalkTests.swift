@@ -65,8 +65,21 @@ final class WalkTests: XCTestCase {
 
     override func setUpWithError() throws { if isPad { XCUIDevice.shared.orientation = .landscapeLeft } }
 
-    func testN1Drums() {
-        open("drums", "drums"); tap("Drums", "page"); tap("Merge", "played"); done()
-        open("drums-light", "drums", look: "light"); tap("Drums", "page"); done()
+    func testN1Follow() {
+        open("follow", "followups"); down(1); tap("Change it", "changing"); done()
+        open("follow-light", "followups", look: "light"); done()
+        open("quiet", "quiet"); down(1); done()
+        open("quiet-light", "quiet", look: "light"); done()
+        open("followset", "followset"); tap("Follow-ups", "page"); done()
+    }
+    func testN2Make() {
+        open("project", "project", look: "light"); down(4); done()
+        open("slides", "slides", look: "light"); down(1); done()
+        open("slide", "slides"); tap("The cutover moved", "picked"); down(1); done()
+        open("present", "slides", look: "light"); tap("Present", "one"); tap("Next", "two"); done()
+        open("onepage", "onepage", look: "light"); tap("For the team", "team"); tap("Dark", "dark"); tap("Copy picture", "copied"); done()
+        open("story", "story", look: "light"); tap("The copy test failed", "said"); done()
+        open("practice", "practice", look: "light"); down(1); done()
+        open("practice-dark", "practice"); tap("Type it instead", "typing"); tap("Skip", "next"); done()
     }
 }
