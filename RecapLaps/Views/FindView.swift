@@ -145,6 +145,7 @@ struct FindPlace: View {
         go("Meetings", "By series, date or project", "waveform", .allMeetings)
         if wide { go("Today's calendar", "Prep for each meeting", "calendar", .prep) }
         go("People", "Who covers what, and how to reach them", "person.2", .people)
+        go("Maps", "Your organization, and how work runs", "point.3.connected.trianglepath.dotted", .maps)
         go("To check", "Everything your meetings produced that has no place yet", "tray.and.arrow.down", .inbox)
         go("Updates", "Morning, evening, weekly or for leaders", "doc.plaintext", .update(""))
         Button(action: follow) { PlaceRow(title: "Follow a meeting", detail: "One being recorded on another device", symbol: "ipad.and.iphone") }.buttonStyle(.plain)

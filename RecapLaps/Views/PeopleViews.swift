@@ -221,6 +221,8 @@ struct OrgView: View {
     var beside = false
     let openArea: (String) -> Void
     let openPerson: (String) -> Void
+    /// Opens the maps (0.15); nil in the earlier layout.
+    var openMaps: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @State private var everyone = false
     @State private var chosen: String?
@@ -248,6 +250,7 @@ struct OrgView: View {
                         if !beside { NoticedCards() }
                     }
                     ComponentsAsAreas()
+                    if let openMaps { Button(action: openMaps) { PlaceRow(title: "Maps", detail: "Your organization, and how work runs, drawn by talking it through", symbol: "point.3.connected.trianglepath.dotted") }.buttonStyle(.plain) }
                     if !areas.isEmpty { Button("Add or update people") { setup = true }.buttonStyle(SecondaryButtonStyle()) }
                     NavigationLink("Edit names and roles") { PeopleView().environmentObject(store) }
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)

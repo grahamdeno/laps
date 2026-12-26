@@ -433,6 +433,14 @@ Merging anything else to `main` uploads and deploys nothing.
   (`MacMicrophone`, now the default); when the microphone is clearly louder than the call it's the user. **Teams transcripts** (.vtt, `TranscriptFile`): a new meeting, or the words and names of a recorded one, whose
   briefs and notes stay; one Undo. iPhone and iPad can't hear a call on the same device (Apple). Data: optional `Lap.said`, `Meeting.voices` (older files load; approved
   2026-12-25); an older version that saves a meeting drops them. Tuned without real meetings yet: thresholds in `VoiceBook`.
+- **Across projects, the Jira page and Maps (0.15, approved 2026-12-25):** Shared capacity's place in the new layout is **Across projects** (`Models/AcrossProjects.swift`): who two
+  projects want within three days, actions from combined meetings nobody put on a project, and the last combined meeting sorted by project; the earlier list opens from it.
+  **Jira** in the new layout is `JiraPlanView` (`Models/JiraPlan.swift`): a sentence, then Roadmap (full width, dates too close to draw apart are one point with a number), To fix, All items;
+  import, the query and Send to Jira in the … menu; the advice list is under To fix. `DeskJiraView` stays with the earlier layout. **Maps** (`Models/WorkMap.swift`, `Services/MapPrompt.swift`,
+  `Views/MapViews.swift`): the organization, or how a piece of work runs, drawn while the AI asks one question at a time. It changes only the map; what it took from meetings stays
+  dashed ("sure" false) until the user confirms it, and a guess never moves someone the user placed. Undo takes out only its own change (`WorkMap.merge` with the saved copy as base). The app
+  draws it; Mermaid, picture and PDF are for sharing. Calls to the AI only on the user's tap or answer: the map, the talk, areas and people (first name, last initial), and who meets
+  with whom or meeting lines and notes about the subject. New `maps.json` (`MapBook`), synced and merged like `knowhow.json`; never sent to Drive.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

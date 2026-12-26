@@ -512,3 +512,13 @@ Waits for a yes, because each saves something new: related actions, an action li
 - **Story: a call on my Mac.** As a user I want the app to hear the call and my microphone together, with my words marked as mine.
 - **Story: use the Teams transcript.** As a user I want to add a transcript file from Teams, for a call I didn't record or for exact names on one I did.
 - **Limit:** on iPhone and iPad an app can't hear a call on the same device. Put the call on another device's speaker, or add its transcript.
+
+## 0.15: Across projects, the Jira page and Maps (approved 2026-12-25)
+
+- **Story: one look across projects.** As a program manager I want to see who is wanted in two places at once and what isn't on a project yet, instead of one long list.
+- **Story: a combined meeting by project.** As a user I want a meeting about several projects sorted by project, so I can read the one I need.
+- **Story: a plan I can read.** As a user I want Jira's roadmap at full width with nothing overlapping, and what's wrong with the plan said first.
+- **Story: draw my organization by talking.** As a user I want the AI to ask me who works for whom and draw it as I answer.
+- **Story: draw how work runs.** As a user I want to be interviewed about a process and get a map with a row for each functional area that I can correct, share and keep.
+- **Requirement:** what the AI took from meetings is marked until I confirm it. Every change can be undone.
+- **Later:** maps used in briefs and advice; maps kept in Drive with the other documents (each needs its own yes, since more would leave the device).

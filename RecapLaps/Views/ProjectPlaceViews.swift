@@ -156,7 +156,6 @@ struct ProjectsPlace: View {
             return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
         }
         let heard = store.newProjectNames
-        let bare = MeetingLibrary.shelves(store.activeMeetings, kind: .projects).filter { s in s.name == MeetingLibrary.shared }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .firstTextBaseline) {
@@ -172,14 +171,8 @@ struct ProjectsPlace: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 320 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
                     ForEach(pages) { p in Button { push(.project(p.name)) } label: { card(p) }.buttonStyle(.plain) }
                 }
-                if !bare.isEmpty {
-                    Text("ACROSS PROJECTS").sectionLabel()
-                    ForEach(bare) { s in
-                        Button { push(s.name == MeetingLibrary.shared ? .shelf(s.kind.rawValue, s.name) : .project(s.name)) } label: {
-                            PlaceRow(title: s.name, detail: s.meetingIDs.count == 1 ? "1 meeting" : "\(s.meetingIDs.count) meetings")
-                        }
-                        .buttonStyle(.plain)
-                    }
+                if store.hasSharedMeetings {
+                    Button { push(.across) } label: { PlaceRow(title: "Across projects", detail: "Who is wanted in two places, and your combined meetings", symbol: "arrow.triangle.branch") }.buttonStyle(.plain)
                 }
                 if !teams.isEmpty {
                     Text("TEAMS, NOT PROJECTS").sectionLabel()

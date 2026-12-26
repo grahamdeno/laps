@@ -13,6 +13,9 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Find or ask, To check (the whole Inbox, with its keys) |
 | Notes and answers that differ, serious risks nobody owns, who isn't invited | Inbox | Today, and To check |
 | Record; Follow a meeting | Home, sidebar | On every place; Find or ask (iPhone), sidebar (iPad, Mac) |
+| New (0.15): Across projects | Shared capacity (its list opens from the new page) | Projects, Across projects; the sidebar |
+| New (0.15): the Jira page, with the roadmap at full width and what to fix; the advice list, missing from the new layout until now | Jira; Today, Jira advice | Projects, Jira |
+| New (0.15): Maps, the organization and how work runs, drawn by talking | none | Find or ask, Maps; People, Maps |
 | New (0.14): who is talking, names for voices, known voices | tapping who is talking (kept where voices can't be told apart) | Recording screen; a meeting's page, Who was talking; Settings, Voices |
 | New (0.14): add a Teams transcript | none | Find or ask; Who was talking |
 | New (0.14): the Mac hears the call and the microphone together | one or the other | Settings, Listen to |

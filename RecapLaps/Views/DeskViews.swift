@@ -57,6 +57,10 @@ enum DeskRoute: Hashable {
     /// One functional area's part of a product (0.13): the product's name and the area's id. And who is on what.
     case productArea(String, String)
     case whoOnWhat
+    /// Every project at once, the user's maps, and one of them (0.15).
+    case across
+    case maps
+    case map(UUID)
     case find
     case askAbout(String)
     case inbox
