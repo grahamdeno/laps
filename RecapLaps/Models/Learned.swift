@@ -105,7 +105,8 @@ struct LearnedBook: Codable, Equatable {
         var b = self
         b.thumbs = Array(b.thumbs.sorted { $0.at < $1.at }.suffix(200))
         b.corrections = Array(b.corrections.sorted { $0.at < $1.at }.suffix(300))
-        b.settled = Array(b.settled.sorted { $0.at < $1.at }.suffix(500))
+        // Whom the user never wants to follow up with is a choice, not a log, so it never ages out.
+        b.settled = b.settled.filter { $0.key.hasPrefix("never:") } + b.settled.filter { !$0.key.hasPrefix("never:") }.sorted { $0.at < $1.at }.suffix(500)
         b.counts = Array(b.counts.sorted { $0.day < $1.day }.suffix(400))
         return b
     }
@@ -175,7 +176,7 @@ struct LearnedBook: Codable, Equatable {
 
     /// Answered today, whatever they were: at most three a day are asked.
     func answeredToday(_ now: Date = Date(), calendar: Calendar = .current) -> Int {
-        settled.filter { calendar.isDate($0.at, inSameDayAs: now) }.count
+        settled.filter { !$0.key.hasPrefix("quiet:") && !$0.key.hasPrefix("never:") && calendar.isDate($0.at, inSameDayAs: now) }.count
     }
 
     mutating func settle(_ key: String, until: Date? = nil, at now: Date = Date()) {

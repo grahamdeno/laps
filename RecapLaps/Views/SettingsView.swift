@@ -70,6 +70,7 @@ struct SettingsView: View {
                     NavigationLink { KeySettings() } label: {
                         value("Claude key", Keychain.readAPIKey() != nil ? "Saved" : "Not set")
                     }
+                    NavigationLink { FollowUpSettings().environmentObject(store) } label: { value("Follow-ups", FollowUps.isOn ? "Written for you" : "Off") }
                     NavigationLink { ActionSettings() } label: {
                         value("Action items", AppSettings.actionRule.isEmpty ? "Default" : "Your rule")
                     }
@@ -87,6 +88,7 @@ struct SettingsView: View {
                     NavigationLink { LookSettings() } label: {
                         value("Appearance", appearance == "system" ? "Match \(Platform.deviceWord)" : appearance.capitalized)
                     }
+                    NavigationLink { NewFeaturesView().environmentObject(store) } label: { row("New features", store.work.paused ? "Paused" : "Turn each on or off, and see how it's doing") }
                     NavigationLink { DrumSettings() } label: { value("Drums", DrumSettings.line) }
                     NavigationLink { PrivacyNote() } label: { Text("What leaves this \(Platform.deviceWord)") }
                 } footer: {
@@ -449,6 +451,40 @@ struct LookSettings: View {
     }
 }
 
+/// Follow-ups Jonas writes by itself, and whom it leaves alone (0.20).
+struct FollowUpSettings: View {
+    @EnvironmentObject private var store: MeetingStore
+    @State private var on = FollowUps.isOn
+    @State private var most = FollowUps.most
+    @State private var days = FollowUps.days
+
+    var body: some View {
+        let never = store.learned.never
+        DetailPage(title: "Follow-ups") {
+            Section {
+                Toggle("Write follow-ups for me", isOn: $on).onChange(of: on) { _, v in FollowUps.isOn = v }
+                if on { Stepper("At most \(most) a day", value: $most, in: 1...10).onChange(of: most) { _, v in FollowUps.most = v } }
+                Stepper("Quiet after \(days) days", value: $days, in: 2...21).onChange(of: days) { _, v in FollowUps.days = v }
+            } footer: {
+                Text("When this is on, opening Today sends the AI each action that went quiet: the action, who has it, its meeting's record and what was said about it. Each follow-up is one AI call. Nothing goes to anyone until you send it from Mail. Gone quiet, in Work, is worked out on this \(Platform.deviceWord) and needs no AI.")
+            }
+            Section("Never follow up with") {
+                ForEach(never, id: \.self) { n in
+                    HStack {
+                        Text(n)
+                        Spacer()
+                        Button("Remove") { store.neverFollowUp(n, false) }.foregroundStyle(Theme.accentText).buttonStyle(.borderless).accessibilityLabel("Remove \(n)")
+                    }
+                }
+                Menu("Add someone") {
+                    ForEach(store.everyone.filter { p in !never.contains { KnowHow.plain($0) == KnowHow.plain(p) } }, id: \.self) { p in Button(p) { store.neverFollowUp(p, true) } }
+                }
+                .foregroundStyle(Theme.accentText)
+            }
+        }
+    }
+}
+
 /// Sound and feel, each on its own, and every drum to try (0.19).
 struct DrumSettings: View {
     @State private var sound = TubeDrums.soundOn
@@ -502,6 +538,9 @@ struct PrivacyNote: View {
                 Text("With Google Drive connected, your meetings (with everyone invited) and discussions are saved to your own Drive. Project pages with your position, risks, decisions and open actions, a list of what's open now, your people list and your glossary are kept current there. Transcripts are included unless you turn them off. Jonas can see only the files it made there.")
                 Text("Your standing notes go to the AI when they apply: with briefs, summaries, questions and chats about that action, project, team or subject, or always for one marked Everything. With Google Drive connected, they're kept there too, with your teams and who's in them, in one document called \u{201C}Jonas · how we work\u{201D}.")
                 Text("When you mark a brief, summary, answer or draft as great, that piece and your reasons go to the AI as an example the next time it writes one. What you say was wrong goes with that meeting's next briefs and summary, and with questions about it. Ratings and the count of suggestions you keep stay on your devices and in your own iCloud, never in Google Drive. How dates, owners and decisions changed goes with a project's status update and with questions about it, and is on its page in Google Drive.")
+                Text("If you turn on Write follow-ups for me, opening Today sends the AI the actions other people have that went quiet, one call each: the action, who has it, its meeting's record and what was said about it. The drafts, and whom you never follow up with, stay on your devices and in your own iCloud. You send each one from Mail, or don't.")
+                Text("When you make slides, write how a project got here, or practice for its hard questions, that project's page goes to the AI: its lines with their history, your position and answers, and its open actions, with names as a first name and last initial. Practice answers go as text; the sound isn't kept. What's made stays on your devices and in your own iCloud, never in Google Drive. One page to paste is made on this \(Platform.deviceWord).")
+                Text("When you give Jonas a job, what it needs goes to the AI: the project's page and history, or the records of the meetings you chose, and for an agenda what the people coming owe. For your own job, what it looks up. Jobs, what was done without asking, and how often you use each feature stay on your devices and in your own iCloud, never in Google Drive. Nobody else sees them.")
                 Text("When you set up your organization, what you paste or photograph and your people list go to the AI once, with full names. After that your teams go with each summary and project update, and when a question needs them, as first names and last initials. Answers you save to open questions go with that project's briefs, summaries and updates, and when you ask Jonas something. When you talk through a map, your answers, the map, your teams and people list, and either who meets with whom or lines from your meetings and notes about it go to the AI. Maps stay on your devices and in your own iCloud.")
                 Text("Email addresses come from the last year of invites on your calendar, or from you. They're kept with your meetings, in your own iCloud with sync on. They never go to the AI or to Google Drive; they're used only in the emails and invites you open.")
                 Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")

@@ -12,6 +12,7 @@ struct WorkPlace: View {
     @AppStorage("workPart") private var partRaw = Part.actions.rawValue
     @State private var adding = false
     @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var follow = FollowUps.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -28,6 +29,10 @@ struct WorkPlace: View {
             .frame(maxWidth: wide ? 520 : .infinity)
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 16).padding(.top, 6)
+            if partRaw == Part.actions.rawValue, store.isOn(.quiet), !follow.items.isEmpty {
+                Button { push(.quiet) } label: { PlaceRow(title: "Gone quiet", symbol: "moon.zzz", count: follow.items.count) }.buttonStyle(.plain)
+                    .padding(.horizontal, 16).padding(.top, 10)
+            }
             switch Part(rawValue: partRaw) ?? .actions {
             case .actions: ActionItemsView()
             case .questions:
@@ -39,6 +44,7 @@ struct WorkPlace: View {
             }
         }
         .screenBackground()
+        .task(id: store.quietStamp) { await follow.find(store) }
         .sheet(isPresented: $adding) { NewActionView().environmentObject(store).sheetStyle() }
     }
 }

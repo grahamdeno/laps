@@ -39,7 +39,16 @@ enum DeskRoute: Hashable {
     /// Quick checks and what Jonas has learned (0.18); changing risks by talking, for a scope.
     case checks
     case learned
+    /// Everything gone quiet (0.20).
+    case quiet
     case changeRisks(String)
+    /// Something made from a project (0.21).
+    case make(MakeKind, String)
+    /// Jobs (0.22): the page, a ready-made one about to start (its project may be empty), one result, and a project's one conversation.
+    case jobs
+    case jobStart(JobKind, String)
+    case job(UUID)
+    case thread(String)
 }
 
 // MARK: Shared pieces
