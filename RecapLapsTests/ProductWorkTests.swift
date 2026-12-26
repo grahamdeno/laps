@@ -207,6 +207,28 @@ final class ProductWorkTests: XCTestCase {
         XCTAssertTrue(store.knowHow.areas.isEmpty)
     }
 
+    @MainActor func testRenamingKeepsTheOldName() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MeetingStore(directory: dir)
+        store.saveProject(page([add(.risk, "Rain")]))
+        store.saveProject(ProjectStatus(name: "Lyra", updatedAt: now))
+        store.setCover("Dana Reyes", area: "Operations", project: "Orion", true)
+        XCTAssertFalse(store.canRename("Orion", to: "lyra"))
+        XCTAssertFalse(store.canRename("Orion", to: "  "))
+        store.renameProject("Orion", to: "Nova")
+        XCTAssertEqual(store.project(named: "Orion")?.name, "Nova")
+        XCTAssertEqual(store.project(named: "Nova")?.items.count, 1)
+        XCTAssertEqual(store.projects.count, 2)
+        XCTAssertEqual(store.knowHow.covers.first?.project, "Nova")
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(store.project(named: "Orion")?.name, "Orion")
+        XCTAssertNil(store.project(named: "Nova"))
+        XCTAssertEqual(store.knowHow.covers.first?.project, "Orion")
+        store.renameProject("Orion", to: "ORION")
+        XCTAssertEqual(store.project(named: "orion")?.aliases, [])
+    }
+
     func testThreeAreasAtOnceIsStretched() {
         let s = Stretched.find([("Operations", day(12, 28)), ("DevOps", day(12, 30)), ("Infrastructure", day(1, 3, 2027)), ("operations", day(12, 29))], now: now, calendar: cal)
         XCTAssertEqual(s?.areas.count, 3)

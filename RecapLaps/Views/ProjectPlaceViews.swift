@@ -263,6 +263,9 @@ struct ProjectPlace: View {
     @State private var moving = false
     @State private var merging = false
     @State private var deleting = false
+    @State private var renaming = false
+    @State private var newName = ""
+    @State private var nameTaken = false
     @Environment(\.dismiss) private var dismiss
 
     private var page: ProjectStatus? { store.project(named: name) }
@@ -378,6 +381,7 @@ struct ProjectPlace: View {
             }
             if let j = store.jiraProject(forPage: title) { row("Jira plan", "Items, dates and advice", "list.bullet.indent") { push(.jiraProject(j)) } }
             if page != nil {
+                row("Rename this project", "Meetings that use the old name still land here", "pencil") { newName = title; renaming = true }
                 if store.projects.count > 1 { row("Merge into another project", "When two are really one", "arrow.triangle.merge") { merging = true } }
                 row("Delete this project", "Its meetings stay", "trash") { deleting = true }
             }
@@ -388,6 +392,17 @@ struct ProjectPlace: View {
             }
         }
         .disabled(page == nil && meetings.isEmpty)
+        .alert("Rename \(title)", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Rename") {
+                if store.canRename(title, to: newName) { store.renameProject(title, to: newName) }
+                else if newName.trimmingCharacters(in: .whitespacesAndNewlines) != title { nameTaken = true }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+        .alert("That name can't be used", isPresented: $nameTaken) { Button("OK", role: .cancel) {} } message: {
+            Text("It's empty, or another project has it. To make two projects one, use Merge.")
+        }
         .confirmationDialog("Merge \(title) into…", isPresented: $merging, titleVisibility: .visible) {
             ForEach(store.projects.filter { $0.id != page?.id }.sorted { $0.name < $1.name }) { p in
                 Button(p.name) { store.mergeProject(title, into: p.name); push(.project(p.name)) }

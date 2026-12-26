@@ -497,6 +497,16 @@ enum StatusBook {
         return (a, b)
     }
 
+    /// The page under another name, with the old one kept as a name it's also known by.
+    static func renamed(_ page: ProjectStatus, to name: String) -> ProjectStatus {
+        var p = page
+        p.name = name
+        p.aliases.removeAll { ProjectStatus.key($0) == ProjectStatus.key(name) }
+        if !p.matches(page.name) { p.aliases.append(page.name) }
+        p.updatedAt = max(Date(), p.updatedAt)
+        return p
+    }
+
     /// A meeting deleted for good: its words leave every page (the quote heard, its title and any change still
     /// waiting for a yes). The lines it added stay, as the user's status; they now say "a deleted meeting".
     static func forget(_ meetingID: UUID, in status: ProjectStatus) -> ProjectStatus {
