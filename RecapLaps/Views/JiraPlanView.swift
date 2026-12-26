@@ -44,7 +44,7 @@ struct JiraPlanView: View {
                         JiraInitiatives(project: project, push: push)
                         DeskCard(title: "HOW COMPLETE IT IS") { JiraHealth(book: b, project: project) }
                     }
-                    Text(b.importedAt.map { "\(b.items.filter { !$0.proposed }.count) items, imported \($0.formatted(.relative(presentation: .named)))\(b.source.map { " from \($0)" } ?? "")." } ?? "")
+                    Text(imported(b))
                         .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
             }
@@ -66,6 +66,13 @@ struct JiraPlanView: View {
             Button("Add") { store.jiraSetEmptyProjects(store.jira.emptyProjects + [typed]); typed = "" }
             Button("Cancel", role: .cancel) { typed = "" }
         } message: { Text("The app suggests a starting structure for it.") }
+    }
+
+    private func imported(_ b: JiraBook) -> String {
+        guard let at = b.importedAt else { return "" }
+        let n = b.items.filter { !$0.proposed }.count
+        let when: String = at.formatted(.relative(presentation: .named))
+        return "\(n) items, imported \(when)" + (b.source.map { " from \($0)." } ?? ".")
     }
 
     private func head(_ b: JiraBook) -> some View {
@@ -267,12 +274,19 @@ struct JiraLine: View {
     let item: JiraItem
     let push: (DeskRoute) -> Void
 
+    private var about: String {
+        var parts: [String] = item.status.isEmpty ? [] : [item.status]
+        parts.append(item.assignee ?? "No owner")
+        if let d = item.targetEnd { parts.append(d.formatted(.dateTime.month(.abbreviated).day())) }
+        return parts.joined(separator: ", ")
+    }
+
     var body: some View {
         Button { push(.jiraItem(item.key)) } label: {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.summary).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                    (item.keyText + Text(", " + [item.status, item.assignee ?? "No owner", item.targetEnd?.formatted(.dateTime.month(.abbreviated).day())].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")))
+                    (item.keyText + Text(", " + about))
                         .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
                 Spacer(minLength: 6)

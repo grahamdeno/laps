@@ -60,18 +60,27 @@ enum MapPrompt {
         var out = "THE MAP NOW (\(m.kind == .organization ? "organization" : "process"), \(m.title)):\n"
         for b in m.boxes {
             let title = m.kind == .organization ? TeamName.short(b.title) : b.title
-            out += "[\(b.id)] \(title)" + (b.detail.map { ", \($0)" } ?? "") + (b.area.map { " (area: \($0))" } ?? "") + (b.asks ? " (asks)" : "") + (b.sure ? "" : " (not confirmed)") + "\n"
+            out += "[\(b.id)] \(title)"
+            if let d = b.detail { out += ", \(d)" }
+            if let a = b.area { out += " (area: \(a))" }
+            if b.asks { out += " (asks)" }
+            out += b.sure ? "\n" : " (not confirmed)\n"
         }
-        for l in m.links { out += "[\(l.from)] -> [\(l.to)]" + (l.label.map { " when \($0)" } ?? "") + (l.sure ? "" : " (not confirmed)") + "\n" }
+        for l in m.links {
+            out += "[\(l.from)] -> [\(l.to)]"
+            if let t = l.label { out += " when \(t)" }
+            out += l.sure ? "\n" : " (not confirmed)\n"
+        }
         return out
     }
 
     static func request(_ m: WorkMap, said: String, background: String) -> BriefRequest {
         var talk = ""
         for t in m.turns.suffix(12) { talk += (t.mine ? "READER: " : "YOU: ") + String(t.text.prefix(1200)) + "\n" }
+        let now: String = said.isEmpty ? "(nothing yet: start the interview from what is known)" : String(said.prefix(6000))
+        let ask: String = "\(text(m))\nTHE READER NOW SAYS:\n\(now)\n\nWrite the JSON object."
         return BriefRequest(instructions: instructions, background: background, meetingSoFar: talk.isEmpty ? "" : "THE TALK SO FAR:\n" + talk,
-                            ask: text(m) + "\nTHE READER NOW SAYS:\n" + (said.isEmpty ? "(nothing yet: start the interview from what is known)" : String(said.prefix(6000)))
-                                + "\n\nWrite the JSON object.", maxTokens: 4000, mustBeComplete: true)
+                            ask: ask, maxTokens: 4000, mustBeComplete: true)
     }
 
     static func parse(_ reply: String) -> Reply? {
@@ -150,10 +159,19 @@ enum MapPrompt {
     /// What the user's own records say that bears on the map, short names only.
     static func background(_ m: WorkMap, meetings: [Meeting], knowHow: KnowHow, people: [Person]) -> (text: String, meetings: Int, notes: Int) {
         var out = knowHow.orgText
-        if !people.isEmpty { out += "PEOPLE: " + people.prefix(80).map { TeamName.short($0.name) + ($0.role.isEmpty ? "" : ", \($0.role)") }.joined(separator: "; ") + "\n" }
+        if !people.isEmpty {
+            let list: [String] = people.prefix(80).map { p in
+                let n = TeamName.short(p.name)
+                return p.role.isEmpty ? n : "\(n), \(p.role)"
+            }
+            out += "PEOPLE: \(list.joined(separator: "; "))\n"
+        }
         if m.kind == .organization {
             let pairs = together(meetings)
-            if !pairs.isEmpty { out += "WHO IS IN MEETINGS TOGETHER MOST:\n" + pairs.prefix(20).map { "- \($0.a) and \($0.b): \($0.count) meetings" }.joined(separator: "\n") + "\n" }
+            if !pairs.isEmpty {
+                out += "WHO IS IN MEETINGS TOGETHER MOST:\n"
+                for p in pairs.prefix(20) { out += "- \(p.a) and \(p.b): \(p.count) meetings\n" }
+            }
             return (out, 0, 0)
         }
         let found = excerpts(m.title, meetings: meetings)
@@ -170,9 +188,15 @@ enum MapPrompt {
         for m in meetings {
             let names = Array(Set((m.attendees ?? []).map(TeamName.short))).sorted()
             guard (2...8).contains(names.count) else { continue }
-            for i in names.indices { for j in names.indices where j > i { n["\(names[i])|\(names[j])", default: (names[i], names[j], 0)].2 += 1 } }
+            for (i, a) in names.enumerated() {
+                for b in names[(i + 1)...] { n[a + "|" + b] = (a, b, (n[a + "|" + b]?.2 ?? 0) + 1) }
+            }
         }
-        return n.values.filter { $0.2 > 1 }.map { (a: $0.0, b: $0.1, count: $0.2) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.a + $0.b < $1.a + $1.b }
+        let often: [(a: String, b: String, count: Int)] = n.values.filter { $0.2 > 1 }.map { (a: $0.0, b: $0.1, count: $0.2) }
+        return often.sorted { x, y in
+            if x.count != y.count { return x.count > y.count }
+            return x.a == y.a ? x.b < y.b : x.a < y.a
+        }
     }
 
     /// Lines from meetings that share a word with the map's name: decisions, actions and the summary, up to 12,000 characters.
@@ -181,12 +205,15 @@ enum MapPrompt {
         guard !want.isEmpty else { return ([], 0) }
         var lines: [String] = [], used = 0, count = 0
         for m in meetings.sorted(by: { $0.startedAt > $1.startedAt }) {
-            var all = (m.summary ?? "").split(separator: "\n").map(String.init) + (m.record?.decisions ?? []).map { "Decided: " + $0 }
-            all += (m.actions ?? []).filter { !$0.isDismissed }.map { a in (a.owner.map { TeamName.owner($0) + ": " } ?? "") + a.text }
+            var all: [String] = (m.summary ?? "").split(separator: "\n").map(String.init)
+            for d in m.record?.decisions ?? [] { all.append("Decided: \(d)") }
+            for a in m.actions ?? [] where !a.isDismissed { all.append(a.owner.map { "\(TeamName.owner($0)): \(a.text)" } ?? a.text) }
             let named = !want.isDisjoint(with: JiraMilestones.words(m.title))
             let hits = all.filter { named || !want.isDisjoint(with: JiraMilestones.words($0)) }.prefix(12)
             guard !hits.isEmpty else { continue }
-            let block = "\(m.title), \(m.startedAt.formatted(.dateTime.month(.abbreviated).day())):\n" + hits.map { "- " + $0 }.joined(separator: "\n")
+            let day: String = m.startedAt.formatted(.dateTime.month(.abbreviated).day())
+            let said: String = hits.map { "- " + $0 }.joined(separator: "\n")
+            let block = "\(m.title), \(day):\n\(said)"
             guard used + block.count <= 12_000 else { break }
             used += block.count
             count += 1

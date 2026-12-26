@@ -81,11 +81,13 @@ struct AcrossProjects {
         for p in projects {
             var lines: [Line] = []
             for i in pages.first(where: { $0.matches(p) })?.items ?? [] where i.outOfPlan != true && i.sources.contains(where: { $0.meetingID == m.id }) {
-                let note = i.closed ? "Closed" : ["MILESTONE": "Date", "RISK": "Risk", "DECISION": "Decided", "ASK": "Asked for"][i.kind.single] ?? ""
+                let kinds: [String: String] = ["MILESTONE": "Date", "RISK": "Risk", "DECISION": "Decided", "ASK": "Asked for"]
+                let note: String = i.closed ? "Closed" : kinds[i.kind.single] ?? ""
                 if !has(lines, i.text) { lines.append(Line(id: i.id.uuidString, text: i.text, note: note, late: false)) }
             }
             for a in open {
-                let there = (a.project.flatMap { $0.isEmpty ? nil : $0 }).map { ProjectStatus.key($0) == ProjectStatus.key(p) } ?? (named(a.text, projects, pages) == p)
+                let there: Bool
+                if let own = a.project, !own.isEmpty { there = ProjectStatus.key(own) == ProjectStatus.key(p) } else { there = named(a.text, projects, pages) == p }
                 if there { used.insert(a.id.uuidString); if !has(lines, a.text) { lines.append(action(a)) } }
             }
             for s in said where named(s, projects, pages) == p {
@@ -97,8 +99,8 @@ struct AcrossProjects {
             }
             out.append(Part(project: p, lines: Array(lines.prefix(most)), more: max(0, lines.count - most)))
         }
-        let rest = open.filter { !used.contains($0.id.uuidString) && ($0.project ?? "").isEmpty }.map(action)
-            + said.filter { !used.contains($0) && named($0, projects, pages) == nil }.map { Line(id: "said" + $0, text: $0, note: "") }
+        var rest: [Line] = open.filter { !used.contains($0.id.uuidString) && ($0.project ?? "").isEmpty }.map { action($0) }
+        for s in said where !used.contains(s) && named(s, projects, pages) == nil { rest.append(Line(id: "said" + s, text: s, note: "")) }
         if !rest.isEmpty { out.append(Part(project: "", lines: Array(rest.prefix(most)), more: max(0, rest.count - most))) }
         return out
     }

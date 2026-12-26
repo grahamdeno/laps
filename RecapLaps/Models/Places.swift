@@ -200,7 +200,9 @@ enum DailyUpdate {
             let own = actions.filter { $0.team.map(Subject.key) == t.id }
             var who: [String] = []
             for n in own.flatMap(\.who) where !who.contains(where: { OwnerNames.key($0) == OwnerNames.key(n) }) { who.append(n) }
-            return Part(name: t.name, rows: work(own, now: now, calendar: calendar) { join([$0.projects.first, names($0)]) }, under: who.prefix(5).map(first).joined(separator: ", ") + (who.count > 5 ? " and \(who.count - 5) more" : ""))
+            var under: String = who.prefix(5).map { first($0) }.joined(separator: ", ")
+            if who.count > 5 { under += " and \(who.count - 5) more" }
+            return Part(name: t.name, rows: work(own, now: now, calendar: calendar) { join([$0.projects.first, names($0)]) }, under: under)
         }
         let rest = actions.filter { $0.team == nil }
         out.append(Part(name: noTeam, rows: work(rest, now: now, calendar: calendar) { join([$0.projects.first, names($0)]) }))
@@ -259,8 +261,12 @@ enum DailyUpdate {
         }
         let open = list.filter { !$0.done }
         func at(_ which: (ActionDue.Bucket) -> Bool) -> [Action] { open.filter { which(ActionDue.bucket($0.due, now: now, calendar: calendar)) } }
-        return list.filter(\.done).map { row($0, .done) } + some(at { $0 != .overdue && $0 <= .thisWeek }, .now, 6) + some(at { $0 == .overdue }, .blocked, 5)
-            + some(at { $0 == .later }, .later, 3) + some(at { $0 == .none }, .undated, 3)
+        var out: [Row] = list.filter(\.done).map { row($0, .done) }
+        out += some(at { $0 != .overdue && $0 <= .thisWeek }, .now, 6)
+        out += some(at { $0 == .overdue }, .blocked, 5)
+        out += some(at { $0 == ActionDue.Bucket.later }, .later, 3)
+        out += some(at { $0 == ActionDue.Bucket.none }, .undated, 3)
+        return out
     }
 
     static func text(_ kind: Kind, parts: [Part], filter: String? = nil, now: Date = Date()) -> String {
@@ -271,7 +277,12 @@ enum DailyUpdate {
             for h in Row.Head.allCases {
                 let rows = p.rows.filter { $0.head == h }
                 guard !rows.isEmpty else { continue }
-                out += "\(h.rawValue):\n" + rows.map { "- \($0.text)\($0.note.isEmpty ? "" : " (\($0.note))")\($0.confirmed ? "" : " (not confirmed)")" }.joined(separator: "\n") + "\n"
+                out += "\(h.rawValue):\n"
+                for r in rows {
+                    out += "- \(r.text)"
+                    if !r.note.isEmpty { out += " (\(r.note))" }
+                    out += r.confirmed ? "\n" : " (not confirmed)\n"
+                }
             }
         }
         return out

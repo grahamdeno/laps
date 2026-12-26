@@ -258,7 +258,8 @@ struct UpdateView: View {
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(r.text).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                                 if !r.note.isEmpty || !r.confirmed {
-                                    (Text(r.note).foregroundColor(h == .blocked ? Theme.warning : Theme.inkSecondary) + Text(r.confirmed ? "" : r.note.isEmpty ? "not confirmed" : ", not confirmed").foregroundColor(Theme.warning))
+                                    let unsure = r.confirmed ? "" : r.note.isEmpty ? "not confirmed" : ", not confirmed"
+                                    (Text(r.note).foregroundColor(h == .blocked ? Theme.warning : Theme.inkSecondary) + Text(unsure).foregroundColor(Theme.warning))
                                         .font(Theme.caption).fixedSize(horizontal: false, vertical: true)
                                 }
                             }

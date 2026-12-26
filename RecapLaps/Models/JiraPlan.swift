@@ -131,9 +131,11 @@ enum JiraPlan {
         }
         if !late.isEmpty {
             let none = late.filter { $0.assignee == nil }.count
-            out.append(Fix(kind: .late, title: "\(n(late.count, "is", "are")) late and not started",
-                           detail: none == late.count ? (none == 1 ? "It has no owner." : "None has an owner.") : none == 0 ? "Set a new date, or start \(late.count == 1 ? "it" : "them")." : "\(n(none, "has", "have")) no owner.",
-                           keys: late.map(\.key)))
+            let detail: String
+            if none == late.count { detail = none == 1 ? "It has no owner." : "None has an owner." }
+            else if none == 0 { detail = late.count == 1 ? "Set a new date, or start it." : "Set new dates, or start them." }
+            else { detail = n(none, "has", "have") + " no owner." }
+            out.append(Fix(kind: .late, title: n(late.count, "is", "are") + " late and not started", detail: detail, keys: late.map(\.key)))
         }
         let off = dated.filter { it in
             JiraMilestones.problems(it, among: mine, heard: heard[it.key], now: now).contains { p in

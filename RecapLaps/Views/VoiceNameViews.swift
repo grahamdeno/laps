@@ -218,8 +218,11 @@ struct VoiceNamesView: View {
 
     /// The voice's longest line, short enough to read at a glance.
     private func quote(_ label: String, _ m: Meeting) -> String? {
-        m.laps.flatMap { l in zip(l.pieces ?? [], l.said ?? []).filter { $0.1 == label }.map(\.0) }.filter { $0.split(separator: " ").count > 3 }
-            .max { $0.count < $1.count }.map { LiveMeetingView.tail($0, words: 18) }
+        var longest = ""
+        for l in m.laps {
+            for (piece, who) in zip(l.pieces ?? [], l.said ?? []) where who == label && piece.count > longest.count { longest = piece }
+        }
+        return longest.split(separator: " ").count > 3 ? LiveMeetingView.tail(longest, words: 18) : nil
     }
 
     private func length(_ s: Double) -> String { s < 60 ? "Under a minute" : Int((s / 60).rounded()) == 1 ? "1 minute" : "\(Int((s / 60).rounded())) minutes" }

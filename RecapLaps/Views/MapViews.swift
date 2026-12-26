@@ -74,7 +74,8 @@ struct MapsView: View {
     @State private var problem: String?
 
     var body: some View {
-        let maps = store.mapBook.maps.sorted { ($0.kind == .organization ? 0 : 1, $1.updatedAt) < ($1.kind == .organization ? 0 : 1, $0.updatedAt) }
+        // The organization first, then the ones changed last.
+        let maps = store.mapBook.maps.sorted { a, b in a.kind != b.kind ? a.kind == .organization : a.updatedAt > b.updatedAt }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 deskTitle("Maps", "Jonas asks, you decide.")
@@ -242,7 +243,8 @@ struct MapPage: View {
     @ViewBuilder private func foot(_ m: WorkMap) -> some View {
         HStack {
             if !m.boxes.isEmpty {
-                Text((m.toConfirm > 0 ? "Dashed: not confirmed yet. " : "") + (m.kind == .organization ? "Tap someone to change them, or drag them onto who they work for." : "Tap a step to change it."))
+                let how = m.kind == .organization ? "Tap someone to change them, or drag them onto who they work for." : "Tap a step to change it."
+                Text(m.toConfirm > 0 ? "Dashed: not confirmed yet. \(how)" : how)
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             Spacer(minLength: 0)
