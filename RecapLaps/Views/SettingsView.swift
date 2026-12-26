@@ -51,6 +51,7 @@ struct SettingsView: View {
                     #if os(macOS)
                     NavigationLink { ListenSettings() } label: { value("Listen to", MacListenSource.current.label) }
                     #else
+                    NavigationLink { VoicesSettings() } label: { value("Voices", AppSettings.tellVoices ? "Who is talking" : "Off") }
                     NavigationLink { ReadAloudSettings() } label: { value("Read briefs aloud", AppSettings.speakBriefs ? "Headphones" : "Off") }
                     #endif
                 }
@@ -408,7 +409,7 @@ struct ListenSettings: View {
                 }
                 .onChange(of: macSource) { _, v in MacListenSource.current = v }
             } footer: {
-                Text("Everything this Mac plays hears a Teams or Zoom call directly, with no microphone. Takes effect at the next meeting.")
+                Text("The call and your microphone hears a Teams or Zoom call directly, and your own words, which are marked as yours. Headphones work best. Takes effect at the next meeting.")
             }
         }
     }
@@ -458,6 +459,7 @@ struct PrivacyNote: View {
             Section {
                 Text("Speech is turned into text by Apple's speech recognizer, on this \(Platform.deviceWord) when it supports it.")
                 Text("When you talk to Jonas, your words are turned into text the same way and sent like a typed question; the sound isn't kept. Answers are spoken by Apple's voices on this \(Platform.deviceWord).")
+                Text("Voices are told apart on this \(Platform.deviceWord). The transcript then goes to the AI with a first name and last initial before each line, or \u{201C}Voice 2\u{201D} for someone without a name. What a voice sounds like never leaves your own devices.")
                 Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
                 Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so Claude can suggest status changes.")
                 Text("In a discussion with your meetings, each follow-up question goes to the AI with the earlier questions and answers of that discussion and the meetings' records. Discussions are kept on this \(Platform.deviceWord) and in your own iCloud.")

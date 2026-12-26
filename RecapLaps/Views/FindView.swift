@@ -64,6 +64,7 @@ struct FindPlace: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var query = ""
     @State private var hits: [Finder.Hit] = []
+    @State private var adding = false
     @FocusState private var typing: Bool
 
     private var clean: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -147,6 +148,8 @@ struct FindPlace: View {
         go("To check", "Everything your meetings produced that has no place yet", "tray.and.arrow.down", .inbox)
         go("Updates", "Morning, evening, weekly or for leaders", "doc.plaintext", .update(""))
         Button(action: follow) { PlaceRow(title: "Follow a meeting", detail: "One being recorded on another device", symbol: "ipad.and.iphone") }.buttonStyle(.plain)
+        Button { adding = true } label: { PlaceRow(title: "Add a Teams transcript", detail: "For a call you didn't record, or to get exact names", symbol: "doc.text") }.buttonStyle(.plain)
+            .sheet(isPresented: $adding) { TranscriptImportView { push(.meeting($0)) }.environmentObject(store).sheetStyle() }
         go("Archived", nil, "archivebox", .archived)
         go("Recently Deleted", nil, "trash", .deleted)
     }

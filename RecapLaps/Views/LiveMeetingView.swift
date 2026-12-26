@@ -162,13 +162,19 @@ struct LiveMeetingView: View {
                               waiting: session.pendingPhotos.count + (session.meeting.files ?? []).filter { $0.seen != true }.count)
                 }
                 .fixedSize(horizontal: false, vertical: true)
-                SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers) { session.tagSpeaker($0) }
+                // Voices told apart by the device take the place of tapping who's talking, once there are any (0.14).
+                if (session.meeting.voices ?? []).isEmpty {
+                    SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers) { session.tagSpeaker($0) }
+                } else if !wide {
+                    TalkingPanel(session: session, transcriber: transcriber)
+                }
                 undoBar
                 controlBar
             }
             .frame(maxWidth: 640)
             if wide {
                 VStack(spacing: 12) {
+                    if !(session.meeting.voices ?? []).isEmpty { TalkingPanel(session: session, transcriber: transcriber, wide: true) }
                     // Still open on the project stays in view beside the meeting (0.9.2).
                     if session.focusProject != nil {
                         ScrollView {

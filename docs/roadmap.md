@@ -503,3 +503,12 @@ Waits for a yes, because each saves something new: related actions, an action li
 - **Story: own my risks.** As a program manager I want to open a risk to change its wording, owner, handling, area and scores, and hand it to someone as an action, so a risk never sits with nobody.
 - **Story: manage a project in one place.** As a user I want rename, merge, delete and report in one menu beside the project's name.
 - **Story: who is on what.** As a program manager I want areas against projects so I can see where nobody is assigned and who is stretched.
+
+## 0.14: who is talking (approved 2026-12-25)
+
+- **Story: names on what was said.** As a user I want each line of a meeting to show who said it, so actions and decisions have the right owner.
+- **Story: name a voice once.** As a user I want to say whose voice it is, during the meeting or after, and have the name used everywhere in it.
+- **Story: know people next time.** As a user I want the app to know people I choose, and to forget them when I say. Requirement: what a voice sounds like stays on the user's own devices, encrypted, and never goes to the AI or a server.
+- **Story: a call on my Mac.** As a user I want the app to hear the call and my microphone together, with my words marked as mine.
+- **Story: use the Teams transcript.** As a user I want to add a transcript file from Teams, for a call I didn't record or for exact names on one I did.
+- **Limit:** on iPhone and iPad an app can't hear a call on the same device. Put the call on another device's speaker, or add its transcript.

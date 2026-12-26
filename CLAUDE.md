@@ -424,6 +424,15 @@ Merging anything else to `main` uploads and deploys nothing.
   that saves a page drops its waits.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
+- **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,
+  shipped in `Resources/VoiceModels`, revision and checksums in SOURCE.txt, credits in Settings, Voices; nothing is downloaded; no graphics chip, which iOS refuses with the screen
+  off). Only with SpeechAnalyzer (iOS 26, macOS 26). Ten seconds at a time; the sound is let go after. `Models/Voices.swift` holds the rest: `VoiceBook` (which voice is which),
+  `namingVoice` ("Voice 2" is replaced in what the AI wrote; a real name being corrected isn't). The live screen asks "Who is this?" after 8 seconds of a new voice; Later puts it
+  off. The AI gets a short name before each line (`VoiceLabel.text`), told it can be wrong. **What a voice sounds like** is kept only for people the user turns on, one by one,
+  in `KnownVoices` (iCloud Keychain), else in memory until the app closes; guard rule 9: nothing that sends may touch it. **Mac:** Listen to has The call and your microphone
+  (`MacMicrophone`, now the default); when the microphone is clearly louder than the call it's the user. **Teams transcripts** (.vtt, `TranscriptFile`): a new meeting, or the words and names of a recorded one, whose
+  briefs and notes stay; one Undo. iPhone and iPad can't hear a call on the same device (Apple). Data: optional `Lap.said`, `Meeting.voices` (older files load; approved
+  2026-12-25); an older version that saves a meeting drops them. Tuned without real meetings yet: thresholds in `VoiceBook`.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
@@ -440,4 +449,4 @@ Minimum iOS 18 (iPhone portrait; iPad any orientation) and macOS 15.
 ## Always reviewed in full
 
 Stored data, `PhotoStore.swift`, `TopicsViews.swift` (camera), `GoogleDrive.swift`, `DeviceLink.swift`, `CloudSync.swift`, `MacAudioSource.swift`, entitlements, `CalendarReminders.swift`, `Keychain.swift`, `ClaudeClient.swift`, `LiveTranscriber.swift`, `VoiceTalk.swift`, `ModernEngine.swift`, `LegacyTranscriber.swift`, Info.plist keys, the privacy manifest,
-the privacy guard, CI workflows, new dependencies.
+the privacy guard, CI workflows, new dependencies, `VoiceEngine.swift`, `KnownVoices.swift`.

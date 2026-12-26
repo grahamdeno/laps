@@ -56,6 +56,13 @@ final class LiveTranscriber: ObservableObject {
         didSet { legacy?.contextualStrings = contextualStrings }
     }
 
+    /// Who has been heard so far (0.14). Nil when voices aren't followed.
+    @Published private(set) var heard: VoiceFollower.Heard?
+    private var follower: VoiceFollower?
+    /// Where the phrases of the last closed lap, and of the one going on, sit on the audio clock. Empty on the older engine.
+    private(set) var closedTimes: [TimedText] = []
+    private(set) var settledTimes: [TimedText] = []
+
     private var modern: AnyObject?
     private var legacy: LegacyTranscriber?
     private var legacyWatch: AnyCancellable?
@@ -109,6 +116,13 @@ final class LiveTranscriber: ObservableObject {
         if #available(iOS 26.0, macOS 26.0, *), await ModernEngine.supportedLocale() != nil {
             let engine = ModernEngine()
             engine.microphoneOnly = forVoice
+            heard = nil
+            if !forVoice, AppSettings.tellVoices {
+                let f = VoiceFollower()
+                f.onChange = { [weak self] h in Task { @MainActor in self?.heard = h } }
+                engine.voices = f
+                follower = f
+            }
             engine.onUpdate = { [weak self] in self?.refresh() }
             engine.onProblem = { [weak self] message in self?.problem = message }
             do {
@@ -154,6 +168,7 @@ final class LiveTranscriber: ObservableObject {
             let mark = engine.fedSeconds
             await engine.finalize(through: mark)
             let pieces = LapSlicer.pieces(engine.finals, from: lapMarkSeconds, to: mark)
+            closedTimes = LapSlicer.timed(engine.finals, from: lapMarkSeconds, to: mark)
             lapMarkSeconds = mark
             refresh()
             return pieces
@@ -176,6 +191,9 @@ final class LiveTranscriber: ObservableObject {
         if #available(iOS 26.0, macOS 26.0, *), let engine = modern as? ModernEngine {
             await engine.stop()
             rest = LapSlicer.pieces(engine.finals, from: lapMarkSeconds, to: nil)
+            closedTimes = LapSlicer.timed(engine.finals, from: lapMarkSeconds, to: nil)
+            if let f = follower { heard = await f.finish() }
+            follower = nil
         } else if let l = legacy {
             l.stop()
             rest = Array(l.segments.dropFirst(min(lapMarkSegment, l.segments.count)))
@@ -205,6 +223,7 @@ final class LiveTranscriber: ObservableObject {
         let before = settled + "|" + draft
         defer { if settled + "|" + draft != before { lastHeardAt = Date() } }
         if #available(iOS 26.0, macOS 26.0, *), let engine = modern as? ModernEngine {
+            settledTimes = LapSlicer.timed(engine.finals, from: lapMarkSeconds, to: nil)
             settledPieces = LapSlicer.pieces(engine.finals, from: lapMarkSeconds, to: nil)
             settled = settledPieces.joined(separator: " ")
             draft = engine.draft

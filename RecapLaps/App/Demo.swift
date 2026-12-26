@@ -172,6 +172,9 @@ enum Demo {
                               terms: [("Cutover", "the moment the app switches to the new database")],
                               headline: "Cutover planned for Friday night.")
         lap.brief = lap.briefData?.plainText
+        lap.pieces = ["We plan to copy the database Friday night and switch Monday.", "Pat, can you put the cutover on the CAB agenda?", "I will ask them for a date by Wednesday."]
+        lap.said = ["Ravi S.", "Voice 2", "You"]
+        a.voices = [MeetingVoice(label: "You", seconds: 540), MeetingVoice(label: "Ravi S.", seconds: 840, known: true), MeetingVoice(label: "Voice 2", seconds: 360)]
         a.laps = [lap]
 
         var b = Meeting.new(startedAt: Date().addingTimeInterval(-2 * day))

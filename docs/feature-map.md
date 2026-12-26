@@ -13,6 +13,9 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Find or ask, To check (the whole Inbox, with its keys) |
 | Notes and answers that differ, serious risks nobody owns, who isn't invited | Inbox | Today, and To check |
 | Record; Follow a meeting | Home, sidebar | On every place; Find or ask (iPhone), sidebar (iPad, Mac) |
+| New (0.14): who is talking, names for voices, known voices | tapping who is talking (kept where voices can't be told apart) | Recording screen; a meeting's page, Who was talking; Settings, Voices |
+| New (0.14): add a Teams transcript | none | Find or ask; Who was talking |
+| New (0.14): the Mac hears the call and the microphone together | one or the other | Settings, Listen to |
 | Live meeting, briefs, slide back, Ask, notes, photos, files, speakers | Recording screen | The same; brief style is in ••• |
 | After a meeting: summary, keep or drop actions | End screen | The settling, with the whole summary one tap away |
 | Actions ranked, by date, Mine or Everyone, drag, This or that, top 3 | Actions | Work, Actions; new: by person and by area |

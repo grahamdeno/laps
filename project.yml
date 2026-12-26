@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.13.0"
+    MARKETING_VERSION: "0.14.0"
     CURRENT_PROJECT_VERSION: "1"
     # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
     GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"
@@ -15,7 +15,13 @@ targets:
     type: application
     platform: iOS
     sources:
-      - RecapLaps
+      - path: RecapLaps
+        excludes:
+          - Resources/VoiceModels
+      # The two voice models ship with the app as they are (0.14); nothing is downloaded.
+      - path: RecapLaps/Resources/VoiceModels
+        type: folder
+        buildPhase: resources
       - Shared
     dependencies:
       - target: RecapLapsWidgets
@@ -77,6 +83,10 @@ targets:
       - path: RecapLaps
         excludes:
           - Info.plist
+          - Resources/VoiceModels
+      - path: RecapLaps/Resources/VoiceModels
+        type: folder
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: Jonas
