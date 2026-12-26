@@ -458,6 +458,12 @@ Merging anything else to `main` uploads and deploys nothing.
   the address. Saved as before (people.json, `KnowHow.contacts`); addresses still never go to the AI, Drive or a log.
 - **Inbox words (0.16):** "Keep" is "Looks right" on an action and "Keep in Maybe" on an idea.
 - **Emails never say what wrote them (0.16).**
+- **Changes by talking (0.17, approved 2026-12-26):** a conversation can propose a change to anything the app keeps: risks (wording, owner, board, score, project, merge), any line on a project,
+  questions, actions (merge), projects (rename, merge), people and roles, teams, terms, notes, meeting names and links (`ChatChange.Kind`, `ChatProposal`, `ChatChanges`). Still only on a tap, each
+  with its own receipt and Undo; several show as one list with ticks ("Do all 3"), and the user can put the wording their own way first. A merge (`StatusBook.merged`) keeps everything heard, the worst
+  score and whoever has it; the others are remembered in `movedAway` so a later meeting doesn't bring them back; merged actions become duplicates, not deleted. Never from a conversation: deleting
+  for good, sending mail, changing Jira, email addresses, the key, voices. By hand: "Merge another into this" in a risk's menu. iPad and Mac: Work, Risks, Change by talking opens beside the board.
+  Data: optional `ChatChange.with`, `also`, `owner`, `column` in discussions.json and meeting files (approved; older files load; tested).
 - **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
   RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action

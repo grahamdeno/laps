@@ -30,7 +30,11 @@ enum ChatChanges {
             return fail("It was already that way, so nothing changed.")
         }
         let saved: Bool
-        if let m = c.meetingID { saved = store.isSaved(m) } else { saved = store.projectsSaved }
+        switch kind {
+        case .person, .personName, .term: saved = true
+        case .team, .note: saved = !store.knowHowWaiting
+        default: if let m = c.meetingID { saved = store.isSaved(m) } else { saved = store.projectsSaved }
+        }
         guard saved else {
             UndoCenter.shared.undo(entry)
             return fail("That couldn't be saved, so nothing changed. Try again in a moment.")
@@ -91,7 +95,21 @@ enum ChatChanges {
             if a.text != c.item { return moved }
             if kind == .owner, a.owner != c.was { return moved }
             if kind == .due, a.due != c.was { return moved }
+            if kind == .mergeActions {
+                for (i, other) in (c.with ?? []).enumerated() {
+                    let now = store.keptMeetings.flatMap { $0.actions ?? [] }.first { $0.id == other }
+                    guard let now, !now.done, !now.isDismissed else { return gone }
+                    if let also = c.also, i < also.count, now.text != also[i] { return moved }
+                }
+            }
             return nil
+        }
+        switch kind {
+        case .person, .personName, .team, .term, .note: return nil
+        case .meetingName, .meetingProject:
+            guard let m = c.meetingID.flatMap({ store.meeting($0) }) else { return gone }
+            return m.title == c.item ? nil : moved
+        default: break
         }
         if kind == .addAction { return c.meetingID.flatMap({ store.meeting($0) }) == nil ? "That meeting isn't there any more, so nothing was added." : nil }
         guard store.projectsReady else { return "Your projects are still coming down from iCloud. Ask again in a moment." }
@@ -100,7 +118,17 @@ enum ChatChanges {
             guard let it = p.items.first(where: { $0.id == c.itemID }) else { return gone }
             if it.text != c.item { return moved }
         }
-        if kind == .answer, !p.gaps.contains(c.item) { return gone }
+        if [.lineWording, .riskOwner, .riskBoard, .riskScore, .riskMove, .mergeLines].contains(kind) {
+            let ids: [UUID] = [c.itemID].compactMap { $0 } + (c.with ?? [])
+            let texts: [String] = [c.item] + (c.also ?? [])
+            for (i, id) in ids.enumerated() {
+                guard let it = p.items.first(where: { $0.id == id }) else { return gone }
+                if i < texts.count, it.text != texts[i] { return moved }
+            }
+            if kind == .riskOwner, p.items.first(where: { $0.id == c.itemID })?.roamOwner != c.was { return moved }
+        }
+        if [.answer, .questionWording, .questionNotNeeded, .mergeQuestions].contains(kind), !([c.item] + (c.also ?? [])).allSatisfy(p.gaps.contains) { return gone }
+        if kind == .riskMove || kind == .mergeProjects, c.value.flatMap({ store.project(named: $0) }) == nil { return gone }
         if kind == .status, p.level.words != c.was { return moved }
         return nil
     }
@@ -125,13 +153,59 @@ enum ChatChanges {
                     x.text = value
                 }
             case .move: store.updateAction(meetingID: m, actionID: a, label: "Moved to \(value)") { $0.project = value }
+            case .mergeActions: store.mergeActions(a, in: m, with: c.with ?? [], text: value, owner: c.owner, due: c.was)
             default: break
             }
             return
         }
         if kind == .addAction, let m = c.meetingID { store.addAction(c.item, to: m); return }
+        switch kind {
+        case .person:
+            store.addPeople([.init(name: c.item, email: nil, role: value)])
+            return
+        case .personName: store.sameName(c.item, value); return
+        case .team:
+            store.changeArea(Subject.key(value), label: "\(c.item) is in \(value)") { a in
+                if !a.everyone.contains(where: { PersonName.key($0) == PersonName.key(c.item) }) { a.members.append(c.item) }
+            }
+            return
+        case .term:
+            let had = store.glossary.first { $0.id == c.item.lowercased() }
+            store.saveTerm(GlossaryTerm(term: c.item, meaning: value, addedFrom: had?.addedFrom, checked: true), replacing: had)
+            return
+        case .note:
+            store.saveNote(StandingNote(text: c.item, scope: c.project == nil ? .everything : .project, about: c.project))
+            return
+        case .meetingName: if let m = c.meetingID { store.rename(m, to: value) }; return
+        case .meetingProject: if let m = c.meetingID { store.linkMeeting(m, to: value, true) }; return
+        default: break
+        }
         guard let p = c.project else { return }
         switch kind {
+        case .lineWording: if let id = c.itemID { store.editLine(id, text: value, in: p) }
+        case .riskOwner:
+            guard let id = c.itemID, !value.isEmpty else { return }
+            store.editRisk(id, in: p, label: "\(value) has it") { it in
+                it.roamOwner = value
+                // Someone has it now, so it isn't in Nobody owns it.
+                if RiskBoard.Column(stored: it.roam) == .notRoamed { it.roam = RiskBoard.Column.owned.stored }
+                it.updatedAt = Date()
+            }
+        case .riskBoard: if let id = c.itemID { store.moveRisk(id, to: RiskBoard.Column(stored: value), in: p) }
+        case .riskScore:
+            let n = value.split(separator: ",").map { Int($0) ?? 0 }
+            guard let id = c.itemID, n.count == 2 else { return }
+            store.editRisk(id, in: p, label: "Score: \(ChatChange.scoreWords(value))") { it in
+                if n[0] > 0 { it.likelihood = n[0] }
+                if n[1] > 0 { it.impact = n[1] }
+            }
+        case .riskMove: if let id = c.itemID { store.moveRisks([id], from: p, to: value) }
+        case .mergeLines: if let id = c.itemID { store.mergeLines(id, with: c.with ?? [], text: value, owner: c.owner, column: c.column, in: p) }
+        case .questionWording: store.mergeQuestions([c.item], into: value, in: p)
+        case .questionNotNeeded: store.setGap(c.item, .notNeeded, in: p)
+        case .mergeQuestions: store.mergeQuestions([c.item] + (c.also ?? []), into: value, in: p)
+        case .renameProject: store.renameProject(p, to: value)
+        case .mergeProjects: store.mergeProject(p, into: value)
         case .answer: store.setGap(c.item, .answered, answer: value, in: p)
         case .status:
             // Nothing readable would hand the status back to the AI.
@@ -155,7 +229,49 @@ extension MeetingStore {
     /// What proposals in a chat are matched against.
     func chatRecords(this action: UUID? = nil, addTo meeting: UUID? = nil, excluding live: UUID? = nil) -> ChatProposal.Records {
         ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people,
-                             readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting)
+                             readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, terms: glossary)
+    }
+
+    /// Several lines on one page become one (0.17): the first keeps its place, with everything heard about the others.
+    func mergeLines(_ id: UUID, with others: [UUID], text: String, owner: String? = nil, column: String? = nil, in project: String) {
+        editProject(project, label: "Merged \(others.count + 1) into 1") { p in
+            p = StatusBook.merged(id, with: others, text: text, owner: owner, column: column, in: p, at: Date())
+        }
+    }
+
+    /// Questions a page can't answer yet become one. One question alone only gets new words.
+    func mergeQuestions(_ list: [String], into text: String, in project: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, let first = list.first else { return }
+        editProject(project, label: list.count > 1 ? "Merged \(list.count) questions" : "Changed the wording") { p in
+            guard let at = p.gaps.firstIndex(of: first) else { return }
+            p.gaps[at] = t
+            p.gaps.removeAll { list.dropFirst().contains($0) && $0 != t }
+            let keys = Set(list.map(MeetingLibrary.key))
+            // What the user already did with one of them stays with the new one.
+            let had = p.gapStates.first { keys.contains($0.key) && $0.answer != nil } ?? p.gapStates.first { keys.contains($0.key) }
+            p.gapStates.removeAll { keys.contains($0.key) }
+            if var s = had { s.key = MeetingLibrary.key(t); s.text = t; p.gapStates.append(s) }
+        }
+    }
+
+    /// Several actions become one; the others leave the list as duplicates, and can be brought back.
+    func mergeActions(_ id: UUID, in meetingID: UUID, with others: [UUID], text: String, owner: String?, due: String?) {
+        let me = AppSettings.userName
+        UndoCenter.shared.together("Merged \(others.count + 1) actions") {
+            updateAction(meetingID: meetingID, actionID: id, label: "Merged") { a in
+                if a.text != text {
+                    if a.originalText == nil { a.originalText = a.text }
+                    a.text = text
+                }
+                if let owner, owner != a.owner { a.owner = owner; a.mine = owner == "You" || (!me.isEmpty && owner.caseInsensitiveCompare(me) == .orderedSame) }
+                if let due { a.due = due }
+            }
+            for o in others {
+                guard let m = keptMeetings.first(where: { ($0.actions ?? []).contains { $0.id == o } }) else { continue }
+                dismissAction(meetingID: m.id, actionID: o, reason: "duplicate")
+            }
+        }
     }
 
     /// The newest copy of a change made in a discussion (it may have been decided on another screen or device).

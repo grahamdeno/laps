@@ -103,7 +103,7 @@ extension BriefPrompt {
             current += "The reader said these are not needed; never list them as gaps again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }
         if !project.movedAway.isEmpty {
-            current += "The reader moved these risks to other projects; never add them here again: "
+            current += "The reader moved these to other projects, or merged them into another line here; never add them again: "
                 + project.movedAway.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }
         if project.levelSetByUser == true {

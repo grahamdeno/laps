@@ -498,6 +498,55 @@ enum StatusBook {
         return (a, b)
     }
 
+    /// Several lines of one kind become one (0.17). It keeps the first one's place, everything heard about all of them, the worst score and
+    /// whoever has it. The others are remembered, so a later meeting doesn't bring them back.
+    static func merged(_ id: UUID, with others: [UUID], text: String, owner: String? = nil, column: String? = nil, in page: ProjectStatus, at now: Date) -> ProjectStatus {
+        var p = page
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let first = p.items.first(where: { $0.id == id }) else { return page }
+        let rest = p.items.filter { others.contains($0.id) && $0.id != id && $0.kind == first.kind }
+        guard !rest.isEmpty, !t.isEmpty else { return page }
+        let all = [first] + rest
+        var one = first
+        one.text = t
+        one.previousText = nil
+        for r in rest { one.sources += r.sources.filter { !one.sources.contains($0) } }
+        one.sources.sort { $0.date < $1.date }
+        one.heardCount = max(Set(one.sources.map(\.meetingID)).count, all.map(\.heardCount).max() ?? 1)
+        one.confirmed = true
+        one.updatedAt = now
+        one.area = all.compactMap(\.area).first
+        one.jiraKey = all.compactMap(\.jiraKey).first { !$0.isEmpty } ?? first.jiraKey
+        if one.kind == .risk {
+            one.roamOwner = owner ?? all.compactMap(\.roamOwner).first
+            one.likelihood = all.compactMap(\.likelihood).max()
+            one.impact = all.compactMap(\.impact).max()
+            if let column { one.roam = RiskBoard.Column(stored: column).stored } else { one.roam = all.compactMap(\.roam).first }
+            if one.roamOwner != nil, one.roam == nil, column == nil { one.roam = RiskBoard.Column.owned.stored }
+            if one.outOfPlan == true, rest.contains(where: { $0.outOfPlan != true }) { one.outOfPlan = nil }
+            one.roamSuggested = false
+        } else {
+            one.reportUses = nil
+        }
+        let gone = Set(rest.map(\.id))
+        p.items = p.items.compactMap { gone.contains($0.id) ? nil : $0.id == id ? one : $0 }
+        p.proposals.removeAll { x in x.itemID.map { gone.contains($0) || $0 == id } == true }
+        // What waited on one of them waits on the one they became.
+        let kept = WorkStep.ref(id), old = Set(gone.map { WorkStep.ref($0) })
+        var needs: [ProjectStatus.Need] = []
+        for n in p.needs {
+            var m = n
+            if old.contains(m.from) { m.from = kept }
+            if old.contains(m.to) { m.to = kept }
+            if m.from != m.to, !needs.contains(where: { $0.from == m.from && $0.to == m.to }) { needs.append(m) }
+        }
+        p.needs = needs
+        p.movedAway.removeAll { gone.contains($0.id) }
+        p.movedAway += rest.map { .init(id: $0.id, text: $0.text, to: p.name, at: now) }
+        p.movedAway = Array(p.movedAway.suffix(100))
+        return p
+    }
+
     /// The page under another name, with the old one kept as a name it's also known by.
     static func renamed(_ page: ProjectStatus, to name: String) -> ProjectStatus {
         var p = page
