@@ -48,6 +48,31 @@ enum LivingDocs {
             + projects.map { project($0, meetings: meetings, examples: examples, signals: signals($0)) }
     }
 
+    // MARK: The plan, what Jonas made, and maps (0.23)
+
+    static let planID = "plan", madeID = "made", mapsID = "maps"
+
+    /// For someone who works from Drive or shares its folder: the PI plan, finished jobs and stories, and maps. What's about the user alone
+    /// (ratings, practice, how often a feature is used, whom they never follow up with) never goes. An empty one is only written over a
+    /// Doc that was there before, so an old plan never reads as the current one.
+    static func more(plan: PIPlan?, runs: [JobRun], stories: [Story], maps: [WorkMap], before: Set<String>) -> [LivingDoc] {
+        var plans = ""
+        if let plan {
+            plans += p(plan.words)
+            func words(_ o: Objective) -> String { o.title + ([o.team, o.value.map { "business value \($0)" }, o.iteration].compactMap { $0 }).map { ", " + $0 }.joined() }
+            plans += list("Committed", plan.objectives.filter(\.committed).map(words)) + list("Uncommitted", plan.objectives.filter { !$0.committed }.map(words))
+        }
+        var made = ""
+        for r in runs.sorted(by: { $0.madeAt > $1.madeAt }).prefix(30) { made += h(r.title) + p("Made \(day(r.madeAt)) from the reader's records. A snapshot of that day.") + lines(r.text) }
+        for s in stories.sorted(by: { $0.madeAt > $1.madeAt }).prefix(20) { made += h("How \(s.project) got here") + p("Written \(day(s.madeAt)).") + lines(s.text) }
+        var drawn = ""
+        for m in maps.sorted(by: { $0.title < $1.title }) where !m.boxes.isEmpty { drawn += h(m.title) + p("The map in Mermaid:") + lines(m.mermaid) }
+        return [(planID, "Jonas · PI plan", plans, "There's no PI plan in Jonas now."), (madeID, "Jonas · jobs and stories", made, "Nothing here now."), (mapsID, "Jonas · maps", drawn, "There are no maps now.")]
+            .filter { !$0.2.isEmpty || before.contains($0.0) }
+            .map { LivingDoc(id: $0.0, name: $0.1, body: $0.2.isEmpty ? p($0.3) : $0.2) }
+    }
+    private static func lines(_ t: String) -> String { t.components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }.map(p).joined() }
+
     struct Plan: Equatable {
         var save: [LivingDoc]
         var retire: [LivingDoc]

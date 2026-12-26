@@ -338,6 +338,8 @@ struct PlacesView: View {
         case "learned": open(.learned)
         case "drums", "followset": settings()
         case "quiet": open(.quiet)
+        case "triage", "triagenoplan": open(.triage, in: .projects)
+        case "piplan": open(.piPlan, in: .projects)
         case "jobs": open(.jobs)
         case "jobstart": open(.jobStart(.premortem, "ORION"))
         case "job-premortem", "job-agenda", "job-themes", "job-audiences", "job-retro":
@@ -396,6 +398,8 @@ private struct PlaceRoutes: ViewModifier {
         case .jobStart(let k, let p): JobStart(kind: k, project: p, push: push)
         case .job(let id): JobPage(id: id, wide: !phone, push: push)
         case .thread(let p): ThreadPage(project: p)
+        case .triage: TriagePage(wide: !phone, push: push)
+        case .piPlan: PlanPage(wide: !phone, push: push)
         case .discussions:
             if phone { DiscussionListView { d in push(d.map { DeskRoute.discussion($0.id) } ?? DeskRoute.newDiscussion("", "all")) } } else { DeskDiscussionsView() }
         case .inbox:
@@ -459,6 +463,7 @@ private struct TodayMore: View {
                 .accessibilityHint("Goes through them one project at a time")
             }
             KeepQuestion()
+            if store.isOn(.triage), !store.jira.isEmpty { TriageRow(push: push) }
             if store.isOn(.jobs) {
                 let ready = store.work.runs.max { $0.madeAt < $1.madeAt }
                 Button { push(.jobs) } label: { PlaceRow(title: "Give Jonas a job", detail: ready.map { "Last: \($0.title)" } ?? "A pre-mortem, an agenda, or anything you need done", symbol: "sparkles") }.buttonStyle(.plain)

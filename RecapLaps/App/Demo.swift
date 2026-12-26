@@ -62,6 +62,7 @@ enum Demo {
         if ["followups", "quiet"].contains(screen) { seedQuiet(store) }
         if ["slides", "onepage", "story", "practice"].contains(screen) { seedMade(store) }
         if screen.hasPrefix("job") || screen == "features" { seedJobs(store) }
+        if ["triage", "triagenoplan", "piplan"].contains(screen) { seedTriage(store) }
         if screen == "thread" { seedThread(store) }
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
@@ -147,6 +148,30 @@ enum Demo {
         store.saveDiscussion(d)
         if var p = store.project(named: "BEACON") { p.lastMeetingDate = Date().addingTimeInterval(-16 * 86_400); store.saveProject(p) }
         store.changeLearned { $0.settle("never:Luis Vega") }
+    }
+
+    /// Made-up Jira items and a plan (0.23).
+    @MainActor
+    static func seedTriage(_ store: MeetingStore) {
+        func item(_ n: Int, _ t: String, _ type: String = "Story", _ priority: String, _ ago: Double, _ change: (inout JiraItem) -> Void = { _ in }) -> JiraItem {
+            var i = JiraItem(key: "ORION-\(n)", summary: t, type: type, status: "To Do")
+            i.projectName = "ORION"; i.priority = priority; i.created = Date().addingTimeInterval(-ago * 86_400)
+            change(&i)
+            return i
+        }
+        store.importJira([
+            item(214, "Search shows closed records", "Bug", "Medium", 2) { $0.description = "Closed records come up first."; $0.components = ["Database"] },
+            item(215, "Add a help link", "Story", "High", 1),
+            item(97, "Rewrite the export screen", "Story", "High", 214) { $0.description = "Old one." },
+            item(131, "Export runs slowly on Mondays", "Bug", "High", 160), item(129, "Export runs slowly", "Bug", "High", 190) { $0.assignee = "Ravi S." },
+            item(201, "Fix the failed copy test", "Task", "High", 20) { $0.assignee = "Ravi S."; $0.sprint = "Sprint 14" },
+            item(202, "Copy the database", "Task", "High", 30) { $0.links = [JiraLink(relation: "depends on", key: "ORION-201")]; $0.targetEnd = Date().addingTimeInterval(10 * 86_400) },
+            item(188, "New colors on the home page", "Story", "High", 90), item(150, "Clean up test accounts", "Task", "Low", 143)], source: "sample.csv")
+        guard screen != "triagenoplan" else { return }
+        store.savePlan(PIPlan(name: "PI 7", start: Date().addingTimeInterval(-7 * 86_400), end: Date().addingTimeInterval(60 * 86_400), objectives: [
+            Objective(title: "Cut over the database copy", team: "ORION", value: 9, iteration: "Iteration 2", keys: ["ORION-201", "ORION-202"]),
+            Objective(title: "Search no longer shows closed records", team: "ORION", value: 7, iteration: "Iteration 3"),
+            Objective(title: "Training for 40 users", team: "BEACON", value: 5), Objective(title: "New home page", team: "BEACON", committed: false, value: 4)]))
     }
 
     /// One of each ready-made job, and what was done without asking (0.22).

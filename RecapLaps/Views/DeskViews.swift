@@ -49,6 +49,9 @@ enum DeskRoute: Hashable {
     case jobStart(JobKind, String)
     case job(UUID)
     case thread(String)
+    /// Jira triage and the PI plan (0.23).
+    case triage
+    case piPlan
 }
 
 // MARK: Shared pieces
