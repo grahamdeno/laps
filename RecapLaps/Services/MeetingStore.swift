@@ -1552,6 +1552,45 @@ final class MeetingStore: ObservableObject {
         saveProject(target)
     }
 
+    /// Whether a name can be given to a project: not empty, and not another project's.
+    func canRename(_ name: String, to new: String) -> Bool {
+        let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let p = project(named: name), !n.isEmpty, n != p.name else { return false }
+        return project(named: n).map { $0.id == p.id } ?? true
+    }
+
+    /// Gives a project another name (0.13). The old one is kept, so earlier meetings, actions and Jira still find it, and later
+    /// meetings that use it land here. Who covers it and notes on it follow. One Undo.
+    func renameProject(_ name: String, to new: String) {
+        guard projectsLoaded, canRename(name, to: new), let was = project(named: name) else { return }
+        let n = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        let before = projects
+        let now = StatusBook.renamed(was, to: n)
+        let change = PagesChange(label: "Renamed \(was.name) to \(n)", before: before, after: before.map { $0.id == was.id ? now : $0 })
+        let old = ([was.name] + was.aliases).map(ProjectStatus.key)
+        let covers = knowHow.covers, notes = knowHow.notes
+        if now.id != was.id { deletedProjectIDs.insert(was.id) }
+        deletedProjectIDs.remove(now.id)
+        projects = change.after ?? before
+        writeProjects()
+        changeKnowHow { k in
+            for i in k.covers.indices { if let p = k.covers[i].project, old.contains(ProjectStatus.key(p)) { k.covers[i].project = n } }
+            for i in k.notes.indices where k.notes[i].scope == .project { if let a = k.notes[i].about, old.contains(ProjectStatus.key(a)) { k.notes[i].about = n } }
+        }
+        UndoCenter.shared.record(change.label) { [weak self] in
+            self?.undoPages(change)
+            self?.changeKnowHow { k in
+                for c in covers where c.project.map({ old.contains(ProjectStatus.key($0)) }) == true {
+                    var moved = c
+                    moved.project = n
+                    if let i = k.covers.firstIndex(of: moved) { k.covers[i] = c }
+                }
+                for q in notes { if let i = k.notes.firstIndex(where: { $0.id == q.id }), k.notes[i].about == n, q.about != n { k.notes[i].about = q.about } }
+            }
+        }
+        Platform.announce(change.label)
+    }
+
     /// A team listed as a project gives its work to the products it's for, as that functional area (0.13). One Undo for the pages,
     /// the actions and the area.
     func moveTeam(_ name: String, lines: [TeamMove.Line], main: String, area: String) {

@@ -26,6 +26,7 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Dates, Jira links, date differences, closed items, merge, delete, add past meetings | Status page | A project's page, Everything on the page (the same status page); merge and delete also on the project's page itself (0.13) |
 | New (0.13): a project by functional area, tracks on iPad and Mac, one area in order, what waits on what | none | A project's page |
 | New (0.13): this is a team, not a project | none | A project's page |
+| New (0.13): rename a project | none | A project's page |
 | New (0.13): who is on what | none | Projects |
 | Decisions, position, snapshot, status report, discuss | Status page, desk page | A project's page |
 | Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
