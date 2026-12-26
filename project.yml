@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.15.0"
+    MARKETING_VERSION: "0.15.1"
     CURRENT_PROJECT_VERSION: "1"
     # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
     GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"

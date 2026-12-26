@@ -449,6 +449,8 @@ Merging anything else to `main` uploads and deploys nothing.
   of why a project is at risk, someone who can answer it is in a meeting still ahead today, or more than one project needs it. No reason, no place there. The rest is folded by project, then
   "Asked, waiting to hear" and "Came up in meetings"; nothing is left out. "Ask at 2:00" puts it first in that meeting's brief (`AskAt`, this device only, a day); a brief lists what
   someone coming can answer before other questions.
+- **Moving something on Today (0.15.1):** "Move it to" goes to the workday after today, or after the day it's already due (`TodayTalk.nextMove`), and the item is off Today until then
+  (`TodayLog.did(leaving:)`, this device), even when nothing else is due.
 - **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
   RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action

@@ -195,13 +195,13 @@ struct TodayTalkView: View {
     @ViewBuilder private func options(_ t: TodayTalk.Topic, _ now: Date) -> some View {
         switch t.kind {
         case .mine(let mid, let aid):
-            if let item = store.meeting(mid)?.actions?.first(where: { $0.id == aid }) {
-                let next = TodayTalk.nextWorkday(after: now)
+            if let m = store.meeting(mid), let item = m.actions?.first(where: { $0.id == aid }) {
+                let next = TodayTalk.nextMove(due: ActionDue.date(from: item.due, meetingDate: m.startedAt), now: now)
                 reply("Yes, it's done", first: true) { done(t, mid, aid) }
                 if NextStep.needsMeeting(item.text) { reply("Schedule it") { scheduling = Target(item: item, meetingID: mid) } }
                 else { reply("Help me with it") { chatting = Target(item: item, meetingID: mid, start: "Help me get this done. If it needs an email, draft it.") } }
                 reply("Move it to \(next.name)") {
-                    log.did("Moved to \(next.name): \(t.subject)") {
+                    log.did("Moved to \(next.name): \(t.subject)", leaving: (t.id, next.until)) {
                         store.updateAction(meetingID: mid, actionID: aid, label: "Moved to \(next.name)") { $0.due = next.due }
                     }
                 }
