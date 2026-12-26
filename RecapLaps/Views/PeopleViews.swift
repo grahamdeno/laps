@@ -252,7 +252,7 @@ struct OrgView: View {
                     ComponentsAsAreas()
                     Button(action: openMaps) { PlaceRow(title: "Maps", detail: "Your organization, and how work runs, drawn by talking it through", symbol: "point.3.connected.trianglepath.dotted") }.buttonStyle(.plain)
                     if !areas.isEmpty { Button("Add or update people") { setup = true }.buttonStyle(SecondaryButtonStyle()) }
-                    NavigationLink("Edit names and roles") { PeopleView().environmentObject(store) }
+                    NavigationLink("Names, roles and addresses") { PeopleView().environmentObject(store) }
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                 }
                 .padding(beside ? 16 : 20)

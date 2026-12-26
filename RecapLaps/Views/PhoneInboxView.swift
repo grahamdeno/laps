@@ -106,7 +106,7 @@ struct PhoneInboxView: View {
                     if NextStep.needsMeeting(a.text) {
                         Button("Schedule it") { scheduling = t }.buttonStyle(SmallButtonStyle(primary: true))
                     }
-                    Button("Keep") { store.decide([a.id], label: "Kept: \(a.text)") }.buttonStyle(SmallButtonStyle(primary: !NextStep.needsMeeting(a.text)))
+                    Button("Looks right") { store.decide([a.id], label: "Kept: \(a.text)") }.buttonStyle(SmallButtonStyle(primary: !NextStep.needsMeeting(a.text)))
                     Button("Done") {
                         store.setAction(meetingID: mid, actionID: a.id, done: true)
                         store.decide([a.id], label: "Done: \(a.text)")

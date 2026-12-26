@@ -478,7 +478,7 @@ struct DeskInboxView: View {
             }
             // Two even columns: every choice is as easy to hit as the next (0.9.8).
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
-                Button { perform(.keep, on: e, next: next) } label: { Text("Keep  ⏎").frame(maxWidth: .infinity).accessibilityLabel("Keep") }
+                Button { perform(.keep, on: e, next: next) } label: { Text(a.isMaybe ? "Keep in Maybe  ⏎" : "Looks right  ⏎").frame(maxWidth: .infinity).accessibilityLabel(a.isMaybe ? "Keep in Maybe" : "Looks right") }
                     .buttonStyle(PrimaryButtonStyle())
                 Button { perform(.done, on: e, next: next) } label: { Text("Done  D").accessibilityLabel("Done") }
                     .buttonStyle(SecondaryButtonStyle())

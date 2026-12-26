@@ -260,21 +260,51 @@ final class CalendarReminders {
     }
 
     /// Names and addresses on the last year's invites (0.10), so a meeting's details can say who to invite. Reads its own
-    /// copy of the calendar, away from the main thread. Big meetings are left out: being on an all-hands says nothing.
-    nonisolated static func addresses(in watched: Set<String>, now: Date = Date()) -> [Contact] {
+    /// copy of the calendar, away from the main thread. A big meeting says nothing about who works with whom, so
+    /// it only gives the addresses of people already `known` (0.16).
+    nonisolated static func addresses(in watched: Set<String>, known: Set<String> = [], now: Date = Date()) -> [Contact] {
         let store = EKEventStore()
         let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
         guard !cals.isEmpty else { return [] }
         let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-365 * 86_400), end: now.addingTimeInterval(30 * 86_400), calendars: cals)
         var found: [String: Contact] = [:]
         for e in store.events(matching: predicate).sorted(by: { $0.startDate < $1.startDate }) {
-            guard let people = e.attendees, people.count <= 30 else { continue }
+            guard let people = e.attendees else { continue }
+            let big = people.count > 30
             for p in people where !p.isCurrentUser && (p.participantType == .person || p.participantType == .unknown) {
-                guard let email = address(from: p.url), let name = p.name, !name.isEmpty, !name.contains("@") else { continue }
+                guard let email = address(from: p.url) ?? p.name.flatMap({ $0.contains("@") && !$0.contains(" ") ? $0 : nil }) else { continue }
+                let given = p.name ?? "", named = !given.isEmpty && !given.contains("@")
+                // Only an address on the invite: the name is read from it, when it has a first and a last.
+                let name = PersonName.clean(named ? given : email)
+                guard !name.isEmpty, !name.contains("@"), named || found[email.lowercased()] == nil else { continue }
+                if big, !known.contains(PersonName.key(name)) { continue }
                 found[email.lowercased()] = Contact(name: name, email: email)
             }
         }
         return found.values.sorted { $0.id < $1.id }
+    }
+
+    struct Use: Sendable { var count: Int; var last: Date }
+
+    /// How many of the last year's invites each address was on, and the latest, to help the user pick one.
+    static func use(of emails: [String]) async -> [String: Use] {
+        guard emails.count > 1, !Demo.isOn, shared.hasCalendarAccess else { return [:] }
+        let watched = calendarIDs, want = Set(emails.map { $0.lowercased() }), now = Date()
+        return await Task.detached(priority: .userInitiated) { () -> [String: Use] in
+            let store = EKEventStore()
+            let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+            guard !cals.isEmpty else { return [:] }
+            var out: [String: Use] = [:]
+            let predicate = store.predicateForEvents(withStart: now.addingTimeInterval(-365 * 86_400), end: now, calendars: cals)
+            for e in store.events(matching: predicate) {
+                let here = Set((e.attendees ?? []).compactMap { CalendarReminders.address(from: $0.url)?.lowercased() }).intersection(want)
+                for a in here {
+                    let was = out[a]
+                    out[a] = Use(count: (was?.count ?? 0) + 1, last: max(was?.last ?? .distantPast, e.startDate))
+                }
+            }
+            return out
+        }.value
     }
 
     /// The address in an invitee's link, whatever comes before its colon; nil when there's none (a room, a phone).

@@ -211,7 +211,7 @@ extension MeetingStore {
         guard e.contains("@"), !e.contains(where: \.isWhitespace), !e.contains(";"), !e.contains(",") else { return false }
         let before = knowHow.contacts
         changeKnowHow { k in
-            k.contacts.removeAll { $0.byUser && KnowHow.plain($0.name) == KnowHow.plain(name) || $0.id == e.lowercased() }
+            k.contacts.removeAll { $0.byUser && PersonName.key($0.name) == PersonName.key(name) || $0.id == e.lowercased() }
             k.contacts.append(Contact(name: name, email: e, byUser: true))
         }
         UndoCenter.shared.record("Saved an address for \(name)") { [weak self] in
@@ -223,13 +223,24 @@ extension MeetingStore {
         return true
     }
 
+    /// Takes out an address the user typed or picked for someone. One on an invite is found again.
+    func forgetAddresses(of name: String) {
+        let gone = knowHow.contacts.filter { $0.byUser && PersonName.key($0.name) == PersonName.key(name) }
+        guard !gone.isEmpty else { return }
+        changeKnowHow { k in k.contacts.removeAll { c in gone.contains { $0.id == c.id } } }
+        UndoCenter.shared.record("Removed \(name)'s address") { [weak self] in
+            self?.changeKnowHow { k in for c in gone where !k.contacts.contains(where: { $0.id == c.id }) { k.contacts.append(c) } }
+        }
+    }
+
     /// Takes in the addresses on the last year's invites, at most once a day unless asked.
     func refreshAddresses(force: Bool = false) async {
-        let key = "addressesReadAt"
+        let key = "addressesReadAt16"   // read again by 0.16, which finds more
         let last = UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast
         guard !Demo.isOn, force || Date().timeIntervalSince(last) > 86_400, CalendarReminders.shared.hasCalendarAccess else { return }
         let watched = CalendarReminders.calendarIDs
-        let found = await Task.detached(priority: .utility) { CalendarReminders.addresses(in: watched) }.value
+        let known = Set(peopleBook().list().map(\.id))
+        let found = await Task.detached(priority: .utility) { CalendarReminders.addresses(in: watched, known: known) }.value
         UserDefaults.standard.set(Date(), forKey: key)
         let next = knowHow.adding(found)
         if next.contacts != knowHow.contacts { changeKnowHow { $0.contacts = next.contacts } }
