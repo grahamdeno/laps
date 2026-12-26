@@ -340,6 +340,7 @@ struct PlacesView: View {
         case "quiet": open(.quiet)
         case "triage", "triagenoplan": open(.triage, in: .projects)
         case "morning": open(.morning)
+        case "cleanrisks": open(.cleanRisks)
         case "piplan": open(.piPlan, in: .projects)
         case "jobs": open(.jobs)
         case "jobstart": open(.jobStart(.premortem, "ORION"))
@@ -351,7 +352,7 @@ struct PlacesView: View {
         case "onepage": open(.make(.page, "ORION"), in: .projects)
         case "story": open(.make(.story, "ORION"), in: .projects)
         case "practice": open(.make(.practice, "ORION"), in: .projects)
-        case "risks", "risktalk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
+        case "risks", "risktalk", "notrisk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         default: selection = "today"
         }
     }
@@ -399,6 +400,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jobStart(let k, let p): JobStart(kind: k, project: p, push: push)
         case .job(let id): JobPage(id: id, wide: !phone, push: push)
         case .thread(let p): ThreadPage(project: p)
+        case .cleanRisks: CleanRisksPage(wide: !phone)
         case .morning: MorningPage(wide: !phone)
         case .triage: TriagePage(wide: !phone, push: push)
         case .piPlan: PlanPage(wide: !phone, push: push)

@@ -83,6 +83,7 @@ struct RisksPlace: View {
             }
         }
         .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
+        .task { if Demo.isOn, Demo.screen == "notrisk", let c = cards(.notRoamed).first(where: { $0.page.name == "ORION" }) { said = Said(item: c.item, project: c.page.name) } }
     }
 
     private var scope: DiscussionScope { only.map { .project($0) } ?? .all }
@@ -99,6 +100,10 @@ struct RisksPlace: View {
                         } label: { Label(wide && talking ? "Close the conversation" : "Change by talking", systemImage: "bubble.left.and.text.bubble.right") }
                             .buttonStyle(SmallButtonStyle(primary: false))
                             .accessibilityHint("Merge, assign or change risks by saying so")
+                        if store.isOn(.riskcheck) {
+                            Button { push(.cleanRisks) } label: { Label("Clean up", systemImage: "checklist") }.buttonStyle(SmallButtonStyle(primary: false))
+                                .accessibilityHint("Finds the ones that aren't risks")
+                        }
                     }
                 } else {
                     Text("No open risks. New ones show up here after your next meeting.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)

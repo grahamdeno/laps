@@ -269,6 +269,7 @@ extension ProjectStatus.Item {
         if mine.updatedAt != theirs.updatedAt { later = mine.updatedAt > theirs.updatedAt }
         else if same, mine.sources.count != theirs.sources.count { later = mine.sources.count > theirs.sources.count }
         let h = SyncMerge.pick(mine, theirs, base, preferMine: later) { Heard($0) }
+        out.riskSaid = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.riskSaid }
         out.kind = h.kind; out.text = h.text; out.heardCount = h.count; out.closed = h.closed; out.sources = h.sources
         out.updatedAt = h.at; out.previousText = h.previous
         // The same words confirmed on either device are confirmed.

@@ -63,6 +63,7 @@ enum Demo {
         if ["slides", "onepage", "story", "practice"].contains(screen) { seedMade(store) }
         if screen.hasPrefix("job") || screen == "features" { seedJobs(store) }
         if ["triage", "triagenoplan", "piplan"].contains(screen) { seedTriage(store) }
+        if ["cleanrisks", "notrisk"].contains(screen) { seedRiskCheck(store) }
         if screen == "thread" { seedThread(store) }
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
@@ -106,6 +107,25 @@ enum Demo {
     }
 
     static let changesID = UUID()
+
+    /// Risks that aren't (0.25).
+    @MainActor
+    static func seedRiskCheck(_ store: MeetingStore) {
+        guard var p = store.project(named: "ORION") else { return }
+        let src = [ProjectStatus.Source(meetingID: pastID, meetingTitle: "Standup", date: Date().addingTimeInterval(-4 * 86_400), heard: "the copy test failed last night")]
+        func risk(_ t: String) -> ProjectStatus.Item { .init(id: UUID(), kind: .risk, text: t, heardCount: 1, confirmed: true, closed: false, sources: src, updatedAt: Date()) }
+        let a = risk("The copy test failed"), b = risk("We don't know who approves the date"), c = risk("Waiting for security to sign off"),
+            d = risk("Migrations are always hard"), e = risk("If Ravi is out, nobody can run the cutover")
+        p.items = p.items.filter { $0.kind != .risk } + (screen == "notrisk" ? [a] : [a, b, c, d, e])
+        p.proposals.removeAll()
+        store.saveProject(p)
+        RiskChecker.shared.seed([
+            a.id: .init(kind: .issue, why: "It already happened, on Dec 21.", text: "Find out why the copy test failed", leaves: "If the copy fails again, the cutover slips past Jan 9"),
+            b.id: .init(kind: .question, why: "Nothing uncertain ahead, just not known.", text: "Who approves the cutover date?"),
+            c.id: .init(kind: .dependency, why: "It's holding up the design review.", text: "Security signs off"),
+            d.id: .init(kind: .worry, why: "No date, cost or scope named."),
+            e.id: .init(kind: nil, why: "")])
+    }
 
     /// What the two voices say in the pictures (0.24).
     static let morning: [MorningShow.Chapter] = [
