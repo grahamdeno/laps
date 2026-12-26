@@ -70,7 +70,8 @@ final class WalkTests: XCTestCase {
         open("area", "productarea"); down(1); tap("Cutover", "step"); done()
         open("who", "who"); done()
         open("person", "tracks"); done()
-        open("team", "team"); down(3); tap("This is a team", "team-move"); tap("Mostly for", "mostly"); tap("LYRA", "chosen"); down(1); tap("Move them", "moved"); done()
+        open("projects", "projects"); down(1); done()
+        open("team", "team"); tap("More for", "menu"); tap("This is a team", "team-move"); tap("Mostly for", "mostly"); tap("LYRA", "chosen"); down(1); tap("Move them", "moved"); done()
         open("undo", "home"); done()
     }
 }
