@@ -256,6 +256,21 @@ final class ProductWorkTests: XCTestCase {
         XCTAssertEqual(store.newProjectNames.count, 1)
     }
 
+    @MainActor func testChangingALinesWords() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MeetingStore(directory: dir)
+        let p = page([add(.risk, "Rain")])
+        store.saveProject(p)
+        store.editLine(p.items[0].id, text: "  Heavy rain ", in: "Orion")
+        XCTAssertEqual(store.project(named: "Orion")?.items[0].text, "Heavy rain")
+        XCTAssertEqual(store.project(named: "Orion")?.items[0].confirmed, true)
+        XCTAssertTrue(store.project(named: "Orion")?.proposals.contains { $0.itemID == p.items[0].id } == false)
+        store.editLine(p.items[0].id, text: " ", in: "Orion")
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(store.project(named: "Orion")?.items[0].text, "Rain")
+    }
+
     func testThreeAreasAtOnceIsStretched() {
         let s = Stretched.find([("Operations", day(12, 28)), ("DevOps", day(12, 30)), ("Infrastructure", day(1, 3, 2027)), ("operations", day(12, 29))], now: now, calendar: cal)
         XCTAssertEqual(s?.areas.count, 3)

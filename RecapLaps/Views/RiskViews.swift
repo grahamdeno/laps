@@ -284,7 +284,12 @@ struct RiskCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if showProject { Text(s.name.uppercased()).sectionLabel() }
-            Text(it.text).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Button(action: said) {
+                Text(it.text).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens it to change or hand over")
             Text(cardLine(it))
                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             if it.roamSuggested == true {
@@ -320,7 +325,7 @@ struct RiskCard: View {
                         Button(v.1) { store.editRisk(it.id, in: s.name, label: "Impact: \(v.1)") { $0.impact = v.0 } }
                     }
                 }
-                Button("What was said", action: said)
+                Button("Open: change, hand over, what was said", action: said)
                 MoveRiskMenu(ids: [it.id], project: s.name)
                 Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
             } label: {
@@ -477,6 +482,8 @@ struct HeardContextSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var before = 4
     @State private var after = 4
+    @State private var wording = false
+    @State private var typed = ""
 
     private var source: ProjectStatus.Source? { item.sources.last(where: { $0.heard != nil }) ?? item.sources.last }
 
@@ -484,12 +491,15 @@ struct HeardContextSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
+                    let now = store.project(named: project)?.items.first { $0.id == item.id }
                     Text("\(item.kind.single) · \(project)".uppercased()).sectionLabel()
-                    Text(item.text).font(Theme.title()).foregroundStyle(Theme.ink)
-                    if item.kind == .risk {
-                        MoveRiskMenu(ids: [item.id], project: project) { dismiss() }
-                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    Text((now ?? item).text).font(Theme.title()).foregroundStyle(Theme.ink)
+                    if let now {
+                        Button { typed = now.text; wording = true } label: { Label("Change the wording", systemImage: "pencil") }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        if now.kind == .risk { RiskEditor(it: now, project: project, moved: { dismiss() }) }
                     }
+                    if item.kind == .risk { Text("WHAT WAS SAID").sectionLabel().padding(.top, 6) }
                     if let src = source, let m = store.meeting(src.meetingID) {
                         Text("\(src.meetingTitle) · \(src.date.formatted(date: .abbreviated, time: .shortened))")
                             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
@@ -533,9 +543,86 @@ struct HeardContextSheet: View {
                 .textSelection(.enabled)
             }
             .screenBackground()
-            .navigationTitle("What was said")
+            .navigationTitle(item.kind == .risk ? "Risk" : "What was said")
             .inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .alert("Change the wording", isPresented: $wording) {
+                TextField("Wording", text: $typed)
+                Button("Save") { store.editLine(item.id, text: typed, in: project) }
+                Button("Cancel", role: .cancel) {}
+            }
+        }
+    }
+}
+
+/// Everything the user can set on a risk, in one place (0.13): who has it, how it's handled, its area and scores; and handing it to
+/// someone, as an action they can be sent.
+struct RiskEditor: View {
+    let it: ProjectStatus.Item
+    let project: String
+    let moved: () -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var handing = false
+
+    private static let likely = ["Not set", "Unlikely", "Possible", "Likely"], impact = ["Not set", "Low", "Medium", "High"]
+
+    var body: some View {
+        let area = store.knowHow.area(for: it.text, tagged: it.area)
+        VStack(alignment: .leading, spacing: 10) {
+            DeskCard {
+                row("Who has it", it.roamOwner ?? "Nobody", warn: it.roamOwner == nil) {
+                    let ask = area.map { store.knowHow.whoToAsk($0, projects: [project]) } ?? []
+                    ForEach(ask) { p in Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { owner(p.name) } }
+                    if !ask.isEmpty { Divider() }
+                    ForEach(store.everyone, id: \.self) { n in Button(n) { owner(n) } }
+                    if it.roamOwner != nil { Divider(); Button("Nobody") { owner(nil) } }
+                }
+                row("How it's handled", (it.closed ? RiskBoard.Column.resolved : RiskBoard.Column(stored: it.roam)).words) {
+                    ForEach(RiskBoard.Column.allCases) { c in Button(c.words) { store.moveRisk(it.id, to: c, in: project) } }
+                }
+                if !store.knowHow.areas.isEmpty {
+                    row("Functional area", area?.name ?? "Not set") {
+                        ForEach(store.knowHow.areas) { a in Button(a.name) { store.setArea(it.id, to: a.name, in: project) } }
+                    }
+                }
+                row("Likelihood", Self.word(Self.likely, it.likelihood)) {
+                    ForEach([3, 2, 1], id: \.self) { v in Button(Self.likely[v]) { store.editRisk(it.id, in: project, label: "Likelihood: \(Self.likely[v])") { $0.likelihood = v } } }
+                }
+                row("Impact", Self.word(Self.impact, it.impact)) {
+                    ForEach([3, 2, 1], id: \.self) { v in Button(Self.impact[v]) { store.editRisk(it.id, in: project, label: "Impact: \(Self.impact[v])") { $0.impact = v } } }
+                }
+            }
+            FlowButtons {
+                Button { handing = true } label: { Label("Hand it to someone", systemImage: "person.badge.plus") }.buttonStyle(SmallButtonStyle(primary: true))
+                    .accessibilityHint("Makes an action you can email or send in Teams, and makes them the owner")
+                MoveRiskMenu(ids: [it.id], project: project, done: moved)
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).padding(.horizontal, 8).frame(minHeight: 44)
+            }
+        }
+        .sheet(isPresented: $handing) {
+            NewActionView(project: project, start: "Take care of this risk: \(it.text)", person: it.roamOwner) { who in
+                store.editRisk(it.id, in: project, label: "\(who) has it") { r in
+                    r.roamOwner = who
+                    if RiskBoard.Column(stored: r.roam) == .notRoamed { r.roam = RiskBoard.Column.owned.stored }
+                }
+            }
+            .environmentObject(store).sheetStyle()
+        }
+    }
+
+    private static func word(_ w: [String], _ v: Int?) -> String { v.flatMap { w.indices.contains($0) ? w[$0] : nil } ?? w[0] }
+
+    private func owner(_ n: String?) { store.editRisk(it.id, in: project, label: n.map { "\($0) has it" } ?? "Nobody has it") { $0.roamOwner = n } }
+
+    private func row(_ label: String, _ value: String, warn: Bool = false, @ViewBuilder _ items: () -> some View) -> some View {
+        HStack {
+            Text(label).font(Theme.callout).foregroundStyle(Theme.ink)
+            Spacer(minLength: 8)
+            Menu { items() } label: {
+                HStack(spacing: 4) { Text(value).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(warn ? Theme.warning : Theme.accentText).frame(minHeight: 44)
+            }
+            .accessibilityLabel("\(label): \(value)")
         }
     }
 }

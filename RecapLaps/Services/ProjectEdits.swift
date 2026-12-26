@@ -112,6 +112,28 @@ extension MeetingStore {
         }
     }
 
+    /// The user's own words for a line on a project's page (0.13): theirs, so it's firm.
+    func editLine(_ id: UUID, text: String, in project: String) {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        editProject(project, label: "Changed the wording") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }), p.items[i].text != t else { return }
+            p.items[i].previousText = p.items[i].text
+            p.items[i].text = t
+            p.items[i].confirmed = true
+            p.items[i].reportUses = nil
+            p.items[i].updatedAt = Date()
+            p.proposals.removeAll { $0.itemID == id && $0.action != .close }
+        }
+    }
+
+    /// Everyone the user listed, by name: people and whoever is in a functional area.
+    var everyone: [String] {
+        var out: [String] = []
+        for n in people.map(\.name) + knowHow.areas.flatMap(\.everyone) where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
+        return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+    }
+
     /// The functional area whose work a line is (0.13).
     func setArea(_ id: UUID, to area: String?, in project: String) {
         editProject(project, label: area.map { "Moved to \($0)" } ?? "Not in an area") { p in

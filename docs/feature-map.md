@@ -20,6 +20,7 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Action menu: done, not an action, mine, maybe, project, ask, note, schedule, edit | Actions | The same menu everywhere an action shows |
 | New action with Email, Teams or a meeting | none | Work (+), a project's page |
 | Questions one at a time, who to ask, saved answers | Questions | Work, Questions |
+| New (0.13): change a line's wording; hand a risk to someone by email, Teams or a meeting | none | Tap a risk, date or ask |
 | Risks: ROAM board, drag, owner, likelihood, impact, move, what was said | A project's risks | Work, Risks across projects; a project's page, All risks |
 | Likelihood × impact grid | A project's risks | **Left (approved)**; the scores stay on the cards |
 | Projects, status and why, set the status | Projects | Projects; a project's page |
