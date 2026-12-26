@@ -308,7 +308,7 @@ final class GoogleDrive: ObservableObject {
         var checked = d.dictionary(forKey: Self.livingCheckedKey) as? [String: Date] ?? [:]
         // Files not read yet must not look like empty ones.
         if Self.includeWork, store.workFilesReady {
-            docs += LivingDocs.more(plan: store.piPlan, runs: store.work.runs, stories: store.made.stories, maps: store.maps, before: Set(saved.keys))
+            docs += LivingDocs.more(plan: store.piPlan, runs: store.work.runs, stories: store.made.stories, maps: store.mapBook.maps, before: Set(saved.keys))
         }
         let plan = LivingDocs.plan(docs, saved: saved, checked: checked,
                                    missing: d.dictionary(forKey: Self.livingMissingKey) as? [String: Date] ?? [:])
