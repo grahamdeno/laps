@@ -46,8 +46,9 @@ final class WalkTests: XCTestCase {
             print("WALK|\(flow)|\(step)|DEAD END|\(text)")
             return false
         }
+        let height = Int(target.frame.height)
         target.tap()
-        print("WALK|\(flow)|\(step + 1)|tapped|\(text)|\(Int(target.exists ? target.frame.height : 0))pt")
+        print("WALK|\(flow)|\(step + 1)|tapped|\(text)|\(height)pt")
         usleep(1_200_000)
         snap(name ?? text.lowercased().filter { $0.isLetter || $0 == " " }.replacingOccurrences(of: " ", with: "-"))
         return true
@@ -65,18 +66,24 @@ final class WalkTests: XCTestCase {
     override func setUpWithError() throws { if isPad { XCUIDevice.shared.orientation = .landscapeLeft } }
 
     func testN1Areas() {
-        open("questions", "tasks"); down(1); tap("ORION", "folded"); done()
+        open("questions", "tasks"); down(1); tap("ORION, 6", "folded"); done()
         open("answer", "tasks"); tap("Go through these", "one"); tap("Skip for now", "next"); done()
         open("answer-light", "tasks", look: "light"); tap("Does security need", "who"); tap("Ask at", "ask-at"); done()
+    }
+    func testN2Pages() {
         open("across", "across"); down(1); done()
         open("jiraplan", "jiraplan"); down(2); done()
         open("maps", "maps"); done()
         open("orgmap", "orgmap"); done()
         open("processmap", "processmap"); down(1); done()
+    }
+    func testN3Updates() {
         open("teamupdate", "teamupdate"); down(1); done()
         open("personupdate", "personupdate"); down(1); done()
         open("projects-light", "projects", look: "light"); done()
         open("risks", "risks"); down(1); done()
+    }
+    func testN4Sidebar() {
         open("sidebar", "projects"); if isPad { tap("Hide sidebar", "hidden"); tap("Show sidebar", "shown") }; done()
     }
 }
