@@ -389,7 +389,7 @@ struct ProjectPlace: View {
     }
 
     @ViewBuilder private var actions: some View {
-        let rows = DeskProjectPage.actions(for: title, store: store)
+        let rows = store.rankedActions(for: title)
         DeskCard(title: "WHO DOES WHAT · \(rows.count)", trailing: AnyView(
             Button { adding = true } label: { Label("New action", systemImage: "plus").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }.buttonStyle(.plain))) {
             if rows.isEmpty { Text("No open actions.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }

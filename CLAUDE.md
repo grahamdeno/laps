@@ -403,10 +403,9 @@ Merging anything else to `main` uploads and deploys nothing.
   (`MeetingBriefPrompt`: title, first name and last initial when the invite switch is on, and the items shown), kept a day on this device
   (`meetingLeadLines`). Without it the brief opens with the first question. For two hours after a meeting, Today starts with what it left.
 - **The new layout (0.12, approved 2026-12-25):** three places on every device, Today, Work and Projects, with Record and Find or ask always in reach
-  (`Views/PlacesView.swift`; tabs on iPhone, a sidebar on iPad and Mac). **Settings, Appearance, New layout** switches between it and every earlier screen at once
-  (`NewLayout`, this device only). Rules from the product owner: nothing the app can do disappears without his yes, and nothing about how information is saved
-  changed, so going back loses nothing. `docs/feature-map.md` lists every feature with its place; keep it true. Only three things left the new layout: the
-  likelihood × impact grid, Today as a list, and the PICK chart on iPhone. The earlier screens stay in the app until he says otherwise.
+  (`Views/PlacesView.swift`; tabs on iPhone, a sidebar on iPad and Mac). The earlier screens and the switch back to them were removed in 0.15 on the product owner's word (2026-12-25); this is the only layout. Rule from
+  the product owner: nothing the app can do disappears without his yes. `docs/feature-map.md` lists every feature with its place; keep it true. Three things left with the
+  earlier layout: the likelihood × impact grid, Today as a list, and the PICK chart on iPhone.
   After a meeting, **the settling** (`Models/Settle.swift`, `Views/SettleView.swift`): one project at a time, its line, what changed and who does what, one "That's
   right" (folded lines wait), the status asked by itself, Later leaves it on Today. **The line** (`ProjectLine`): the last four meetings, now, the next dates.
   **Find or ask** (`FindView.swift`, `Finder`) finds on the device; asking goes to Ask. **Updates** (`DailyUpdate`, `UpdateView.swift`): morning, evening, weekly, for leaders, one
@@ -433,10 +432,10 @@ Merging anything else to `main` uploads and deploys nothing.
   (`MacMicrophone`, now the default); when the microphone is clearly louder than the call it's the user. **Teams transcripts** (.vtt, `TranscriptFile`): a new meeting, or the words and names of a recorded one, whose
   briefs and notes stay; one Undo. iPhone and iPad can't hear a call on the same device (Apple). Data: optional `Lap.said`, `Meeting.voices` (older files load; approved
   2026-12-25); an older version that saves a meeting drops them. Tuned without real meetings yet: thresholds in `VoiceBook`.
-- **Across projects, the Jira page and Maps (0.15, approved 2026-12-25):** Shared capacity's place in the new layout is **Across projects** (`Models/AcrossProjects.swift`): who two
+- **Across projects, the Jira page and Maps (0.15, approved 2026-12-25):** Shared capacity's place is **Across projects** (`Models/AcrossProjects.swift`): who two
   projects want within three days, actions from combined meetings nobody put on a project, and the last combined meeting sorted by project; the earlier list opens from it.
-  **Jira** in the new layout is `JiraPlanView` (`Models/JiraPlan.swift`): a sentence, then Roadmap (full width, dates too close to draw apart are one point with a number), To fix, All items;
-  import, the query and Send to Jira in the … menu; the advice list is under To fix. `DeskJiraView` stays with the earlier layout. **Maps** (`Models/WorkMap.swift`, `Services/MapPrompt.swift`,
+  **Jira** is `JiraPlanView` (`Models/JiraPlan.swift`): a sentence, then Roadmap (full width, dates too close to draw apart are one point with a number), To fix, All items;
+  import, the query and Send to Jira in the … menu; the advice list is under To fix. **Maps** (`Models/WorkMap.swift`, `Services/MapPrompt.swift`,
   `Views/MapViews.swift`): the organization, or how a piece of work runs, drawn while the AI asks one question at a time. It changes only the map; what it took from meetings stays
   dashed ("sure" false) until the user confirms it, and a guess never moves someone the user placed. Undo takes out only its own change (`WorkMap.merge` with the saved copy as base). The app
   draws it; Mermaid, picture and PDF are for sharing. Calls to the AI only on the user's tap or answer: the map, the talk, areas and people (first name, last initial), and who meets

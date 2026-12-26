@@ -529,3 +529,4 @@ Waits for a yes, because each saves something new: related actions, an action li
 - **Story: one name per person.** As a user I want to be asked when two spellings may be one person, and have my answer correct everything.
 - **Requirement:** work given to a team or shared by several people is shown that way, and work nobody has is never dropped. Only work due soon is called "Now".
 - **Wording:** "Team" replaces "functional area" on every screen.
+- **Clean-up:** the screens from before 0.12 and the switch back to them are gone; there is one layout.

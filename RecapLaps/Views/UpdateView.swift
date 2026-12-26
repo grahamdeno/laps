@@ -128,7 +128,7 @@ struct UpdateView: View {
     }
 
     private func write(_ parts: [DailyUpdate.Part]) -> String {
-        asReport ? DeskReportsView.compose(chosen, format: kind.format, signals: { store.statusSignals($0) }) : DailyUpdate.text(kind, parts: parts, filter: team?.name)
+        asReport ? StatusReport.compose(chosen, format: kind.format, signals: { store.statusSignals($0) }) : DailyUpdate.text(kind, parts: parts, filter: team?.name)
     }
 
     var body: some View {

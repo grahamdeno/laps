@@ -128,15 +128,6 @@ extension View {
     }
     #endif
 
-    /// Tighter gaps between list sections on iPhone and iPad.
-    func compactSections() -> some View {
-        #if os(iOS)
-        return self.listSectionSpacing(.compact)
-        #else
-        return self
-        #endif
-    }
-
     /// Full-screen on iPhone and iPad; a large sheet on Mac.
     func coverOrSheet<Item: Identifiable, C: View>(item: Binding<Item?>, @ViewBuilder content: @escaping (Item) -> C) -> some View {
         #if os(iOS)

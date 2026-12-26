@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The new layout's frame (0.12): Today, Work and Projects, the same three on every device. On iPhone they're tabs, with Find or ask
-/// and Record above them; on iPad and Mac a sidebar holds them with the projects by name. Every earlier screen opens from one of these
-/// (docs/feature-map.md). Settings, Appearance, New layout goes back.
+/// The app's frame (0.12; the only one from 0.15): Today, Work and Projects, the same three on every device. On iPhone they're tabs, with Find or ask
+/// and Record above them; on iPad and Mac a sidebar holds them with the projects by name. Every other screen opens from one of these
+/// (docs/feature-map.md).
 enum Place: String, CaseIterable, Identifiable {
     case today, work, projects
     var id: String { rawValue }
@@ -285,7 +285,7 @@ struct PlacesView: View {
     @ViewBuilder private func root(_ p: Place) -> some View {
         switch p {
         case .today:
-            TodayTalkView(wide: !phone, listTitle: "", showList: {}, ask: { push(.newDiscussion($0, "all")) }, embedded: true,
+            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) },
                           extra: AnyView(TodayMore(hasKey: hasKey, push: push, settings: settings)))
         case .work: WorkPlace(wide: !phone, push: push)
         case .projects: ProjectsPlace(wide: !phone, push: push)

@@ -1,9 +1,9 @@
 # Feature map: every feature and where it is
 
-For the new layout (0.12). Rule from the product owner (2026-12-25): **nothing the app can do disappears without his yes.** Check this list before each release.
-Settings, Appearance, New layout turned off brings back every earlier screen; both layouts use the same information.
+Rule from the product owner (2026-12-25): **nothing the app can do disappears without his yes.** Check this list before each release.
+The screens from before 0.12 were removed in 0.15, on his word; "Before" says where a feature used to be.
 
-| Feature | Before | New layout |
+| Feature | Before | Now |
 |---|---|---|
 | Today as a conversation, answers that do the work, Undo, Listen | Today | Today |
 | Say it your way, by typing or voice | Bar at the bottom of Today | On the card it's about ("Say it your way") |
@@ -15,7 +15,7 @@ Settings, Appearance, New layout turned off brings back every earlier screen; bo
 | Record; Follow a meeting | Home, sidebar | On every place; Find or ask (iPhone), sidebar (iPad, Mac) |
 | New (0.15): updates by team, with a team filter, for morning, evening and weekly; names to check | by project or by person, morning and evening only | Today, the update |
 | New (0.15): Across projects | Shared capacity (its list opens from the new page) | Projects, Across projects; the sidebar |
-| New (0.15): the Jira page, with the roadmap at full width and what to fix; the advice list, missing from the new layout until now | Jira; Today, Jira advice | Projects, Jira |
+| New (0.15): the Jira page, with the roadmap at full width and what to fix; the advice list | Jira; Today, Jira advice | Projects, Jira |
 | New (0.15): Maps, the organization and how work runs, drawn by talking | none | Find or ask, Maps; People, Maps |
 | New (0.14): who is talking, names for voices, known voices | tapping who is talking (kept where voices can't be told apart) | Recording screen; a meeting's page, Who was talking; Settings, Voices |
 | New (0.14): add a Teams transcript | none | Find or ask; Who was talking |

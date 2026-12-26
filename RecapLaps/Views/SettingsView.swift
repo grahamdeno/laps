@@ -432,7 +432,6 @@ struct ReadAloudSettings: View {
 
 struct LookSettings: View {
     @AppStorage("appearance") private var appearance = "dark"
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     var body: some View {
         DetailPage(title: "Appearance") {
             Section {
@@ -443,11 +442,6 @@ struct LookSettings: View {
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
-            }
-            Section {
-                Toggle("New layout", isOn: $newLayout).tint(Theme.switchOn)
-            } footer: {
-                Text("Today, Work and Projects, with Find or ask everywhere. Turn it off and the screens you had before are back at once. Both use the same information, so nothing is lost either way. This \(Platform.deviceWord) only.")
             }
         }
     }

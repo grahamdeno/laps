@@ -1,12 +1,5 @@
 import Foundation
 
-/// The new layout (0.12, approved 2026-12-25): three places, Today, Work and Projects, with Record and Find or ask always in
-/// reach. A switch in Settings, Appearance puts the earlier screens back at once: both read and write the same information.
-enum NewLayout {
-    static let key = "newLayout"
-    static let byDefault = true
-}
-
 /// Whose work shows in Work: everyone's, the user's, nobody's, one person's, and one functional area's or all.
 struct WorkFilter: Equatable {
     enum Who: Hashable { case everyone, me, noOne, person(String) }

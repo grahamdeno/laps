@@ -74,8 +74,6 @@ extension MeetingStore {
 struct MeetingBriefView: View {
     let meeting: UpcomingMeeting
     var wide = false
-    /// Whether the brief shows Record itself: not where the screen already has it.
-    var recordHere = true
     let now: Date
     let close: () -> Void
     @ObservedObject var voice: VoiceTalk
@@ -96,11 +94,6 @@ struct MeetingBriefView: View {
                 }
             }
             FlowButtons {
-                // The desk keeps Record in its sidebar, shown once.
-                if recordHere && !wide {
-                    Button { StartRequest.shared.title = b.title } label: { Label("Record", systemImage: "record.circle") }
-                        .buttonStyle(SmallButtonStyle(primary: true)).accessibilityHint("Starts listening at once")
-                }
                 Button { if voice.phase == .speaking { voice.stopSpeaking() } else { voice.say(b.spoken(lead)) } } label: {
                     Label(voice.phase == .speaking ? "Stop" : "Listen, about a minute", systemImage: voice.phase == .speaking ? "stop.fill" : "speaker.wave.2")
                 }

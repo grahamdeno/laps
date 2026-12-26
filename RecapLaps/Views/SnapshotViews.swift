@@ -9,7 +9,7 @@ struct SnapshotView: View {
 
     private var snapshot: ProjectSnapshot? {
         guard let page = store.project(named: name) else { return nil }
-        let rows = DeskProjectPage.actions(for: page.name, store: store)
+        let rows = store.rankedActions(for: page.name)
         return ProjectSnapshot.build(page, actions: rows.map { (item: $0.item, meeting: $0.meeting) })
     }
 

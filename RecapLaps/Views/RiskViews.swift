@@ -136,16 +136,13 @@ struct MoveRiskMenu: View {
     }
 }
 
-/// The ROAM board and the likelihood × impact grid for one project.
+/// One project's ROAM board.
 struct RiskBoardView: View {
     let name: String
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
-    @State private var view = 0
-    @AppStorage(NewLayout.key) private var newLayout = NewLayout.byDefault
     @State private var showResolved = false
     @State private var context: ProjectStatus.Item?
-    @State private var cell: (Int, Int)?
 
     private var status: ProjectStatus? { store.project(named: name) }
 
@@ -153,17 +150,9 @@ struct RiskBoardView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    // The grid left with the new layout (0.12); the scores stay on the cards.
-                    if !newLayout {
-                        Picker("View", selection: $view) {
-                            Text("ROAM board").tag(0)
-                            Text("Likelihood × impact").tag(1)
-                        }
-                        .pickerStyle(.segmented)
-                    }
                     if let s = status {
                         RoamBar(status: s)
-                        if view == 0 || newLayout { board(s) } else { grid(s) }
+                        board(s)
                     }
                 }
                 .padding()
@@ -224,53 +213,6 @@ struct RiskBoardView: View {
     }
 
     private func card(_ it: ProjectStatus.Item, _ s: ProjectStatus) -> some View { RiskCard(it: it, s: s) { context = it } }
-
-    // MARK: Grid
-
-    @ViewBuilder private func grid(_ s: ProjectStatus) -> some View {
-        let g = RiskBoard.grid(s)
-        let rows = ["Likely", "Possible", "Unlikely"]
-        let cols = ["Low impact", "Medium", "High impact"]
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
-                Text("").frame(width: 70)
-                ForEach(cols, id: \.self) { c in Text(c).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity) }
-            }
-            ForEach(0..<3, id: \.self) { r in
-                HStack(spacing: 6) {
-                    Text(rows[r]).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(width: 70, alignment: .leading)
-                    ForEach(0..<3, id: \.self) { c in
-                        let items = g.cells[r][c]
-                        let heat = RiskBoard.heat(likelihood: 3 - r, impact: c + 1)
-                        let color = heat == 2 ? Theme.riskRed : heat == 1 ? Theme.riskYellow : Theme.riskGreen
-                        Button { cell = (r, c) } label: {
-                            Text("\(items.count)")
-                                .font(Theme.heading())
-                                .foregroundStyle(Theme.ink)
-                                .frame(maxWidth: .infinity, minHeight: 64)
-                                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                                    .fill(color.opacity(items.isEmpty ? 0.12 : heat == 2 ? 0.45 : 0.3)))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("\(rows[r]), \(cols[c]): \(items.count) risks")
-                    }
-                }
-            }
-            HStack(spacing: 8) {
-                Text("\(g.unscored.count)").font(Theme.callout.weight(.bold)).foregroundStyle(Theme.ink)
-                    .frame(width: 44, height: 36)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.riskGrey.opacity(0.25)))
-                Text("Not scored yet. Claude suggests a score after each meeting; set one from a card's More menu.")
-                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            }
-            .padding(.top, 4)
-            let shown: [ProjectStatus.Item] = cell.map { g.cells[$0.0][$0.1] } ?? g.unscored
-            if !shown.isEmpty {
-                Text(cell.map { "\(rows[$0.0]) · \(cols[$0.1])".uppercased() } ?? "NOT SCORED").sectionLabel().padding(.top, 8)
-                ForEach(shown) { it in card(it, s) }
-            }
-        }
-    }
 }
 
 /// One risk: what it is, who has it, and everything that can be done with it. On a project's board, and across projects (0.12).
@@ -352,47 +294,6 @@ struct RiskCard: View {
     private func score(_ it: ProjectStatus.Item) -> String? {
         guard let l = it.likelihood, let i = it.impact, (1...3).contains(l), (1...3).contains(i) else { return nil }
         return "\(["", "unlikely", "possible", "likely"][l]), \(["", "low", "medium", "high"][i]) impact"
-    }
-}
-
-/// Every project's open risks as one bar each, red first (desk Projects and Today).
-struct RiskPortfolio: View {
-    let projects: [ProjectStatus]
-    var open: ((String) -> Void)? = nil
-
-    var body: some View {
-        let withRisks = projects.filter { !$0.open(.risk).isEmpty }
-            .sorted { RiskBoard.counts($0).notRoamed > RiskBoard.counts($1).notRoamed }
-        if !withRisks.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 12) {
-                    Text("RISKS BY PROJECT").sectionLabel()
-                    Spacer()
-                    legend("Not ROAMed", Theme.riskRed); legend("Owned", Theme.riskYellow)
-                    legend("Mitigated", Theme.riskGreen); legend("Accepted", Theme.riskGrey)
-                }
-                ForEach(withRisks) { p in
-                    Button { open?(p.name) } label: {
-                        HStack(spacing: 12) {
-                            Text(p.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                                .frame(width: 160, alignment: .leading).lineLimit(2)
-                            RoamBar(status: p, most: RiskBoard.mostOpen(projects))
-                        }
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .glassCard()
-        }
-    }
-
-    private func legend(_ t: String, _ c: Color) -> some View {
-        HStack(spacing: 4) {
-            Circle().fill(c).frame(width: 8, height: 8).accessibilityHidden(true)
-            Text(t).font(Theme.caption2).foregroundStyle(Theme.inkSecondary)
-        }
     }
 }
 

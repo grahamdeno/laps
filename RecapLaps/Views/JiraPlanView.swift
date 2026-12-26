@@ -1,9 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Jira in the new layout (0.15, approved 2026-12-25): what's wrong first, then the plan at full width, a short list of what to fix, or
-// everything. Importing, the export query and Send to Jira are in the … menu. The earlier screen (`DeskJiraView`) stays with the
-// earlier layout.
+// Jira (0.15, approved 2026-12-25): what's wrong first, then the plan at full width, a short list of what to fix, or
+// everything. Importing, the export query and Send to Jira are in the … menu.
 
 struct JiraPlanView: View {
     var wide = false
@@ -131,7 +130,7 @@ struct JiraRoad: View {
 
     var body: some View {
         if !wide || typeSize.isAccessibilitySize {
-            JiraMilestonesCard(project: project, push: push, listOnly: true)
+            JiraMilestonesCard(project: project, push: push)
         } else { drawn }
     }
 
@@ -315,7 +314,7 @@ struct JiraFixes: View {
                 }
             }
         }
-        // Advice was only on the earlier Today page; it's here so the new layout has it too (0.15).
+        // The ranked advice, under what to fix (0.15).
         JiraAdviceCard(push: push, openJira: nil)
             .onChange(of: store.jira.items) { _, _ in file = nil }
             .onChange(of: project) { _, _ in file = nil; open = nil }
