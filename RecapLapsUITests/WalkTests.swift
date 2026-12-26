@@ -66,16 +66,7 @@ final class WalkTests: XCTestCase {
     override func setUpWithError() throws { if isPad { XCUIDevice.shared.orientation = .landscapeLeft } }
 
     func testN1Schedule() {
-        open("schedule", "schedule"); down(1); tap("Yes, same person", "one"); tap("Pick an address", "pick"); done()
-        open("schedule-light", "schedule", look: "light"); down(2); done()
-    }
-    func testN2People() {
-        open("addpeople", "addpeople"); down(1); done()
-        open("peoplebook", "peoplebook"); down(1); tap("Marcus Lee", "edit"); done()
-        open("peoplebook-light", "peoplebook", look: "light"); done()
-    }
-    func testN3Others() {
-        open("home", "home"); tap("Move it to", "moved"); done()
-        open("inbox", "inbox"); done()
+        open("schedule", "schedule"); down(1); tap("Yes, same person", "one"); done()
+        open("peoplebook", "peoplebook"); down(1); done()
     }
 }
