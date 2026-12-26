@@ -572,3 +572,12 @@ As a program manager, I say what should change and confirm it, so my records sta
 
 - Gone quiet: what the user waits on, what they owe someone, and projects no meeting has touched. Worked out on the device.
 - Follow-ups written when Today opens, off until the user turns it on, with a daily limit and a list of people to leave alone. The user sends each from Mail.
+
+## 0.21: Make something from a project (approved 2026-12-26)
+
+- Slides from the project's page, each claim with what was said behind it, saved as PowerPoint. One page as a picture. How it got here. Practice for the hard questions, out loud, with the Jonas wave.
+
+## Next (approved 2026-12-26)
+
+- 0.22: give Jonas a job; small things it may do without asking (off until turned on, listed with Undo, never sends, deletes or changes a status); pause everything; one conversation per project.
+- 0.23: the morning out loud, two voices. 0.24: CarPlay, once Apple grants the entitlement.

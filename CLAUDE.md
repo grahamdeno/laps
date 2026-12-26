@@ -466,7 +466,7 @@ Merging anything else to `main` uploads and deploys nothing.
   Data: optional `ChatChange.with`, `also`, `owner`, `column` in discussions.json and meeting files (approved; older files load; tested).
 - **Colours for red-green colour blindness (0.15, 2026-12-25):** nothing is told by red against green. `Theme.live` is blue; ROAM's Mitigated is blue (`SmokeRiskBlue`, was
   RiskGreen); on track is an outlined mark, at risk filled, off track a solid label.
-- **What Jonas has learned (0.18, approved 2026-12-26):** `learned.json` (`LearnedBook`, `Models/Learned.swift`; synced and merged like `maps.json`, never sent to Drive): thumbs with
+- **What Jonas has learned (0.18, approved 2026-12-26):** `made.json` (`MadeBook`, 0.21), `learned.json` (`LearnedBook`, `Models/Learned.swift`; synced and merged like `maps.json`, never sent to Drive): thumbs with
   reasons and the piece itself, corrections, settled quick checks, and suggestions kept and not (counted per device). No model is trained. **Thumbs** (`ThumbBar`) go under what the AI wrote (briefs,
   summaries, answers, drafts), for exceptions only; facts keep Looks right and Not right. `styleText` sends the reasons and up to two pieces called great of that kind, as style only; `correctionsText`
   sends what the user said was wrong with that meeting's later calls. "Fix it" opens a conversation that suggests changes; each still needs its tap. **Rules:** a one-to-four-word swap made in 3 places, or 4 ideas
@@ -481,6 +481,11 @@ Merging anything else to `main` uploads and deploys nothing.
   settable; projects 14; not before a due date; nothing older than 60 days). It leans to "it was mentioned", and says plainly that Jonas can't see email. **Write follow-ups for me** (`Services/FollowUps.swift`, off by default) is the one AI call besides
   a meeting brief's first line made without a tap: when Today opens, one call per quiet action others have, at most 3 a day on each device. The draft is a turn in the action's own chat (question starts with `FollowUps.marker`), never exported to Drive, never
   sent by the app. Answered, fine and "never follow up with" are settled keys in `learned.json` (`quiet:`, `never:`); no new stored fields. Mail's outcome goes on the draft, and the count of quiet days starts again.
+- **Make something from a project (0.21, approved 2026-12-26):** on a project's page, four things. **Slides** (`MakePrompt.deckRules`, one AI call on the user's tap; for leaders, the team or the customer; one, 4 or 8): each slide keeps the page's
+  lines it rests on (`Slide.from`), so every claim opens what was said; dates come from the page (`MakeDate`), never the AI; saved as PowerPoint on the device (`Services/SlideFile.swift`: a plain zip; theme, master and layout are fixed in
+  `Resources/Deck/deck-base.json`; XML names there are not hosts, guard exception for that file only). **One page to paste** (`OnePageCard`): a picture for leaders or the team, light or dark, no AI. **How it got here**: only turns in the record, a cause only when a line
+  gives it. **Practice**: 5 hard questions asked aloud by a skeptical leader, answered aloud or typed, then how it landed, honestly, never flattery. Wherever there is sound, the wave is `JonasWave`, never plain bars (product owner, 2026-12-26). Data: new `made.json` (`MadeBook`: decks, stories,
+  practices; newest 40 of each), synced and merged like `learned.json`; never sent to Google Drive.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

@@ -25,6 +25,9 @@ GOOGLE_HOSTS='^(accounts\.google\.com|oauth2\.googleapis\.com|www\.googleapis\.c
 GOOGLE_FILES='^GoogleDrive\.swift$'
 TEAMS_HOST='^teams\.microsoft\.com$'
 TEAMS_FILES='^TeamsLink\.swift$'
+# Names inside a PowerPoint file, not addresses anything reaches (0.21).
+SLIDE_NAMES='^schemas\.openxmlformats\.org$'
+SLIDE_FILES='^SlideFile\.swift$'
 NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
 CALENDAR_FILES='^CalendarReminders\.swift$'
 CALENDAR_APIS='import EventKit|EKEventStore|EKEvent[^a-zA-Z]'
@@ -46,6 +49,7 @@ check() {
     for h in $host; do
       if [[ "$h" =~ $GOOGLE_HOSTS ]] && [[ "$(basename "$file")" =~ $GOOGLE_FILES ]]; then continue; fi
       if [[ "$h" =~ $TEAMS_HOST ]] && [[ "$(basename "$file")" =~ $TEAMS_FILES ]]; then continue; fi
+      if [[ "$h" =~ $SLIDE_NAMES ]] && [[ "$(basename "$file")" =~ $SLIDE_FILES ]]; then continue; fi
       if ! [[ "$h" =~ $ALLOWED_HOSTS ]]; then
         echo "FAIL: $file uses host $h (not on the allowed list)"
         fail=1

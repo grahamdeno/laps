@@ -13,6 +13,16 @@ enum Platform {
     static let isMac = false
     #endif
 
+    /// A PNG on the clipboard (0.21).
+    @MainActor static func copyPicture(_ png: Data) {
+        #if os(iOS)
+        UIPasteboard.general.setData(png, forPasteboardType: "public.png")
+        #else
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setData(png, forType: .png)
+        #endif
+    }
+
     /// Plain-text clipboard.
     @MainActor static var pasteboardString: String? {
         get {
