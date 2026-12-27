@@ -1,0 +1,26 @@
+ok
+button | More | 36x44 at 0.78 0.11
+button | End meeting | 47x44 at 0.90 0.11
+button | ORION · Using: ORION status, 4 open actions. Change what goes with briefs | 267x44 at 0.37 0.17
+button | Still open · 5 | 94x44 at 0.84 0.17
+button | Brief me | 72x36 at 0.74 0.26
+button | Dismiss | 10x10 at 0.89 0.26
+button | Topic: Test sign-in | 87x30 at 0.19 0.39
+button | Topic: Build server | 88x30 at 0.42 0.39
+field | Single sign-on (SSO) to the test environment is failing: the login page loops back instead | 340x156 at 0.50 0.54
+field | Open. Only troubleshooting tips so far; no decisions yet. | 326x44 at 0.49 0.69
+button | HOW YOU CAN ADD VALUE, 1., Ask whether the sign-in loop affects everyone, and who would re | 338x259 at 0.50 0.88
+field | Ask whether the sign-in loop affects everyone, and who would report it. | 228x66 at 0.44 0.82
+button | Save for later | 10x17 at 0.84 0.79
+field | Note the slow build server; ask if it slows the team. | 211x44 at 0.43 0.90
+button | Save for later | 10x17 at 0.84 0.89
+field | Offer to chase the access request if testing stays blocked. | 202x66 at 0.42 0.98
+button | Save for later | 10x17 at 0.84 0.96
+button | Too quiet. Move the phone closer., Listening… | 298x89 at 0.41 0.75
+button | Add a photo or file | 64x89 at 0.88 0.75
+button | Ravi S. | 56x26 at 0.25 0.84
+button | Priya | 60x26 at 0.42 0.84
+button | Marcus Lee | 73x26 at 0.62 0.84
+button | Owen Clark | 64x26 at 0.82 0.84
+button | Brief me | 286x64 at 0.40 0.92
+button | Ask about this meeting | 84x64 at 0.86 0.92
