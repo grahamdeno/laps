@@ -1,0 +1,9 @@
+ok
+button | Done | 65x36 at 0.70 0.14
+button | 30 minutes | 174x32 at 0.36 0.34
+button | 45 minutes | 175x32 at 0.50 0.34
+button | 1 hour | 175x32 at 0.64 0.34
+button | This week | 174x32 at 0.36 0.42
+button | Next week | 175x32 at 0.50 0.42
+button | No rush | 175x32 at 0.64 0.42
+button | Work out the details | 548x52 at 0.50 0.50
