@@ -178,9 +178,10 @@ enum DailyUpdate {
             var rows = work(own, now: now, calendar: calendar) { names($0) }
             var more: [Row] = []
             // A status that moved is news, even when nothing else was said (0.29).
-            if team == nil, let at = page.levelChangedAt, at >= from, at <= now, page.level != .unknown {
+            let was = page.previousLevel.flatMap { $0 == .unknown || $0 == page.level ? nil : $0 }
+            if team == nil, let at = page.levelChangedAt, at >= from, at <= now, page.level != .unknown, was != nil || page.level != .onTrack {
                 more.append(Row(head: page.level == .onTrack ? .done : .blocked, text: "Now \(page.level.words.lowercased())"
-                                + (page.previousLevel.flatMap { $0 == .unknown || $0 == page.level ? nil : ", was \($0.words.lowercased())" } ?? "")))
+                                + (was.map { ", was \($0.words.lowercased())" } ?? "")))
             }
             for i in s.items where i.updatedAt >= from {
                 if i.closed, i.kind != .decision { more.append(Row(head: .done, text: i.kind == .risk ? "No longer a risk: \(i.text)" : i.text, confirmed: i.isFirm)) }
