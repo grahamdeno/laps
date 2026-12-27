@@ -1,0 +1,20 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Talk it through | 107x44 at 0.70 0.16
+button | More for Jira | 44x44 at 0.91 0.16
+button | Triage, New and older items, each with a suggested priority | 370x78 at 0.50 0.25
+button | Your PI plan, What the teams committed to, from a picture or words | 370x78 at 0.50 0.36
+button | Coming up | 123x32 at 0.19 0.51
+button | To fix, 3 | 123x32 at 0.50 0.51
+button | All items | 124x32 at 0.81 0.51
+button | 15 dates are all Jan 2, Looks like a placeholder. Give each its own date. | 342x48 at 0.50 0.61
+button | Rollout step 1,  LYRA-20, To Do, No owner, Jan 2 | 342x44 at 0.50 0.68
+button | Rollout step 2,  LYRA-21, To Do, No owner, Jan 2 | 342x44 at 0.50 0.74
+button | Rollout step 3,  LYRA-22, To Do, No owner, Jan 2 | 342x44 at 0.50 0.80
+button | Rollout step 4,  LYRA-23, To Do, No owner, Jan 2 | 342x44 at 0.50 0.86
+button | Rollout step 5,  LYRA-24, To Do, No owner, Jan 2 | 342x44 at 0.50 0.91
+button | Rollout step 6,  LYRA-25, To Do, No owner, Jan 2 | 342x44 at 0.50 0.97
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
