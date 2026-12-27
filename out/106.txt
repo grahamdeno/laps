@@ -1,0 +1,21 @@
+ok
+button | Projects | 44x44 at 0.03 0.06
+button | Talk it through | 107x44 at 0.58 0.16
+button | More for Jira | 44x44 at 0.65 0.16
+button | Triage, New and older items, each with a suggested priority | 781x63 at 0.34 0.24
+button | Your PI plan, What the teams committed to, from a picture or words | 781x63 at 0.34 0.34
+button | Roadmap | 153x32 at 0.08 0.46
+button | To fix, 3 | 153x32 at 0.21 0.46
+button | All items | 154x32 at 0.34 0.46
+button | 15 dates are all Jan 2, Looks like a placeholder. Give each its own date. | 753x48 at 0.34 0.57
+button | 3 are late and not started, None has an owner. | 753x48 at 0.34 0.65
+button | 1 epic is under no initiative, Jonas can suggest one for it. | 753x48 at 0.34 0.72
+button | Suggest where they go | 156x44 at 0.10 0.79
+button | On-call handover,  LYRA-16, To Do, No owner | 753x44 at 0.34 0.85
+button | Share the fix list | 781x52 at 0.34 0.95
+button | Ask | 99x52 at 0.63 0.93
+button | New | 50x44 at 0.97 0.08
+button | What should I fix first? | 154x44 at 0.76 0.84
+button | Which epics need an Initiative? | 201x44 at 0.91 0.84
+field | Ask, or say what to change | 284x23 at 0.82 0.91
+button | Send | 44x44 at 0.97 0.91
