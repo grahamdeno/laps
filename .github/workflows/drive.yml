@@ -1,0 +1,62 @@
+# Someone uses the app in the iPhone and iPad simulators from far away, step by step, on sample data (drive branch only, never merged).
+name: Drive
+on:
+  push:
+    branches: [drive]
+permissions:
+  contents: write
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { seats: "${{ steps.s.outputs.seats }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "seats=$(tr -d '\n' < drive-seats.json)" >> "$GITHUB_OUTPUT"
+  drive:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: { seat: "${{ fromJson(needs.plan.outputs.seats) }}" }
+    runs-on: macos-15-intel
+    timeout-minutes: 170
+    env: { SEAT: "${{ matrix.seat }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          brew install xcodegen
+          xcodegen generate
+      - name: Simulator
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          python3 - <<'PY' >> "$GITHUB_ENV"
+          import json, os
+          names = [d["name"] for rt in json.load(open("devices.json"))["devices"].values() for d in rt]
+          kind = "iPad" if "ipad" in os.environ["SEAT"] else "iPhone"; best = "Pro" if kind == "iPhone" else "iPad Pro"
+          mine = [n for n in names if n.startswith(kind)]
+          print("SIM=" + next((n for n in mine if best in n), mine[0]))
+          PY
+      - name: Drive
+        run: |
+          mkdir -p /tmp/drive/in /tmp/drive/out && chmod -R 777 /tmp/drive
+          git clone -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" -b "drive-$SEAT" /tmp/io
+          cd /tmp/io && git config user.name drive && git config user.email drive@users.noreply.github.com && cd - >/dev/null
+          (xcrun simctl boot "$SIM" || true); xcrun simctl bootstatus "$SIM" -b || true
+          xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens -destination "platform=iOS Simulator,name=$SIM" \
+            -only-testing:RecapLapsUITests/DriveTests CODE_SIGNING_ALLOWED=NO > drive.log 2>&1 &
+          T=$!; N=0; cd /tmp/io
+          while kill -0 $T 2>/dev/null; do
+            git pull -q --rebase 2>/dev/null || true
+            mkdir -p in out; for f in in/*.txt; do [ -f "$f" ] && [ ! -f "/tmp/drive/$f" ] && cp "$f" "/tmp/drive/$f.new" && mv "/tmp/drive/$f.new" "/tmp/drive/$f"; done
+            if [ -f "/tmp/drive/out/$N.txt" ]; then
+              sleep 0.3; sips -Z 1400 "/tmp/drive/out/$N.png" >/dev/null || true; cp "/tmp/drive/out/$N.png" "/tmp/drive/out/$N.txt" out/
+              git add -A && git commit -qm "step $N"
+              for i in 1 2 3 4 5; do git push -q && break; git pull -q --rebase || true; done
+              N=$((N+1))
+            fi
+            sleep 1
+          done
+          grep -E "error:|TEST |Test Case" "$OLDPWD/drive.log" | tail -30 | tee out/end.txt; git add -A; git commit -qm end; git push -q || true
