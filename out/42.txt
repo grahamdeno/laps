@@ -1,0 +1,8 @@
+ok
+button | Sheet Grabber | 72x24 at 0.50 0.45
+button | Close | 65x34 at 0.85 0.48
+button | About Database cutover. Ask about everything instead | 170x42 at 0.39 0.50
+button | Try again | 67x20 at 0.14 0.71
+field | Ask a follow-up | 220x22 at 0.37 0.92
+button | Talk to Jonas | 46x46 at 0.75 0.92
+button | Ask follow-up | 46x46 at 0.88 0.92
