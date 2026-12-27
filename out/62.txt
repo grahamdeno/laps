@@ -1,0 +1,8 @@
+ok
+button | Cancel | 78x36 at 0.30 0.15
+button | Save | 62x36 at 0.70 0.15
+field | Name | 488x22 at 0.50 0.26
+field | Role | 488x22 at 0.50 0.33
+field | name@work.com | 488x22 at 0.50 0.39
+button | Team: none | 79x44 at 0.68 0.50
+button | Remove Dana Cole | 144x21 at 0.34 0.58
