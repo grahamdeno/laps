@@ -130,6 +130,8 @@ struct PlacesView: View {
                 ForEach(Place.allCases) { p in
                     NavigationStack(path: path(p.rawValue)) {
                         root(p)
+                            // A scrolled page never shows through behind the clock.
+                            .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
                             .modifier(AskSpot(about: AskAbout(), phone: true))
                             .navigationTitle("").inlineTitle()
                             #if os(iOS)
@@ -184,8 +186,11 @@ struct PlacesView: View {
                     .accessibilityLabel(p.title)
                     .accessibilityValue(p == .today && waiting > 0 ? "\(waiting) waiting" : "")
                     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityShowsLargeContentViewer { Text(p.title) }
                 }
             }
+            // Four names share one row: past this size they'd be cut off, and holding one shows it large, as Apple's own tab bar does.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
             .padding(.horizontal, 14).padding(.top, 6) }
         }
         .animation(.easeOut(duration: 0.2), value: store.recentlyPutAside)
@@ -359,6 +364,8 @@ struct PlacesView: View {
             .buttonStyle(.plain)
             .accessibilityHint("Starts listening at once")
         }
+        // A fixed width: names stay whole, and holding one shows it large.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 12).padding(.top, 26).padding(.bottom, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.surface.ignoresSafeArea())
@@ -385,6 +392,7 @@ struct PlacesView: View {
         .buttonStyle(.plain)
         .accessibilityLabel((spoken ?? title) + (count > 0 ? ", \(count) waiting" : ""))
         .accessibilityAddTraits(selection == to ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Text(title) }
     }
 
     /// What the first page of a place is about.

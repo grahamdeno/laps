@@ -229,7 +229,7 @@ struct TodayTalkView: View {
     private func words(_ ask: String, _ under: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(ask).font(Theme.Pic.question).tight(1.2).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
-            if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
         }
         .accessibilityElement(children: .combine)
     }
