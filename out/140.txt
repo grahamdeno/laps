@@ -1,0 +1,25 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Give One DBA for cutover week to someone | 131x44 at 0.30 0.01
+button | One DBA for cutover week isn't a risk | 79x44 at 0.39 0.01
+button | Copy test failed; cause not found yet, Nobody owns it | 418x44 at 0.42 0.07
+button | Give Copy test failed; cause not found yet to someone | 131x44 at 0.30 0.14
+button | Copy test failed; cause not found yet isn't a risk | 79x44 at 0.39 0.14
+button | Security. Owen Clark. 1 open action | 172x44 at 0.32 0.33
+button | Database. Ravi S.. Next: Database cutover, Jan 9 | 172x44 at 0.32 0.42
+button | Not in a team yet. You. Next: Sprint 14 demo, Jan 6 | 172x44 at 0.32 0.52
+button | Database cutover. Database. Due Jan 9 | 126x54 at 0.47 0.42
+button | Sprint 14 demo. Not in a team yet. Due Jan 6 | 126x54 at 0.47 0.52
+button | New action | 84x16 at 0.62 0.80
+button | Not done | 18x18 at 0.26 0.85
+button | More for this item | 44x44 at 0.64 0.86
+button | Answer | 67x44 at 0.72 0.87
+button | More for this question | 39x44 at 0.77 0.87
+button | Not done | 18x18 at 0.26 0.97
+button | More for this item | 44x44 at 0.64 0.98
+button | Answer | 67x44 at 0.72 0.97
+button | More for this question | 39x44 at 0.77 0.97
+button | Ask | 99x52 at 0.95 0.93
