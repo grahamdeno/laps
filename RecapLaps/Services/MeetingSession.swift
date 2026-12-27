@@ -1100,7 +1100,7 @@ enum Summarizer {
     }
 
     @MainActor
-    static func summarize(meetingID: UUID, store: MeetingStore, foldStatus: Bool = true) async -> String? {
+    static func summarize(meetingID: UUID, store: MeetingStore, foldStatus: Bool = true, quietly: Bool = false) async -> String? {
         guard let meeting = store.meeting(meetingID) else { return nil }
         let about = (meeting.project.map { [$0] } ?? []) + MeetingLibrary.projects(of: meeting)
         let own = Array(store.knowHow.notes(about: meeting.title + " " + meeting.laps.map(\.transcript).joined(separator: " "), projects: about).prefix(30))
@@ -1168,7 +1168,7 @@ enum Summarizer {
             store.save(latest)
             store.recordDiffers(read.found.filter { $0.note <= own.count }, among: own, meeting: latest)
             store.recordAnswerDiffers(read.found.compactMap { f in answers.indices.contains(f.note - own.count - 1) ? (answers[f.note - own.count - 1], f.said) : nil }, meeting: latest)
-            if let replaced {
+            if let replaced, !quietly {
                 UndoCenter.shared.record("Wrote the summary of \(latest.title) again") { [store] in
                     store.restoreSummary(meetingID: meetingID, version: replaced.id)
                 }
@@ -1198,7 +1198,8 @@ enum SummaryRepair {
 
     static func candidates(_ meetings: [Meeting], done: Set<String> = SummaryRepair.done) -> [UUID] {
         meetings.filter { m in
-            guard m.summary != nil, !m.laps.isEmpty, m.endedAt != nil else { return false }
+            // One brought in from another recorder keeps that recorder's summary until the user has it read.
+            guard m.summary != nil, !m.laps.isEmpty, m.endedAt != nil, m.cameFrom == nil else { return false }
             // More than 3 projects: written before 0.8.2, when tools and topics were listed as projects.
             if (m.record?.projects.count ?? 0) > 3 { return true }
             guard !done.contains(m.id.uuidString) else { return false }

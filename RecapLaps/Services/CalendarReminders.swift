@@ -259,6 +259,15 @@ final class CalendarReminders {
         return Self.today(store.events(matching: predicate).map(Self.item))
     }
 
+    /// Meetings on the calendar between two days (0.30), to name and split old recordings. Kept on the device.
+    func meetings(from: Date, to: Date) -> [UpcomingMeeting] {
+        guard !Demo.isOn, hasCalendarAccess, from < to else { return [] }
+        let watched = Self.calendarIDs
+        let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return [] }
+        return Self.today(store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: cals)).map(Self.item))
+    }
+
     /// Names and addresses on the last year's invites (0.10), so a meeting's details can say who to invite. Reads its own
     /// copy of the calendar, away from the main thread. A big meeting says nothing about who works with whom, so
     /// it only gives the addresses of people already `known` (0.16).

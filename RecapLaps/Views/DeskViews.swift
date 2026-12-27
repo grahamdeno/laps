@@ -22,6 +22,7 @@ enum DeskRoute: Hashable {
     case jiraSend
     /// Every suggestion about Jira, one at a time (0.30).
     case jiraReview
+    case oldMeetings
     case project(String)
     /// One functional area's part of a product (0.13): the product's name and the area's id. And who is on what.
     case productArea(String, String)

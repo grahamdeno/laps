@@ -553,6 +553,15 @@ final class MeetingStore: ObservableObject {
     var projectsSaved: Bool { projectsLoaded && !unsaved.contains("projects") }
     var jiraSaved: Bool { !unsaved.contains("jira") }
 
+    /// Many at once (0.30), so the lists are put in order and shown one time. One that's here already keeps what the user did to it.
+    func saveNew(_ list: [Meeting]) -> [UUID] {
+        let have = Set(meetings.map(\.id))
+        let new = list.filter { !have.contains($0.id) }
+        for m in new { if let data = try? Self.encoder.encode(m) { try? data.write(to: url(for: m.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
+        meetings = (meetings + new).sorted { $0.startedAt > $1.startedAt }
+        return new.map(\.id)
+    }
+
     func save(_ meeting: Meeting) {
         if let data = try? Self.encoder.encode(meeting) {
             try? data.write(to: url(for: meeting.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

@@ -92,6 +92,27 @@ enum Demo {
         return store
     }
 
+    /// Old recordings from another recorder, all made up (0.30).
+    static var oldRecordings: [OldRecording] {
+        func talk(_ from: Double, _ to: Double, _ words: [String]) -> [OldRecording.Speech] {
+            stride(from: from, to: to - 20, by: 30).enumerated().map { i, t in
+                OldRecording.Speech(s: t, e: t + 26, w: "Speaker \(i % 3 + 1)", t: i * 30 + 60 > Int(to - from) ? "Thanks everyone, bye." : words[i % words.count])
+            }
+        }
+        let cal = Calendar.current
+        func on(_ back: Int, _ hour: Int, _ minute: Int = 0) -> Date { cal.date(bySettingHour: hour, minute: minute, second: 0, of: cal.date(byAdding: .day, value: -back, to: Date())!)! }
+        let words = ["ORION still needs the CAB approval before the cutover.", "The copy test has to pass twice first.", "LYRA can use the same help desk page.", "Let's write down who tells the help desk."]
+        var out = [OldRecording(id: "a", title: "Design sync", start: on(75, 13, 3), seconds: 8760,
+                                speech: talk(0, 2520, words) + talk(3000, 5880, ["The vendor can start in January.", "We need the ORION price list first."]) + talk(6360, 8760, words), summary: "The design, a vendor call and the release plan."),
+                   OldRecording(id: "b", title: "Planning", start: on(40, 9), seconds: 10_620, speech: talk(0, 5400, words) + talk(5700, 10_620, words), summary: "Planning for the next quarter."),
+                   OldRecording(id: "c", title: "Workshop", start: on(93, 10), seconds: 8280, speech: talk(0, 8280, words), summary: "How the help desk works today.")]
+        for n in 0..<22 {
+            let about = n % 3 == 0 ? "LYRA" : n % 3 == 1 ? "ORION" : "VEGA"
+            out.append(OldRecording(id: "s\(n)", title: "\(about) check-in", start: on(8 + n * 4, 11), seconds: 1500, speech: talk(0, 1500, words), summary: "\(about) is moving along."))
+        }
+        return out
+    }
+
     /// A sample ORION status page: two meetings folded in, one change waiting for a yes (0.8).
     static func projectStatus() -> ProjectStatus {
         let day: TimeInterval = 86_400
