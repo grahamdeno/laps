@@ -1,0 +1,8 @@
+ok
+button | Cancel | 78x36 at 0.15 0.11
+button | Save | 62x36 at 0.87 0.11
+field | Owner | 338x24 at 0.50 0.36
+field | Role for Pat | 338x23 at 0.50 0.42
+button | Add Pat to my people | 370x74 at 0.50 0.49
+button | No owner | 370x73 at 0.50 0.58
+field | When, in words | 338x23 at 0.50 0.77
