@@ -24,6 +24,7 @@ struct LiveMeetingView: View {
     @State private var showCueSettings = false
     /// What the brief uses, who's talking, photos and files, and what's still open (0.31).
     @State private var showTools = false
+    @State private var adding: AddKind?
     @State private var moreBelow = false
     /// While holding Brief me and sliding up: which stop is chosen (0 = the newest), nil when not sliding (0.6).
     @State private var slideIndex: Int?
@@ -174,6 +175,7 @@ struct LiveMeetingView: View {
         .sensoryFeedback(.success, trigger: finished.count)
 
         .sheet(isPresented: $showTools) { MeetingTools(session: session, transcriber: transcriber).environmentObject(store).sheetStyle() }
+        .adding($adding, photo: { session.addPhoto($0) }, file: { session.addFile(name: $0, type: $1, data: $2) })
         .sheet(isPresented: $showNote) { noteSheet.sheetStyle() }
         .sheet(item: $openTerm) { t in TermSheet(term: t).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showLink) { ShowOnDeviceSheet().sheetStyle() }
@@ -250,6 +252,9 @@ struct LiveMeetingView: View {
     /// Something in the menu wants an answer: a voice with no name yet, or a guess at the project.
     private var asking: Bool { session.unnamedVoice != nil || session.suggestedProject != nil }
 
+    /// Photos and files that go with the next brief.
+    private var waitingToGo: Int { session.pendingPhotos.count + (session.meeting.files ?? []).filter { $0.seen != true }.count }
+
     private var topRow: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
@@ -262,8 +267,18 @@ struct LiveMeetingView: View {
             Menu {
                 Section {
                     if !wide { Button { noteText = ""; showNote = true } label: { Label("Add a note", systemImage: "pencil") } }
-                    Button { showTools = true } label: { Label(session.unnamedVoice == nil ? "Who's talking" : "Who is this talking?", systemImage: "person.wave.2") }
-                    Button { showTools = true } label: { Label("Photos and files", systemImage: "paperclip") }
+                    // One tap from here, as it was on the screen itself: a photo of a slide, or who's talking, can't wait.
+                    if PhotoButton.hasCamera { Button { adding = .camera } label: { Label("Take a photo", systemImage: "camera") } }
+                    Menu { AddChoices(adding: $adding) } label: { Label(waitingToGo == 0 ? "Add a photo or file" : "Add a photo or file, \(waitingToGo) waiting", systemImage: "paperclip") }
+                    if (session.meeting.voices ?? []).isEmpty, !session.speakerChoices.isEmpty {
+                        Menu {
+                            ForEach(session.speakerChoices, id: \.self) { n in
+                                Button { session.tagSpeaker(n) } label: { if session.pendingSpeakers.contains(n) { Label(n, systemImage: "checkmark") } else { Text(n) } }
+                            }
+                        } label: { Label("Who's talking", systemImage: "person.wave.2") }
+                    } else {
+                        Button { showTools = true } label: { Label(session.unnamedVoice == nil ? "Who's talking" : "Who is this talking?", systemImage: "person.wave.2") }
+                    }
                     Button { showTools = true } label: { Label(session.suggestedProject.map { "Is this about \($0)?" } ?? session.focusProject.map { "About \($0)" } ?? "What this is about", systemImage: "folder") }
                     Button { showQuestions = true } label: { Label("My questions", systemImage: "questionmark.bubble") }
                     if !wide { Button { showTools = true } label: { Label("Still open", systemImage: "circle.dashed") } }
@@ -279,6 +294,16 @@ struct LiveMeetingView: View {
                     Menu {
                         ForEach(session.stops) { stop in Button(stopTitle(stop)) { Task { await session.brief(from: stop) } } }
                     } label: { Label("Brief a longer stretch", systemImage: "clock.arrow.circlepath") }
+                    if !roomy, finished.count > 1 {
+                        Menu {
+                            ForEach(finished.reversed()) { e in
+                                Button { select(e.id) } label: {
+                                    let words = "\(Self.clock(e.date)): \(e.question ?? e.data?.headline ?? "Brief")"
+                                    if e.id == shown?.id { Label(words, systemImage: "checkmark") } else { Text(words) }
+                                }
+                            }
+                        } label: { Label("Earlier briefs, \(finished.count - 1)", systemImage: "rectangle.stack") }
+                    }
                     if let topics = shown?.data?.topics, !topics.isEmpty {
                         Menu { ForEach(topics, id: \.self) { t in Button(t) { openTopic = TopicRef(name: t) } } } label: { Label("Topics", systemImage: "tag") }
                     }
@@ -348,23 +373,21 @@ struct LiveMeetingView: View {
     /// iPhone, so the brief still fits the screen.
     @ViewBuilder private var waveOrAway: some View {
         if let away = shown?.data?.away, let e = shown { AwayLine(text: away, from: e.from) }
-        if wide || shown?.data?.away == nil {
-            TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                let hearing = transcriber.hearing(at: ctx.date)
-                let fine = transcriber.isRunning && hearing == .clear && transcriber.problem == nil
-                let loud: (() -> Double)? = transcriber.levelNow == nil ? nil : { Double(transcriber.levelNow ?? 0) * 8 }
-                Button { showHeard = true } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        PicWave(loudness: loud, paused: !transcriber.isRunning && !Demo.isOn)
-                            .frame(height: shown == nil ? 130 : wide ? 60 : 54)
-                        if !fine { Label(statusText(hearing), systemImage: started ? "exclamationmark.triangle" : "ellipsis").font(Theme.Pic.subStrong).foregroundStyle(started ? Theme.warning : Theme.inkSecondary) }
-                    }
-                    .contentShape(Rectangle())
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let hearing = transcriber.hearing(at: ctx.date)
+            let fine = transcriber.isRunning && hearing == .clear && transcriber.problem == nil
+            let loud: (() -> Double)? = transcriber.levelNow == nil ? nil : { Double(transcriber.levelNow ?? 0) * 8 }
+            Button { showHeard = true } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if wide || shown?.data?.away == nil { PicWave(loudness: loud, paused: !transcriber.isRunning && !Demo.isOn)
+                        .frame(height: shown == nil ? 130 : wide ? 60 : 54) }
+                    if !fine { Label(statusText(hearing), systemImage: started ? "exclamationmark.triangle" : "ellipsis").font(Theme.Pic.subStrong).foregroundStyle(started ? Theme.warning : Theme.inkSecondary) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(statusText(hearing))
-                .accessibilityHint(Text("Shows everything heard since the last brief."))
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(statusText(hearing))
+            .accessibilityHint(Text("Shows everything heard since the last brief."))
         }
     }
 
