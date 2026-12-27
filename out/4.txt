@@ -1,0 +1,4 @@
+ok
+field | Terms, one per line | 334x220 at 0.50 0.45
+button | Finish | 354x64 at 0.50 0.83
+button | Skip for now | 96x21 at 0.50 0.91
