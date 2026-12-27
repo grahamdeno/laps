@@ -60,7 +60,7 @@ enum ShareWords {
             out.append(Part(lead: "\(p.name), what's next:", text: next.isEmpty ? "dates to follow." : list(next)))
             if !moved.isEmpty { out.append(Part(text: moved.joined(separator: " "))) }
         case .me:
-            for s in StatusReport.sections(p, format: .weekly, now: now, signals: signals) { out.append(Part(lead: s.title.prefix(1) + s.title.dropFirst().lowercased() + ":", text: s.lines.joined(separator: " "))) }
+            for s in StatusReport.sections(p, format: .weekly, now: now, signals: signals) { out.append(Part(lead: "\(s.title.prefix(1))\(s.title.dropFirst().lowercased()):", text: s.lines.joined(separator: " "))) }
             if !p.openGaps.isEmpty { out.append(Part(lead: "Not known yet:", text: p.openGaps.joined(separator: " "))) }
             out += maybe
         }
