@@ -36,6 +36,16 @@ extension MeetingStore {
         }
     }
 
+    /// Naming someone means the risk is owned (0.27): one nobody had sorted yet moves to Owned. Taking the name off leaves a mitigated or accepted one where it is.
+    func setRiskOwner(_ id: UUID, _ owner: String?, in project: String) {
+        editRisk(id, in: project, label: owner.map { "\($0) has it" } ?? "Nobody has it") { r in
+            r.roamOwner = owner
+            let now = RiskBoard.Column(stored: r.roam)
+            if owner != nil, now == .notRoamed { r.roam = RiskBoard.Column.owned.stored }
+            if owner == nil, now == .owned { r.roam = RiskBoard.Column.notRoamed.stored }
+        }
+    }
+
     func moveRisk(_ id: UUID, to column: RiskBoard.Column, in project: String) {
         editRisk(id, in: project, label: "Moved to \(column.words)") { it in
             if column == .resolved { it.closed = true }

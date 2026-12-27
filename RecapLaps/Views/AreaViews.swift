@@ -422,6 +422,13 @@ struct StepSheet: View {
             if let id = s.itemID, let it = store.project(named: project)?.items.first(where: { $0.id == id }), !it.sources.isEmpty {
                 Button("What was said") { said = it }.buttonStyle(SecondaryButtonStyle())
             }
+            Button("Ask about this") {
+                let about = AskAbout.milestone(s.title, on: store.project(named: project)?.name ?? project)
+                dismiss()
+                // Once this sheet is gone, or the conversation can't open on iPhone.
+                Task { try? await Task.sleep(nanoseconds: 450_000_000); AskAnywhere.shared.start(store, about: about) }
+            }
+            .buttonStyle(SecondaryButtonStyle())
             if let k = s.key {
                 Button { dismiss(); push(.jiraItem(k)) } label: { Text("Open ") + store.jira.keyText(k) }.buttonStyle(SecondaryButtonStyle())
             }

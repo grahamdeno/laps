@@ -21,6 +21,7 @@ struct PlacesView: View {
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var startRequest = StartRequest.shared
     @StateObject private var jira = JiraChat()
+    @ObservedObject private var ask = AskAnywhere.shared
     /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
@@ -54,6 +55,12 @@ struct PlacesView: View {
                 openDemo()
             }
             .onDisappear { jira.decide(false) }
+            // One conversation beside the page at a time.
+            .onChange(of: jira.visible) { _, on in if on, ask.open { ask.putDown(store) } }
+            .onChange(of: ask.open) { _, on in if on { jira.visible = false } }
+            .sheet(isPresented: Binding(get: { phone && ask.open }, set: { if !$0 { ask.putDown(store) } })) {
+                AskPanel().environmentObject(store).presentationDetents([.fraction(0.6), .large]).presentationDragIndicator(.visible).sheetStyle()
+            }
             .onChange(of: Inbox.needYou(store.inbox)) { was, now in if was > 0, now == 0 { TubeDrums.inboxEmptied() } }
             .onChange(of: startRequest.today, initial: true) { _, open in
                 guard open else { return }
@@ -73,6 +80,7 @@ struct PlacesView: View {
             ForEach(Place.allCases) { p in
                 NavigationStack(path: path(p.rawValue)) {
                     root(p)
+                        .modifier(AskSpot(about: AskAbout(), phone: true))
                         .safeAreaInset(edge: .bottom, spacing: 0) { phoneBar }
                         .navigationTitle("").inlineTitle()
                         .toolbar {
@@ -134,10 +142,13 @@ struct PlacesView: View {
             sidebar.navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
         } detail: {
             NavigationStack(path: path(selection)) {
-                detail.modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow))
+                detail.modifier(AskSpot(about: detailAbout, phone: false))
+                    .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow))
             }
             .id(selection)
-            .inspector(isPresented: $jira.visible) { JiraChatPanel().inspectorColumnWidth(min: 320, ideal: 380, max: 520) }
+            .inspector(isPresented: Binding(get: { jira.visible || ask.open }, set: { on in if !on { jira.visible = false; if ask.open { ask.putDown(store) } } })) {
+                Group { if ask.open { AskPanel() } else { JiraChatPanel() } }.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+            }
             .toolbar {
                 if columns == .detailOnly {
                     #if os(iOS)
@@ -187,6 +198,7 @@ struct PlacesView: View {
             Group {
                 key("0") { open(.jira, in: .projects) }
                 key("f") { select(Self.find) }
+                key("j") { if ask.open { ask.putDown(store) } else { ask.start(store) } }
                 key("r", [.command, .shift]) { record() }
                 key(",") { settings() }
             }
@@ -282,6 +294,12 @@ struct PlacesView: View {
         #endif
     }
 
+    /// What the first page of a place is about.
+    private var detailAbout: AskAbout? {
+        if selection.hasPrefix(Self.projectPrefix) { return AskAbout.page(.project(String(selection.dropFirst(Self.projectPrefix.count))), store) }
+        return selection == Self.find ? nil : AskAbout()
+    }
+
     @ViewBuilder private var detail: some View {
         if selection.hasPrefix(Self.projectPrefix) {
             ProjectPlace(name: String(selection.dropFirst(Self.projectPrefix.count)), wide: true, push: push)
@@ -340,6 +358,7 @@ struct PlacesView: View {
         case "quiet": open(.quiet)
         case "triage", "triagenoplan": open(.triage, in: .projects)
         case "morning": open(.morning)
+        case "askanywhere": if phone { open(.project("ORION"), in: .projects) } else { selection = Self.projectPrefix + "ORION" }
         case "cleanrisks": open(.cleanRisks)
         case "piplan": open(.piPlan, in: .projects)
         case "jobs": open(.jobs)
@@ -368,9 +387,9 @@ private struct PlaceRoutes: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .navigationDestination(for: DeskRoute.self) { page($0) }
+            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone)) }
             .navigationDestination(for: HomeView.Route.self) { route in
-                if case .meeting(let id) = route { MeetingDetailView(meetingID: id) }
+                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone)) }
             }
     }
 

@@ -11,6 +11,8 @@ struct DiscussionView: View {
     private let risks: Bool
     /// A project's one conversation (0.22): it says what changed since, and keeps older turns folded.
     private var thread: String? = nil
+    /// Opened from the button on every page (0.27): what the page is about.
+    private var anywhere: AskAbout? = nil
     @State private var since: [String] = []
     @State private var showOlder = false
     @State private var discussion: Discussion
@@ -38,6 +40,15 @@ struct DiscussionView: View {
         _startQuestion = State(initialValue: nil)
     }
 
+    /// Over or beside the page it's about.
+    init(anywhere about: AskAbout, thread project: String?, discussion: Discussion) {
+        risks = false
+        thread = project
+        anywhere = about
+        _discussion = State(initialValue: discussion)
+        _startQuestion = State(initialValue: nil)
+    }
+
     /// The project's conversation, picked up where it was left.
     init(thread project: String, existing: Discussion?) {
         risks = false
@@ -55,9 +66,9 @@ struct DiscussionView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    header
+                    if let anywhere { aboutRow(anywhere) } else { header }
                     if discussion.turns.isEmpty && !working {
-                        if voice.phase == .idle, !risks { JonasWave().frame(height: 200) }
+                        if voice.phase == .idle, !risks, anywhere == nil { JonasWave().frame(height: 200) }
                         Text(risks ? "Say it your way, like \u{201C}merge the two about testing and give it to Dana\u{201D}. You confirm every change with a tap."
                              : "Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -96,10 +107,12 @@ struct DiscussionView: View {
             else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
         }
         .screenBackground()
-        .navigationTitle(thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
+        .navigationTitle(anywhere != nil ? "Ask" : thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
         .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { scopeMenu }
+            if anywhere == nil { ToolbarItem(placement: .primaryAction) { scopeMenu } } else {
+                ToolbarItem(placement: .primaryAction) { Button("Close") { AskAnywhere.shared.putDown(store) }.accessibilityHint("Keeps it, to go on with later") }
+            }
         }
         .onAppear {
             if let thread, since.isEmpty, let last = discussion.turns.last, let p = store.project(named: thread) { since = SinceAsked.lines(p, since: last.askedAt) }
@@ -111,8 +124,11 @@ struct DiscussionView: View {
                 } else {
                     send(q)
                 }
-            } else if discussion.turns.isEmpty, !risks {   // beside the risks, the keyboard would cover them
+            } else if discussion.turns.isEmpty, !risks, anywhere == nil {   // beside the risks, or over a page, the keyboard would cover them
                 typing = true
+            }
+            if anywhere != nil, AskAnywhere.shared.tookListening() {
+                Task { await voice.begin(terms: heardTerms()); voice.latch() }
             }
         }
     }
@@ -134,6 +150,26 @@ struct DiscussionView: View {
         }
     }
 
+
+    /// "About ORION \u{2715}": the page it was opened on; taking it off asks about everything.
+    private func aboutRow(_ a: AskAbout) -> some View {
+        HStack(spacing: 8) {
+            Text("About").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            if a.isEverything { Text("everything").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink) } else {
+                Button { AskAnywhere.shared.everything(store) } label: {
+                    HStack(spacing: 6) {
+                        Text(a.title).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "xmark").font(Theme.caption2.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+                    }
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(Capsule().fill(Theme.surfaceRaised)).contentShape(Capsule())
+                }
+                .buttonStyle(.plain).disabled(working)
+                .accessibilityLabel("About \(a.title). Ask about everything instead")
+            }
+            Spacer(minLength: 0)
+        }
+    }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -399,7 +435,7 @@ struct DiscussionView: View {
             var failure: String?
             do {
                 // Ask across all app data with lookups on the device (0.9.2).
-                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, onText: heard)
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, viewing: anywhere?.viewing, onText: heard)
             } catch { failure = ClaudeClient.message(for: error) }
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {

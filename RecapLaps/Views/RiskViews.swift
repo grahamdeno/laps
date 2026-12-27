@@ -274,13 +274,13 @@ struct RiskCard: View {
                 Menu("Owner") {
                     let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
                     ForEach(ask) { p in
-                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.editRisk(it.id, in: s.name, label: "Owner: \(p.name)") { $0.roamOwner = p.name } }
+                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.setRiskOwner(it.id, p.name, in: s.name) }
                     }
                     if !ask.isEmpty { Divider() }
                     ForEach(store.people.map(\.name), id: \.self) { n in
-                        Button(n) { store.editRisk(it.id, in: s.name, label: "Owner: \(n)") { $0.roamOwner = n } }
+                        Button(n) { store.setRiskOwner(it.id, n, in: s.name) }
                     }
-                    if it.roamOwner != nil { Button("No owner") { store.editRisk(it.id, in: s.name, label: "No owner") { $0.roamOwner = nil } } }
+                    if it.roamOwner != nil { Button("No owner") { store.setRiskOwner(it.id, nil, in: s.name) } }
                 }
                 Menu("Likelihood") {
                     ForEach([(3, "Likely"), (2, "Possible"), (1, "Unlikely")], id: \.0) { v in
@@ -546,7 +546,7 @@ struct RiskEditor: View {
 
     private static func word(_ w: [String], _ v: Int?) -> String { v.flatMap { w.indices.contains($0) ? w[$0] : nil } ?? w[0] }
 
-    private func owner(_ n: String?) { store.editRisk(it.id, in: project, label: n.map { "\($0) has it" } ?? "Nobody has it") { $0.roamOwner = n } }
+    private func owner(_ n: String?) { store.setRiskOwner(it.id, n, in: project) }
 
     private func row(_ label: String, _ value: String, warn: Bool = false, @ViewBuilder _ items: () -> some View) -> some View {
         HStack {
