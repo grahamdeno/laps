@@ -80,7 +80,7 @@ struct DeskCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if title != nil || trailing != nil {
                 HStack {
                     if let title { Text(title).sectionLabel() }
@@ -90,10 +90,10 @@ struct DeskCard<Content: View>: View {
             }
             content
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
     }
 }
 
@@ -126,7 +126,7 @@ struct FlowButtons<Content: View>: View {
 
 /// Buttons side by side, going on to a next line only when they don't fit (0.12.1: they went one under the other).
 struct WrapRow: Layout {
-    var gap: CGFloat = 8
+    var gap: CGFloat = 9
 
     private func rows(_ width: CGFloat, _ subviews: Subviews) -> (spots: [CGRect], size: CGSize) {
         var spots: [CGRect] = []
@@ -156,8 +156,8 @@ struct WrapRow: Layout {
 
 func deskTitle(_ title: String, _ sub: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-        if let sub { Text(sub).font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+        BigTitle(title)
+        if let sub { Text(sub).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
     }
 }
 

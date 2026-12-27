@@ -146,14 +146,18 @@ struct JiraAdviceCard: View {
 /// A 44 pt button for cards.
 struct SmallButtonStyle: ButtonStyle {
     var primary: Bool
+    /// At the end of a row, a little smaller.
+    var compact = false
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.caption.weight(.semibold))
-            .foregroundStyle(primary ? Theme.onAccent : Theme.ink)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(primary ? Theme.accent : Theme.surfaceRaised))
+            .font(compact ? Theme.Pic.subStrong : Theme.Pic.button)
+            .foregroundStyle(primary ? Theme.onButton : Theme.ink)
+            .padding(.horizontal, compact ? 14 : 17)
+            .frame(minHeight: compact ? 41 : 49)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(primary ? Theme.button : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(primary ? Theme.button : Theme.outline, lineWidth: 1.5))
+            .contentShape(Rectangle().inset(by: compact ? -4 : 0))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }

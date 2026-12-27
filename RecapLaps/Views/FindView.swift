@@ -61,6 +61,7 @@ struct FindPlace: View {
     var wide = false
     let push: (DeskRoute) -> Void
     let follow: () -> Void
+    var settings: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @State private var query = ""
     @State private var hits: [Finder.Hit] = []
@@ -74,7 +75,7 @@ struct FindPlace: View {
             LazyVStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
-                    TextField("Find or ask", text: $query).textFieldStyle(.plain).focused($typing).submitLabel(.go).onSubmit { ask() }
+                    TextField("Ask or find", text: $query).textFieldStyle(.plain).focused($typing).submitLabel(.go).onSubmit { ask() }
                     if !query.isEmpty {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44) }
                             .buttonStyle(.plain).accessibilityLabel("Clear")
@@ -90,7 +91,7 @@ struct FindPlace: View {
             .frame(maxWidth: .infinity)
         }
         .screenBackground()
-        .deskPageTitle("Find or ask")
+        .deskPageTitle("Ask or find")
         .task {
             // Once the page has arrived, so the keyboard doesn't fight the push.
             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -152,6 +153,8 @@ struct FindPlace: View {
         Button { adding = true } label: { PlaceRow(title: "Add a Teams transcript", detail: "For a call you didn't record, or to get exact names", symbol: "doc.text") }.buttonStyle(.plain)
             .sheet(isPresented: $adding) { TranscriptImportView { push(.meeting($0)) }.environmentObject(store).sheetStyle() }
         go("Bring in old meetings", "From Plaud or another recorder, in one file", "square.and.arrow.down.on.square", .oldMeetings)
+        if store.isOn(.jobs) { go("Give Jonas a job", "A pre-mortem, an agenda, or anything you need done", "sparkles", .jobs) }
+        Button(action: settings) { PlaceRow(title: "Settings", detail: "AI key, voices, reminders and what leaves this \(Platform.deviceWord)", symbol: "gearshape") }.buttonStyle(.plain)
         go("Archived", nil, "archivebox", .archived)
         go("Recently Deleted", nil, "trash", .deleted)
     }

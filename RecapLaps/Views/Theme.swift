@@ -40,6 +40,18 @@ enum Theme {
     static var notice: Color { c("Notice") }
     static var onNotice: Color { c("OnNotice") }
 
+    // The approved picture (0.31, "Jonas, the whole app"): filled buttons are plum in light and white in dark, the others an outline.
+    static var button: Color { c("Button") }
+    static var onButton: Color { c("OnButton") }
+    static var outline: Color { c("Outline") }
+    /// Words and marks that lead somewhere: plum in light, pink in dark.
+    static var link: Color { c("Link") }
+    /// Behind a row of choices, and the place you're in on iPad.
+    static var track: Color { c("Track") }
+    static var selected: Color { c("Selected") }
+    /// The bar beside a question to ask or words somebody said.
+    static var pink: Color { c("Pink") }
+
     /// The icon's wave, only in `JonasWave` (0.9.7). Decoration: never text, never the only signal.
     static var waveEdge: Color { c("WaveEdge") }
     static var waveRose: Color { c("WaveRose") }
@@ -49,10 +61,33 @@ enum Theme {
     enum Radius {
         /// Chips, small buttons, thumbnails.
         static let small: CGFloat = 10
+        /// A box to tick, and the Undo notice.
+        static let box: CGFloat = 7
+        static let notice: CGFloat = 18
         /// Rows, boxes, fields, banners.
         static let control: CGFloat = 14
         /// Cards, the button bar, main buttons, sheets.
-        static let card: CGFloat = 18
+        static let card: CGFloat = 20
+    }
+    /// The picture's sizes, by what they're for (0.31). Every one follows Dynamic Type.
+    enum Pic {
+        static let big = Font.custom("Geist-Bold", size: 31, relativeTo: .title)
+        static let bigWide = Font.custom("Geist-Bold", size: 36, relativeTo: .title)
+        static let bigLive = Font.custom("Geist-Bold", size: 42, relativeTo: .title)
+        /// A card's question, or a name that stands alone.
+        static let question = Font.custom("Geist-Bold", size: 24, relativeTo: .title2)
+        static let text = Font.custom("Geist-SemiBold", size: 17, relativeTo: .body)
+        static let plain = Font.custom("Geist-Regular", size: 17, relativeTo: .body)
+        static let sub = Font.custom("Geist-Regular", size: 15, relativeTo: .subheadline)
+        static let subStrong = Font.custom("Geist-SemiBold", size: 15, relativeTo: .subheadline)
+        static let button = Font.custom("Geist-SemiBold", size: 16, relativeTo: .callout)
+        static let buttonWide = Font.custom("Geist-SemiBold", size: 18, relativeTo: .body)
+        static let label = Font.custom("Geist-Bold", size: 13, relativeTo: .footnote)
+        static let tab = Font.custom("Geist-SemiBold", size: 13, relativeTo: .caption)
+        static let face = Font.custom("Geist-SemiBold", size: 14, relativeTo: .caption)
+        /// Dates and words on a line, drawn at a fixed size so they keep their places.
+        static let lineDate = Font.custom("Geist-SemiBold", fixedSize: 15)
+        static let lineWord = Font.custom("Geist-Regular", fixedSize: 13)
     }
     static let cardRadius: CGFloat = Radius.card
 
@@ -153,7 +188,7 @@ struct ScreenBackground: View {
 extension View {
     /// The one section-label style: small capitals in Geist SemiBold (0.6.1: three styles became one).
     func sectionLabel() -> some View {
-        font(Theme.label()).foregroundStyle(Theme.accentText).textCase(.uppercase)
+        font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary).textCase(.uppercase)
     }
 
     /// The one sheet style: the app's ground and card corners, never the system's own (0.6.1).
@@ -176,17 +211,17 @@ extension View {
         frame(maxWidth: .infinity, maxHeight: .infinity).background(ScreenBackground())
     }
 
-    /// A frosted card with a thin lilac edge.
+    /// A flat card with a thin edge.
     func glassCard(highlight: Color? = nil) -> some View {
-        padding(12)
+        padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .fill(Theme.surface.opacity(0.92))
+                    .fill(Theme.surface)
             )
             .overlay(
                 RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous)
-                    .strokeBorder(highlight ?? Theme.hairline, lineWidth: highlight == nil ? 0.5 : 1)
+                    .strokeBorder(highlight ?? Theme.hairline, lineWidth: 1)
             )
     }
 }
@@ -200,9 +235,9 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(Theme.heading())
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surfaceRaised))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .contentShape(Rectangle())
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -213,11 +248,10 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.heading())
-            .foregroundStyle(Theme.onAccent)
+            .foregroundStyle(Theme.onButton)
             .padding(.horizontal, 22)
-            .frame(minHeight: 52)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
-            .platinumRail(cornerRadius: Theme.Radius.card)
+            .frame(minHeight: 56)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.button))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.8 : 1)
     }
 }

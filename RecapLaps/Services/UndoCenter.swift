@@ -80,12 +80,12 @@ struct UndoNotice: View {
     let undo: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(text).font(large ? Theme.heading() : Theme.callout.weight(.semibold)).foregroundStyle(Theme.onNotice).lineLimit(2)
+        HStack(spacing: 8) {
+            Text(text).font(large ? Theme.heading() : Theme.Pic.button).foregroundStyle(Theme.onNotice).lineLimit(2)
             Spacer(minLength: 8)
             Button(action: undo) {
-                Label("Undo", systemImage: "arrow.uturn.backward").font(Theme.callout.weight(.bold)).foregroundStyle(Theme.notice)
-                    .padding(.horizontal, 14).frame(minHeight: 44)
+                HStack(spacing: 5) { Pic(.undo, 18, color: Theme.notice); Text("Undo").font(Theme.Pic.button).foregroundStyle(Theme.notice) }
+                    .padding(.horizontal, 12).frame(minHeight: 44)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.onNotice))
                     .contentShape(Rectangle())
             }
@@ -93,9 +93,8 @@ struct UndoNotice: View {
             .fixedSize()
             .accessibilityLabel("Undo: \(text)")
         }
-        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.notice))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.onNotice.opacity(0.25), lineWidth: 0.5))
+        .padding(.leading, 16).padding(.trailing, 9).padding(.vertical, 9)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.notice, style: .continuous).fill(Theme.notice))
     }
 }
 

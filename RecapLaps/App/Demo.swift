@@ -12,6 +12,12 @@ enum Demo {
 
     /// One made-up meeting: 25 minutes away for the brief's picture, otherwise later in the day.
     static func today(_ now: Date) -> [UpcomingMeeting] {
+        if screen.hasPrefix("p-") {
+            guard screen != "p-ended" else { return [] }
+            let cal = Calendar.current
+            let nine = cal.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now
+            return [UpcomingMeeting(title: "Orion sync", start: nine > now ? nine : nine.addingTimeInterval(86_400), end: nil, people: 3, attendees: ["Ravi Shah", "Priya Shah", "Marcus Lee"])]
+        }
         let soon = UserDefaults.standard.bool(forKey: "demoSoon") || screen == "brief"
         return [UpcomingMeeting(title: "Sprint review · ORION", start: now.addingTimeInterval(soon ? 25 * 60 : 3 * 3600), end: nil, people: 3,
                                 attendees: ["Ravi S.", "Priya Shah", "Marcus Lee"])]
@@ -35,6 +41,7 @@ enum Demo {
         let dir = directory()
         try? FileManager.default.removeItem(at: dir)
         let store = MeetingStore(directory: dir)
+        if screen.hasPrefix("p-") { seedPicture(store); return store }
         for m in pastMeetings() { store.save(m) }
         store.addTerms([
             GlossaryTerm(term: "SSO", meaning: "Single sign-on, one login for every work app", checked: true),
@@ -95,6 +102,48 @@ enum Demo {
                                       answer: "**At risk.** The copy test failed, so the cutover moved to Jan 9.\n\nThe new date still needs CAB approval.")]
         store.saveDiscussion(talk)
         return store
+    }
+
+    /// The approved picture's own sample data (0.31), so a screen can be laid beside its drawing: Orion in trouble, Lyra and Vega fine. All made up.
+    @MainActor
+    static func seedPicture(_ store: MeetingStore) {
+        let day: TimeInterval = 86_400, now = Date(), cal = Calendar.current
+        let short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        func back(_ weekday: Int) -> Date { cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: weekday), matchingPolicy: .nextTime, direction: .backward) ?? now }
+        store.setPeople([Person(name: "Ravi Shah", role: "Leads Database"), Person(name: "Kim Park", role: "Database"), Person(name: "Marcus Lee", role: "Leads Security"),
+                         Person(name: "Owen Clark", role: "Security"), Person(name: "Priya Shah", role: "Leads Testing"), Person(name: "Dana Reyes", role: ""), Person(name: "Sam Ortiz", role: "")])
+        store.saveOrg(OrgDraft(areas: [FunctionalArea(name: "Database", lead: "Ravi Shah", members: ["Kim Park"]), FunctionalArea(name: "Security", lead: "Marcus Lee", members: ["Owen Clark"]),
+                                       FunctionalArea(name: "Testing", lead: "Priya Shah", members: [])]))
+        func page(_ name: String, _ level: ProjectStatus.Level, _ note: String, _ changes: [StatusBook.Update.Change], gaps: [String] = []) {
+            var s = StatusBook.apply(StatusBook.Update(level: level, note: note, changes: changes, gaps: gaps), to: ProjectStatus(name: name, updatedAt: now),
+                                     meetingID: UUID(), meetingTitle: "\(name) sync", date: now.addingTimeInterval(-3 * day))
+            for p in s.proposals { s = StatusBook.confirm(p.id, in: s) }
+            s.proposals.removeAll()
+            for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") ? "Security" : "Database") }
+            store.saveProject(s)
+        }
+        func milestone(_ t: String, _ days: Double) -> StatusBook.Update.Change {
+            .init(action: .add, ref: nil, kind: .milestone, text: "\(t) \(now.addingTimeInterval(days * day).formatted(short))", heard: nil)
+        }
+        let ended = screen == "p-ended"
+        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", 13), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
+             gaps: ended ? [] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
+        page("Lyra", .onTrack, "Demo on Friday.", [milestone("Demo", 5)])
+        page("Vega", .onTrack, "Nothing in the way.", [milestone("Pilot", 24)])
+        for (n, name) in ["Orion", "Lyra", "Vega"].enumerated() {
+            for (k, ago) in [18.0, 11.0].enumerated() {
+                var m = Meeting.new(startedAt: now.addingTimeInterval(-(ago + Double(n) * 0.1) * day))
+                m.title = "\(name) sync"
+                m.endedAt = m.startedAt.addingTimeInterval(1800)
+                m.summary = "- \(name) moved along"
+                m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
+                if n == 0, k == 0, !ended {
+                    m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
+                                 ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]
+                }
+                store.save(m)
+            }
+        }
     }
 
     /// Old recordings from another recorder, all made up (0.30).

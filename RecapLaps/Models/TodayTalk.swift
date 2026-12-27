@@ -23,6 +23,10 @@ enum TodayTalk {
         /// What it rests on.
         var why: String
         var source: String
+        // The card's words (0.31): a short question, a line under it, and the likely answer.
+        var ask = ""
+        var under = ""
+        var yes = "Yes, it's done"
     }
 
     /// An open action as the ranking knows it, best first.
@@ -54,7 +58,7 @@ enum TodayTalk {
         if pressing.isEmpty, let first = mine.first { pressing = [first] }
         let late = actions.filter { $0.item.mine != true && bucket($0) == .overdue && !owner($0).isEmpty }
 
-        let owed = pressing.map { yours($0, bucket($0)) }
+        let owed = pressing.map { yours($0, bucket($0), now) }
         var questions: [(soon: Bool, topic: Topic)] = []
         for m in ahead.filter({ $0.start > now }).sorted(by: { $0.start < $1.start }) {
             guard let q = m.questions.first(where: { !left.contains(questionID($0, m.project)) }),
@@ -62,7 +66,7 @@ enum TodayTalk {
             questions.append((m.start.timeIntervalSince(now) <= 3600, question(q, m)))
         }
         // A meeting within the hour can't wait; otherwise what the user owes, then what a later meeting could answer.
-        let all = questions.filter(\.soon).map(\.topic) + owed + questions.filter { !$0.soon }.map(\.topic) + late.map(theirs)
+        let all = questions.filter(\.soon).map(\.topic) + owed + questions.filter { !$0.soon }.map(\.topic) + late.map { theirs($0, now) }
         return all.filter { !left.contains($0.id) }
     }
 
@@ -75,22 +79,25 @@ enum TodayTalk {
     private static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
     private static func source(_ a: Action) -> String { "\(a.meetingTitle), \(day(a.meetingDate))" }
 
-    private static func yours(_ a: Action, _ b: ActionDue.Bucket) -> Topic {
+    private static func yours(_ a: Action, _ b: ActionDue.Bucket, _ now: Date) -> Topic {
         let when: String
         switch b {
         case .overdue: when = "was due \(a.due.map(day) ?? "already")"
         case .today: when = "is due today"
         default: when = "is first on your list"
         }
+        let q = asDone(a.item.text, by: nil)
         return Topic(id: "a-" + a.item.id.uuidString, kind: .mine(meetingID: a.meetingID, actionID: a.item.id), subject: a.item.text,
-                     say: "\(quoted(a.item.text)) \(when). Is it done?", why: a.reason, source: source(a))
+                     say: "\(quoted(a.item.text)) \(when). Is it done?", why: a.reason, source: source(a), ask: q.ask,
+                     under: a.due.map { "You said you'd \(q.went ? "send" : "do") it \(near($0, now))" } ?? "From \(source(a))", yes: q.went ? "Yes, it went" : "Yes, it's done")
     }
 
-    private static func theirs(_ a: Action) -> Topic {
+    private static func theirs(_ a: Action, _ now: Date) -> Topic {
         let who = owner(a)
         return Topic(id: "a-" + a.item.id.uuidString, kind: .theirs(meetingID: a.meetingID, actionID: a.item.id, owner: who), subject: a.item.text,
                      say: "\(firstName(who)) has \(quoted(a.item.text)), due \(a.due.map(day) ?? "already"). I haven't heard that it's done. I would ask how it's going.",
-                     why: a.reason, source: source(a))
+                     why: a.reason, source: source(a), ask: asDone(a.item.text, by: firstName(who)).ask,
+                     under: "It was due \(a.due.map { near($0, now) } ?? "already"). \(source(a))", yes: "Yes, it's done")
     }
 
     private static func question(_ q: String, _ m: Ahead) -> Topic {
@@ -99,7 +106,74 @@ enum TodayTalk {
         return Topic(id: questionID(q, m.project), kind: .question(text: q, project: m.project, meeting: m.title), subject: q,
                      say: "\(m.title) is at \(time). " + (q.hasSuffix("?") ? "I would ask: \(quoted(q))" : "This is still open: \(quoted(q))"),
                      why: "Your \(m.project) page can't answer this yet." + (more == 1 ? " 1 more question is open." : more > 1 ? " \(more) more questions are open." : ""),
-                     source: "From your calendar and the \(m.project) page")
+                     source: "From your calendar and the \(m.project) page", ask: q, under: "For \(m.title) at \(time)", yes: "I'll ask it")
+    }
+
+    // MARK: The card's words
+
+    /// Words an action starts with, so "Book the room" can become "Did you book the room?".
+    private static let verbs: Set<String> = ["add", "agree", "approve", "arrange", "ask", "book", "bring", "build", "call", "check", "clean", "close", "collect", "compare", "confirm",
+        "create", "decide", "draft", "email", "find", "finish", "fix", "follow", "get", "give", "invite", "list", "look", "make", "meet", "message", "move", "open", "order", "plan",
+        "prepare", "propose", "pull", "put", "read", "remind", "reply", "request", "rerun", "review", "run", "schedule", "send", "set", "share", "sort", "start", "submit", "talk", "tell",
+        "test", "train", "tune", "turn", "update", "upload", "work", "write"]
+
+    /// An action as a question: "Send Priya the vendor list" is "Did the vendor list go to Priya?". `went`: it was something to send.
+    static func asDone(_ text: String, by who: String?) -> (ask: String, went: Bool) {
+        let t = text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+        var w = t.split(separator: " ").map(String.init)
+        guard let verb = w.first?.lowercased(), verbs.contains(verb), w.count > 1 else { return ("Is this done? \(t)", false) }
+        if verb == "send" {
+            let articles = ["the", "a", "an", "my", "our"]
+            var thing = "", to = ""
+            if let i = w.lastIndex(where: { $0.lowercased() == "to" }), i > 1, i < w.count - 1 {
+                thing = w[1..<i].joined(separator: " "); to = w[(i + 1)...].joined(separator: " ")
+            } else if w.count > 3, w[1].first?.isUppercase == true, articles.contains(w[2].lowercased()) {
+                thing = w[2...].joined(separator: " "); to = w[1]
+            }
+            if !thing.isEmpty { return ("Did \(yourWords(thing)) go to \(to)?", true) }
+        }
+        w[0] = verb
+        return ("Did \(who ?? "you") \(who == nil ? yourWords(w.joined(separator: " ")) : w.joined(separator: " "))?", verb == "send")
+    }
+
+    private static func yourWords(_ s: String) -> String {
+        s.split(separator: " ").map { $0.lowercased() == "my" ? "your" : $0.lowercased() == "me" ? "you" : String($0) }.joined(separator: " ")
+    }
+
+    /// "Monday" for a day close by, else "Dec 9".
+    static func near(_ d: Date, _ now: Date, calendar: Calendar = .current) -> String {
+        let n = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: d)).day ?? 0
+        switch n {
+        case 0: return "today"
+        case 1: return "tomorrow"
+        case -6 ... -1, 2...6: return d.formatted(.dateTime.weekday(.wide))
+        default: return day(d)
+        }
+    }
+
+    /// Today's one line: the project in most trouble, and what's in doubt on it.
+    static func headline(_ projects: [ProjectStatus], just: String? = nil, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let bad = projects.filter { $0.level == .offTrack || $0.level == .atRisk }
+            .sorted { a, b in
+                if a.level != b.level { return a.level == .offTrack }
+                let x = a.levelChangedAt ?? .distantPast, y = b.levelChangedAt ?? .distantPast
+                return x != y ? x > y : a.name < b.name
+            }
+        if let p = bad.first {
+            let next = MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }, calendar: calendar).first { $0.due != nil }
+            if let next {
+                var words = ProjectLine.title(next.item.text).split(separator: " ").map(String.init)
+                if words.count <= 3, let first = words.first {
+                    // "Cutover" reads as a word in the middle of a line; "SSO" stays as it is.
+                    if first.dropFirst() == first.dropFirst().lowercased()[...] { words[0] = first.lowercased() }
+                    return "The \(p.name) \(words.joined(separator: " ")) is in doubt."
+                }
+            }
+            return "\(p.name) is \(p.level.words.lowercased())."
+        }
+        if let just { return just }
+        let known = projects.filter { $0.level != .unknown }
+        return !known.isEmpty && known.count == projects.count ? "Everything is on track." : greeting(now, calendar: calendar)
     }
 
     // MARK: What Jonas says first
@@ -226,8 +300,10 @@ final class TodayLog: ObservableObject {
 
     func leave(_ id: String, _ text: String, now: Date = Date()) {
         hide(id, until: now, now: now)
-        lines.append(Line(text: text, undo: nil, leftID: id, aside: true))
+        let line = Line(text: text, undo: nil, leftID: id, aside: true)
+        lines.append(line)
         inRound += 1
+        UndoCenter.shared.record(text) { [weak self] in self?.show(id); self?.remove(line.id) }
     }
 
     /// The last day it stays off Today, by id.

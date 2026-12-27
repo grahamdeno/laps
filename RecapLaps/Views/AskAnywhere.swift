@@ -12,6 +12,8 @@ struct AskAbout: Equatable {
     var viewing: String?
 
     var isEverything: Bool { title.isEmpty }
+    /// What the bar says on this page.
+    var field: String { isEverything ? "Ask or find" : "Ask about \(title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
     @MainActor static func page(_ r: DeskRoute, _ store: MeetingStore) -> AskAbout? {
@@ -127,62 +129,65 @@ final class AskAnywhere: ObservableObject {
     }
 }
 
-/// The button, or the bar of the conversation that was put down. On every page (`PlaceRoutes`).
+/// Ask or find on every page (0.31). On iPhone the bar is under the page, beside Record (`PlacesView.bottom`); on iPad and Mac it's at the top right.
 struct AskSpot: ViewModifier {
     let about: AskAbout?
     let phone: Bool
+    /// The first pages open the page that finds things too.
+    var find: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var ask = AskAnywhere.shared
 
     func body(content: Content) -> some View {
         content
-            // Room under the last line, so the button never covers it.
-            .contentMargins(.bottom, about == nil || ask.open ? 0 : 76, for: .scrollContent)
-            .overlay(alignment: .bottomTrailing) { if about != nil, !ask.open { spot.padding(.horizontal, 16).padding(.bottom, 12) } }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !phone, let about, !ask.open {
+                    HStack {
+                        Spacer(minLength: 0)
+                        Group {
+                            if let t = ask.talk { AskPutDown(talk: t) } else {
+                                AskField(text: about.field, small: true) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
+                            }
+                        }
+                        .frame(width: 290)
+                    }
+                    .padding(.horizontal, 28).padding(.top, 22)
+                    .background(Theme.ground)
+                }
+            }
             .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
             .onAppear { ask.arrived(about) }
             .onChange(of: about) { _, now in ask.arrived(now) }
     }
+}
 
-    @ViewBuilder private var spot: some View {
-        if let t = ask.talk { bar(t).frame(maxWidth: phone ? .infinity : 380) } else { button }
-    }
+/// The conversation that was put down, where the bar would be: tap to go on, or end it.
+struct AskPutDown: View {
+    let talk: AskAnywhere.Talk
+    @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var ask = AskAnywhere.shared
 
-    private var button: some View {
-        Label("Ask", systemImage: "sparkles").font(Theme.heading()).foregroundStyle(Theme.onAccent).lineLimit(1)
-            .padding(.horizontal, 20).frame(minHeight: 52)
-            .background(Capsule().fill(Theme.accent)).overlay(Capsule().strokeBorder(Theme.rail, lineWidth: 1))
-            .contentShape(Capsule())
-            .onTapGesture { ask.start(store, about: about) }
-            .onLongPressGesture(minimumDuration: 0.35) { ask.start(store, about: about, listen: true) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Ask").accessibilityAddTraits(.isButton)
-            .accessibilityHint(about.map { $0.isEverything ? "Opens a conversation" : "Opens a conversation about \($0.title)" } ?? "")
-            .accessibilityAction { ask.start(store, about: about) }
-            .accessibilityAction(named: "Talk") { ask.start(store, about: about, listen: true) }
-    }
-
-    private func bar(_ t: AskAnywhere.Talk) -> some View {
+    var body: some View {
         let n = ask.answers(store)
-        return HStack(spacing: 10) {
+        HStack(spacing: 0) {
             Button { ask.start(store) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "sparkles").foregroundStyle(Theme.accentText).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(t.about.isEverything ? "Your conversation" : "About \(t.about.title)").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(n == 0 ? "Tap to go on" : "\(n) \(n == 1 ? "answer" : "answers"). Tap to go on").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    Pic(.find, 20, color: Theme.link)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(talk.about.isEverything ? "Your conversation" : "About \(talk.about.title)").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text(n == 0 ? "Tap to go on" : "\(n) \(n == 1 ? "answer" : "answers"). Tap to go on").font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: 44).contentShape(Rectangle())
+                .padding(.leading, 18).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Button("End") { ask.end() }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44)
+            Button("End") { ask.end() }.font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(width: 56).frame(maxHeight: .infinity)
                 .accessibilityHint("It stays in Discussions")
         }
-        .padding(.horizontal, 14).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+        .frame(height: 54)
+        .background(Capsule().fill(Theme.surface))
+        .overlay(Capsule().strokeBorder(Theme.link, lineWidth: 1.5))
     }
 }
 

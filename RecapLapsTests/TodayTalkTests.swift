@@ -58,6 +58,25 @@ final class TodayTalkTests: XCTestCase {
                        "Good morning. Nothing has moved on your projects since yesterday.")
     }
 
+    func testTheCardAsksAboutItInPlainWords() {
+        XCTAssertEqual(TodayTalk.asDone("Send Priya the vendor list", by: nil).ask, "Did the vendor list go to Priya?")
+        XCTAssertEqual(TodayTalk.asDone("Send my notes to the whole team.", by: nil).ask, "Did your notes go to the whole team?")
+        XCTAssertEqual(TodayTalk.asDone("Book the training room", by: nil).ask, "Did you book the training room?")
+        XCTAssertEqual(TodayTalk.asDone("Write the rollback plan", by: "Ravi").ask, "Did Ravi write the rollback plan?")
+        XCTAssertEqual(TodayTalk.asDone("Vendor access for the pilot", by: nil).ask, "Is this done? Vendor access for the pilot", "not a verb it knows: the words as they are")
+        XCTAssertEqual(topics([action("Send Priya the vendor list", mine: true, dueIn: 0)]).first?.yes, "Yes, it went")
+    }
+
+    func testTheHeadlineNamesTheProjectInMostTrouble() {
+        var orion = ProjectStatus(name: "Orion", level: .atRisk, updatedAt: now)
+        let lyra = ProjectStatus(name: "Lyra", level: .onTrack, updatedAt: now)
+        XCTAssertEqual(TodayTalk.headline([lyra, orion], now: now, calendar: cal), "Orion is at risk.")
+        orion.items = [ProjectStatus.Item(id: UUID(), kind: .milestone, text: "Cutover Jan 9", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now)]
+        XCTAssertEqual(TodayTalk.headline([lyra, orion], now: now, calendar: cal), "The Orion cutover is in doubt.")
+        XCTAssertEqual(TodayTalk.headline([lyra], now: now, calendar: cal), "Everything is on track.")
+        XCTAssertEqual(TodayTalk.headline([], now: now, calendar: cal), "Good morning.")
+    }
+
     func testMovingItSkipsTheWeekendAndReadsBackAsThatDay() {
         let next = TodayTalk.nextWorkday(after: now, calendar: cal)
         XCTAssertEqual(next.name, "Monday")

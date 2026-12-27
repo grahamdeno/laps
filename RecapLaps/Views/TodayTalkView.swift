@@ -31,6 +31,53 @@ extension MeetingStore {
     }
 }
 
+/// What waits on Today, one card at a time, with one count and a true end (0.31).
+enum TodayCard: Identifiable, Equatable {
+    case key, followUp, topic(TodayTalk.Topic), names, prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
+    var id: String {
+        switch self {
+        case .key: return "c-key"
+        case .followUp: return "c-followup"
+        case .topic(let t): return t.id
+        case .names: return "c-names"
+        case .prompts: return "c-prompts"
+        case .settle: return "c-settle"
+        case .checks: return "c-checks"
+        case .triage: return "c-triage"
+        case .quiet: return "c-quiet"
+        case .rest: return "c-rest"
+        }
+    }
+}
+
+extension MeetingStore {
+    /// Everything waiting on the user, what matters most first. `triage`: new Jira items to sort, worked out by the page.
+    func todayStack(now: Date, hasKey: Bool, triage: Int) -> [TodayCard] {
+        let left = TodayLog.shared.left(now)
+        let quiet = FollowUps.shared.items
+        // One with a follow-up already written is on that card.
+        let written = quiet.filter { FollowUps.ready($0, self) != nil }
+        var out = todayTopics(now: now, left: left.union(written.map { "a-" + $0.id })).map(TodayCard.topic)
+        if !hasKey, !Demo.isOn { out.insert(.key, at: 0) }
+        if written.contains(where: { !left.contains("f-" + $0.id) }) { out.append(.followUp) }
+        if !newProjectNames.isEmpty { out.append(.names) }
+        let answered = UserDefaults.standard.string(forKey: "inviteChecksDone") ?? ""
+        if !notesThatDiffer.isEmpty || InviteCheck.today(self).contains(where: { !answered.contains($0.id) }) || risksToOwn.contains(where: { !answered.contains($0.item.id.uuidString) }) { out.append(.prompts) }
+        let steps = settleSteps(.all)
+        if !steps.isEmpty { out.append(.settle(steps.map { $0.project ?? "Your actions" })) }
+        let checks = checksToday.count
+        if checks > 0 { out.append(.checks(checks)) }
+        if triage > 0 { out.append(.triage(triage)) }
+        if !quiet.isEmpty { out.append(.quiet(quiet.count)) }
+        let rest = inbox.filter { $0.kind != .yours && $0.kind != .projects }.reduce(0) { $0 + $1.entries.count }
+        if rest > 0 { out.append(.rest(rest)) }
+        return out.filter { !left.contains($0.id) }
+    }
+
+    /// Open risks nobody has, over every project.
+    var risksWithNobody: Int { products.reduce(0) { n, p in n + p.open(.risk).filter { $0.outOfPlan != true && ($0.roamOwner ?? "").isEmpty }.count } }
+}
+
 /// Today, talking with the user (0.11): the point of the day, one thing at a time, and answers that do the work.
 struct TodayTalkView: View {
     /// iPad and Mac: what it rests on and what's ahead sit beside the conversation.
@@ -38,10 +85,10 @@ struct TodayTalkView: View {
     /// Something typed or said, answered in Ask.
     let ask: (String) -> Void
     var push: (DeskRoute) -> Void = { _ in }
-    /// The place's own cards, under the conversation. Saying it your way opens on the card it's about (0.12).
-    var extra: AnyView? = nil
+    var hasKey = true
+    var settings: () -> Void = {}
+    @State private var triage = 0
     @State private var saying: String?
-    @State private var showHandled = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var log = TodayLog.shared
     @ObservedObject private var follow = FollowUps.shared
@@ -94,123 +141,195 @@ struct TodayTalkView: View {
     }
 
     private func day(now: Date) -> some View {
-        // One with a follow-up already written is on its own card.
-        let written = Set(follow.items.filter { FollowUps.ready($0, store) != nil }.map { "a-" + $0.id })
-        let topics = store.todayTopics(now: now, left: log.left(now).union(written))
-        let topic = log.inRound < TodayTalk.round ? topics.first : nil
-        let opening = store.todayOpening(now: now)
+        let cards = store.todayStack(now: now, hasKey: hasKey, triage: triage)
+        let next = CalendarReminders.shared.todaysMeetings(now: now).first { $0.start > now }
+        let lines = store.products.filter { $0.level != .unknown || !store.projectMeetings($0.name).isEmpty }
+        let headline = TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                deskTitle("Today", now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                if wide {
-                    DeskColumns {
-                        talk(opening, topic, topics.count, now)
-                    } right: {
-                        if let topic { DeskCard(title: "WHAT I'M GOING ON") { basis(topic) } }
-                        ahead(now)
-                        if let extra { extra }
-                    }
+            VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+                if cards.isEmpty, !wide {
+                    ended(now)
+                    if !lines.isEmpty { projectLines(lines) }
                 } else {
-                    talk(opening, topic, topics.count, now)
-                    ahead(now)
-                    if let extra { extra }
+                    HStack(alignment: .top, spacing: 12) {
+                        BigTitle(headline, wide: wide)
+                        listen(headline, cards.first, now)
+                    }
+                    if wide {
+                        HStack(alignment: .top, spacing: 18) {
+                            Group { if let c = cards.first { stack(c, cards.count, now) } else { ended(now).glassCard() } }.frame(maxWidth: .infinity, alignment: .topLeading)
+                            Group { if let next { meetingCard(next, now) } }.frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
+                        if !lines.isEmpty { projectLines(lines) }
+                    } else {
+                        if let c = cards.first { stack(c, cards.count, now) }
+                        if let next { meetingRow(next) }
+                    }
                 }
             }
-            .padding(wide ? 24 : 16)
+            .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .asksWhoCovers(store)
+        .task { store.finishScheduled() }
+        // Written here, whether or not one is on top of the stack.
+        .onChange(of: store.quietStamp, initial: true) { _, _ in follow.refresh(store) }
+        .task(id: store.triageStamp) {
+            guard !store.jira.isEmpty else { triage = 0; return }
+            let n = await store.buildTriage().fresh.count
+            if !Task.isCancelled { triage = n }
+        }
     }
 
-    @ViewBuilder private func talk(_ opening: String, _ topic: TodayTalk.Topic?, _ count: Int, _ now: Date) -> some View {
-        ReadingText(opening, .title)
-            .fixedSize(horizontal: false, vertical: true)
-        Button {
-            if voice.phase == .speaking { voice.stopSpeaking() } else { voice.say([opening, topic?.say].compactMap { $0 }.joined(separator: " ")) }
+    /// The round play button: the morning out loud while it's morning, else this page read aloud.
+    private func listen(_ headline: String, _ card: TodayCard?, _ now: Date) -> some View {
+        let morning = !store.projects.isEmpty && (Calendar.current.component(.hour, from: now) < 13 || store.morningShow() != nil)
+        return Button {
+            if voice.phase == .speaking { voice.stopSpeaking() }
+            else if morning { push(.morning) }
+            else {
+                var said = headline
+                if case .topic(let t)? = card { said += " " + t.say }
+                voice.say(said)
+            }
         } label: {
-            Label(voice.phase == .speaking ? "Stop" : "Listen", systemImage: voice.phase == .speaking ? "stop.fill" : "speaker.wave.2")
-                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
+            Group {
+                if voice.phase == .speaking { Image(systemName: "stop.fill").font(Theme.icon).foregroundStyle(Theme.link) } else { Pic(.play, 20, color: Theme.link) }
+            }
+            .frame(width: 50, height: 50).overlay(Circle().strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Circle())
         }
         .buttonStyle(.plain)
-        FollowUpToday(wide: wide, push: push)
-        if let topic {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(leftWords(min(count, TodayTalk.round - log.inRound))).sectionLabel()
-                Text(topic.say).font(Theme.heading()).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                if !wide { basis(topic) }
-                if answering == topic.id { answerBox(topic) } else { FlowButtons { options(topic, now) } }
-                if answering != topic.id { ownWords(topic.id, topic) }
-            }
-            .glassCard()
-            .id(topic.id)
-            handled
-        } else {
-            VStack(alignment: .leading, spacing: 12) {
-                Text(count == 0 ? "That is all that needs you right now." : "Those were the ones that matter most. \(count == 1 ? "1 more can wait." : "\(count) more can wait.")")
-                    .font(Theme.heading()).foregroundStyle(Theme.ink)
-                if count > 0 { Button("Keep going") { log.keepGoing() }.buttonStyle(SmallButtonStyle(primary: true)) }
-            }
-            .glassCard()
-            handled
+        .accessibilityLabel(voice.phase == .speaking ? "Stop" : morning ? "Your morning, out loud" : "Listen")
+    }
+
+    // MARK: The stack
+
+    private func stack(_ c: TodayCard, _ count: Int, _ now: Date) -> some View {
+        let at = log.lines.count + 1, of = log.lines.count + count
+        return PicStack(more: count - 1) {
+            Text("\(at) of \(of)").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
+            cardBody(c, now)
+        }
+        .id(c.id)
+        .transition(.opacity)
+    }
+
+    @ViewBuilder private func cardBody(_ c: TodayCard, _ now: Date) -> some View {
+        switch c {
+        case .topic(let t):
+            words(t.ask.isEmpty ? t.say : t.ask, t.under)
+                .contentShape(Rectangle())
+                .contextMenu { more(t) }
+            if answering == t.id { answerBox(t) } else if saying == t.id { sayRow { send($0, t) } } else { FlowButtons { options(t, now) }.padding(.top, 4) }
+        case .followUp: FollowUpToday(wide: wide, push: push)
+        case .names: NewProjectNames()
+        case .prompts: InboxPrompts()
+        case .key: opener("Add your AI key?", "For briefs, summaries and answers", "Add it", c) { settings() }
+        case .settle(let names): opener("Is this right?", "Changes on " + NextStep.list(Array(names.prefix(3))), "Look", c) { push(.settle) }
+        case .checks(let n): opener(n == 1 ? "One quick check?" : "\(n) quick checks?", "So what Jonas knows stays true", "Start", c) { push(.checks) }
+        case .triage(let n): opener("Sort \(n == 1 ? "1 new Jira item" : "\(n) new Jira items")?", "Each comes with a suggested priority", "Start", c) { push(.triage) }
+        case .quiet(let n): opener("\(n == 1 ? "1 thing" : "\(n) things") went quiet", "Nobody has mentioned \(n == 1 ? "it" : "them") for a while", "Look", c) { push(.quiet) }
+        case .rest(let n): opener("\(n) to look over", "Ideas, other people's actions and dates", "Look", c) { push(.inbox) }
         }
     }
 
-    /// What was settled or put aside today: one line under the card, opened to undo any of it (0.16; it used to push the card off the screen).
-    @ViewBuilder private var handled: some View {
-        if !log.lines.isEmpty {
+    private func words(_ ask: String, _ under: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(ask).font(Theme.Pic.question).tight(1.2).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).padding(.vertical, 4)
+            if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private func opener(_ title: String, _ under: String, _ go: String, _ c: TodayCard, _ action: @escaping () -> Void) -> some View {
+        words(title, under)
+        FlowButtons {
+            Button(go, action: action).buttonStyle(SmallButtonStyle(primary: true))
+            if c != .key { reply("Tomorrow") { log.leave(c.id, "Left for tomorrow: \(title)") } }
+        }
+        .padding(.top, 4)
+    }
+
+    /// Everything else a card could do before, held under the card and in VoiceOver's actions.
+    @ViewBuilder private func more(_ t: TodayTalk.Topic) -> some View {
+        if case .mine = t.kind { Button("Not today") { log.leave(t.id, "Left for tomorrow: \(t.subject)") } }
+        Button("Say it your way") { saying = t.id; typing = true }
+        Section("\(t.why) \(t.source)") { Button("Read it to me") { voice.say(t.say) } }
+    }
+
+    /// Nothing left: said once, with what's still true.
+    private func ended(_ now: Date) -> some View {
+        let open = store.risksWithNobody
+        let back = log.lines.contains(where: \.aside) || Calendar.current.isDateInWeekend(now)
+        let under = [open == 0 ? nil : open == 1 ? "1 risk has nobody." : "\(open) risks have nobody.", back ? "Back \(TodayTalk.nextWorkday(after: now).name)." : nil].compactMap { $0 }.joined(separator: " ")
+        return VStack(spacing: 16) {
+            PicTick()
+            Text("Nothing waiting on you").font(Theme.Pic.big).tracking(-0.47).tight(1.12).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+            if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center) }
+        }
+        .frame(maxWidth: .infinity).padding(.top, 22)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: The next meeting and the projects
+
+    private func meetingRow(_ m: UpcomingMeeting) -> some View {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                Button { withAnimation(.easeOut(duration: 0.2)) { showHandled.toggle() } } label: {
-                    HStack(spacing: 6) {
-                        Text(log.words).font(Theme.caption)
-                        Image(systemName: showHandled ? "chevron.up" : "chevron.down").font(Theme.caption2.weight(.semibold)).accessibilityHidden(true)
-                    }
-                    .foregroundStyle(Theme.inkSecondary).frame(minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityValue(showHandled ? "Open" : "Folded")
-                if showHandled {
-                    ForEach(log.lines) { line in
-                        HStack(spacing: 10) {
-                            Text(line.text).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                            Spacer(minLength: 0)
-                            Button("Undo") { log.undo(line) }
-                                .font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44)
-                                .accessibilityLabel("Undo: \(line.text)")
-                        }
-                        Divider().overlay(Theme.hairline)
-                    }
-                }
+                PicLabel(m.start.formatted(date: .omitted, time: .shortened))
+                Text(m.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Get ready") { opened = m }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityHint("Opens the brief for \(m.title)")
         }
+        .frame(minHeight: 46)
+        .glassCard()
     }
 
-    private func leftWords(_ n: Int) -> String { n == 1 ? "1 THING NEEDS YOU" : "\(n) THINGS NEED YOU" }
-
-    private func basis(_ t: TodayTalk.Topic) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(t.why).font(wide ? Theme.callout : Theme.caption).foregroundStyle(wide ? Theme.ink : Theme.inkSecondary)
-            Text(t.source).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+    private func meetingCard(_ m: UpcomingMeeting, _ now: Date) -> some View {
+        let b = store.meetingBrief(m, now: now)
+        let ask = b.asks.first, owed = b.between.first(where: \.mine) ?? b.between.first
+        return VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                PicLabel(m.start.formatted(date: .omitted, time: .shortened))
+                Text(m.title).font(Theme.Pic.question).foregroundStyle(Theme.ink)
+            }
+            .frame(minHeight: 46)
+            if let ask {
+                PicRow(title: ask.text, detail: ask.who.map { "\($0) can answer" } ?? ask.detail, first: false) {
+                    tickBox("Asked: \(ask.text)") { if let p = gapPage(ask.text, b) { store.setGap(ask.text, .asked, in: p) } }
+                } end: { EmptyView() }
+            }
+            if let owed {
+                PicRow(title: owed.mine ? MeetingBrief.owe(owed) : owed.text, detail: owed.when.isEmpty ? owed.detail : owed.when, warn: owed.late, first: false) {
+                    tickBox("Done: \(owed.text)") { finish(owed) }
+                } end: { EmptyView() }
+            }
+            Button("Get ready") { opened = m }.buttonStyle(SmallButtonStyle(primary: true)).padding(.top, 4).accessibilityHint("Opens the brief for \(m.title)")
         }
+        .glassCard()
     }
 
-    @ViewBuilder private func ahead(_ now: Date) -> some View {
-        let next = CalendarReminders.shared.todaysMeetings(now: now).filter { $0.start > now }
-        if !next.isEmpty {
-            DeskCard(title: "STILL AHEAD TODAY") {
-                ForEach(next, id: \.self) { m in
-                    Button { opened = m } label: {
-                        HStack {
-                            (Text(m.start.formatted(date: .omitted, time: .shortened) + "  ").foregroundColor(Theme.inkSecondary) + Text(m.title).foregroundColor(Theme.ink))
-                                .font(Theme.callout).multilineTextAlignment(.leading)
-                            Spacer(minLength: 8)
-                            Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityHint("Opens the brief for this meeting")
-                }
+    private func tickBox(_ label: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { PicBox().padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10).accessibilityLabel(label)
+    }
+    private func gapPage(_ q: String, _ b: MeetingBrief) -> String? {
+        store.projects.first { p in b.projects.contains { MeetingLibrary.key($0) == MeetingLibrary.key(p.name) } && p.openGaps.contains(q) }?.name
+    }
+    private func finish(_ l: MeetingBrief.Line) {
+        guard let id = UUID(uuidString: String(l.id.dropFirst(4))), let m = store.keptMeetings.first(where: { $0.actions?.contains { $0.id == id } == true }) else { return }
+        TubeDrums.play(.done)
+        store.setAction(meetingID: m.id, actionID: id, done: true)
+    }
+
+    private func projectLines(_ list: [ProjectStatus]) -> some View {
+        VStack(alignment: .leading, spacing: wide ? 14 : 10) {
+            ForEach(list) { p in
+                Button { push(.project(p.name)) } label: { MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)) }.buttonStyle(.plain)
             }
         }
+        .padding(.horizontal, wide ? 6 : 0).padding(.vertical, wide ? 4 : 0)
+        .glassCard()
     }
 
     // MARK: Answers
@@ -220,33 +339,34 @@ struct TodayTalkView: View {
         case .mine(let mid, let aid):
             if let m = store.meeting(mid), let item = m.actions?.first(where: { $0.id == aid }) {
                 let next = TodayTalk.nextMove(due: ActionDue.date(from: item.due, meetingDate: m.startedAt), now: now)
-                reply("Yes, it's done", first: true) { done(t, mid, aid) }
+                reply(t.yes, first: true) { done(t, mid, aid) }
                 if NextStep.needsMeeting(item.text) { reply("Schedule it") { scheduling = Target(item: item, meetingID: mid) } }
-                else { reply("Help me with it") { chatting = Target(item: item, meetingID: mid, start: "Help me get this done. If it needs an email, draft it.") } }
-                reply("Move it to \(next.name)") {
+                else if t.yes == "Yes, it went" { reply("Write it") { chatting = Target(item: item, meetingID: mid, start: "Draft the email for this.") } }
+                else { reply("Help me") { chatting = Target(item: item, meetingID: mid, start: "Help me get this done. If it needs an email, draft it.") } }
+                let day = TodayTalk.near(next.until.addingTimeInterval(86_400), now)
+                reply(day.prefix(1).uppercased() + day.dropFirst()) {
                     log.did("Moved to \(next.name): \(t.subject)", leaving: (t.id, next.until)) {
                         store.updateAction(meetingID: mid, actionID: aid, label: "Moved to \(next.name)") { $0.due = next.due }
                     }
                 }
-                reply("Not today") { log.leave(t.id, "Left for tomorrow: \(t.subject)") }
             }
         case .theirs(let mid, let aid, let owner):
             if let item = store.meeting(mid)?.actions?.first(where: { $0.id == aid }) {
-                reply("Draft it", first: true) {
+                reply(t.yes, first: true) { done(t, mid, aid) }
+                reply("Ask \(MeetingBrief.first(owner))") {
                     chatting = Target(item: item, meetingID: mid, start: "Draft a short, friendly email to \(owner) asking how this is going and whether anything is in the way.")
                 }
-                reply("It's done") { done(t, mid, aid) }
-                reply("Not today") { log.leave(t.id, "Left for tomorrow: \(t.subject)") }
+                reply("Tomorrow") { log.leave(t.id, "Left for tomorrow: \(t.subject)") }
             }
         case .question(_, _, let meeting):
-            reply("I'll ask it", first: true) { log.leave(t.id, "To ask in \(meeting): \(t.subject)") }
-            reply("I know the answer") { answer = ""; answering = t.id }
-            reply("Not today") { log.leave(t.id, "Left for tomorrow: \(t.subject)") }
+            reply(t.yes, first: true) { log.leave(t.id, "To ask in \(meeting): \(t.subject)") }
+            reply("I know it") { answer = ""; answering = t.id }
+            reply("Tomorrow") { log.leave(t.id, "Left for tomorrow: \(t.subject)") }
         }
     }
 
-    private func reply(_ title: String, first: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(title) { voice.stopSpeaking(); withAnimation(.easeOut(duration: 0.2)) { action() } }
+    private func reply(_ title: some StringProtocol, first: Bool = false, _ action: @escaping () -> Void) -> some View {
+        Button(String(title)) { voice.stopSpeaking(); withAnimation(.easeOut(duration: 0.2)) { action() } }
             .buttonStyle(SmallButtonStyle(primary: first))
     }
 
