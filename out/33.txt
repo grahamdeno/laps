@@ -1,0 +1,24 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Jira | 44x44 at 0.25 0.06
+button |  LYRA-44 | 87x21 at 0.65 0.26
+button | New items, Made in the last 14 days, never triaged, 0 | 426x63 at 0.41 0.39
+button | Older items, 10 at a time, worst first, 5 | 426x63 at 0.41 0.48
+button | High | 50x44 at 0.63 0.47
+button | Medium | 70x44 at 0.69 0.47
+button | Low | 48x44 at 0.74 0.47
+button | Sample story 5, LYRA-44, Low | 426x50 at 0.41 0.57
+button | Sample story 6, LYRA-45, Low | 426x50 at 0.41 0.63
+button | Same as LYRA-43 | 125x44 at 0.66 0.60
+button | Close it | 68x44 at 0.75 0.60
+button | Keep it | 64x44 at 0.81 0.60
+button | Next quarter | 97x44 at 0.88 0.60
+button | Skip | 50x44 at 0.95 0.60
+button | Sample story 7, LYRA-46, Low | 426x50 at 0.41 0.69
+button | Sample story 8, LYRA-47, Low | 426x50 at 0.41 0.75
+button | Sample story 4, LYRA-43, Low | 426x50 at 0.41 0.81
+button | Your PI plan, Add it, and triage knows what you committed to | 426x63 at 0.41 0.90
+button | Ask | 99x52 at 0.95 0.93
