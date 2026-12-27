@@ -1,0 +1,10 @@
+ok
+button | Cancel | 78x36 at 0.15 0.11
+button | Save | 62x36 at 0.87 0.11
+field | Team | 338x24 at 0.50 0.23
+button | Remove Ravi S. | 63x22 at 0.84 0.37
+field | Add a name | 298x23 at 0.45 0.44
+button | Add | 31x22 at 0.88 0.44
+button | Choose from your people | 370x74 at 0.50 0.52
+button | Who leads it, Ravi S. | 338x34 at 0.50 0.66
+button | Delete this team | 370x52 at 0.50 0.76
