@@ -11,6 +11,8 @@ struct DiscussionView: View {
     private let risks: Bool
     /// A project's one conversation (0.22): it says what changed since, and keeps older turns folded.
     private var thread: String? = nil
+    /// Opened from the button on every page (0.27): what the page is about.
+    private var anywhere: AskAbout? = nil
     @State private var since: [String] = []
     @State private var showOlder = false
     @State private var discussion: Discussion
@@ -20,7 +22,16 @@ struct DiscussionView: View {
     @State private var added: Set<UUID> = []
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceTalk()
-    @State private var queued: String?
+    @State private var queued: NextQuestion?
+    /// The question at the top of the screen since it was asked here (0.27), and how much room it has.
+    @State private var stage: UUID?
+    /// Selected words the next question is about (0.28).
+    @State private var quote: AskQuote?
+    @State private var asked = 0
+    @State private var placed = false
+    @State private var room: CGFloat = 0
+    @State private var stopped: Set<UUID> = []
+    @Environment(\.accessibilityReduceMotion) private var still
     /// The turn whose card just grew, to scroll its buttons into view.
     @State private var showing: UUID?
 
@@ -38,6 +49,15 @@ struct DiscussionView: View {
         _startQuestion = State(initialValue: nil)
     }
 
+    /// Over or beside the page it's about.
+    init(anywhere about: AskAbout, thread project: String?, discussion: Discussion) {
+        risks = false
+        thread = project
+        anywhere = about
+        _discussion = State(initialValue: discussion)
+        _startQuestion = State(initialValue: nil)
+    }
+
     /// The project's conversation, picked up where it was left.
     init(thread project: String, existing: Discussion?) {
         risks = false
@@ -47,6 +67,8 @@ struct DiscussionView: View {
     }
 
     private var older: Int { thread == nil || showOlder ? 0 : max(0, discussion.turns.count - 8) }
+    /// An answer is coming, asked here or before this conversation was put down.
+    private var busy: Bool { working || (discussion.turns.last.map { AskProgress.going[$0.id] != nil } ?? false) }
     private var scope: DiscussionScope { discussion.scopeValue }
     private var inScope: [Meeting] { scope.meetings(store.keptMeetings) }
     private var projectNames: [String] { store.projects.map(\.name).sorted() }
@@ -55,37 +77,56 @@ struct DiscussionView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    header
-                    if discussion.turns.isEmpty && !working {
-                        if voice.phase == .idle, !risks { JonasWave().frame(height: 200) }
+                    if let anywhere { aboutRow(anywhere) } else { header }
+                    if discussion.turns.isEmpty {
+                        if voice.phase == .idle, !risks, anywhere == nil { JonasWave().frame(height: 200) }
                         Text(risks ? "Say it your way, like \u{201C}merge the two about testing and give it to Dana\u{201D}. You confirm every change with a tap."
                              : "Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
                     }
                     turnList
-                    Text("Your questions, the earlier turns of this discussion, and the meetings' summaries, briefs and matching transcripts go to the AI to answer.")
-                        .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        .padding(.top, 4)
-                    Color.clear.frame(height: 1).id("end")
+                    // Said before the first question; Settings keeps it (0.27).
+                    if discussion.turns.isEmpty {
+                        Text("Your questions, the earlier turns of this discussion, and the meetings' summaries, briefs and matching transcripts go to the AI to answer.")
+                            .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            .padding(.top, 4)
+                    }
                 }
                 .padding()
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .onChange(of: discussion.turns.count) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+            .onChange(of: asked) { _, _ in
+                guard let id = stage else { return }
+                Task {
+                    // Once the question has its room, and again when the keyboard has gone.
+                    for wait in [60, 400] as [UInt64] {
+                        try? await Task.sleep(nanoseconds: wait * 1_000_000)
+                        guard stage == id else { return }
+                        withAnimation(still ? nil : .snappy) { proxy.scrollTo(id, anchor: .top) }
+                    }
+                }
+            }
+            .task {
+                // Picked up again: at the newest question, not the oldest.
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                if !placed, stage == nil, discussion.turns.count > 1, let id = discussion.turns.last?.id { proxy.scrollTo(id, anchor: .top) }
+                placed = true
+            }
             .onChange(of: showing) { _, id in
                 guard let id else { return }
                 showing = nil
                 // Once the field is on screen.
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
-            .onChange(of: working) { _, _ in withAnimation { proxy.scrollTo("end", anchor: .bottom) } }
         }
         .safeAreaInset(edge: .bottom) { replyBar }
         // Another screen or device answered or changed this discussion: show the newer copy.
         .onChange(of: store.discussions) { _, list in
             if !working, let d = list.first(where: { $0.id == discussion.id }), d.updatedAt > discussion.updatedAt { discussion = d }
+            if !busy { askQueued() }
         }
         .onDisappear {
             queued = nil
@@ -95,11 +136,20 @@ struct DiscussionView: View {
             if case .meeting(let id) = scope, let m = store.meeting(id) { GoogleDrive.shared.exportIfOn(m, store: store) }
             else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
         }
+        // Words from an answer, asked about right here; words from the page beside it, when that's where they were selected.
+        .environment(\.askSelected, { words in quote = AskQuote(words, from: "this conversation") })
+        .onReceive(AskAnywhere.shared.$quote) { q in
+            guard anywhere != nil, let q else { return }
+            quote = q
+            Task { AskAnywhere.shared.quote = nil }
+        }
         .screenBackground()
-        .navigationTitle(thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
+        .navigationTitle(anywhere != nil ? "Ask" : thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
         .inlineTitle()
         .toolbar {
-            ToolbarItem(placement: .primaryAction) { scopeMenu }
+            if anywhere == nil { ToolbarItem(placement: .primaryAction) { scopeMenu } } else {
+                ToolbarItem(placement: .primaryAction) { Button("Close") { AskAnywhere.shared.putDown(store) }.accessibilityHint("Keeps it, to go on with later") }
+            }
         }
         .onAppear {
             if let thread, since.isEmpty, let last = discussion.turns.last, let p = store.project(named: thread) { since = SinceAsked.lines(p, since: last.askedAt) }
@@ -111,8 +161,12 @@ struct DiscussionView: View {
                 } else {
                     send(q)
                 }
-            } else if discussion.turns.isEmpty, !risks {   // beside the risks, the keyboard would cover them
+            } else if discussion.turns.isEmpty, !risks, anywhere == nil {   // beside the risks, or over a page, the keyboard would cover them
                 typing = true
+            }
+            if Demo.isOn, Demo.screen.hasPrefix("asking"), stage == nil { send("Who doesn't have a team yet?") }
+            if anywhere != nil, AskAnywhere.shared.tookListening() {
+                Task { await voice.begin(terms: heardTerms()); voice.latch() }
             }
         }
     }
@@ -127,13 +181,35 @@ struct DiscussionView: View {
             if thread != nil, n == 0 || !Calendar.current.isDate(discussion.turns[n - 1].askedAt, inSameDayAs: turn.askedAt) {
                 Text(turn.askedAt.formatted(.dateTime.month(.abbreviated).day())).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
             }
-            turnView(turn).id(turn.id)
+            turnView(turn, before: n > 0 ? discussion.turns[n - 1] : nil)
+                .modifier(AskStage(on: turn.id == stage, height: room))
+                .id(turn.id)
         }
         if !since.isEmpty {
             DeskCard(title: "SINCE YOU LAST ASKED") { ForEach(since, id: \.self) { Text($0).font(Theme.callout).foregroundStyle(Theme.ink) } }
         }
     }
 
+
+    /// "About ORION \u{2715}": the page it was opened on; taking it off asks about everything.
+    private func aboutRow(_ a: AskAbout) -> some View {
+        HStack(spacing: 8) {
+            Text("About").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            if a.isEverything { Text("everything").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink) } else {
+                Button { AskAnywhere.shared.everything(store) } label: {
+                    HStack(spacing: 6) {
+                        Text(a.title).lineLimit(1).truncationMode(.middle)
+                        Image(systemName: "xmark").font(Theme.caption2.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+                    }
+                    .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(Capsule().fill(Theme.surfaceRaised)).contentShape(Capsule())
+                }
+                .buttonStyle(.plain).disabled(busy)
+                .accessibilityLabel("About \(a.title). Ask about everything instead")
+            }
+            Spacer(minLength: 0)
+        }
+    }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -181,25 +257,27 @@ struct DiscussionView: View {
         Platform.announce("Looking at \(s.words(store.keptMeetings))")
     }
 
-    @ViewBuilder private func turnView(_ t: Discussion.Turn) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("YOU ASKED" + (t.scopeWords.map { " · \($0.uppercased())" } ?? "")).sectionLabel()
-                    Text(t.question).font(Theme.heading()).foregroundStyle(Theme.ink).textSelection(.enabled)
+    private func turnView(_ t: Discussion.Turn, before: Discussion.Turn?) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if t.id == stage, let before {
+                EarlierButton {
+                    showOlder = true
+                    showing = before.id
                 }
-                Spacer(minLength: 0)
+            }
+            QuestionBubble(text: t.question)
+            // Said when it changes: what the question looked at.
+            if let s = t.scopeWords, let last = before?.scopeWords, s != last {
+                Text(s).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .trailing)
             }
             if let a = t.answer {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(BriefCard.markdown(a)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                VStack(alignment: .leading, spacing: 12) {
+                    AnswerText(a)
                     if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { store.keepChange($0); answeredHere = true }, onEdit: { showing = t.id }) }
                     if let action = t.action { actionRow(action, turn: t) }
-                    turnMenu(t)
                     ThumbBar(kind: "answer", target: t.id.uuidString, text: a, project: { if case .project(let p) = scope { return p } else { return nil } }(),
-                             meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: working ? nil : { send($0) })
+                             meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: busy ? nil : { send($0) }, before: AnyView(turnMenu(t)))
                 }
-                .glassCard()
                 if let f = t.followUps, !f.isEmpty, t.id == discussion.turns.last?.id {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("ASK NEXT").sectionLabel()
@@ -212,15 +290,12 @@ struct DiscussionView: View {
                     Button("Try again") { retry(t) }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
                         .frame(minHeight: 44)
                 }
-            } else if working {
-                HStack(spacing: 8) {
-                    ProgressView().tint(Theme.accentText)
-                    Text("Reading your meetings…").foregroundStyle(Theme.inkSecondary)
-                }
+            } else if let p = AskProgress.going[t.id] {
+                AskWorking(progress: p, wave: min(130, max(70, room * 0.24)))
             } else {
                 // The app closed before the answer came back (Fable, 0.8.5).
                 HStack(spacing: 8) {
-                    Text("No answer yet.").foregroundStyle(Theme.inkSecondary)
+                    Text(stopped.contains(t.id) ? "You stopped this one." : "No answer yet.").foregroundStyle(Theme.inkSecondary)
                     Button("Try again") { retry(t) }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
                         .frame(minHeight: 44)
                 }
@@ -265,25 +340,34 @@ struct DiscussionView: View {
     }
 
     private func turnMenu(_ t: Discussion.Turn) -> some View {
-        HStack(spacing: 14) {
+        // Words where they fit, symbols where they don't.
+        ViewThatFits(in: .horizontal) {
+            turnButtons(t, small: false).labelStyle(.titleAndIcon)
+            turnButtons(t, small: true).labelStyle(.iconOnly)
+        }
+    }
+
+    private func turnButtons(_ t: Discussion.Turn, small: Bool) -> some View {
+        HStack(spacing: small ? 0 : 14) {
             Button {
                 Platform.pasteboardString = "Q: \(t.question)\n\n\(t.answer ?? "")"
                 Platform.announce("Copied")
-            } label: { Label("Copy", systemImage: "doc.on.doc") }
+            } label: { Label("Copy", systemImage: "doc.on.doc").frame(minWidth: small ? 44 : nil, minHeight: 44).contentShape(Rectangle()) }
             if let a = t.answer {
-                Button { voice.say(a) } label: { Label("Listen", systemImage: "speaker.wave.2") }
+                Button { voice.say(a) } label: { Label("Listen", systemImage: "speaker.wave.2").frame(minWidth: small ? 44 : nil, minHeight: 44).contentShape(Rectangle()) }
             }
             if !projectNames.isEmpty {
                 Menu {
                     ForEach(projectNames, id: \.self) { p in
                         Button(p) { store.addQuestion(t.question, toProject: p); Platform.announce("Added to \(p) questions") }
                     }
-                } label: { Label("Add to questions", systemImage: "questionmark.bubble") }
+                } label: { Label("Add to questions", systemImage: "questionmark.bubble").frame(minWidth: small ? 44 : nil, minHeight: 44).contentShape(Rectangle()) }
             }
         }
         .font(Theme.caption.weight(.semibold))
         .foregroundStyle(Theme.accentText)
         .frame(minHeight: 44)
+        .fixedSize()
     }
 
     private func chip(_ q: String, action: @escaping () -> Void) -> some View {
@@ -295,12 +379,14 @@ struct DiscussionView: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))
         }
         .buttonStyle(.plain)
-        .disabled(working)
+        .disabled(busy)
     }
 
     private var replyBar: some View {
         VStack(spacing: 0) {
-            VoiceStatus(voice: voice)
+            VoiceStatus(voice: voice, onStage: busy)
+            if let next = queued { NextQuestionLine(next: next) { queued = nil } }
+            if let quote { QuoteBar(quote: quote, send: { send($0) }, drop: { self.quote = nil }) }
             typeBar
         }
         .background(Theme.surface)
@@ -308,7 +394,7 @@ struct DiscussionView: View {
 
     private var typeBar: some View {
         HStack(spacing: 8) {
-            TextField(discussion.turns.isEmpty ? "Ask a question" : "Ask a follow-up", text: $draft, axis: .vertical)
+            TextField(discussion.turns.isEmpty ? "Ask a question" : busy ? "You can ask the next one" : quote != nil ? "Ask about this" : "Ask a follow-up", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($typing)
                 .submitLabel(.send)
@@ -317,17 +403,8 @@ struct DiscussionView: View {
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))
             TalkButton(voice: voice, terms: heardTerms, send: spoke)
-            Button { send(draft) } label: {
-                Image(systemName: "arrow.up")
-                    .font(Theme.iconLarge)
-                    .foregroundStyle(Theme.onAccent)
-                    .frame(width: 48, height: 48)
-                    .background(Circle().fill(Theme.accent)).platinumRailCircle()
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(working || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .accessibilityLabel(discussion.turns.isEmpty ? "Ask" : "Ask follow-up")
+            SendOrStop(busy: busy, empty: draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                       label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .frame(maxWidth: 760)
@@ -341,23 +418,48 @@ struct DiscussionView: View {
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {
-        if working { queued = [queued, said].compactMap { $0 }.joined(separator: " ") } else { send(said, spoken: true) }
+        send(said, spoken: true)
     }
 
     private func askQueued() {
         guard let q = queued else { return }
         queued = nil
-        send(q, spoken: true)
+        send(q.text, spoken: q.spoken)
+    }
+
+    /// Stops the answer that's coming. What was waiting goes back in the field.
+    private func stop() {
+        guard let t = discussion.turns.last, let p = AskProgress.going[t.id] else { return }
+        p.stop()
+        stopped.insert(t.id)
+        working = false
+        voice.stopSpeaking()
+        if let q = queued { draft = q.text; queued = nil }
+        Platform.announce("Stopped")
     }
 
     // MARK: Asking
 
     private func send(_ text: String, spoken: Bool = false) {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, !working else { return }
-        draft = ""
+        var q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return }
+        if let about = quote {
+            quote = nil
+            q = about.with(q)
+        }
+        if busy {
+            queued = .adding(q, spoken: spoken, to: queued)
+            if !spoken { draft = "" }
+            return
+        }
+        if !spoken { draft = "" }
+        #if os(iOS)
+        typing = false   // the keyboard makes room for the answer
+        #endif
         let turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: q, scopeWords: scope.words(store.keptMeetings))
         discussion.turns.append(turn)
+        stage = turn.id
+        asked += 1
         discussion.updatedAt = Date()
         since = []
         if thread != nil { store.used(Feature.thread.rawValue) }
@@ -369,7 +471,11 @@ struct DiscussionView: View {
 
     private func retry(_ t: Discussion.Turn) {
         guard let i = discussion.turns.firstIndex(where: { $0.id == t.id }) else { return }
+        guard !busy else { return }
         discussion.turns[i].error = nil
+        stopped.remove(t.id)
+        stage = t.id
+        asked += 1
         run(t.id)
     }
 
@@ -377,6 +483,7 @@ struct DiscussionView: View {
         guard let i = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
         let q = discussion.turns[i].question
         let earlier = Array(discussion.turns[..<i])
+        if Demo.isOn, Demo.screen.hasPrefix("asking") { demoAnswer(id); return }
         // A spoken answer uses the quicker model, so it starts sooner.
         guard let client = ClaudeClient.current(deep: !spoken) else {
             discussion.turns[i].error = ClaudeError.noKey.userMessage
@@ -391,16 +498,23 @@ struct DiscussionView: View {
         working = true
         let voice = self.voice
         let aloud: Int? = spoken ? voice.startReply() : nil
-        var onText: (@MainActor @Sendable (String) -> Void)?
-        if let aloud { onText = { voice.hear(aloud, $0) } }
-        let heard = onText
-        Task {
+        let progress = AskProgress(id)
+        if aloud == nil { Platform.announce("Working on it") }
+        let heard: @MainActor @Sendable (String) -> Void = { more in
+            progress.hear(more)
+            if let aloud { voice.hear(aloud, more) }
+        }
+        progress.work(Task {
             var reply: String?
             var failure: String?
             do {
                 // Ask across all app data with lookups on the device (0.9.2).
-                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, onText: heard)
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, viewing: anywhere?.viewing, spoken: spoken,
+                                                   onText: heard, onLooked: { progress.looked($0) })
             } catch { failure = ClaudeClient.message(for: error) }
+            // Stopped, or asked again meanwhile: this one is over.
+            guard progress.isGoing else { return }
+            progress.finish()
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
                     let r = ChatProposal.read(reply, in: store.chatRecords(addTo: meetingForAction()?.id))
@@ -420,9 +534,24 @@ struct DiscussionView: View {
                 let cards = !(discussion.turns.first { $0.id == id }?.changes ?? []).isEmpty
                 voice.finish(aloud, extra: failure ?? (cards ? "Tap the card to confirm." : nil))
             }
+            if aloud == nil { Platform.announce(failure == nil ? "The answer is ready" : "It didn't work") }
             working = false
             askQueued()
-        }
+        })
+    }
+
+    /// The same screen without the AI, for the pictures.
+    private func demoAnswer(_ id: UUID) {
+        let p = AskProgress(id)
+        p.looked(["Looked at your people and teams", "Looked at the open actions"])
+        if Demo.screen == "asking" { return }
+        if Demo.screen == "asking-answer" { p.hear(String(Demo.askingReply.prefix(230))); return }
+        p.finish()
+        let r = ChatProposal.read(Demo.askingReply, in: store.chatRecords())
+        guard let j = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
+        discussion.turns[j].answer = DiscussionReply.parse(r.text).answer
+        discussion.turns[j].changes = r.changes
+        store.saveDiscussion(discussion)
     }
 }
 

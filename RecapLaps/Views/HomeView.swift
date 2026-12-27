@@ -37,6 +37,7 @@ struct HomeView: View {
     var body: some View {
         PlacesView(phone: isPhone, hasKey: hasKey, record: { session = MeetingSession(store: store) }, follow: { showJoin = true },
                    settings: { showSettings = true })
+            .onChange(of: session != nil) { _, on in if on { AskAnywhere.shared.open = false } }
             // No keys while something is shown over it (Fable, 0.8.5).
             .disabled(session != nil || showSettings || showJoin || showSetup)
         .tint(Theme.accentText)

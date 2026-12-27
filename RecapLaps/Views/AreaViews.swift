@@ -65,6 +65,8 @@ private func shortDay(_ d: Date) -> String { d.formatted(.dateTime.month(.abbrev
 struct ProductAreas: View {
     let name: String
     var wide = false
+    /// The page is one to act on (0.26): the tracks become the roadmap.
+    var act = false
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -73,8 +75,10 @@ struct ProductAreas: View {
     var body: some View {
         let w = store.work(for: name)
         let placed = w.areas.filter { !$0.id.isEmpty }
+        let roadmap = act && wide && !typeSize.isAccessibilitySize && !w.steps.isEmpty
+        if roadmap { RoadmapCard(work: w, project: name, openStep: { step = $0 }, openArea: { push(.productArea(w.project, $0)) }) }
         if !placed.isEmpty {
-            DeskCard(title: "BY TEAM") {
+            if !roadmap { DeskCard(title: "BY TEAM") {
                 if let line = w.headline { Text(line).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink) }
                 if wide, !typeSize.isAccessibilitySize, !w.steps.isEmpty {
                     TracksView(work: w, openStep: { step = $0 }, openArea: { push(.productArea(w.project, $0)) })
@@ -88,7 +92,7 @@ struct ProductAreas: View {
                         Text("A dashed ring means they're helping from another team.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
                 }
-            }
+            } }
             WaitsToCheck(work: w)
             ForEach(w.clashes(), id: \.step.id) { c in
                 DeskCard(title: "DATES THAT DON'T FIT") {
@@ -179,7 +183,7 @@ struct WaitsToCheck: View {
 
 // MARK: Tracks
 
-private struct TrackKey: View {
+struct TrackKey: View {
     var body: some View {
         FlowButtons {
             mark("checkmark", "Done", Theme.inkSecondary)
@@ -199,6 +203,8 @@ struct TracksView: View {
     let work: ProductWork
     let openStep: (WorkStep) -> Void
     let openArea: (String) -> Void
+    /// A milestone dropped somewhere else on the tracks: its id, the column, and the layout it was dropped on (0.26).
+    var drop: ((String, Int, TrackLayout) -> Void)? = nil
     @ScaledMetric(relativeTo: .caption) private var cardWidth: CGFloat = 126
     @ScaledMetric(relativeTo: .caption) private var cardHeight: CGFloat = 54
     private let gap: CGFloat = 40
@@ -230,11 +236,17 @@ struct TracksView: View {
                         now(nowX, height)
                         ForEach(rows) { a in
                             ForEach(a.steps) { s in
-                                card(s).offset(x: x(s, t), y: y(s, row) - cardHeight / 2)
+                                movable(s).offset(x: x(s, t), y: y(s, row) - cardHeight / 2)
                             }
                         }
                     }
                     .frame(width: width, height: height, alignment: .topLeading)
+                    .contentShape(Rectangle())
+                    .dropDestination(for: String.self) { ids, at in
+                        guard let drop, let id = ids.first else { return false }
+                        drop(id, max(0, Int(at.x / pitch)), t)
+                        return true
+                    }
                 }
                 .onAppear { proxy.scrollTo("now", anchor: .center) }
             }
@@ -295,6 +307,10 @@ struct TracksView: View {
         .accessibilityHidden(true)
     }
 
+    @ViewBuilder private func movable(_ s: WorkStep) -> some View {
+        if drop != nil, s.itemID != nil, s.state != .done { card(s).draggable(s.id) } else { card(s) }
+    }
+
     private func card(_ s: WorkStep) -> some View {
         let blocked = work.before(s.id).contains { $0.state == .late }
         let warn = s.state == .late || blocked
@@ -305,7 +321,7 @@ struct TracksView: View {
                 HStack(spacing: 3) {
                     if s.state == .done { Image(systemName: "checkmark") }
                     if s.state == .late { Image(systemName: "exclamationmark.triangle.fill") }
-                    Text(s.state == .late ? "Was due \(s.date.map(shortDay) ?? "")" : blocked ? "Waiting" : s.date.map(shortDay) ?? "No date").lineLimit(1)
+                    Text(s.state == .late ? "Was due \(s.date.map(shortDay) ?? "")" : blocked ? "Waiting" : s.date.map(shortDay) ?? "No date").lineLimit(1).minimumScaleFactor(0.75)
                 }
                 .font(Theme.caption2).foregroundStyle(warn ? Theme.warning : Theme.inkSecondary)
             }
@@ -381,7 +397,7 @@ struct StepSheet: View {
                 else { Text("This isn't on the project any more.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
             }
             .screenBackground()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Close") { dismiss() } } }
             .sheet(item: $said) { HeardContextSheet(item: $0, project: project).environmentObject(store).sheetStyle() }
         }
         #if os(macOS)
@@ -392,6 +408,9 @@ struct StepSheet: View {
     private func page(_ s: WorkStep, _ w: ProductWork) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             deskTitle(s.title, [s.state == .done ? "Done" : s.date.map { (s.state == .late ? "Was due " : "Due ") + shortDay($0) } ?? "No date", s.who].compactMap { $0 }.joined(separator: ". "))
+            if let id = s.itemID, let it = store.project(named: project)?.items.first(where: { $0.id == id }) {
+                MilestoneControls(item: it, step: s, project: project) { dismiss() }
+            } else { Text("This date comes from Jira, so change it there. It updates with your next import.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
             area(s, w)
             DeskCard(title: "WAITS ON") { waits(s, w) }
             let after = w.waits.filter { $0.from == s.id }.compactMap { x in w.step(x.to).map { (wait: x, step: $0) } }
@@ -403,6 +422,13 @@ struct StepSheet: View {
             if let id = s.itemID, let it = store.project(named: project)?.items.first(where: { $0.id == id }), !it.sources.isEmpty {
                 Button("What was said") { said = it }.buttonStyle(SecondaryButtonStyle())
             }
+            Button("Ask about this") {
+                let about = AskAbout.milestone(s.title, on: store.project(named: project)?.name ?? project)
+                dismiss()
+                // Once this sheet is gone, or the conversation can't open on iPhone.
+                Task { try? await Task.sleep(nanoseconds: 450_000_000); AskAnywhere.shared.start(store, about: about) }
+            }
+            .buttonStyle(SecondaryButtonStyle())
             if let k = s.key {
                 Button { dismiss(); push(.jiraItem(k)) } label: { Text("Open ") + store.jira.keyText(k) }.buttonStyle(SecondaryButtonStyle())
             }

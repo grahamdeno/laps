@@ -122,7 +122,7 @@ struct TodayTalkView: View {
     }
 
     @ViewBuilder private func talk(_ opening: String, _ topic: TodayTalk.Topic?, _ count: Int, _ now: Date) -> some View {
-        Text(opening).font(Theme.title()).foregroundStyle(Theme.ink).textSelection(.enabled)
+        ReadingText(opening, .title)
             .fixedSize(horizontal: false, vertical: true)
         Button {
             if voice.phase == .speaking { voice.stopSpeaking() } else { voice.say([opening, topic?.say].compactMap { $0 }.joined(separator: " ")) }

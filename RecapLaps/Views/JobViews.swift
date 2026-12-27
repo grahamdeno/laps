@@ -260,7 +260,7 @@ private struct JobResult: View {
 
     var body: some View {
         deskTitle(run.title, "Made \(ShelfView.day(run.madeAt).replacingOccurrences(of: "Today", with: "today"))" + (run.read.map { ", from \($0) \($0 == 1 ? "meeting" : "meetings")" } ?? ""))
-        if let l = run.lead { Text(BriefCard.markdown(l)).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled) }
+        if let l = run.lead { ReadingText(BriefCard.markdown(l), .callout) }
         if run.kind == .retro { Text("A starting point for the team, not the answer.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
         if run.kind == .agenda { agenda }
         else if wide, run.parts.count > 1 {
@@ -313,7 +313,7 @@ private struct JobResult: View {
                     if run.kind == .themes, let of = run.read { Text("\(p.meetings.count) of \(of)").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).fixedSize() }
                 }
             }
-            if !p.text.isEmpty { Text(p.text).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+            if !p.text.isEmpty { ReadingText(p.text) }
             if let l = p.leftOut { Label("Leaves out: \(l)", systemImage: "eye.slash").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
             JobSources(part: p, project: run.project, push: push)
             if p.added == true { Label("On your actions", systemImage: "checkmark").font(Theme.callout).foregroundStyle(Theme.live) }

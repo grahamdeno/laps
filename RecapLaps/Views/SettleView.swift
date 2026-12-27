@@ -268,7 +268,7 @@ struct SettleView: View {
 
     private var summary: some View {
         DisclosureGroup(isExpanded: $showSummary) {
-            Text(meeting?.summary ?? "").font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+            ReadingText(meeting?.summary ?? "")
                 .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
         } label: { Text("The whole summary").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(minHeight: 44) }
         .tint(Theme.inkSecondary)

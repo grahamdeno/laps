@@ -416,6 +416,8 @@ struct CameraPicker: UIViewControllerRepresentable {
 /// past meetings on the same topics. The answer shows in the brief area as "You asked". From 0.4.
 struct AskSheet: View {
     @ObservedObject var session: MeetingSession
+    /// Words selected in a brief (0.28).
+    var quote: AskQuote? = nil
     let onSent: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var text = ""
@@ -449,7 +451,8 @@ struct AskSheet: View {
                         .padding(.top, 4)
                     }
                     Text("ONE TAP").sectionLabel().padding(.top, 4)
-                    ForEach(Self.quick, id: \.self) { q in
+                    if let quote { QuoteCard(quote: quote) { dismiss() } }
+                    ForEach(quote == nil ? Self.quick : AskQuote.ideas, id: \.self) { q in
                         Button { send(q, typed: false) } label: {
                             Text(q).font(Theme.body.weight(.medium)).foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.leading)
@@ -509,7 +512,7 @@ struct AskSheet: View {
     private func send(_ q: String, typed: Bool = true) {
         let t = q.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { typing = true; return }
-        session.ask(t, includePast: includePast && !related.isEmpty, followUpOf: followUp && typed ? lastAnswered?.id : nil)
+        session.ask(quote.map { $0.with(t) } ?? t, includePast: includePast && !related.isEmpty, followUpOf: followUp && typed ? lastAnswered?.id : nil)
         onSent()
         dismiss()
     }

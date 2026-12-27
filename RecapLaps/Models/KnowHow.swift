@@ -61,6 +61,10 @@ struct Contact: Codable, Equatable, Identifiable {
     var email: String
     /// Typed by the user, so a calendar never replaces it.
     var byUser = false
+    /// The one to write to, when the user keeps more than one for someone (0.27).
+    var main: Bool? = nil
+    /// How many the user can keep for one person.
+    static let most = 3
     var id: String { email.lowercased() }
 }
 
@@ -174,15 +178,17 @@ struct KnowHow: Codable, Equatable {
     /// address is worse than none.
     func address(for name: String) -> String? {
         let exact = addresses(for: name)
-        // Two addresses for one person: the user picks (0.16).
-        if !exact.isEmpty { return exact.count == 1 ? exact[0] : nil }
+        // Two addresses for one person: the user picks (0.16), or keeps both and says which is the main one (0.27).
+        if !exact.isEmpty { return exact.count == 1 || mainAddress(name) != nil ? exact[0] : nil }
         let want = Self.plain(PersonName.clean(name))
         guard !want.isEmpty else { return nil }
         func one(_ hits: [Contact]) -> String? {
             // Someone's address the user typed settles it.
             let mine = hits.filter(\.byUser)
             let use = mine.isEmpty ? hits : mine
-            return Set(use.map(\.id)).count == 1 ? use[0].email : nil
+            if Set(use.map(\.id)).count == 1 { return use[0].email }
+            // Several, all one person's: their main one.
+            return Set(use.map { PersonName.key($0.name) }).count == 1 ? use.first { $0.main == true }?.email : nil
         }
         let parts = want.split(separator: " ").map(String.init)
         return one(contacts.filter { c in
@@ -194,13 +200,29 @@ struct KnowHow: Codable, Equatable {
         })
     }
 
-    /// Every address known for someone, by their full name. One the user typed or picked is the only one.
+    private func mainAddress(_ name: String) -> String? {
+        let k = PersonName.key(name)
+        return contacts.first { $0.byUser && $0.main == true && PersonName.key($0.name) == k }?.email
+    }
+
+    /// Every address on record for someone, the ones the user keeps first and the main one before them all.
+    func everyAddress(for name: String) -> [String] {
+        let k = PersonName.key(name)
+        guard !k.isEmpty else { return [] }
+        func rank(_ c: Contact) -> Int { c.byUser ? (c.main == true ? 0 : 1) : 2 }
+        var seen = Set<String>()
+        return contacts.enumerated().filter { PersonName.key($0.element.name) == k }.sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element).filter { seen.insert($0.id).inserted }.map(\.email)
+    }
+
+    /// The addresses in use for someone, by their full name, the main one first. The ones the user typed or picked are the only ones.
     func addresses(for name: String) -> [String] {
         let k = PersonName.key(name)
         guard !k.isEmpty else { return [] }
         let all = contacts.filter { PersonName.key($0.name) == k }
         var seen = Set<String>()
-        return (all.contains(where: \.byUser) ? all.filter(\.byUser) : all).filter { seen.insert($0.id).inserted }.map(\.email)
+        let use = all.contains(where: \.byUser) ? all.filter(\.byUser) : all
+        return (use.filter { $0.main == true } + use.filter { $0.main != true }).filter { seen.insert($0.id).inserted }.map(\.email)
     }
 
     /// "Reyes, Dana (Contractor)" and "Dana Reyes" are the same person: lower case, first name first, letters only.

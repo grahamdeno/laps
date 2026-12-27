@@ -97,7 +97,7 @@ struct StatusCard: View {
                 }
                 VStack(alignment: .leading, spacing: 8) { pill; history.fixedSize(horizontal: false, vertical: true); change }
             }
-            if !s.note.isEmpty { Text(s.note).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled) }
+            if !s.note.isEmpty { ReadingText(s.note) }
             if !signals.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("FROM YOUR RECORDS").font(Theme.caption2.weight(.bold)).foregroundStyle(Theme.inkSecondary)

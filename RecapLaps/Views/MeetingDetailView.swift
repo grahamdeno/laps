@@ -185,7 +185,7 @@ struct MeetingDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("SUMMARY").sectionLabel()
             if let s = m.summary {
-                Text(BriefCard.markdown(s)).foregroundStyle(Theme.ink).textSelection(.enabled)
+                ReadingText(BriefCard.markdown(s.replacingOccurrences(of: "(?m)^[-*]\\s+", with: "\u{2022} ", options: .regularExpression)))
                 if !m.isDeleted { ThumbBar(kind: "summary", target: m.id.uuidString, text: s, project: MeetingLibrary.projects(of: m).first, meetingID: m.id, fix: { fixing = $0 }) }
                 if summarizing {
                     HStack(spacing: 8) { ProgressView().tint(Theme.accentText); Text("Writing it again…").foregroundStyle(Theme.inkSecondary) }
@@ -275,7 +275,7 @@ struct MeetingDetailView: View {
                 ForEach(shown, id: \.0) { title, items in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(title).sectionLabel()
-                        ForEach(items, id: \.self) { Text($0).font(Theme.callout).foregroundStyle(Theme.ink) }
+                        ForEach(items, id: \.self) { ReadingText($0) }
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -323,7 +323,7 @@ struct MeetingDetailView: View {
                 ForEach(asks) { a in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(a.question).font(Theme.body.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(a.answer?.what ?? "").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                        ReadingText(a.answer?.what ?? "", color: Theme.inkSecondary)
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)

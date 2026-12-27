@@ -235,10 +235,12 @@ struct OwnerPicker: View {
     @State private var role = ""
 
     private var typed: String { owner.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var known: Person? { store.people.first { $0.name.caseInsensitiveCompare(typed) == .orderedSame } }
+    private var known: Person? { everyone.first { $0.name.caseInsensitiveCompare(typed) == .orderedSame } }
+    /// The same people as Settings, People (0.27).
+    private var everyone: [Person] { store.everyone.map { n in Person(name: n, role: store.people.first { PersonName.key($0.name) == PersonName.key(n) }?.role ?? "") } }
     private var matches: [Person] {
         let q = typed.lowercased()
-        let sorted = store.people.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        let sorted = everyone
         guard !q.isEmpty, known == nil else { return known == nil ? sorted : [] }
         return sorted.filter { $0.name.lowercased().contains(q) || $0.role.lowercased().contains(q) }
     }

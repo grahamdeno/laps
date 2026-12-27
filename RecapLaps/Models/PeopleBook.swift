@@ -77,14 +77,17 @@ struct PersonEntry: Identifiable, Equatable {
     var name: String
     /// Their role or teams, as the user has them.
     var detail: String
-    /// One is enough; more than one waits for the user to pick.
+    /// The main one first. More than one, with none the main one, waits for the user to pick.
     var emails: [String]
+    var hasMain = false
     /// On the user's list, in a team, or at a meeting lately. Others are only on invites.
     var known: Bool
     var listed = false
+    /// The teams they're in; nil where it isn't looked up.
+    var teams: [String]? = nil
     var id: String { PersonName.key(name) }
-    var email: String? { emails.count == 1 ? emails[0] : nil }
-    var needs: Bool { known && emails.count != 1 }
+    var email: String? { emails.count == 1 || hasMain ? emails.first : nil }
+    var needs: Bool { known && email == nil }
 }
 
 struct PeopleBook {
@@ -104,16 +107,19 @@ struct PeopleBook {
             entries.append(PersonEntry(name: name, detail: detail, emails: [], known: known, listed: listed))
         }
         for p in people { add(p.name, p.role, known: true, listed: true) }
-        for t in teams { for n in t.everyone { add(n, t.name, known: true) } }
+        for t in teams { for n in t.everyone { add(n, "", known: true) } }
         // A first name alone, or "Sam K.", isn't somebody new.
         for n in met where PersonName.key(n).split(separator: " ").last.map({ $0.count > 1 }) == true && PersonName.key(n).contains(" ") { add(n, "", known: true) }
         for c in contacts { add(c.name, "", known: c.byUser) }
+        for i in entries.indices { entries[i].teams = [] }
+        for t in teams { for n in t.everyone { if let i = at[PersonName.key(n)], entries[i].teams?.contains(t.name) == false { entries[i].teams?.append(t.name) } } }
         var typed = Set<Int>()
-        for c in contacts.sorted(by: { $0.byUser && !$1.byUser }) {
+        for c in contacts.filter({ $0.byUser && $0.main == true }) + contacts.filter({ $0.byUser && $0.main != true }) + contacts.filter({ !$0.byUser }) {
             guard let i = at[PersonName.key(c.name)] else { continue }
             // One the user typed or picked settles it.
             if typed.contains(i), !c.byUser { continue }
             if c.byUser { typed.insert(i) }
+            if c.byUser, c.main == true { entries[i].hasMain = true }
             if !entries[i].emails.contains(where: { $0.lowercased() == c.id }) { entries[i].emails.append(c.email) }
         }
     }

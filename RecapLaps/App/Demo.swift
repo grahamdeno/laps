@@ -21,6 +21,14 @@ enum Demo {
         FileManager.default.temporaryDirectory.appendingPathComponent("RecapLapsDemo", isDirectory: true)
     }
 
+    /// Nothing to undo at the start: nobody has done anything yet.
+    @MainActor
+    static func fresh() -> MeetingStore {
+        let s = store()
+        UndoCenter.shared.startFresh()
+        return s
+    }
+
     /// A fresh store with sample meetings. Each launch starts clean.
     @MainActor
     static func store() -> MeetingStore {
@@ -65,6 +73,7 @@ enum Demo {
         if ["triage", "triagenoplan", "piplan"].contains(screen) { seedTriage(store) }
         if ["cleanrisks", "notrisk"].contains(screen) { seedRiskCheck(store) }
         if screen == "thread" { seedThread(store) }
+        if screen.hasPrefix("asking") { seedAsking(store) }
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
@@ -107,6 +116,29 @@ enum Demo {
     }
 
     static let changesID = UUID()
+    static let askingID = UUID()
+
+    /// Someone asks who has no team (0.27).
+    @MainActor
+    static func seedAsking(_ store: MeetingStore) {
+        store.setPeople([Person(name: "Ravi S.", role: "Database lead"), Person(name: "Priya Shah", role: "Leads Testing"), Person(name: "Luis Vega", role: "Infrastructure lead"),
+                         Person(name: "Kim Park", role: "Program manager")])
+        var d = Discussion(scope: .all)
+        d.id = askingID
+        d.turns = [Discussion.Turn(id: UUID(), askedAt: Date().addingTimeInterval(-600), question: "Who leads Database?", answer: "Ravi S. leads Database, and nobody else is listed in it.")]
+        store.saveDiscussion(d)
+    }
+
+    static let askingReply = """
+    Three people aren't in a team yet. Two have a role that names one, so you can add them both at once:
+
+    - **Priya S.** leads Testing
+    - **Luis V.** leads Infrastructure
+
+    **Kim P.** is a program manager, and nothing says which team that belongs to.
+    CHANGE {"do": "team", "name": "Priya S.", "value": "Testing"}
+    CHANGE {"do": "team", "name": "Luis V.", "value": "Infrastructure"}
+    """
 
     /// Risks that aren't (0.25).
     @MainActor

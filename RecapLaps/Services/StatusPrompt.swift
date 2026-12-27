@@ -89,7 +89,10 @@ extension BriefPrompt {
                                  it.likelihood.map { "likelihood \($0)" }, it.impact.map { "impact \($0)" },
                                  it.outOfPlan == true ? "outside the reader's plan" : nil].compactMap { $0 }.joined(separator: ", ") + ")"
             }
-            if it.kind == .milestone, let moved = ItemHistory.headline(it) { extra = " (\(moved))" }
+            if it.kind == .milestone {
+                let notes = [it.roamOwner.map { "\(TeamName.owner($0)) has it" }, ItemHistory.headline(it)].compactMap { $0 }
+                if !notes.isEmpty { extra = " (\(notes.joined(separator: ". ")))" }
+            }
             current += "\(ref) [\(it.kind.rawValue)] \(it.text)\(extra)\n"
         }
         let handles = Dictionary(refs.map { (WorkStep.ref($0.value), $0.key) }, uniquingKeysWith: { a, _ in a })
@@ -106,10 +109,16 @@ extension BriefPrompt {
         if !dropped.isEmpty {
             current += "The reader said these are not needed; never list them as gaps again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }
-        let notRisk = project.movedAway.filter { $0.became != nil }, elsewhere = project.movedAway.filter { $0.became == nil }
+        let notRisk = project.movedAway.filter { $0.became != nil && $0.became != MilestoneEdit.dropped }, elsewhere = project.movedAway.filter { $0.became == nil }
         if !notRisk.isEmpty {
             current += "The reader said these aren't risks; never add them as risks again: " + notRisk.suffix(25).map(\.text).joined(separator: "; ") + "\n"
         }
+        let offPlan = project.movedAway.filter { $0.became == MilestoneEdit.dropped }
+        if !offPlan.isEmpty {
+            current += "The reader took these milestones off the plan; never add them again: " + offPlan.suffix(15).map(\.text).joined(separator: "; ") + "\n"
+        }
+        let done = MilestoneEdit.doneLately(project)
+        if !done.isEmpty { current += "Milestones already done; never add them again: " + done.joined(separator: "; ") + "\n" }
         if !elsewhere.isEmpty {
             current += "The reader moved these to other projects, or merged them into another line here; never add them again: "
                 + elsewhere.suffix(15).map(\.text).joined(separator: "; ") + "\n"

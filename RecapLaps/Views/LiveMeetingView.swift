@@ -21,6 +21,7 @@ struct LiveMeetingView: View {
     @State private var showLink = false
     @State private var showQuestions = false
     @State private var showAsk = false
+    @State private var askQuote: AskQuote?
     @State private var showCueSettings = false
     @State private var moreBelow = false
     /// While holding Brief me and sliding up: which stop is chosen (0 = the newest), nil when not sliding (0.6).
@@ -228,7 +229,10 @@ struct LiveMeetingView: View {
         .onChange(of: session.working.count) { _, n in if n > 0 { clearQuietCue() } }
         .onChange(of: session.lastBriefAt) { _, _ in clearQuietCue() }
         .onChange(of: back) { _, _ in clearQuietCue() }
-        .sheet(isPresented: $showAsk) { AskSheet(session: session) { showLatest() }.sheetStyle() }
+        .sheet(isPresented: $showAsk) { AskSheet(session: session, quote: askQuote) { showLatest() }.sheetStyle() }
+        .onChange(of: showAsk) { _, on in if !on { askQuote = nil } }
+        // Words selected in a brief are asked about in this meeting's own Ask (0.28).
+        .environment(\.askSelected, { words in askQuote = AskQuote(words, from: "this meeting"); showAsk = true })
         .sheet(item: $openTopic) { t in TopicThreadView(meeting: session.meeting, topic: t.name).sheetStyle() }
         .alert("Meeting name", isPresented: $showRename) {
             TextField("Meeting name", text: $nameText)
@@ -628,10 +632,7 @@ struct LiveMeetingView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     let text = session.currentLapText
-                    Text(text.isEmpty ? "Nothing heard since the last brief." : text)
-                        .font(Theme.body)
-                        .foregroundStyle(text.isEmpty ? Theme.inkSecondary : Theme.ink)
-                        .textSelection(.enabled)
+                    ReadingText(text.isEmpty ? "Nothing heard since the last brief." : text, .body, color: text.isEmpty ? Theme.inkSecondary : Theme.ink)
                     if !transcriber.draft.isEmpty {
                         Text(transcriber.draft).font(Theme.body).foregroundStyle(Theme.inkSecondary)
                     }

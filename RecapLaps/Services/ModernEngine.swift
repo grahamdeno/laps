@@ -150,6 +150,8 @@ final class AudioFeeder: @unchecked Sendable {
 @available(iOS 26.0, macOS 26.0, *)
 @MainActor
 final class ModernEngine {
+    /// Said while it downloads; whoever stops listening first takes it down (0.27: it stayed on screen).
+    static let preparing = "Getting Apple's speech model ready. This happens once."
     enum EngineError: LocalizedError {
         case unsupported
         var errorDescription: String? { "The new speech engine doesn't support English on this iPhone." }
@@ -189,7 +191,7 @@ final class ModernEngine {
                                             attributeOptions: [])
         // First use downloads Apple's speech model; later meetings start straight away.
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-            onProblem?("Getting Apple's speech model ready. This happens once.")
+            onProblem?(Self.preparing)
             try await request.downloadAndInstall()
             onProblem?(nil)
         }

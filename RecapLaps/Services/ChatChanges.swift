@@ -166,6 +166,13 @@ enum ChatChanges {
             return
         case .personName: store.sameName(c.item, value); return
         case .team:
+            if c.isNewTeam, store.knowHow.area(named: value) == nil {
+                UndoCenter.shared.together("Made \(value), with \(c.item) in it") {
+                    store.addArea(value)
+                    store.changeArea(Subject.key(value), label: "\(c.item) is in \(value)") { $0.members.append(c.item) }
+                }
+                return
+            }
             store.changeArea(Subject.key(value), label: "\(c.item) is in \(value)") { a in
                 if !a.everyone.contains(where: { PersonName.key($0) == PersonName.key(c.item) }) { a.members.append(c.item) }
             }
@@ -229,7 +236,7 @@ enum ChatChanges {
 extension MeetingStore {
     /// What proposals in a chat are matched against.
     func chatRecords(this action: UUID? = nil, addTo meeting: UUID? = nil, excluding live: UUID? = nil) -> ChatProposal.Records {
-        ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people,
+        ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people, known: everyone,
                              readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, terms: glossary)
     }
 

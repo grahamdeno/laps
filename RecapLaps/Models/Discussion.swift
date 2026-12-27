@@ -38,7 +38,7 @@ struct Discussion: Codable, Identifiable, Equatable {
         turns = []
     }
 
-    var title: String { turns.first?.question ?? "New discussion" }
+    var title: String { turns.first.map { AskQuote.read($0.question).question } ?? "New discussion" }
     var scopeValue: DiscussionScope { DiscussionScope(raw: scope) }
 
     init(from decoder: Decoder) throws {
@@ -151,6 +151,8 @@ enum DiscussionReply {
         for t in recent {
             out += "\nQ: \(t.question)\nA: \(t.answer ?? "")\n"
             for c in t.changes ?? [] { out += c.forTheAI + "\n" }
+            // An answer from before 0.27 could point at a card that never came, and the next one believed it.
+            if (t.changes ?? []).isEmpty, ChatProposal.saysTap(t.answer ?? "") { out += "(No change came with this answer. The reader had nothing to tap, and nothing is waiting.)\n" }
         }
         return out + "\n"
     }

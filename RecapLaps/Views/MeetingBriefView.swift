@@ -87,7 +87,7 @@ struct MeetingBriefView: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(b.title). \(MeetingBriefView.when(meeting.start, now: now))").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                Text(lead).font(Theme.title()).foregroundStyle(Theme.ink).textSelection(.enabled)
+                ReadingText(lead, .title)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 if leads.writing.contains(b.id) {
                     Text("Working out what to leave with…").font(Theme.caption).foregroundStyle(Theme.inkSecondary)

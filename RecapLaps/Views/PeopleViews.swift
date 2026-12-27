@@ -170,10 +170,7 @@ struct AreaEditSheet: View {
                         TextField("Add a name", text: $adding).nameContent()
                         Button("Add") { add(adding) }.buttonStyle(.borderless).disabled(adding.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    let others = store.people.map(\.name).filter { n in !everyone.contains { KnowHow.plain($0) == KnowHow.plain(n) } }
-                    if !others.isEmpty {
-                        Menu("From your people list") { ForEach(others, id: \.self) { n in Button(n) { add(n) } } }.frame(minHeight: 44)
-                    }
+                    NavigationLink("Choose from your people") { PeopleChecklist(chosen: Binding(get: { everyone }, set: { pick($0) })).environmentObject(store) }.frame(minHeight: 44)
                 }
                 Section("Lead") {
                     Picker("Who leads it", selection: $lead) {
@@ -205,6 +202,11 @@ struct AreaEditSheet: View {
                 members = area.everyone
             }
         }
+    }
+
+    private func pick(_ names: [String]) {
+        members = names
+        if !lead.isEmpty, !names.contains(lead) { lead = "" }
     }
 
     private func add(_ raw: String) {
@@ -242,8 +244,10 @@ struct OrgView: View {
                         .pickerStyle(.segmented).labelsHidden()
                     }
                     if everyone || areas.isEmpty {
-                        ForEach(store.people) { p in
-                            row(p.name, p.role.isEmpty ? "No role yet" : p.role, nil, on: false) { openPerson(p.name) }
+                        let book = store.peopleBook()
+                        ForEach(store.everyone, id: \.self) { n in
+                            let role = store.people.first { PersonName.key($0.name) == PersonName.key(n) }?.role ?? ""
+                            row(n, role.isEmpty ? "No role yet" : role, areas.isEmpty ? nil : book.person(n)?.teamWords, on: false) { openPerson(n) }
                         }
                     } else {
                         ForEach(areas) { a in areaRow(a) }
@@ -438,7 +442,6 @@ struct PersonView: View {
     let name: String
     @EnvironmentObject private var store: MeetingStore
     @State private var addressing = false
-    @State private var typed = ""
     @State private var mail: OutgoingMail?
     @State private var notice: String?
 
@@ -451,9 +454,11 @@ struct PersonView: View {
                 KnowHow.plain(MeetingFocus.matchPerson(o, people: store.people)?.name ?? o) == plain } == true }.map { (meeting: m, item: $0) }
         }
         let address = store.knowHow.address(for: name)
+        let others = address == nil ? [] : store.knowHow.addresses(for: name).filter { $0 != address }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 deskTitle(name, about(areas))
+                DeskCard { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
                 DeskCard(title: "COVERS") {
                     ForEach(covers, id: \.key) { c in
                         HStack {
@@ -481,12 +486,19 @@ struct PersonView: View {
                 DeskCard(title: "EMAIL") {
                     if let address {
                         Text(address).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+                        ForEach(others, id: \.self) { e in
+                            HStack {
+                                Text(e).font(Theme.callout).foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
+                                Spacer(minLength: 8)
+                                Button("Email this one") { mail = OutgoingMail(to: [e], subject: "", body: "") }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                            }
+                        }
                         FlowButtons {
                             Button("Email them") { mail = OutgoingMail(to: [address], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: true))
                             Button("Copy") { Platform.pasteboardString = address; Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false))
                         }
                     } else { Text("Not on a calendar invite Jonas can read.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-                    Button(address == nil ? "Add an address" : "Change it") { typed = address ?? ""; addressing = true }
+                    Button(address == nil ? "Add an address" : "Change or add another") { addressing = true }
                         .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                     if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
                 }
@@ -501,10 +513,8 @@ struct PersonView: View {
         .inlineTitle()
         .task { await store.refreshAddresses() }
         .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
-        .alert("Address for \(name)", isPresented: $addressing) {
-            TextField("name@work.com", text: $typed).emailContent()
-            Button("Save") { if !store.setAddress(typed, for: name) { notice = "That doesn't look like an email address, so nothing was saved." } }
-            Button("Cancel", role: .cancel) {}
+        .sheet(isPresented: $addressing) {
+            AddressSheet(entry: store.peopleBook().person(name) ?? PersonEntry(name: name, detail: "", emails: store.knowHow.everyAddress(for: name), known: true)).environmentObject(store).sheetStyle()
         }
     }
 
@@ -565,7 +575,7 @@ struct WhoToAskCard: View {
                     }
                     Menu {
                         Menu("Give it to") {
-                            ForEach(store.people.map(\.name), id: \.self) { n in Button(n) { store.give(item, meetingID: meetingID, to: n) } }
+                            ForEach(store.everyone, id: \.self) { n in Button(n) { store.give(item, meetingID: meetingID, to: n) } }
                         }
                         Menu("Whose work is it?") {
                             ForEach(areas) { a in

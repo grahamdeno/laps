@@ -26,7 +26,12 @@ extension MeetingStore {
                 }
             }
             if list != people { changePeople(label, list) }
-            for f in found { if let e = f.email { _ = setAddress(e, for: f.name) } }
+            for f in found {
+                guard let e = f.email else { continue }
+                // Ones the user keeps for them stay; one that's new joins as the main one.
+                let kept = knowHow.contacts.contains { $0.byUser && PersonName.key($0.name) == PersonName.key(f.name) } ? knowHow.addresses(for: f.name) : []
+                if !kept.contains(where: { $0.lowercased() == e.lowercased() }) { setAddresses([e] + kept, for: f.name) }
+            }
         }
         return names
     }
@@ -39,15 +44,35 @@ extension MeetingStore {
         }
     }
 
-    func editPerson(_ e: PersonEntry, name: String, role: String, email: String) {
-        let new = name.trimmingCharacters(in: .whitespacesAndNewlines), address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+    func editPerson(_ e: PersonEntry, name: String, role: String, emails: [String], teams: [String]? = nil) {
+        let new = name.trimmingCharacters(in: .whitespacesAndNewlines), addresses = emails.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !new.isEmpty else { return }
         UndoCenter.shared.together("Changed \(e.name)") {
             if new != e.name { sameName(e.name, new) }
             var list = people
             if let i = list.firstIndex(where: { PersonName.key($0.name) == PersonName.key(new) }) { list[i].role = role } else { list.append(Person(name: new, role: role)) }
             if list != people { changePeople("Changed \(new)", list) }
-            if !address.isEmpty, knowHow.address(for: new) != address { _ = setAddress(address, for: new) }
+            if !addresses.isEmpty, addresses != knowHow.addresses(for: new) { setAddresses(addresses, for: new) }
+            if let teams { setTeams(teams, for: new) }
+        }
+    }
+
+    /// Puts someone in exactly these teams, making any that aren't on the list yet (0.27). One Undo.
+    func setTeams(_ names: [String], for person: String) {
+        let k = PersonName.key(person), want = Set(names.map(Subject.key))
+        let had = Set(knowHow.areas.filter { $0.everyone.contains { PersonName.key($0) == k } }.map(\.id))
+        guard !k.isEmpty, want != had else { return }
+        UndoCenter.shared.together(want.isEmpty ? "\(person) is in no team" : "\(person) is in \(names.joined(separator: ", "))") {
+            for n in names where knowHow.area(named: n) == nil { addArea(n) }
+            for a in knowHow.areas {
+                if want.contains(a.id), !had.contains(a.id) { changeArea(a.id, label: "\(person) is in \(a.name)") { $0.members.append(person) } }
+                if !want.contains(a.id), had.contains(a.id) {
+                    changeArea(a.id, label: "\(person) left \(a.name)") { x in
+                        x.members.removeAll { PersonName.key($0) == k }
+                        if let l = x.lead, PersonName.key(l) == k { x.lead = nil }
+                    }
+                }
+            }
         }
     }
 }
@@ -68,7 +93,7 @@ struct PersonRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let line { Text(line).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-                Text(address).font(Theme.caption).foregroundStyle(entry.emails.count == 1 ? Theme.inkSecondary : Theme.warning)
+                Text(address).font(Theme.caption).foregroundStyle(entry.email != nil ? Theme.inkSecondary : Theme.warning)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -80,46 +105,55 @@ struct PersonRow: View {
         .accessibilityAddTraits(on == true ? .isSelected : [])
     }
 
-    private var line: String? { why ?? (entry.detail.isEmpty ? nil : entry.detail) }
+    private var line: String? { why ?? [entry.detail.isEmpty ? nil : entry.detail, entry.teamWords].compactMap { $0 }.joined(separator: " · ").nonEmpty }
     private var address: String {
         switch entry.emails.count {
         case 0: return "No address yet"
         case 1: return entry.emails[0]
+        case let n where entry.hasMain: return "\(entry.emails[0]) and \(n - 1) more"
         default: return "\(entry.emails.count) addresses. Which one?"
         }
     }
 }
 
-/// Someone's address: picked from the ones on their invites, or typed. It's kept for every meeting after.
+/// Someone's addresses: ticked from the ones on their invites, or typed; three at most, one of them the main one. Kept for every meeting after.
 struct AddressSheet: View {
     let entry: PersonEntry
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
-    @State private var picked = ""
+    @State private var all: [String] = []
+    /// The ones to use, the main one first.
+    @State private var picked: [String] = []
     @State private var typed = ""
     @State private var used: [String: CalendarReminders.Use] = [:]
 
-    private var chosen: String { typed.trimmingCharacters(in: .whitespaces).isEmpty ? picked : typed.trimmingCharacters(in: .whitespaces) }
+    private var extra: String { typed.trimmingCharacters(in: .whitespaces) }
+    private var full: Bool { picked.count >= Contact.most }
+    private var list: [String] { PersonField.isAddress(extra) && !full ? picked + [extra] : picked }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    if !entry.emails.isEmpty {
-                        DeskCard(title: "FROM YOUR INVITES") {
-                            ForEach(entry.emails, id: \.self) { e in
-                                Button { picked = e; typed = "" } label: { choice(e) }.buttonStyle(.plain)
+                    if !all.isEmpty {
+                        DeskCard(title: "ADDRESSES") {
+                            ForEach(all, id: \.self) { e in choice(e) }
+                            Text("Tick up to \(Contact.most). Jonas writes to the main one, and knows them by any of them.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                    }
+                    if !full {
+                        DeskCard(title: all.isEmpty ? "ADDRESS" : "ADD ANOTHER") {
+                            HStack(spacing: 8) {
+                                PersonField("name@work.com", text: $typed).emailContent()
+                                Button("Add") { add() }.buttonStyle(SmallButtonStyle(primary: false)).disabled(!PersonField.isAddress(extra))
                             }
                         }
                     }
-                    DeskCard(title: entry.emails.isEmpty ? "ADDRESS" : "OR ANOTHER") {
-                        PersonField("name@work.com", text: $typed).emailContent()
-                    }
-                    Button(entry.emails.isEmpty ? "Save" : "Use this one") {
-                        if store.setAddress(chosen, for: entry.name) { dismiss() }
+                    Button(list.count > 1 ? "Save \(list.count) addresses" : "Save") {
+                        if store.setAddresses(list, for: entry.name) { dismiss() }
                     }
                     .buttonStyle(PrimaryButtonStyle())
-                    .disabled(!PersonField.isAddress(chosen))
+                    .disabled(list.isEmpty || (!extra.isEmpty && !PersonField.isAddress(extra)))
                     Text("Addresses stay on your own devices. They never go to the AI.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
                 .padding(20).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
@@ -129,30 +163,50 @@ struct AddressSheet: View {
             .inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
             .task {
-                picked = entry.emails.first ?? ""
-                used = await CalendarReminders.use(of: entry.emails)
+                all = store.knowHow.everyAddress(for: entry.name)
+                if all.isEmpty { all = entry.emails }
+                let kept = store.knowHow.contacts.contains { $0.byUser && PersonName.key($0.name) == PersonName.key(entry.name) }
+                picked = kept ? store.knowHow.addresses(for: entry.name) : Array(all.prefix(1))
+                used = await CalendarReminders.use(of: all)
                 // The one on the most invites is the likeliest; the user still says so.
-                if let most = used.max(by: { $0.value.count < $1.value.count })?.key, let e = entry.emails.first(where: { $0.lowercased() == most }) { picked = e }
+                if !kept, picked == Array(all.prefix(1)), let most = used.max(by: { $0.value.count < $1.value.count })?.key, let e = all.first(where: { $0.lowercased() == most }) { picked = [e] }
             }
         }
     }
 
+    private func add() {
+        guard PersonField.isAddress(extra), !full else { return }
+        let e = extra
+        if let had = all.first(where: { $0.lowercased() == e.lowercased() }) { if !picked.contains(had) { picked.append(had) } } else { all.append(e); picked.append(e) }
+        typed = ""
+    }
+
     private func choice(_ e: String) -> some View {
-        let on = typed.trimmingCharacters(in: .whitespaces).isEmpty && picked == e
+        let on = picked.contains(e), main = picked.first == e
         return HStack(spacing: 10) {
-            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(Theme.iconLarge).foregroundStyle(on ? Theme.accentText : Theme.inkSecondary)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(e).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                if let u = used[e.lowercased()] {
-                    let day = u.last.formatted(.dateTime.month(.abbreviated).day())
-                    Text(u.count == 1 ? "On 1 invite, \(day)" : "On \(u.count) invites, last \(day)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            Button { if on { picked.removeAll { $0 == e } } else if !full { picked.append(e) } } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: on ? "checkmark.square.fill" : "square").font(Theme.iconLarge).foregroundStyle(on ? Theme.accentText : full ? Theme.inkFaint : Theme.inkSecondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(e).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                        if let u = used[e.lowercased()] {
+                            let day = u.last.formatted(.dateTime.month(.abbreviated).day())
+                            Text(u.count == 1 ? "On 1 invite, \(day)" : "On \(u.count) invites, last \(day)").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(minHeight: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(!on && full)
+            .accessibilityAddTraits(on ? .isSelected : [])
+            if on, picked.count > 1 {
+                if main { Text("Main").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) } else {
+                    Button("Make main") { picked.removeAll { $0 == e }; picked.insert(e, at: 0) }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        .accessibilityLabel("Make \(e) the main one")
                 }
             }
-            Spacer(minLength: 0)
         }
-        .frame(minHeight: 48).contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -296,7 +350,7 @@ struct PeopleView: View {
                 ForEach(checks.prefix(3)) { c in NameCheckRow(check: c, settledRaw: $settledRaw).glassCard() }
                 if !fix.isEmpty {
                     Text("NEED AN ADDRESS, \(fix.count)").sectionLabel().padding(.top, 6)
-                    rows(fix) { addressing = $0 }
+                    rows(fix) { if $0.emails.isEmpty { editing = $0 } else { addressing = $0 } }   // the whole person, unless it's only which address
                 }
                 Text(find.isEmpty ? "EVERYONE" : "FOUND, \(everyone.count)").sectionLabel().padding(.top, 6)
                 if everyone.isEmpty { Text(find.isEmpty ? "Nobody yet." : "Nobody by that name.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
@@ -338,18 +392,24 @@ struct PersonEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var role = ""
-    @State private var email = ""
+    @State private var emails: [String] = [""]
+    @State private var teams: [String] = []
 
     var body: some View {
-        let address = email.trimmingCharacters(in: .whitespaces)
+        let fine = emails.map { $0.trimmingCharacters(in: .whitespaces) }.allSatisfy { $0.isEmpty || PersonField.isAddress($0) }
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     DeskCard {
                         PersonField("Name", text: $name).nameContent()
-                        PersonField("Role or team", text: $role)
-                        PersonField("name@work.com", text: $email).emailContent()
+                        PersonField("Role", text: $role)
+                        ForEach(emails.indices, id: \.self) { i in PersonField(i == 0 ? "name@work.com" : "Another address", text: $emails[i]).emailContent() }
+                        if emails.count < Contact.most, !(emails.last ?? "").isEmpty {
+                            Button { emails.append("") } label: { Label("Add another address", systemImage: "plus") }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        }
+                        if emails.count > 1 { Text("The first is the main one: Jonas writes to it.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                     }
+                    DeskCard { TeamPicks(teams: $teams) }
                     if name.trimmingCharacters(in: .whitespaces) != entry.name {
                         Text("Their new name goes on every action, team and risk that has the old one.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
@@ -366,11 +426,107 @@ struct PersonEditSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), email: email); dismiss() }
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !(address.isEmpty || PersonField.isAddress(address)))
+                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), emails: emails, teams: teams); dismiss() }
+                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !fine)
                 }
             }
-            .onAppear { name = entry.name; role = entry.detail; email = entry.email ?? "" }
+            .onAppear { name = entry.name; role = entry.detail; teams = entry.teams ?? store.peopleBook().person(entry.name)?.teams ?? []; emails = entry.email == nil ? [""] : Array(entry.emails.prefix(Contact.most)) }
         }
     }
+}
+
+// MARK: Teams (0.27)
+
+extension PersonEntry {
+    /// "Operations", or "No team".
+    var teamWords: String? { teams.map { $0.isEmpty ? "No team" : $0.joined(separator: ", ") } }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+/// Which teams someone is in: tick them, or make a new one.
+struct TeamPicks: View {
+    @Binding var teams: [String]
+    @EnvironmentObject private var store: MeetingStore
+    @State private var naming = false
+    @State private var typed = ""
+
+    var body: some View {
+        let known = store.knowHow.areas.map(\.name)
+        HStack {
+            Text(teams.count > 1 ? "Teams" : "Team").font(Theme.callout).foregroundStyle(Theme.ink)
+            Spacer(minLength: 12)
+            Menu {
+                ForEach(known + teams.filter { store.knowHow.area(named: $0) == nil }, id: \.self) { t in
+                    Toggle(t, isOn: Binding(get: { has(t) }, set: { on in
+                        if on { if !has(t) { teams.append(t) } } else { teams.removeAll { Subject.key($0) == Subject.key(t) } }
+                    }))
+                }
+                Divider()
+                Button { typed = ""; naming = true } label: { Label("New team\u{2026}", systemImage: "plus") }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(teams.isEmpty ? "No team" : teams.joined(separator: ", ")).multilineTextAlignment(.trailing)
+                    Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true)
+                }
+                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+            }
+            .accessibilityLabel("Team: \(teams.isEmpty ? "none" : teams.joined(separator: ", "))")
+        }
+        .alert("New team", isPresented: $naming) {
+            TextField("Name", text: $typed)
+            Button("Add") {
+                let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty, !has(t) { teams.append(store.knowHow.area(named: t)?.name ?? t) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func has(_ t: String) -> Bool { teams.contains { Subject.key($0) == Subject.key(t) } }
+}
+
+/// Everyone in Settings, People, to tick for a team. Find by name, role or address.
+struct PeopleChecklist: View {
+    @Binding var chosen: [String]
+    @EnvironmentObject private var store: MeetingStore
+    @State private var find = ""
+
+    var body: some View {
+        let book = store.peopleBook()
+        let q = find.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let found = Set(book.list(find).map(\.id))
+        let names = store.everyone.filter { q.isEmpty || found.contains(PersonName.key($0)) || $0.lowercased().contains(q) }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                PersonField("Find by name, role or address", text: $find).padding(.bottom, 10)
+                if names.isEmpty { Text("Nobody by that name.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                ForEach(names, id: \.self) { n in
+                    let on = has(n), about = [book.person(n)?.detail, book.person(n)?.teamWords].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                    Button { if on { chosen.removeAll { PersonName.key($0) == PersonName.key(n) } } else { chosen.append(n) } } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(Theme.iconLarge).foregroundStyle(on ? Theme.accentText : Theme.inkSecondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(n).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                                if !about.isEmpty { Text(about).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 52).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    Rectangle().fill(Theme.hairline).frame(height: 0.5)
+                }
+            }
+            .padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .screenBackground()
+        .navigationTitle(chosen.count == 1 ? "1 person" : "\(chosen.count) people")
+        .inlineTitle()
+    }
+
+    private func has(_ n: String) -> Bool { chosen.contains { PersonName.key($0) == PersonName.key(n) } }
 }

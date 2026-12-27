@@ -76,7 +76,7 @@ struct MorningPage: View {
                 DisclosureGroup("Read it instead", isExpanded: $reading) {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(player.cues.enumerated()), id: \.offset) { _, c in
-                            Text(c.line.text).font(Theme.callout).foregroundStyle(c.line.second ? Theme.accentText : Theme.ink).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            ReadingText(c.line.text, color: c.line.second ? Theme.accentText : Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(.top, 8)

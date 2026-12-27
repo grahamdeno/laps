@@ -245,6 +245,7 @@ struct RiskCard: View {
     let s: ProjectStatus
     var showProject = false
     let said: () -> Void
+    @Environment(\.askSelected) private var askSelected
     @EnvironmentObject private var store: MeetingStore
     @State private var notRisk = false
 
@@ -274,13 +275,13 @@ struct RiskCard: View {
                 Menu("Owner") {
                     let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
                     ForEach(ask) { p in
-                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.editRisk(it.id, in: s.name, label: "Owner: \(p.name)") { $0.roamOwner = p.name } }
+                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.setRiskOwner(it.id, p.name, in: s.name) }
                     }
                     if !ask.isEmpty { Divider() }
-                    ForEach(store.people.map(\.name), id: \.self) { n in
-                        Button(n) { store.editRisk(it.id, in: s.name, label: "Owner: \(n)") { $0.roamOwner = n } }
+                    ForEach(store.everyone, id: \.self) { n in
+                        Button(n) { store.setRiskOwner(it.id, n, in: s.name) }
                     }
-                    if it.roamOwner != nil { Button("No owner") { store.editRisk(it.id, in: s.name, label: "No owner") { $0.roamOwner = nil } } }
+                    if it.roamOwner != nil { Button("No owner") { store.setRiskOwner(it.id, nil, in: s.name) } }
                 }
                 Menu("Likelihood") {
                     ForEach([(3, "Likely"), (2, "Possible"), (1, "Unlikely")], id: \.0) { v in
@@ -293,6 +294,7 @@ struct RiskCard: View {
                     }
                 }
                 Button("Open: change, hand over, what was said", action: said)
+                if let askSelected { Button("Ask about this") { askSelected("The risk: \(it.text)") } }
                 if store.isOn(.riskcheck) { Button("Not a risk\u{2026}") { notRisk = true } }
                 MergeRiskMenu(item: it, project: s.name)
                 MoveRiskMenu(ids: [it.id], project: s.name)
@@ -422,7 +424,7 @@ struct HeardContextSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     let now = store.project(named: project)?.items.first { $0.id == item.id }
                     Text("\(item.kind.single) · \(project)".uppercased()).sectionLabel()
-                    Text((now ?? item).text).font(Theme.title()).foregroundStyle(Theme.ink)
+                    ReadingText((now ?? item).text, .title)
                     if let now {
                         Button { typed = now.text; wording = true } label: { Label("Change the wording", systemImage: "pencil") }
                             .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
@@ -438,7 +440,7 @@ struct HeardContextSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(l.at.formatted(date: .omitted, time: .shortened) + (l.speakers.isEmpty ? "" : " · " + l.speakers.joined(separator: ", ")))
                                         .font(Theme.caption.weight(.bold)).foregroundStyle(Theme.inkSecondary)
-                                    Text(l.text).font(Theme.body).foregroundStyle(l.isHeard ? Theme.ink : Theme.inkSecondary)
+                                    ReadingText(l.text, .body, color: l.isHeard ? Theme.ink : Theme.inkSecondary)
                                 }
                                 .padding(l.isHeard ? 12 : 0)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -546,7 +548,7 @@ struct RiskEditor: View {
 
     private static func word(_ w: [String], _ v: Int?) -> String { v.flatMap { w.indices.contains($0) ? w[$0] : nil } ?? w[0] }
 
-    private func owner(_ n: String?) { store.editRisk(it.id, in: project, label: n.map { "\($0) has it" } ?? "Nobody has it") { $0.roamOwner = n } }
+    private func owner(_ n: String?) { store.setRiskOwner(it.id, n, in: project) }
 
     private func row(_ label: String, _ value: String, warn: Bool = false, @ViewBuilder _ items: () -> some View) -> some View {
         HStack {

@@ -36,6 +36,16 @@ extension MeetingStore {
         }
     }
 
+    /// Naming someone means the risk is owned (0.27): one nobody had sorted yet moves to Owned. Taking the name off leaves a mitigated or accepted one where it is.
+    func setRiskOwner(_ id: UUID, _ owner: String?, in project: String) {
+        editRisk(id, in: project, label: owner.map { "\($0) has it" } ?? "Nobody has it") { r in
+            r.roamOwner = owner
+            let now = RiskBoard.Column(stored: r.roam)
+            if owner != nil, now == .notRoamed { r.roam = RiskBoard.Column.owned.stored }
+            if owner == nil, now == .owned { r.roam = RiskBoard.Column.notRoamed.stored }
+        }
+    }
+
     func moveRisk(_ id: UUID, to column: RiskBoard.Column, in project: String) {
         editRisk(id, in: project, label: "Moved to \(column.words)") { it in
             if column == .resolved { it.closed = true }
@@ -57,6 +67,49 @@ extension MeetingStore {
     func jiraItems(forPage name: String) -> [JiraItem] {
         guard let p = jiraProject(forPage: name) else { return [] }
         return jira.items.filter { $0.project == p }
+    }
+
+    // MARK: Milestones by hand (0.26)
+
+    func finishMilestone(_ id: UUID, _ done: Bool, in project: String) {
+        guard let it = self.project(named: project)?.items.first(where: { $0.id == id }) else { return }
+        editProject(project, label: "\(ProjectLine.title(it.text)): \(done ? "done" : "not done")") { $0 = MilestoneEdit.finish(id, done, in: $0) }
+        if done { used(Feature.roadmap.rawValue) }
+        Platform.announce(done ? "Marked done" : "Marked not done")
+    }
+
+    func setMilestoneDate(_ id: UUID, _ date: Date?, in project: String) {
+        editProject(project, label: date.map { "Moved to \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "No date") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            let new = MilestoneEdit.dated(p.items[i].text, date)
+            guard new != p.items[i].text else { return }
+            p.items[i].previousText = p.items[i].text
+            p.items[i].text = new
+            p.items[i].confirmed = true
+            // The user's date, not Jira's.
+            p.items[i].reportUses = "meeting"
+            p.items[i].updatedAt = Date()
+            p.proposals.removeAll { $0.itemID == id }
+        }
+        used(Feature.roadmap.rawValue)
+    }
+
+    func setMilestoneOwner(_ id: UUID, _ owner: String?, in project: String) {
+        editProject(project, label: owner.map { "\($0) has it" } ?? "Nobody has it") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            p.items[i].roamOwner = owner
+            p.items[i].roamSuggested = false
+            p.items[i].updatedAt = Date()
+        }
+    }
+
+    func dropMilestone(_ id: UUID, in project: String) {
+        editProject(project, label: "Taken off the plan") { $0 = MilestoneEdit.drop(id, from: $0) }
+    }
+
+    func addMilestone(_ text: String, date: Date?, owner: String?, in project: String) {
+        editProject(project, label: "Added a milestone") { $0 = MilestoneEdit.add(text, date: date, owner: owner, to: $0) }
+        used(Feature.roadmap.rawValue)
     }
 
     /// The user sets the status; it stays until they change it or say yes to the AI's suggestion.
@@ -130,10 +183,12 @@ extension MeetingStore {
         }
     }
 
-    /// Everyone the user listed, by name: people and whoever is in a functional area.
+    /// The one list of people (0.27): the same names as Settings, People, and the user. Every place that picks someone reads it.
     var everyone: [String] {
-        var out: [String] = []
-        for n in people.map(\.name) + knowHow.areas.flatMap(\.everyone) where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
+        var out = peopleBook().list().map(\.name)
+        let me = AppSettings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mine = MeetingFocus.matchPerson(me, people: people)?.name ?? me
+        if !mine.isEmpty, !out.contains(where: { PersonName.key($0) == PersonName.key(mine) }) { out.append(mine) }
         return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
