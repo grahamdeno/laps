@@ -113,9 +113,9 @@ extension BriefPrompt {
         if !notRisk.isEmpty {
             current += "The reader said these aren't risks; never add them as risks again: " + notRisk.suffix(25).map(\.text).joined(separator: "; ") + "\n"
         }
-        let dropped = project.movedAway.filter { $0.became == MilestoneEdit.dropped }
-        if !dropped.isEmpty {
-            current += "The reader took these milestones off the plan; never add them again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
+        let offPlan = project.movedAway.filter { $0.became == MilestoneEdit.dropped }
+        if !offPlan.isEmpty {
+            current += "The reader took these milestones off the plan; never add them again: " + offPlan.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }
         let done = MilestoneEdit.doneLately(project)
         if !done.isEmpty { current += "Milestones already done; never add them again: " + done.joined(separator: "; ") + "\n" }
