@@ -1,0 +1,20 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | More for ORION | 44x44 at 0.96 0.16
+button | Check 3 changes, From your meetings. One tap confirms them together. | 902x63 at 0.61 0.24
+button | Change | 68x44 at 0.57 0.34
+field | The cutover slipped a week after the copy test failed. CAB approval for the new date is th | 391x41 at 0.41 0.40
+button | Give it to someone | 131x44 at 0.68 0.40
+button | All risks | 46x16 at 0.57 0.50
+button | Give it to Owen | 111x44 at 0.67 0.52
+button | Someone else | 105x44 at 0.77 0.52
+button | One DBA for cutover week, Ravi S. has it | 418x44 at 0.42 0.56
+button | Security. Owen Clark. 1 open action | 172x44 at 0.32 0.76
+button | Database. Ravi S.. Next: Database cutover, Jan 9 | 172x44 at 0.32 0.85
+button | Not in a team yet. You; Ravi S.. Next: Sprint 14 demo, Jan 6 | 172x44 at 0.32 0.95
+button | Database cutover. Database. Due Jan 9 | 126x54 at 0.47 0.85
+button | Sprint 14 demo. Not in a team yet. Due Jan 6 | 126x54 at 0.47 0.95
+button | Ask | 99x52 at 0.95 0.93
