@@ -12,7 +12,7 @@ final class DriveTests: XCTestCase {
         start("home", "light")
         answer(0, "ready")
         var n = 1
-        let end = Date().addingTimeInterval(110 * 60)
+        let end = Date().addingTimeInterval(150 * 60)
         while Date() < end {
             let f = box.appendingPathComponent("in/\(n).txt")
             guard let line = try? String(contentsOf: f, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !line.isEmpty else { usleep(300_000); continue }
@@ -53,32 +53,54 @@ final class DriveTests: XCTestCase {
         case "look": break
         default: return "UNKNOWN: \(what)"
         }
-        usleep(1_200_000)
+        usleep(900_000)
         return "ok"
     }
 
-    /// The whole label first, then part of it.
-    private func find(_ text: String) -> XCUIElement? {
-        for p in [NSPredicate(format: "label ==[c] %@", text), NSPredicate(format: "label CONTAINS[c] %@", text)] {
-            for q in [app.buttons, app.menuItems, app.cells, app.switches, app.textFields, app.textViews, app.staticTexts, app.otherElements] {
-                let m = q.matching(p)
-                guard m.firstMatch.exists else { continue }
-                for i in 0..<min(m.count, 6) where m.element(boundBy: i).isHittable { return m.element(boundBy: i) }
+    /// Everything on screen, read once: asking for each element one by one takes over a minute.
+    private func all() -> [(kind: String, label: String, frame: CGRect)] {
+        guard let root = try? app.snapshot() else { return [] }
+        let screen = root.frame
+        var out: [(String, String, CGRect)] = []
+        func walk(_ e: XCUIElementSnapshot) {
+            let kind: String? = { switch e.elementType {
+                case .button: return "button"
+                case .switch, .toggle: return "switch"
+                case .textField, .textView, .searchField, .secureTextField: return "field"
+                case .menuItem: return "menu item"
+                case .cell: return "row"
+                case .staticText: return "text"
+                case .tab: return "tab"
+                default: return nil } }()
+            let label = e.label.isEmpty ? (e.placeholderValue ?? "") : e.label
+            if let kind, !label.isEmpty, screen.contains(CGPoint(x: e.frame.midX, y: e.frame.midY)), e.frame.width > 1 { out.append((kind, label, e.frame)) }
+            for c in e.children { walk(c) }
+        }
+        walk(root)
+        return out
+    }
+
+    /// The whole label first, then part of it; buttons before words. The last drawn is the one on top.
+    private func find(_ text: String) -> XCUICoordinate? {
+        let list = all(), t = text.lowercased()
+        let kinds = [["button", "menu item", "switch", "tab"], ["field", "row"], ["text"]]
+        for same in [true, false] {
+            for k in kinds {
+                if let e = list.last(where: { k.contains($0.kind) && (same ? $0.label.lowercased() == t : $0.label.lowercased().contains(t)) }) { return at(e.frame.midX, e.frame.midY) }
             }
         }
         return nil
     }
 
+    private func at(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+
     private func answer(_ n: Int, _ said: String) {
         let out = box.appendingPathComponent("out")
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: out.appendingPathComponent("\(n).png"))
-        let frame = app.windows.firstMatch.frame
-        var seen: [String] = []
-        for (kind, q) in [("button", app.buttons), ("switch", app.switches), ("field", app.textFields), ("menu item", app.menuItems)] {
-            for e in q.allElementsBoundByIndex.prefix(70) where e.exists && frame.intersects(e.frame) && !e.label.isEmpty {
-                seen.append("\(kind) | \(e.label.prefix(90).replacingOccurrences(of: "\n", with: " ")) | \(Int(e.frame.width))x\(Int(e.frame.height)) at \(String(format: "%.2f %.2f", e.frame.midX / frame.width, e.frame.midY / frame.height))")
-            }
+        let size = app.frame.size
+        let seen = all().filter { $0.kind != "text" }.prefix(90).map { e in
+            "\(e.kind) | \(e.label.prefix(90).replacingOccurrences(of: "\n", with: " ")) | \(Int(e.frame.width))x\(Int(e.frame.height)) at \(String(format: "%.2f %.2f", e.frame.midX / size.width, e.frame.midY / size.height))"
         }
-        try? (said + "\n" + seen.joined(separator: "\n")).write(to: out.appendingPathComponent("\(n).txt"), atomically: true, encoding: .utf8)
+        try? (said + "\n" + seen.joined(separator: "\n") + "\n").write(to: out.appendingPathComponent("\(n).txt"), atomically: true, encoding: .utf8)
     }
 }

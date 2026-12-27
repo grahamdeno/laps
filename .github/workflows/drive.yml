@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix: { seat: "${{ fromJson(needs.plan.outputs.seats) }}" }
-    runs-on: macos-15-intel
-    timeout-minutes: 170
+    runs-on: macos-15
+    timeout-minutes: 200
     env: { SEAT: "${{ matrix.seat }}" }
     steps:
       - uses: actions/checkout@v4
@@ -29,6 +29,8 @@ jobs:
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           brew install xcodegen
           xcodegen generate
+      - name: Build
+        run: xcodebuild build-for-testing -project RecapLaps.xcodeproj -scheme RecapLapsScreens -destination "generic/platform=iOS Simulator" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || (grep "error:" build.log | head -20; exit 1)
       - name: Simulator
         run: |
           xcrun simctl list devices available -j > devices.json
@@ -45,7 +47,7 @@ jobs:
           git clone -q --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" -b "drive-$SEAT" /tmp/io
           cd /tmp/io && git config user.name drive && git config user.email drive@users.noreply.github.com && cd - >/dev/null
           (xcrun simctl boot "$SIM" || true); xcrun simctl bootstatus "$SIM" -b || true
-          xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLapsScreens -destination "platform=iOS Simulator,name=$SIM" \
+          xcodebuild test-without-building -project RecapLaps.xcodeproj -scheme RecapLapsScreens -derivedDataPath dd -destination "platform=iOS Simulator,name=$SIM" \
             -only-testing:RecapLapsUITests/DriveTests CODE_SIGNING_ALLOWED=NO > drive.log 2>&1 &
           T=$!; N=0; cd /tmp/io
           while kill -0 $T 2>/dev/null; do
