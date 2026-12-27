@@ -1254,6 +1254,7 @@ final class MeetingStore: ObservableObject {
             case "Assignee": from = item.assignee ?? ""
             case "Status": from = item.status
             case "PI": from = item.pi ?? ""
+            case JiraBook.targetEnd: from = JiraBook.dayText(item.targetEnd)
             default: continue
             }
             guard from != value else { continue }
@@ -1338,6 +1339,14 @@ final class MeetingStore: ObservableObject {
                    let j = b.items[i].links.lastIndex(of: link) { b.items[i].links.remove(at: j) }
             }
         }
+    }
+
+    /// Marks the list as emailed (0.30): not a change anyone would undo.
+    func markJiraSent(_ now: Date) {
+        guard jiraChangeable else { return }
+        for i in jira.changes.indices where jira.changes[i].sentAt == nil { jira.changes[i].sentAt = now }
+        jira.updatedAt = now
+        writeJira()
     }
 
     func jiraSnooze(_ id: String) { changeJira("Not now") { if !$0.snoozed.contains(id) { $0.snoozed.append(id) } } }

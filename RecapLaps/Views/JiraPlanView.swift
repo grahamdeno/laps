@@ -29,6 +29,8 @@ struct JiraPlanView: View {
                 if let note { Text(note).font(Theme.callout).foregroundStyle(Theme.ink).glassCard() }
                 if store.isOn(.piplan), b.isEmpty { Button { push(.piPlan) } label: { PlaceRow(title: "Your PI plan", detail: "What the teams committed to, from a picture or words", symbol: "flag.checkered") }.buttonStyle(.plain) }
                 if b.isEmpty { empty } else {
+                    JiraProofCard(push: push)
+                    JiraReviewRow(push: push)
                     if store.isOn(.triage) { Button { push(.triage) } label: { PlaceRow(title: "Triage", detail: "New and older items, each with a suggested priority", symbol: "arrow.up.arrow.down") }.buttonStyle(.plain) }
                     if store.isOn(.piplan) { Button { push(.piPlan) } label: { PlaceRow(title: "Your PI plan", detail: store.triage.plan().map(\.words) ?? "What the teams committed to, from a picture or words", symbol: "flag.checkered") }.buttonStyle(.plain) }
                     Text(JiraPlan.words(fixes, dated: JiraMilestones.dated(b.items, project: project).filter { !$0.isDone }.count, project: project))

@@ -76,7 +76,7 @@ enum Demo {
         if screen.hasPrefix("asking") { seedAsking(store) }
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
-        if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
+        if ["across", "maps", "orgmap", "processmap", "jiraplan", "jirareview", "jirasend"].contains(screen) { seedNewPages(store) }
         if screen == "projects" || screen == "who" {
             var n = Meeting.new(startedAt: Date().addingTimeInterval(-3 * 86_400))
             n.title = "Reporting catch-up"

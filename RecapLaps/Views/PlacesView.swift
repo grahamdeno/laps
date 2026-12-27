@@ -368,6 +368,8 @@ struct PlacesView: View {
         case "orgmap": open(.map(Demo.orgMapID))
         case "processmap": open(.map(Demo.processMapID))
         case "jiraplan": open(.jira, in: .projects)
+        case "jirareview": open(.jiraReview, in: .projects)
+        case "jirasend": open(.jiraSend, in: .projects)
         case "team": if phone { open(.project("OPS TEAM"), in: .projects) } else { selection = Self.projectPrefix + "OPS TEAM" }
         case "find": if phone { open(.find) } else { selection = Self.find }
         case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); selection = "work"
@@ -464,6 +466,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jiraItem(let key): JiraItemView(key: key, push: push)
         case .jiraProject(let p): JiraPlanView(wide: !phone, push: push, initialProject: p)
         case .jiraSend: JiraSendView(push: push)
+        case .jiraReview: JiraReviewView(wide: !phone, push: push)
         }
     }
 }
