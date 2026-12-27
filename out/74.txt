@@ -1,0 +1,5 @@
+ok
+button | Done | 65x36 at 0.87 0.13
+field | Database cutover Jan 9 | 301x33 at 0.42 0.23
+button | Change the wording | 177x21 at 0.26 0.29
+button | Open the meeting | 126x44 at 0.20 0.47
