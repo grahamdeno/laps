@@ -13,6 +13,7 @@ struct OldMeetingsView: View {
     @State private var reading = false
     @State private var checking: String?
     @State private var added: Int?
+    @State private var allLong = false
 
     var body: some View {
         ScrollView {
@@ -58,12 +59,12 @@ struct OldMeetingsView: View {
         deskTitle("\(plans.count) old meetings", span)
         if !check.isEmpty, added == nil {
             DeskCard(title: "LONG ONES TO CHECK · \(check.filter { !$0.checked }.count)") {
-                ForEach(check) { p in
+                ForEach(allLong ? check : Array(check.prefix(6))) { p in
                     Divider().overlay(Theme.hairline)
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(p.recording.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
-                            Text("\(ShelfView.day(p.recording.start)), \(Self.length(p.recording.seconds)). " + (p.checked ? (p.parts.count == 1 ? "One meeting" : "\(p.parts.count) meetings") : p.parts.count == 1 ? "Looks like one" : "Looks like \(p.parts.count) meetings"))
+                            Text("\(ShelfView.day(p.recording.start)), \(Self.length(p.recording.seconds)). " + Self.guess(p))
                                 .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         Spacer(minLength: 8)
@@ -71,6 +72,7 @@ struct OldMeetingsView: View {
                             .accessibilityLabel("Check \(p.recording.title)")
                     }
                 }
+                if check.count > 6, !allLong { Button("Show \(check.count - 6) more") { withAnimation { allLong = true } }.buttonStyle(SmallButtonStyle(primary: false)) }
                 Text("Any you don't check go in as suggested.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
         }
@@ -105,6 +107,13 @@ struct OldMeetingsView: View {
         guard let a = d.min(), let b = d.max() else { return "" }
         let f = Date.FormatStyle.dateTime.month(.abbreviated).day()
         return "From \(source), \(a.formatted(f)) to \(b.formatted(f))"
+    }
+
+    static func guess(_ p: OldPlan) -> String {
+        let n = p.meetingCount
+        if !p.on || n == 0 { return "Left out" }
+        if p.checked { return n == 1 ? "One meeting" : "\(n) meetings" }
+        return (n == 1 ? "Looks like one" : "Looks like \(n) meetings") + (p.parts.contains { !$0.on } ? ", then the recorder was left on" : "")
     }
 
     static func length(_ s: Double) -> String {
@@ -171,13 +180,13 @@ struct OldSplitView: View {
     @State private var typed = ""
 
     var body: some View {
-        let n = plan.parts.count
+        let n = plan.parts.filter(\.on).count
         deskTitle(n == 1 ? "One meeting" : "One recording, \(n) meetings?", when(0, plan.recording.seconds, day: true))
         GeometryReader { g in
             let all = max(plan.parts.last?.to ?? 1, 1)
             ZStack(alignment: .leading) {
                 ForEach(Array(plan.parts.enumerated()), id: \.element.id) { i, p in
-                    RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.accentText.opacity(i % 2 == 0 ? 0.3 : 0.48))
+                    RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.accentText.opacity(!p.on ? 0.08 : i % 2 == 0 ? 0.3 : 0.48))
                         .frame(width: max(6, g.size.width * (p.to - p.from) / all - 6), height: 44).offset(x: g.size.width * p.from / all + 3)
                     if i > 0 { Capsule().fill(Theme.accentText).frame(width: 3, height: 62).offset(x: g.size.width * (plan.parts[i - 1].to + p.from) / 2 / all) }
                 }
@@ -197,17 +206,21 @@ struct OldSplitView: View {
             DeskCard {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.title).font(Theme.heading()).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        Text(when(p.from, p.to)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        Text(p.on ? p.title : "The recorder was left on").font(Theme.heading()).foregroundStyle(p.on ? Theme.ink : Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                        Text(when(p.from, p.to) + (p.on ? "" : ". Stays out")).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
                     Spacer(minLength: 8)
-                    Button("Rename") { typed = p.title; renaming = p.id }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44)
+                    if plan.parts.count > 1 {
+                        Button(p.on ? "Leave out" : "Keep it") { withAnimation { plan.parts[i].on.toggle() } }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44)
+                            .accessibilityLabel("\(p.on ? "Leave out" : "Keep") \(when(p.from, p.to))")
+                    }
+                    if p.on { Button("Rename") { typed = p.title; renaming = p.id }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44) }
                 }
                 Text(opening(p)).font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(2)
             }
         }
-        Button { plan.checked = true; done() } label: { Text(n == 1 ? "Yes, one meeting" : "Yes, \(n) meetings").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
-        if n > 1 { Button { plan.keepWhole(); plan.checked = true; done() } label: { Text("Keep it as one").frame(maxWidth: .infinity) }.buttonStyle(SecondaryButtonStyle()) }
+        Button { plan.checked = true; done() } label: { Text(n == 1 ? "Yes, one meeting" : "Yes, \(n) meetings").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(n == 0)
+        if plan.parts.count > 1 { Button { plan.keepWhole(); plan.checked = true; done() } label: { Text("Keep it as one").frame(maxWidth: .infinity) }.buttonStyle(SecondaryButtonStyle()) }
         Button(plan.on ? "Leave this one out" : "Bring this one in") { plan.on.toggle(); plan.checked = true; done() }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
             .alert("Name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $typed)

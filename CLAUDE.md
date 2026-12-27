@@ -526,8 +526,8 @@ Merging anything else to `main` uploads and deploys nothing.
   reset columns it isn't given. What the import can't do (assignee, status, links) is listed as by hand. The next export shows what went in (`JiraDiff.proof`). Optional `JiraChange.sentAt`,
   `JiraDiff.proof` in jira.json (older files load). The app still never reaches Jira.
 - **Bring in old meetings (0.30, approved 2026-12-27):** Find or ask, Bring in old meetings: one file (`OldMeetingsFile`, JSON, kind `jonas-old-meetings`) from another recorder, with words, voices and
-  summaries. A long recording is split where it went quiet (5 minutes; 90 seconds after a goodbye; 30 seconds where the calendar has a new meeting), on the device; Join, Rename and Keep it as one are the
-  user's. Meetings keep their dates and the other recorder's summary (`Meeting.cameFrom`, optional; older files load); the same recording always gets the same id, so a file opened twice adds nothing; one Undo
+  summaries. A long recording is split where it went quiet (5 minutes; 90 seconds after a goodbye; 30 seconds where the calendar has a new meeting), on the device; A stretch with
+  hardly any words beside a real meeting is the recorder left on: it stays out unless the user keeps it. Join, Rename, Leave out and Keep it as one are the user's. Meetings keep their dates and the other recorder's summary (`Meeting.cameFrom`, optional; older files load); the same recording always gets the same id, so a file opened twice adds nothing; one Undo
   takes them all out. They're read into project pages only for the projects the user picks (`OldMeetingReader`: a new summary and one status call each, oldest first). Old actions are marked `past`, off
   every list, and old changes don't wait to be confirmed. **Never put a real file of meetings in this repo.**
 - **Up to three addresses for a person (0.27, asked for 2026-12-26):** `KnowHow.setAddresses`, the main one first; Jonas writes to the main one and recognizes someone by any of them. Data: optional `Contact.main` in knowhow.json (older files load; an older version that saves it asks which one again). Addresses still never go to the AI or Drive.

@@ -58,6 +58,8 @@ struct OldPlan: Identifiable, Equatable {
         var to: Double
         /// Why it begins here. Empty for the first.
         var why = ""
+        /// Left out when it's no meeting: the recorder was still on afterwards, or before anyone came.
+        var on = true
     }
     var recording: OldRecording
     var parts: [Part]
@@ -67,6 +69,9 @@ struct OldPlan: Identifiable, Equatable {
     static let long = 2.0 * 3600
     /// Worth a look before it goes in.
     var toCheck: Bool { parts.count > 1 || recording.seconds > Self.long }
+    var meetingCount: Int { on ? parts.filter(\.on).count : 0 }
+    /// Fewer words a minute than this, beside a part where people talked, is a room and not a meeting.
+    static let hushed = 25.0
 
     // MARK: Splitting
 
@@ -93,6 +98,12 @@ struct OldPlan: Identifiable, Equatable {
             parts[parts.count - 1].to = s[i - 1].e
             parts.append(Part(title: next?.title ?? "\(own), part \(parts.count + 1)", from: at, to: end, why: why))
         }
+        if parts.count > 1 {
+            let pace = parts.map { p in
+                Double(s.filter { $0.s >= p.from - 0.5 && $0.s < p.to + 0.5 }.reduce(0) { $0 + $1.t.split(separator: " ").count }) / max((p.to - p.from) / 60, 1)
+            }
+            if pace.contains(where: { $0 >= hushed * 1.6 }) { for i in parts.indices where pace[i] < hushed { parts[i].on = false } }
+        }
         return OldPlan(recording: r, parts: parts)
     }
 
@@ -103,6 +114,7 @@ struct OldPlan: Identifiable, Equatable {
     mutating func join(_ id: UUID) {
         guard let i = parts.firstIndex(where: { $0.id == id }), i > 0 else { return }
         parts[i - 1].to = parts[i].to
+        parts[i - 1].on = parts[i - 1].on || parts[i].on
         parts.remove(at: i)
     }
     mutating func keepWhole() {
@@ -125,7 +137,8 @@ struct OldPlan: Identifiable, Equatable {
     }
 
     func meetings(from source: String, me: String) -> [Meeting] {
-        parts.map { p in
+        let kept = parts.filter(\.on)
+        return kept.map { p in
             let lines = recording.speech.filter { $0.s >= p.from - 0.5 && $0.s < p.to + 0.5 }
                 .map { TranscriptFile.Line(start: $0.s - p.from, end: max($0.e, $0.s) - p.from, who: Self.voice($0.w), text: $0.t) }
             let start = recording.start.addingTimeInterval(p.from)
@@ -133,7 +146,7 @@ struct OldPlan: Identifiable, Equatable {
             m.id = Self.meetingID(recording.id, p.from)
             m.endedAt = recording.start.addingTimeInterval(max(p.to, p.from + 60))
             let said = (recording.summary ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if !said.isEmpty { m.summary = (parts.count > 1 ? "From \(source), about the whole recording:\n\n" : "") + said }
+            if !said.isEmpty { m.summary = (kept.count > 1 ? "From \(source), about the whole recording:\n\n" : "") + said }
             m.cameFrom = source
             return m
         }

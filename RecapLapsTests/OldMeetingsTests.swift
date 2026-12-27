@@ -47,6 +47,17 @@ final class OldMeetingsTests: XCTestCase {
         XCTAssertEqual(p.parts[0].from, 0)
     }
 
+    func testTheRecorderLeftOnStaysOut() {
+        let after = [say(2800, 2803, "Where did I put that?"), say(3400, 3402, "Oh well."), say(4200, 4203, "Come on.")]
+        var p = OldPlan.plan(rec(talk(0, 2400).map { var s = $0; s.t = "We need the CAB approval before the ORION cutover, so who writes it up, and by when, and for whom"; return s } + after))
+        XCTAssertEqual(p.parts.map(\.on).first, true)
+        XCTAssertFalse(p.parts.dropFirst().contains(where: \.on))
+        XCTAssertEqual(p.meetings(from: "Plaud", me: "").count, 1)
+        XCTAssertFalse(p.meetings(from: "Plaud", me: "")[0].laps.contains { $0.transcript.contains("Oh well") })
+        p.parts[1].on = true
+        XCTAssertEqual(p.meetings(from: "Plaud", me: "").count, 2, "the user has the last word")
+    }
+
     func testMeetingsKeepTheirDayWordsAndSummary() {
         let p = OldPlan.plan(rec(talk(0, 2400) + talk(2760, 5000), summary: "The design."))
         let m = p.meetings(from: "Plaud", me: "")
