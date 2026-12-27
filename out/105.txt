@@ -1,0 +1,11 @@
+ok
+button | Jira | 44x44 at 0.09 0.10
+button | New items, Made in the last 14 days, never triaged, 0 | 370x62 at 0.50 0.37
+button | Older items, 10 at a time, worst first, 0 | 370x62 at 0.50 0.46
+button | Your PI plan, Add it, and triage knows what you committed to | 370x62 at 0.50 0.67
+button | What High means, Someone waits, a date is close, or a commitment is at stake | 370x78 at 0.50 0.77
+button | Ready for Jira, The list to change there, or to import, 6 | 370x62 at 0.50 0.87
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
