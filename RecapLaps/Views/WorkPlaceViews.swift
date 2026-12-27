@@ -3,7 +3,7 @@ import SwiftUI
 /// Work (0.12): actions, questions and risks across every project, by person and by area.
 struct WorkPlace: View {
     enum Part: String, CaseIterable, Identifiable {
-        case actions = "Actions", questions = "Questions", risks = "Risks"
+        case actions = "Actions", questions = "Questions", risks = "Risks", jira = "Jira"
         var id: String { rawValue }
     }
 
@@ -19,12 +19,13 @@ struct WorkPlace: View {
             HStack(spacing: 10) {
                 Picker("Work", selection: $partRaw) { ForEach(Part.allCases) { Text($0.rawValue).tag($0.rawValue) } }
                     .pickerStyle(.segmented)
-                Button { adding = true } label: {
+                if partRaw != Part.jira.rawValue { Button { adding = true } label: {
                     Image(systemName: "plus").font(Theme.iconLarge).foregroundStyle(Theme.accentText).frame(width: 44, height: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut("n", modifiers: .command)
                 .accessibilityLabel(partRaw == Part.risks.rawValue ? "New risk" : partRaw == Part.questions.rawValue ? "New question" : "New action")
+                }
             }
             .frame(maxWidth: wide ? 520 : .infinity)
             .frame(maxWidth: .infinity)
@@ -41,6 +42,7 @@ struct WorkPlace: View {
                     push(.newDiscussion(q.text, scope.raw))
                 })
             case .risks: RisksPlace(wide: wide, push: push)
+            case .jira: JiraPlanView(wide: wide, push: push)
             }
         }
         .screenBackground()
@@ -51,6 +53,7 @@ struct WorkPlace: View {
                 case .actions: NewActionView()
                 case .risks: NewLineView(risk: true)
                 case .questions: NewLineView(risk: false)
+                case .jira: EmptyView()
                 }
             }
             .environmentObject(store).sheetStyle()

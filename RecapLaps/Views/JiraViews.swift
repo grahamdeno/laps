@@ -454,9 +454,9 @@ struct JiraSendView: View {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Send to Jira").font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                    Text("Import creates new items. Changes to existing items are a checklist, or a Bulk Change in Jira. Nothing reaches Jira until you import or change it there.")
-                        .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                    Text("Nothing reaches Jira until you load it or change it there.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
+                JiraEmailCard()
                 DeskColumns(rightWidth: 380) {
                     DeskCard(title: "NEW ITEMS · \(creates.count) · IMPORT FILE") {
                         if creates.isEmpty { Text("None yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }

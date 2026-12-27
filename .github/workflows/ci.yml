@@ -33,10 +33,11 @@ jobs:
       matrix:
         include:
           - { machine: macos-15-intel, xcode: 26 }
+          - { machine: macos-26, xcode: 26 }
           - { machine: xcode-27, xcode: 27 }
     runs-on: ${{ matrix.machine }}
     needs: privacy-guard
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode ${{ matrix.xcode }}
@@ -50,7 +51,9 @@ jobs:
       - name: Metal compiler
         run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          # The ready-made program: Homebrew builds it from source on Intel, which took six minutes.
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && echo "/tmp/xcodegen/bin" >> "$GITHUB_PATH" || brew install xcodegen
       - name: Generate project
         run: xcodegen generate
       - name: Pick a simulator
@@ -74,7 +77,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xcodebuild-log-${{ matrix.xcode }}
+          name: xcodebuild-log-${{ matrix.machine }}
           path: xcodebuild.log
 
   mac-build:
@@ -87,7 +90,7 @@ jobs:
           - { machine: xcode-27, xcode: 27 }
     runs-on: ${{ matrix.machine }}
     needs: privacy-guard
-    timeout-minutes: 30
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - name: Select Xcode ${{ matrix.xcode }}
@@ -100,7 +103,9 @@ jobs:
       - name: Metal compiler
         run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          # The ready-made program: Homebrew builds it from source on Intel, which took six minutes.
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && echo "/tmp/xcodegen/bin" >> "$GITHUB_PATH" || brew install xcodegen
       - name: Generate project
         run: xcodegen generate
       - name: Build the Mac app

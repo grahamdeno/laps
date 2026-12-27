@@ -151,6 +151,7 @@ struct FindPlace: View {
         Button(action: follow) { PlaceRow(title: "Follow a meeting", detail: "One being recorded on another device", symbol: "ipad.and.iphone") }.buttonStyle(.plain)
         Button { adding = true } label: { PlaceRow(title: "Add a Teams transcript", detail: "For a call you didn't record, or to get exact names", symbol: "doc.text") }.buttonStyle(.plain)
             .sheet(isPresented: $adding) { TranscriptImportView { push(.meeting($0)) }.environmentObject(store).sheetStyle() }
+        go("Bring in old meetings", "From Plaud or another recorder, in one file", "square.and.arrow.down.on.square", .oldMeetings)
         go("Archived", nil, "archivebox", .archived)
         go("Recently Deleted", nil, "trash", .deleted)
     }

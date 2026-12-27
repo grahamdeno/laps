@@ -186,6 +186,8 @@ struct Meeting: Codable, Identifiable, Equatable {
     var files: [MeetingFile]?
     /// The voices heard, for naming them (Voices.swift). From 0.14.
     var voices: [MeetingVoice]? = nil
+    /// Another recorder it was brought in from ("Plaud"). From 0.30.
+    var cameFrom: String? = nil
 
     var isArchived: Bool { archived ?? false }
     var isDeleted: Bool { deletedAt != nil }

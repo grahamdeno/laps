@@ -1,14 +1,10 @@
 import XCTest
 @testable import RecapLaps
 
-/// 0.19: tube drums.
+/// 0.19: drum rhythms the user feels; no sounds since 0.30.
 final class DrumTests: XCTestCase {
-    func testEverySoundIsInTheAppAndShort() throws {
-        for d in Drum.allCases {
-            guard let f = d.file else { XCTAssertEqual(d, .name); continue }
-            let url = try XCTUnwrap(Bundle.main.url(forResource: f, withExtension: "wav"), f)
-            XCTAssertLessThan(try Data(contentsOf: url).count, 120_000)
-        }
+    func testThereAreNoSounds() {
+        XCTAssertTrue((Bundle.main.urls(forResourcesWithExtension: "wav", subdirectory: nil) ?? []).filter { $0.lastPathComponent.hasPrefix("drum-") }.isEmpty)
     }
 
     func testHitsAreInOrderAndInRange() {
@@ -24,7 +20,4 @@ final class DrumTests: XCTestCase {
         XCTAssertGreaterThan(Drum.merge.weight, Drum.right.weight)
         XCTAssertGreaterThan(Drum.empty.weight, Drum.done.weight)
     }
-
-    /// The drums must be over before the microphone opens.
-    func testStartRecordingIsOverInTime() { XCTAssertLessThan(Drum.start.hits.last?.at ?? 1, 0.4) }
 }

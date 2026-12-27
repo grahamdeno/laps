@@ -453,6 +453,8 @@ struct OutgoingMail: Identifiable, Equatable {
     let to: [String]
     let subject: String
     let body: String
+    /// Files to attach (0.30), read when Mail opens.
+    var files: [URL] = []
 }
 
 extension View {
@@ -478,7 +480,7 @@ private struct MailOut: ViewModifier {
             }
             #if os(iOS)
             .sheet(item: $showing) { m in
-                MailComposer(to: m.to, subject: m.subject, body: m.body) { said in
+                MailComposer(to: m.to, subject: m.subject, body: m.body, files: m.files) { said in
                     showing = nil
                     outcome(said)
                 }
@@ -495,14 +497,14 @@ private struct MailOut: ViewModifier {
         let service = NSSharingService(named: .composeEmail)
         service?.recipients = m.to
         service?.subject = m.subject
-        if service?.canPerform(withItems: [m.body]) == true {
-            service?.perform(withItems: [m.body])
+        if service?.canPerform(withItems: ([m.body] as [Any]) + m.files) == true {
+            service?.perform(withItems: ([m.body] as [Any]) + m.files)
             outcome("Opened in Mail")
             return
         }
         #endif
         Platform.pasteboardString = m.subject + "\n\n" + m.body
-        notice("Mail isn't set up on this \(Platform.deviceWord), so the details were copied instead. Paste them into a new email.")
+        notice("Mail isn't set up on this \(Platform.deviceWord), so the details were copied instead. Paste them into a new email." + (m.files.isEmpty ? "" : " Share the files from here, and attach them."))
     }
 }
 
@@ -512,6 +514,7 @@ struct MailComposer: UIViewControllerRepresentable {
     let to: [String]
     let subject: String
     let body: String
+    var files: [URL] = []
     let done: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(done: done) }
@@ -522,6 +525,7 @@ struct MailComposer: UIViewControllerRepresentable {
         vc.setToRecipients(to)
         vc.setSubject(subject)
         vc.setMessageBody(body, isHTML: false)
+        for f in files { if let d = try? Data(contentsOf: f) { vc.addAttachmentData(d, mimeType: "text/csv", fileName: f.lastPathComponent) } }
         return vc
     }
 

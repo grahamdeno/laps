@@ -567,6 +567,7 @@ As a program manager, I say what should change and confirm it, so my records sta
 ## 0.19: Tube drums (approved 2026-12-26)
 
 - Short original drum sounds with a thump on every hit, for eight moments. Felt but never heard while recording. Sound and feel have their own switches.
+- 0.30: the sounds are out; the haptics stay, with one switch.
 
 ## 0.20: Follow-ups and Gone quiet (approved 2026-12-26)
 
@@ -580,4 +581,4 @@ As a program manager, I say what should change and confirm it, so my records sta
 ## Next (approved 2026-12-26)
 
 - 0.22 (built): jobs with five ready-made ones; small things it may do without asking (off until turned on, listed with Undo, never sends, deletes or changes a status); pause everything; one conversation per project; one-press Record; a switch and numbers for every new feature.
-- 0.23 (built): Jira triage and the PI plan. 0.24 (built): the morning out loud, two voices. 0.25 (built): risks that aren't risks. 0.26 (built): a project page to act on. 0.27 (built): ask from anywhere. 0.28 (built): select words, ask Jonas. 0.29 (built): CarPlay, and small fixes from the whole-app evaluation. 0.30: Jira, from review to email.
+- 0.23 (built): Jira triage and the PI plan. 0.24 (built): the morning out loud, two voices. 0.25 (built): risks that aren't risks. 0.26 (built): a project page to act on. 0.27 (built): ask from anywhere. 0.28 (built): select words, ask Jonas. 0.29 (built): CarPlay, and small fixes from the whole-app evaluation. 0.30: Jira, from review to email. 0.30 (built): Jira from review to email, and old meetings brought in from a file.

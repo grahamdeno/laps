@@ -114,6 +114,8 @@ struct JiraChange: Codable, Identifiable, Equatable {
     var to: String = ""
     var why: String = ""
     var at = Date()
+    /// When it went out in an email (0.30), so the next export can say whether it took.
+    var sentAt: Date?
 }
 
 /// What the last import changed compared with the one before.
@@ -124,6 +126,8 @@ struct JiraDiff: Codable, Equatable {
     var slipped: [String] = []
     var gone: [String] = []
     var landed: [String] = []
+    /// What became of the changes emailed before this import (0.30).
+    var proof: JiraProof?
     var isEmpty: Bool { added.isEmpty && closed.isEmpty && moved.isEmpty && slipped.isEmpty && gone.isEmpty }
 }
 
@@ -192,6 +196,8 @@ struct JiraBook: Codable, Equatable {
     /// are kept, so exporting one project never drops another), and what changed is kept. Fable, 0.9 review.
     mutating func take(_ fresh: [JiraItem], source: String, now: Date = Date()) -> JiraDiff {
         var diff = JiraDiff()
+        let covered = Set(fresh.map(\.project))
+        let sent = Set(changes.filter { c in c.sentAt != nil && covered.contains(item(c.key)?.project ?? c.field) }.map(\.id))
         let oldItems = items.filter { !$0.proposed }
         let old = Dictionary(oldItems.map { ($0.key, $0) }, uniquingKeysWith: { a, _ in a })
         let freshKeys = Set(fresh.map(\.key))
@@ -250,11 +256,13 @@ struct JiraBook: Codable, Equatable {
             case (.update, "Priority"): return JiraPriority(jira: f.priority) == JiraPriority(jira: c.to)
             case (.update, "Assignee"): return f.assignee.map { TeamName.short($0) == TeamName.short(c.to) } ?? false
             case (.update, "Status"): return f.isDone
+            case (.update, Self.targetEnd): return Self.dayText(f.targetEnd) == c.to
             case (.update, "PI"): return (f.pi ?? "") != c.from
             case (.link, _): return f.links.contains { $0.key == c.to.split(separator: " ").last.map(String.init) }
             default: return false
             }
         }
+        if !sent.isEmpty { diff.proof = JiraProof(sent: sent.count, missing: changes.map(\.id).filter(sent.contains)) }
         // Keep what the user changed in the app on top of the fresh copy until Jira has it.
         var merged = fresh
         for c in changes where c.kind != .create {
@@ -287,6 +295,21 @@ struct JiraBook: Codable, Equatable {
         return JiraLink(relation: String(c.to.dropLast(k.count)).trimmingCharacters(in: .whitespaces), key: k)
     }
 
+    /// Marks what was skipped in a review among what's put off.
+    static let skip = "skip:"
+    var skipped: Int { snoozed.filter { $0.hasPrefix(Self.skip) }.count }
+
+    static let targetEnd = "Target end"
+    private static var days: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd"
+        return f
+    }
+    /// A date as the files carry it, and back.
+    static func dayText(_ d: Date?) -> String { d.map { days.string(from: $0) } ?? "" }
+    static func day(_ s: String) -> Date? { s.isEmpty ? nil : days.date(from: s) }
+
     static func apply(_ c: JiraChange, to item: inout JiraItem) {
         switch c.field {
         case "Summary": item.summary = c.to
@@ -298,6 +321,7 @@ struct JiraBook: Codable, Equatable {
         case "Assignee": item.assignee = c.to.isEmpty ? nil : c.to
         case "Status": item.status = c.to
         case "PI": item.pi = c.to.isEmpty ? nil : c.to
+        case targetEnd: item.targetEnd = day(c.to)
         default: break
         }
     }

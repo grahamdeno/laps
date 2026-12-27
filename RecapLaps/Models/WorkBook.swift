@@ -228,7 +228,7 @@ enum Feature: String, CaseIterable, Hashable, Identifiable {
         case .make: return "Slides, stories and practice"
         case .followups: return "Follow-ups"
         case .quiet: return "Gone quiet"
-        case .drums: return "Drums"
+        case .drums: return "Haptics"
         }
     }
     var about: String {
@@ -245,7 +245,7 @@ enum Feature: String, CaseIterable, Hashable, Identifiable {
         case .make: return "On a project's page: slides, one page to paste, how it got here, and practice for the hard questions."
         case .followups: return "Emails written for you when something goes quiet. Set on each device."
         case .quiet: return "What nobody has mentioned for a while, in Work and on Today."
-        case .drums: return "Sounds and taps when you finish something. Set on each device."
+        case .drums: return "Taps you feel when you finish something, on iPhone."
         }
     }
     var usually: Bool { self != .alone && self != .followups }
