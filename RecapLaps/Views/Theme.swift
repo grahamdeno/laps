@@ -43,6 +43,8 @@ enum Theme {
     // The approved picture (0.31, "Jonas, the whole app"): filled buttons are plum in light and white in dark, the others an outline.
     static var button: Color { c("Button") }
     static var onButton: Color { c("OnButton") }
+    /// The four voices, as lines (0.31): on the dark screens, and only there.
+    static let voices: [Color] = [Color(red: 1, green: 0.435, blue: 0.769), Color(red: 1, green: 0.863, blue: 0.945), Color(red: 0.835, green: 0.353, blue: 0.639), Color(red: 1, green: 0.608, blue: 0.835)]
     /// White in light and dark, on the yellow notice.
     static var onButtonAlways: Color { Color.white }
     static var outline: Color { c("Outline") }
@@ -86,6 +88,7 @@ enum Theme {
         static let buttonWide = Font.custom("Geist-SemiBold", size: 18, relativeTo: .body)
         /// The one sentence under a project's line, and an answer.
         static let say = Font.custom("Geist-SemiBold", size: 19, relativeTo: .body)
+        static let ask = Font.custom("Geist-SemiBold", size: 23, relativeTo: .title3)
         static let label = Font.custom("Geist-Bold", size: 13, relativeTo: .footnote)
         static let tab = Font.custom("Geist-SemiBold", size: 13, relativeTo: .caption)
         static let face = Font.custom("Geist-SemiBold", size: 14, relativeTo: .caption)

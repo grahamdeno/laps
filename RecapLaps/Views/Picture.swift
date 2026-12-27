@@ -215,7 +215,7 @@ struct AskField: View {
     }
 }
 
-/// The card on top of the others, with two more showing behind it.
+/// The card on top of the others, with the next one showing behind it.
 struct PicStack<Content: View>: View {
     var more: Int
     @ViewBuilder var content: Content
@@ -224,7 +224,6 @@ struct PicStack<Content: View>: View {
             .padding(22).frame(maxWidth: .infinity, alignment: .leading)
             .background(under(0).shadow(color: Theme.scrim.opacity(0.18), radius: 9, y: 6))
             .background(alignment: .bottom) { if more > 0 { under(14).frame(height: 60).offset(y: 10) } }
-            .background(alignment: .bottom) { if more > 1 { under(28).frame(height: 60).offset(y: 18) } }
             .padding(.bottom, more > 0 ? 18 : 0)
     }
     private func under(_ inset: CGFloat) -> some View {

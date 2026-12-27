@@ -354,7 +354,7 @@ struct LiveMeetingView: View {
                 let fine = transcriber.isRunning && hearing == .clear && transcriber.problem == nil
                 Button { showHeard = true } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        JonasWave(mood: !transcriber.isRunning ? .resting : workingEntry != nil ? .thinking : .listening, loudness: { Double(transcriber.levelNow ?? 0.02) * 6 })
+                        PicWave(loudness: transcriber.levelNow == nil ? nil : { Double(transcriber.levelNow ?? 0) * 8 }, paused: !transcriber.isRunning && !Demo.isOn)
                             .frame(height: shown == nil ? 130 : wide ? 60 : 54)
                         if !fine { Label(statusText(hearing), systemImage: started ? "exclamationmark.triangle" : "ellipsis").font(Theme.Pic.subStrong).foregroundStyle(started ? Theme.warning : Theme.inkSecondary) }
                     }

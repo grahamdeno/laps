@@ -15,128 +15,6 @@ extension MeetingStore {
     }
 }
 
-/// Where a project has been and what's ahead, on one line (0.12). Tap a point to see what it is. At the largest text sizes it's a list.
-struct ProjectLineView: View {
-    let line: ProjectLine
-    /// Opens a meeting, and a Jira item. Nil: the line only shows.
-    var openMeeting: ((UUID) -> Void)? = nil
-    var openJira: ((String) -> Void)? = nil
-    @EnvironmentObject private var store: MeetingStore
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var picked: String?
-
-    private struct Point: Identifiable {
-        enum Kind { case past, now, ahead, late }
-        var id: String
-        var kind: Kind
-        var day: String
-        var title: String
-        var meetingID: UUID?
-        var key: String?
-        var spoken: String {
-            switch kind {
-            case .past: return "Meeting, \(day): \(title)"
-            case .now: return "Today"
-            case .ahead: return "Ahead, \(day): \(title)"
-            case .late: return "Late, \(day): \(title)"
-            }
-        }
-    }
-
-    private var points: [Point] {
-        let late = line.ahead.filter(\.late), next = line.ahead.filter { !$0.late }
-        func ahead(_ a: ProjectLine.Ahead) -> Point {
-            Point(id: a.id, kind: a.late ? .late : .ahead, day: ShelfView.day(a.date), title: a.text, key: a.key)
-        }
-        var out: [Point] = line.past.map { Point(id: $0.id.uuidString, kind: .past, day: ShelfView.day($0.date), title: $0.title, meetingID: $0.id) }
-        out += late.map { ahead($0) }
-        out.append(Point(id: "now", kind: .now, day: "Now", title: ""))
-        out += next.map { ahead($0) }
-        return out
-    }
-
-    var body: some View {
-        let all = points
-        let chosen = all.first { $0.id == picked } ?? all.first { $0.kind == .ahead } ?? all.first { $0.kind == .late } ?? all.last { $0.kind == .past }
-        VStack(alignment: .leading, spacing: 10) {
-            if typeSize.isAccessibilitySize {
-                ForEach(all) { p in
-                    if p.kind != .now { detail(p, showDay: true) } else { Text("Now").sectionLabel() }
-                }
-            } else {
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(Array(all.enumerated()), id: \.element.id) { i, p in
-                        slot(p, first: i == 0, last: i == all.count - 1, on: p.id == chosen?.id, passed: isPassed(i, in: all))
-                    }
-                }
-                if let chosen { detail(chosen, showDay: false) }
-            }
-            if line.ahead.isEmpty { Text("No dates ahead yet.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-        }
-    }
-
-    private func isPassed(_ i: Int, in all: [Point]) -> Bool { i <= (all.firstIndex { $0.kind == .now } ?? 0) }
-
-    private func slot(_ p: Point, first: Bool, last: Bool, on: Bool, passed: Bool) -> some View {
-        Button { if p.kind != .now { picked = p.id } } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    HStack(spacing: 0) {
-                        Rectangle().fill(first ? Color.clear : passed ? Theme.line : Theme.inkFaint)
-                        Rectangle().fill(last ? Color.clear : passed && p.kind != .now ? Theme.line : Theme.inkFaint)
-                    }
-                    .frame(height: 2)
-                    mark(p, on: on)
-                }
-                .frame(height: 28)
-                Text(p.day).font(Theme.caption2.weight(on || p.kind == .now ? .bold : .regular))
-                    .foregroundStyle(p.kind == .late ? Theme.warning : on || p.kind == .now ? Theme.ink : Theme.inkSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(p.spoken)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    @ViewBuilder private func mark(_ p: Point, on: Bool) -> some View {
-        switch p.kind {
-        case .past:
-            Circle().fill(Theme.line).frame(width: on ? 14 : 9, height: on ? 14 : 9)
-        case .now:
-            Circle().fill(Theme.accent).frame(width: 20, height: 20).overlay(Circle().strokeBorder(Theme.line, lineWidth: 2))
-        case .ahead:
-            Circle().fill(Theme.ground).frame(width: on ? 16 : 12, height: on ? 16 : 12).overlay(Circle().strokeBorder(Theme.line, lineWidth: on ? 3 : 2))
-        case .late:
-            Image(systemName: "exclamationmark.triangle.fill").font(Theme.icon).foregroundStyle(Theme.warning).background(Circle().fill(Theme.ground))
-        }
-    }
-
-    @ViewBuilder private func detail(_ p: Point, showDay: Bool) -> some View {
-        let words = HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(p.kind == .past ? "Meeting, \(p.day)" : p.kind == .late ? "Was due \(p.day)" : p.day)
-                    .font(Theme.caption).foregroundStyle(p.kind == .late ? Theme.warning : Theme.inkSecondary)
-                Text(p.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                if let k = p.key { store.jira.keyText(k).font(Theme.caption).foregroundStyle(Theme.accentText) }
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 44).contentShape(Rectangle())
-        if let id = p.meetingID, let openMeeting {
-            Button { openMeeting(id) } label: { withChevron(words) }.buttonStyle(.plain).accessibilityHint("Opens the meeting")
-        } else if let k = p.key, let openJira {
-            Button { openJira(k) } label: { withChevron(words) }.buttonStyle(.plain).accessibilityHint("Opens the Jira item")
-        } else { words }
-    }
-
-    private func withChevron(_ words: some View) -> some View {
-        HStack { words; Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-    }
-}
-
 /// Every project and how it stands, the ones that need a look first (0.12).
 struct ProjectsPlace: View {
     var wide = false
@@ -145,7 +23,7 @@ struct ProjectsPlace: View {
     @State private var adding = false
     @State private var typed = ""
 
-    private static func order(_ l: ProjectStatus.Level) -> Int {
+    static func order(_ l: ProjectStatus.Level) -> Int {
         switch l { case .offTrack: return 0; case .atRisk: return 1; case .onTrack: return 2; case .unknown: return 3 }
     }
 
@@ -207,7 +85,7 @@ struct ProjectsPlace: View {
         let why = StatusReport.reason(p, signals: store.statusSignals(p)) ?? StatusReport.firstSentence(p.note)
         let say = !why.isEmpty ? why : next.map { "\($0.late ? "Was due" : "Next:") \(ShelfView.day($0.date)), \($0.text)" } ?? "Nothing heard yet"
         return VStack(alignment: .leading, spacing: 10) {
-            MiniLine(name: p.name, level: p.level, line: store.line(for: p.name))
+            MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)).frame(maxWidth: 300, alignment: .leading)
             Text(say.hasSuffix(".") ? String(say.dropLast()) : say).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
         }
         .glassCard()

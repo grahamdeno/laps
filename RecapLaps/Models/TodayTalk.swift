@@ -26,7 +26,7 @@ enum TodayTalk {
         // The card's words (0.31): a short question, a line under it, and the likely answer.
         var ask = ""
         var under = ""
-        var yes = "Yes, it's done"
+        var yes = "Yes, it\u{2019}s done"
     }
 
     /// An open action as the ranking knows it, best first.
@@ -89,7 +89,7 @@ enum TodayTalk {
         let q = asDone(a.item.text, by: nil)
         return Topic(id: "a-" + a.item.id.uuidString, kind: .mine(meetingID: a.meetingID, actionID: a.item.id), subject: a.item.text,
                      say: "\(quoted(a.item.text)) \(when). Is it done?", why: a.reason, source: source(a), ask: q.ask,
-                     under: a.due.map { "You said you'd \(q.went ? "send" : "do") it \(near($0, now))" } ?? "From \(source(a))", yes: q.went ? "Yes, it went" : "Yes, it's done")
+                     under: a.due.map { "You said you\u{2019}d \(q.went ? "send" : "do") it \(near($0, now))" } ?? "From \(source(a))", yes: q.went ? "Yes, it went" : "Yes, it\u{2019}s done")
     }
 
     private static func theirs(_ a: Action, _ now: Date) -> Topic {
@@ -97,16 +97,16 @@ enum TodayTalk {
         return Topic(id: "a-" + a.item.id.uuidString, kind: .theirs(meetingID: a.meetingID, actionID: a.item.id, owner: who), subject: a.item.text,
                      say: "\(firstName(who)) has \(quoted(a.item.text)), due \(a.due.map(day) ?? "already"). I haven't heard that it's done. I would ask how it's going.",
                      why: a.reason, source: source(a), ask: asDone(a.item.text, by: firstName(who)).ask,
-                     under: "It was due \(a.due.map { near($0, now) } ?? "already"). \(source(a))", yes: "Yes, it's done")
+                     under: "It was due \(a.due.map { near($0, now) } ?? "already"). \(source(a))", yes: "Yes, it\u{2019}s done")
     }
 
     private static func question(_ q: String, _ m: Ahead) -> Topic {
-        let time = m.start.formatted(date: .omitted, time: .shortened)
+        let time = m.start.clock
         let more = m.questions.count - 1
         return Topic(id: questionID(q, m.project), kind: .question(text: q, project: m.project, meeting: m.title), subject: q,
                      say: "\(m.title) is at \(time). " + (q.hasSuffix("?") ? "I would ask: \(quoted(q))" : "This is still open: \(quoted(q))"),
                      why: "Your \(m.project) page can't answer this yet." + (more == 1 ? " 1 more question is open." : more > 1 ? " \(more) more questions are open." : ""),
-                     source: "From your calendar and the \(m.project) page", ask: q, under: "For \(m.title) at \(time)", yes: "I'll ask it")
+                     source: "From your calendar and the \(m.project) page", ask: q, under: "For \(m.title) at \(time)", yes: "I\u{2019}ll ask it")
     }
 
     // MARK: The card's words
@@ -354,4 +354,9 @@ final class TodayLog: ObservableObject {
         lines.removeAll { $0.id == id }
         inRound = max(inRound - 1, 0)
     }
+}
+
+extension Date {
+    /// "9:00": a time today, short enough for a label. A 24-hour clock stays as it is.
+    var clock: String { formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) }
 }

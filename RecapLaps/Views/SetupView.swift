@@ -5,6 +5,12 @@ struct SetupView: View {
     @EnvironmentObject private var store: MeetingStore
     let finish: () -> Void
     @State private var step = 0
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var wide: Bool { sizeClass == .regular }
+    #else
+    private let wide = true
+    #endif
     @State private var keyField = ""
     @State private var keyError: String?
     @State private var pasted = ""
@@ -22,33 +28,44 @@ struct SetupView: View {
             default: terms
             }
         }
-        .padding(24)
-        .padding(.top, step == 0 ? 40 : 8)
-        .frame(maxWidth: 560, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, 18).padding(.vertical, 24)
+        .padding(.top, step == 0 ? 10 : 8)
+        .frame(maxWidth: step == 0 ? 900 : 560, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity)
         .screenBackground()
+        .environment(\.colorScheme, .dark)
         .interactiveDismissDisabled()
     }
 
     // MARK: Steps
 
+    /// A sample meeting before anything is asked for (0.31): what a brief is, seen rather than explained.
     private var welcome: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Understand any meeting, as it happens").font(Theme.title()).foregroundStyle(Theme.ink)
-            Text(Platform.isMac
-                 ? "Jonas hears your call on this Mac. When the talk gets technical, tap Brief me for what it means and how you can add value."
-                 : "Put your iPhone by the speakers. When the talk gets technical, tap Brief me for what it means and how you can add value.")
-                .font(Theme.body).foregroundStyle(Theme.inkSecondary)
-            Spacer()
-            Text("Setup takes about a minute. 3 steps.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                .frame(maxWidth: .infinity)
-            primary("Set up") { step = 1 }
+        VStack(spacing: 16) {
+            Text("A sample meeting").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.vertical, 6).overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
+            PicWave().frame(width: wide ? 900 : nil, height: wide ? 230 : 150).frame(maxWidth: wide ? 900 : 330)
+            Text("They moved the launch to Friday.").font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.47).tight(1.12).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
+            HStack(alignment: .top, spacing: 16) {
+                Rectangle().fill(Theme.pink).frame(width: 4)
+                VStack(alignment: .leading, spacing: 4) {
+                    PicLabel("YOU COULD ASK")
+                    Text("Who tells the customer?").font(Theme.Pic.ask).foregroundStyle(Theme.ink)
+                }
+            }
+            .fixedSize()
+            if wide {
+                Button("Record your own") { step = 1 }.buttonStyle(SmallButtonStyle(primary: true)).padding(.top, 26)
+            } else {
+                Spacer()
+                Button { step = 1 } label: { Text("Record your own").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .center : .top)
     }
 
     private var key: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Paste your Claude key").font(Theme.title()).foregroundStyle(Theme.ink)
+            Text("Paste your Claude key").font(Theme.Pic.big).foregroundStyle(Theme.ink)
             Text("Briefs are written by Claude with your own key. It's kept in your Keychain. With iCloud Keychain on, your other devices get it too, encrypted by Apple.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             SecureField("sk-ant-…", text: $keyField)
@@ -75,7 +92,7 @@ struct SetupView: View {
 
     private var reminders: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Remind you to record?").font(Theme.title()).foregroundStyle(Theme.ink)
+            Text("Remind you to record?").font(Theme.Pic.big).foregroundStyle(Theme.ink)
             Text("A few minutes before each meeting on your calendar, a tap starts recording with the meeting's name. When you record, who's invited (first name and last initial) and the invite's agenda go with your briefs; you can turn that off in Settings, Briefs.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             Spacer()
@@ -94,7 +111,7 @@ struct SetupView: View {
 
     private var terms: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Paste your team's terms").font(Theme.title()).foregroundStyle(Theme.ink)
+            Text("Paste your team's terms").font(Theme.Pic.big).foregroundStyle(Theme.ink)
             Text("One per line, like \u{201C}CAB: Change Advisory Board\u{201D}. Briefs get your acronyms right from the first meeting. People can be added later in Settings.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             TextEditor(text: $pasted)
@@ -120,15 +137,7 @@ struct SetupView: View {
     // MARK: Buttons
 
     private func primary(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(Theme.lapButton)
-                .foregroundStyle(Theme.onAccent)
-                .frame(maxWidth: .infinity, minHeight: 64)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
-                    .platinumRail(cornerRadius: Theme.Radius.card)
-        }
-        .buttonStyle(.plain)
+        Button(action: action) { Text(title).font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
     }
 
     private func secondary(_ title: String, _ action: @escaping () -> Void) -> some View {

@@ -10,6 +10,12 @@ struct SettleView: View {
     @ObservedObject private var summaries = SummaryState.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityVoiceOverEnabled) private var spoken
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var wide: Bool { sizeClass == .regular }
+    #else
+    private let wide = true
+    #endif
     @State private var settled = false
     /// Steps answered or left for later here, so one that comes back with folded changes isn't asked twice.
     @State private var passed: Set<String> = []
@@ -38,6 +44,8 @@ struct SettleView: View {
             if case .meeting = source, meeting?.summary == nil { writing } else { ready }
         }
         .screenBackground()
+        // Dark, like the meeting it follows (0.31).
+        .environment(\.colorScheme, .dark)
         .sheet(item: $setting) { SetStatusSheet(status: $0).environmentObject(store).sheetStyle() }
         .sheet(item: $editing) { ActionEditSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
         .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
@@ -47,7 +55,7 @@ struct SettleView: View {
 
     private var writing: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(meeting?.title ?? "").font(Theme.title()).foregroundStyle(Theme.ink)
+            Text(meeting?.title ?? "").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
             if let meeting { VoicesRow(meeting: meeting) }
             if let id = meeting?.id, let why = summaries.failed[id] {
                 SummaryFailed(meetingID: id, why: why)
@@ -57,8 +65,8 @@ struct SettleView: View {
                 Spacer()
             } else {
                 Spacer()
-                JonasWave(mood: .thinking).frame(height: 220)
-                Text("Working out what changed").font(Theme.heading()).foregroundStyle(Theme.ink).frame(maxWidth: .infinity)
+                PicWave().frame(height: 150)
+                Text("Working out what changed").font(Theme.Pic.big).foregroundStyle(Theme.ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 Text("You can leave. It will be waiting on Today.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                     .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 Spacer()
@@ -76,13 +84,13 @@ struct SettleView: View {
         let left = steps
         let step = left.first
         return ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                if let meeting { VoicesRow(meeting: meeting) }
+            VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if let step { page(step) } else { end }
+                if let meeting { VoicesRow(meeting: meeting) }
                 if meeting?.summary != nil { summary }
             }
-            .padding(20)
-            .frame(maxWidth: 720, alignment: .leading)
+            .padding(.horizontal, wide ? 44 : 18).padding(.top, wide ? 32 : 12).padding(.bottom, 14)
+            .frame(maxWidth: 1140, alignment: .leading)
             .frame(maxWidth: .infinity)
             .id(step?.id ?? "end")
         }
@@ -100,112 +108,145 @@ struct SettleView: View {
     @ViewBuilder private func page(_ step: Settle.Step) -> some View {
         let page = step.project.flatMap { store.project(named: $0) }
         let lines = ChangeLines(step.others, on: page)
-        VStack(alignment: .leading, spacing: 4) {
-            Text(meeting?.title ?? "WHAT CHANGED").sectionLabel()
-            Text(step.project ?? "Not about one project").font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+        let n = lines.first.count + lines.smaller.count + step.actions.count
+        VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+            Text(step.project ?? "Not about one project").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            BigTitle(n == 0 ? "How is \(step.project ?? "it") doing?" : n == 1 ? "1 thing changed" : "\(n) things changed", wide: wide)
         }
-        if let name = step.project {
-            // The voices run into one line, and the line is the project's.
-            ZStack {
-                if !settled {
-                    JonasWave(mood: .thinking).frame(height: 120).transition(.asymmetric(insertion: .identity, removal: .modifier(active: Squash(height: 0.03), identity: Squash(height: 1)).combined(with: .opacity)))
-                }
-                ProjectLineView(line: store.line(for: name)).opacity(settled ? 1 : 0)
+        if let name = step.project { SettledLine(line: PicLine.build(store.line(for: name), page: page), landed: settled) }
+        let shown = lines.first + (showSmaller ? lines.smaller : [])
+        if wide {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3), alignment: .leading, spacing: 16) {
+                ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in changeCard(l, page, step.project ?? "").modifier(Landing(index: i, landed: settled)) }
+                ForEach(Array(step.actions.enumerated()), id: \.element.id) { i, a in actionCard(a).modifier(Landing(index: shown.count + i, landed: settled)) }
             }
-            .frame(minHeight: 96)
-        }
-        if let p = step.status, let page { statusQuestion(p, page, last: step.others.isEmpty && step.actions.isEmpty) }
-        if !lines.first.isEmpty || !lines.smaller.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(lines.first.enumerated()), id: \.element.id) { i, l in
-                    change(l, on: page, project: step.project ?? "").modifier(Landing(index: i, landed: settled))
-                }
-                if !lines.smaller.isEmpty {
-                    Button { withAnimation { showSmaller.toggle() } } label: {
-                        HStack {
-                            Text(lines.foldWords).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: showSmaller ? "chevron.down" : "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        .frame(minHeight: 48).contentShape(Rectangle())
+            fold(lines)
+        } else {
+            if !shown.isEmpty || !step.actions.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
+                        PicRow(title: l.main.text, detail: about(l, page), first: i == 0) { EmptyView() } end: { Menu { changeMenu(l, page, step.project ?? "") } label: { mark(true) }.accessibilityLabel("Change: \(l.main.text)") }
+                            .modifier(Landing(index: i, landed: settled))
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityValue(showSmaller ? "Open" : "Folded")
-                    if showSmaller { ForEach(lines.smaller) { change($0, on: page, project: step.project ?? "") } }
+                    ForEach(Array(step.actions.enumerated()), id: \.element.id) { i, a in
+                        PicRow(title: said(a), detail: when(a), warn: nobody(a), first: i == 0 && shown.isEmpty) { EmptyView() } end: { Menu { actionMenu(a) } label: { mark(!dropped.contains(a.id)) }.accessibilityLabel("Change: \(a.item.text)") }
+                            .opacity(dropped.contains(a.id) ? 0.5 : 1)
+                            .modifier(Landing(index: shown.count + i, landed: settled))
+                    }
+                    fold(lines)
                 }
+                .glassCard()
             }
-            .glassCard()
-        }
-        if !step.actions.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("WHO DOES WHAT").sectionLabel().padding(.bottom, 4)
-                ForEach(Array(step.actions.enumerated()), id: \.element.id) { i, a in
-                    action(a).modifier(Landing(index: lines.first.count + i, landed: settled))
-                }
-            }
-            .glassCard()
+            if step.status != nil, let page { statusRow(step, page) }
         }
     }
 
-    /// The status is the line others act on, so it's asked by itself.
-    private func statusQuestion(_ p: ProjectStatus.Proposal, _ page: ProjectStatus, last: Bool) -> some View {
-        let new = p.newLevel ?? page.level
-        let was = page.levelSetByUser == true ? page.level : (p.previousLevel ?? .unknown)
-        return VStack(alignment: .leading, spacing: 10) {
-            Text(new == was || was == .unknown ? "Is \(page.name) \(new.words.lowercased())?" : "Jonas suggests \(new.words.lowercased()). It was \(was.words.lowercased()).")
-                .font(Theme.heading()).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-            if let why = p.heard, !why.isEmpty { Text(why).font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
-            FlowButtons {
-                Button("Yes, \(new.words.lowercased())") {
-                    store.changeProject("Status: \(new.words)", from: page, to: StatusBook.confirm(p.id, in: page))
-                    TubeDrums.play(.right)
-                    if last { finished.append(page.name) }
-                }
-                .buttonStyle(SmallButtonStyle(primary: true))
-                if new != was, was != .unknown {
-                    Button("Keep \(was.words.lowercased())") {
-                        store.changeProject("Kept \(was.words)", from: page, to: StatusBook.reject(p.id, in: page))
-                        if last { finished.append(page.name) }
-                    }
-                    .buttonStyle(SmallButtonStyle(primary: false))
-                }
-                Button("Something else") { setting = page }.buttonStyle(SmallButtonStyle(primary: false))
+    @ViewBuilder private func fold(_ lines: ChangeLines) -> some View {
+        if !lines.smaller.isEmpty {
+            Button { withAnimation { showSmaller.toggle() } } label: {
+                Text(showSmaller ? "Fold the smaller ones" : lines.foldWords).font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
+            .buttonStyle(.plain).accessibilityValue(showSmaller ? "Open" : "Folded")
         }
-        .glassCard(highlight: Theme.line)
     }
 
-    private func change(_ l: ChangeLines.Line, on page: ProjectStatus?, project: String) -> some View {
+    private func mark(_ on: Bool) -> some View {
+        Group {
+            if on { Pic(.check, 18, color: Theme.onButton) } else { Image(systemName: "xmark").font(Theme.caption.weight(.bold)).foregroundStyle(Theme.onButton) }
+        }
+        .frame(width: 32, height: 32).background(Circle().fill(Theme.button)).frame(width: 44, height: 44).contentShape(Rectangle())
+    }
+
+    private func changeCard(_ l: ChangeLines.Line, _ page: ProjectStatus?, _ project: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(l.main.text).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(about(l, page)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            Menu { changeMenu(l, page, project) } label: { changeWord }.accessibilityLabel("Change: \(l.main.text)")
+        }
+        .glassCard()
+    }
+
+    private func actionCard(_ a: Settle.Act) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(said(a)).font(Theme.Pic.text).foregroundStyle(Theme.ink).strikethrough(dropped.contains(a.id)).fixedSize(horizontal: false, vertical: true)
+            Text(dropped.contains(a.id) ? "Not kept" : when(a)).font(Theme.Pic.sub).foregroundStyle(nobody(a) ? Theme.warning : Theme.inkSecondary)
+            Menu { actionMenu(a) } label: { changeWord }.accessibilityLabel("Change: \(a.item.text)")
+        }
+        .glassCard()
+    }
+
+    private var changeWord: some View { Text("Change").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 24).contentShape(Rectangle().inset(by: -10)) }
+
+    private func nobody(_ a: Settle.Act) -> Bool { a.item.mine != true && (a.item.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// "Ravi has the rollback plan", "You owe the vendor list": who took what, in a few words.
+    private func said(_ a: Settle.Act) -> String {
+        let thing = Tell.thing(a.item.text)
+        guard thing != a.item.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")), !nobody(a) else { return a.item.text }
+        return "\(a.item.mine == true ? "You have" : "\(MeetingBrief.first(a.item.owner ?? "")) has") \(Tell.lower(thing))"
+    }
+
+    private func when(_ a: Settle.Act) -> String {
+        if nobody(a) { return "Nobody has it" }
+        let due = store.meeting(a.meetingID).flatMap { ActionDue.date(from: a.item.due, meetingDate: $0.startedAt) }
+        return due.map { "Due \(TodayTalk.near($0, Date()))" } ?? (a.item.mine == true ? "Yours. No date" : "No date")
+    }
+
+    private func about(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> String {
         let p = l.main
-        let item = page?.items.first { $0.id == p.itemID }
-        return HStack(alignment: .top, spacing: 10) {
-            Image(systemName: symbol(p)).font(Theme.icon).foregroundStyle(p.kind == .risk && p.action != .close ? Theme.warning : Theme.accentText)
-                .frame(width: 24, height: 44).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(word(p)).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                Text(p.text).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                if p.action == .update, let was = item?.previousText { Text("was \(was)").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-                if source != meetingSource(p.meetingID) {
-                    Text("\(p.meetingTitle), \(ShelfView.day(p.date))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                }
-            }
-            .padding(.vertical, 8)
-            .accessibilityElement(children: .combine)
-            Spacer(minLength: 0)
-            Menu {
-                Button("Not right") {
-                    guard let page else { return }
-                    store.changeProject("Not right: \(p.text)", from: page, to: StatusBook.reject(l, in: page))
-                    store.judged(not: 1)
-                }
-                if let item { Button("What was said") { said = Said(item: item, project: project) } }
-                if l.isOpenRisk { MoveRiskMenu(ids: l.all.compactMap(\.itemID), project: project) }
-            } label: {
-                Text("Change").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("Change: \(p.text)")
+        var words = word(p)
+        if p.action == .update, let was = page?.items.first(where: { $0.id == p.itemID })?.previousText { words = "Was \(was)" }
+        if source != meetingSource(p.meetingID) { words += ". \(p.meetingTitle), \(ShelfView.day(p.date))" }
+        return words
+    }
+
+    @ViewBuilder private func changeMenu(_ l: ChangeLines.Line, _ page: ProjectStatus?, _ project: String) -> some View {
+        Button("Not right") {
+            guard let page else { return }
+            store.changeProject("Not right: \(l.main.text)", from: page, to: StatusBook.reject(l, in: page))
+            store.judged(not: 1)
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
+        if let item = page?.items.first(where: { $0.id == l.main.itemID }) { Button("What was said") { said = Said(item: item, project: project) } }
+        if l.isOpenRisk { MoveRiskMenu(ids: l.all.compactMap(\.itemID), project: project) }
+    }
+
+    @ViewBuilder private func actionMenu(_ a: Settle.Act) -> some View {
+        Button(dropped.contains(a.id) ? "Keep it" : "Not an action") { if dropped.contains(a.id) { dropped.remove(a.id) } else { dropped.insert(a.id) } }
+        Button("Who, when or wording") { editing = a }
+    }
+
+    /// "How is Orion doing?": the suggested answer is marked. Answering it is its own tap.
+    private func statusRow(_ step: Settle.Step, _ page: ProjectStatus) -> some View {
+        let new = step.status?.newLevel ?? page.level
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("How is \(page.name) doing?").font(Theme.Pic.say).foregroundStyle(Theme.ink)
+            if let why = step.status?.heard, !why.isEmpty { Text(why).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+            FlowButtons { levels(step, page, new) }
+        }
+    }
+
+    @ViewBuilder private func levels(_ step: Settle.Step, _ page: ProjectStatus, _ new: ProjectStatus.Level) -> some View {
+        ForEach([ProjectStatus.Level.onTrack, .atRisk, .offTrack], id: \.self) { l in
+            Button(l.words) { answer(l, step, page) }
+                .buttonStyle(SmallButtonStyle(primary: false))
+                .overlay { if l == new { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.pink, lineWidth: 2.5) } }
+                .accessibilityHint(l == new ? "What Jonas suggests" : "")
+        }
+    }
+
+    private func answer(_ l: ProjectStatus.Level, _ step: Settle.Step, _ page: ProjectStatus) {
+        guard let p = step.status else { return }
+        let was = page.levelSetByUser == true ? page.level : (p.previousLevel ?? .unknown)
+        if l == (p.newLevel ?? page.level) { store.changeProject("Status: \(l.words)", from: page, to: StatusBook.confirm(p.id, in: page)) }
+        else if l == was { store.changeProject("Kept \(was.words)", from: page, to: StatusBook.reject(p.id, in: page)) }
+        else {
+            UndoCenter.shared.together("Status: \(l.words)") {
+                store.changeProject("Status", from: page, to: StatusBook.reject(p.id, in: page))
+                store.setStatus(l, reason: "", in: page.name)
+            }
+        }
+        TubeDrums.play(.right)
+        if step.others.isEmpty && step.actions.isEmpty { finished.append(page.name) }
     }
 
     private func meetingSource(_ id: UUID) -> Settle.Source { .meeting(id) }
@@ -225,47 +266,6 @@ struct SettleView: View {
         }
     }
 
-    private func symbol(_ p: ProjectStatus.Proposal) -> String {
-        if p.action == .close { return "checkmark.circle" }
-        switch p.kind {
-        case .decision: return "checkmark.seal"
-        case .milestone: return "calendar"
-        case .risk: return "exclamationmark.triangle"
-        case .ask: return "hand.raised"
-        case nil: return "circle"
-        }
-    }
-
-    private func action(_ a: Settle.Act) -> some View {
-        let off = dropped.contains(a.id)
-        let who = [a.item.mine == true ? "You" : a.item.owner ?? "Nobody yet", a.item.due.map { "by \($0)" }].compactMap { $0 }.joined(separator: ", ")
-        return HStack(alignment: .top, spacing: 10) {
-            Button { if off { dropped.remove(a.id) } else { dropped.insert(a.id) } } label: {
-                HStack(alignment: .top, spacing: 10) {
-                    Image(systemName: off ? "square" : "checkmark.square.fill").font(Theme.icon)
-                        .foregroundStyle(off ? Theme.inkSecondary : Theme.accentText).frame(width: 24, height: 44)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(a.item.text).font(Theme.callout).foregroundStyle(off ? Theme.inkSecondary : Theme.ink).strikethrough(off)
-                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        Text(who).font(Theme.caption).foregroundStyle(a.item.mine == true ? Theme.accentText : Theme.inkSecondary)
-                    }
-                    .padding(.vertical, 8)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(off ? "Not kept" : "Kept")
-            .accessibilityHint("Keeps or drops this action")
-            Button { editing = a } label: {
-                Text("Change").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Change: \(a.item.text)")
-        }
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-    }
-
     private var summary: some View {
         DisclosureGroup(isExpanded: $showSummary) {
             ReadingText(meeting?.summary ?? "")
@@ -277,7 +277,7 @@ struct SettleView: View {
 
     @ViewBuilder private var end: some View {
         if updating {
-            JonasWave(mood: .thinking).frame(height: 160)
+            PicWave().frame(height: 130)
             Text("Updating the projects this meeting was about. You can leave; the changes will be on Today.").font(Theme.callout).foregroundStyle(Theme.ink)
         } else {
             let loose = store.nobodyHas(source)
@@ -325,28 +325,37 @@ struct SettleView: View {
     // MARK: Answering
 
     private func buttons(_ step: Settle.Step?, _ count: Int) -> some View {
-        VStack(spacing: 6) {
+        let page = step?.project.flatMap { store.project(named: $0) }
+        return VStack(spacing: 6) {
             InlineUndo()
             if let step {
-                Button { right(step) } label: { Text(count > 1 ? "That's right, next" : "That's right").frame(maxWidth: .infinity) }
-                    .buttonStyle(PrimaryButtonStyle())
-                    .keyboardShortcut(.return, modifiers: [])
-                    .accessibilityHint(step.status == nil ? "" : "The status is answered by itself")
+                if wide {
+                    HStack(spacing: 9) {
+                        if step.status != nil, let page {
+                            Text("How is \(page.name) doing?").font(Theme.Pic.say).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                            levels(step, page, step.status?.newLevel ?? page.level)
+                        } else { Spacer() }
+                        Button("That\u{2019}s right") { right(step) }.buttonStyle(SmallButtonStyle(primary: true)).keyboardShortcut(.return, modifiers: [])
+                    }
+                } else {
+                    Button { right(step) } label: { Text("That\u{2019}s right").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.return, modifiers: [])
+                        .accessibilityHint(step.status == nil ? "" : "The status is answered by itself")
+                }
                 HStack {
                     Button("Later") { next(step, finished: false) }
                     Spacer()
-                    if count > 1 { Text("\(count) left").font(Theme.caption).foregroundStyle(Theme.inkSecondary); Spacer() }
+                    if count > 1 { Text("\(count - 1) more after this").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary); Spacer() }
                     Button("Close", action: done)
                 }
-                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
             } else {
-                Button(action: done) { Text("Done").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                Button(action: done) { Text("Done").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 10)
-        .frame(maxWidth: 720)
+        .padding(.horizontal, wide ? 44 : 18).padding(.top, 10).padding(.bottom, wide ? 14 : 4)
+        .frame(maxWidth: 1140)
         .frame(maxWidth: .infinity)
-        .background(Theme.surface)
+        .background(Theme.ground)
     }
 
     private func right(_ step: Settle.Step) {
@@ -375,12 +384,6 @@ struct SettleView: View {
         }
         Platform.announce(did ? "Done" : "Left for later")
     }
-}
-
-/// The wave running down into a line.
-private struct Squash: ViewModifier {
-    let height: CGFloat
-    func body(content: Content) -> some View { content.scaleEffect(x: 1, y: height) }
 }
 
 /// A line that lands a moment after the one above it.

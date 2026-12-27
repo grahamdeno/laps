@@ -54,10 +54,12 @@ extension MeetingStore {
     /// Everything waiting on the user, what matters most first. `triage`: new Jira items to sort, worked out by the page.
     func todayStack(now: Date, hasKey: Bool, triage: Int) -> [TodayCard] {
         let left = TodayLog.shared.left(now)
-        let quiet = FollowUps.shared.items
+        let quietAll = FollowUps.shared.items
         // One with a follow-up already written is on that card.
-        let written = quiet.filter { FollowUps.ready($0, self) != nil }
+        let written = quietAll.filter { FollowUps.ready($0, self) != nil }
         var out = todayTopics(now: now, left: left.union(written.map { "a-" + $0.id })).map(TodayCard.topic)
+        // One that's already a card of its own isn't counted again.
+        let cards = Set(out.map(\.id)), quiet = quietAll.filter { !cards.contains("a-" + $0.id) && !left.contains("a-" + $0.id) }
         if !hasKey, !Demo.isOn { out.insert(.key, at: 0) }
         if written.contains(where: { !left.contains("f-" + $0.id) }) { out.append(.followUp) }
         if !newProjectNames.isEmpty { out.append(.names) }
@@ -123,6 +125,7 @@ struct TodayTalkView: View {
         let cards = store.todayStack(now: now, hasKey: hasKey, triage: triage)
         let next = CalendarReminders.shared.todaysMeetings(now: now).first { $0.start > now }
         let lines = store.products.filter { $0.level != .unknown || !store.projectMeetings($0.name).isEmpty }
+            .sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
         let headline = TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
         return ScrollView {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
@@ -255,7 +258,7 @@ struct TodayTalkView: View {
     private func meetingRow(_ m: UpcomingMeeting) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                PicLabel(m.start.formatted(date: .omitted, time: .shortened))
+                PicLabel(m.start.clock)
                 Text(m.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -270,7 +273,7 @@ struct TodayTalkView: View {
         let ask = b.asks.first, owed = b.between.first(where: \.mine) ?? b.between.first
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
-                PicLabel(m.start.formatted(date: .omitted, time: .shortened))
+                PicLabel(m.start.clock)
                 Text(m.title).font(Theme.Pic.question).foregroundStyle(Theme.ink)
             }
             .frame(minHeight: 46)
@@ -304,7 +307,7 @@ struct TodayTalkView: View {
     private func projectLines(_ list: [ProjectStatus]) -> some View {
         VStack(alignment: .leading, spacing: wide ? 14 : 10) {
             ForEach(list) { p in
-                Button { push(.project(p.name)) } label: { MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)) }.buttonStyle(.plain)
+                Button { push(.project(p.name)) } label: { MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)).frame(maxWidth: wide ? 800 : 300, alignment: .leading) }.buttonStyle(.plain)
             }
         }
         .padding(.horizontal, wide ? 6 : 0).padding(.vertical, wide ? 4 : 0)
