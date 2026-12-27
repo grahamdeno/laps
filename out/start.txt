@@ -1,0 +1,4 @@
+menu item CarPlay of menu External Displays of menu item External Displays of menu I/O of menu bar item I/O of menu bar 1 of application process Simulator
+Detected file type from extension: PNG
+Wrote screenshot to: /private/tmp/io/out/start.png
+iPhone 17 Pro Max – CarPlay, iPhone 17 Pro Max – iOS 26.5, 392, 60, 363, 31, 454, 318, 297, 682
