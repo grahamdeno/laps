@@ -1,0 +1,9 @@
+ok
+button | Sheet Grabber | 72x24 at 0.50 0.45
+button | Close | 65x34 at 0.85 0.48
+button | What do I owe this week? | 355x42 at 0.50 0.69
+button | What changed since Monday? | 355x42 at 0.50 0.74
+button | What's at risk right now? | 355x42 at 0.50 0.80
+field | Ask a question | 220x22 at 0.37 0.92
+button | Talk to Jonas | 46x46 at 0.75 0.92
+button | Ask | 46x46 at 0.88 0.92
