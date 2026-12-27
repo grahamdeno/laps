@@ -26,7 +26,12 @@ struct ActionChatView: View {
     @State private var changed = false
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceTalk()
-    @State private var queued: String?
+    @State private var queued: NextQuestion?
+    @State private var stage: UUID?
+    @State private var asked = 0
+    @State private var room: CGFloat = 0
+    @State private var stopped: Set<UUID> = []
+    @Environment(\.accessibilityReduceMotion) private var still
 
     struct Compose: Identifiable {
         let id = UUID()
@@ -48,6 +53,7 @@ struct ActionChatView: View {
         _discussion = State(initialValue: d)
     }
 
+    private var busy: Bool { working || (discussion.turns.last.map { AskProgress.going[$0.id] != nil } ?? false) }
     private var meeting: Meeting? { store.meeting(meetingID) }
     private var action: ActionItem? { meeting?.actions?.first { $0.id == actionID } }
 
@@ -59,15 +65,29 @@ struct ActionChatView: View {
                         VStack(alignment: .leading, spacing: 14) {
                             if let action, let meeting { header(action, meeting) }
                             if discussion.turns.isEmpty { starters }
-                            ForEach(discussion.turns) { t in turn(t).id(t.id) }
-                            if working { ProgressView().tint(Theme.accentText).id("working") }
+                            ForEach(Array(discussion.turns.enumerated()), id: \.element.id) { n, t in
+                                VStack(alignment: .leading, spacing: 12) {
+                                    if t.id == stage, n > 0 { EarlierButton { withAnimation(still ? nil : .snappy) { proxy.scrollTo(discussion.turns[n - 1].id, anchor: .bottom) } } }
+                                    turn(t)
+                                }
+                                .modifier(AskStage(on: t.id == stage, height: room))
+                                .id(t.id)
+                            }
                         }
                         .padding(16)
                         .frame(maxWidth: 760, alignment: .leading)
                         .frame(maxWidth: .infinity)
                     }
-                    .onChange(of: discussion.turns.count) { _, _ in
-                        if let id = discussion.turns.last?.id { withAnimation { proxy.scrollTo(id, anchor: .top) } }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+                    .onChange(of: asked) { _, _ in
+                        guard let id = stage else { return }
+                        Task {
+                            for wait in [60, 400] as [UInt64] {
+                                try? await Task.sleep(nanoseconds: wait * 1_000_000)
+                                guard stage == id else { return }
+                                withAnimation(still ? nil : .snappy) { proxy.scrollTo(id, anchor: .top) }
+                            }
+                        }
                     }
                 }
                 inputBar
@@ -78,6 +98,11 @@ struct ActionChatView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
+        }
+        // Asked before this chat was closed, answered since.
+        .onChange(of: store.discussions) { _, list in
+            if !working, let d = list.first(where: { $0.id == discussion.id }), d.updatedAt > discussion.updatedAt { discussion = d }
+            if !busy { askQueued() }
         }
         .task { if let start, !discussion.turns.contains(where: { $0.question == start }) { send(start) } }
         .onDisappear {
@@ -145,21 +170,17 @@ struct ActionChatView: View {
 
     @ViewBuilder private func turn(_ t: Discussion.Turn) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(t.question)
-                .font(Theme.callout).foregroundStyle(Theme.onAccent)
-                .padding(10)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.accent))
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            if let a = t.answer {
-                Text(a).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
-            }
+            QuestionBubble(text: t.question)
+            if let a = t.answer { AnswerText(a) }
             if let e = t.error {
                 HStack {
                     Text(e).font(Theme.caption).foregroundStyle(Theme.warning)
-                    Button("Try again") { run(t.id) }.disabled(working)
+                    Button("Try again") { again(t.id) }.disabled(busy)
                 }
-            } else if t.answer == nil, !working {
-                Button("No answer yet. Try again") { run(t.id) }.font(Theme.caption).frame(minHeight: 44)
+            } else if t.answer == nil, let p = AskProgress.going[t.id] {
+                AskWorking(progress: p, wave: min(130, max(70, room * 0.24)))
+            } else if t.answer == nil {
+                Button(stopped.contains(t.id) ? "You stopped this one. Try again" : "No answer yet. Try again") { again(t.id) }.font(Theme.caption).frame(minHeight: 44)
             }
             if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: keepChange) }
             if let d = t.draft { draftCard(t.id, d) }
@@ -214,7 +235,8 @@ struct ActionChatView: View {
 
     private var inputBar: some View {
         VStack(spacing: 0) {
-            VoiceStatus(voice: voice)
+            VoiceStatus(voice: voice, onStage: busy)
+            if let next = queued { NextQuestionLine(next: next) { queued = nil } }
             typeBar
         }
         .background(Theme.surface)
@@ -222,7 +244,7 @@ struct ActionChatView: View {
 
     private var typeBar: some View {
         HStack(spacing: 8) {
-            TextField(discussion.turns.isEmpty ? "What do you need?" : "Say what to change, or ask", text: $text, axis: .vertical)
+            TextField(discussion.turns.isEmpty ? "What do you need?" : busy ? "You can ask the next one" : "Say what to change, or ask", text: $text, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($typing)
                 .submitLabel(.send)
@@ -230,14 +252,7 @@ struct ActionChatView: View {
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
             TalkButton(voice: voice, terms: heardTerms, send: spoke)
-            Button { send(text) } label: {
-                Image(systemName: "arrow.up").font(Theme.iconLarge).foregroundStyle(Theme.onAccent)
-                    .frame(width: 48, height: 48).background(Circle().fill(Theme.accent)).platinumRailCircle()
-            }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.return, modifiers: .command)
-            .disabled(working || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .accessibilityLabel("Send to Claude")
+            SendOrStop(busy: busy, empty: text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, label: "Send", send: { send(text) }, stop: stop)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
         .frame(maxWidth: 760)
@@ -251,23 +266,51 @@ struct ActionChatView: View {
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {
-        if working { queued = [queued, said].compactMap { $0 }.joined(separator: " ") } else { send(said, spoken: true) }
+        send(said, spoken: true)
     }
 
     private func askQueued() {
         guard let q = queued else { return }
         queued = nil
-        send(q, spoken: true)
+        send(q.text, spoken: q.spoken)
+    }
+
+    private func stop() {
+        guard let t = discussion.turns.last, let p = AskProgress.going[t.id] else { return }
+        p.stop()
+        stopped.insert(t.id)
+        working = false
+        voice.stopSpeaking()
+        if let q = queued { text = q.text; queued = nil }
+        Platform.announce("Stopped")
+    }
+
+    private func again(_ id: UUID) {
+        guard !busy else { return }
+        stopped.remove(id)
+        stage = id
+        asked += 1
+        run(id)
     }
 
     // MARK: Claude
 
     private func send(_ raw: String, spoken: Bool = false) {
         let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !q.isEmpty, !working else { return }
-        text = ""
+        guard !q.isEmpty else { return }
+        if busy {
+            queued = .adding(q, spoken: spoken, to: queued)
+            if !spoken { text = "" }
+            return
+        }
+        if !spoken { text = "" }
+        #if os(iOS)
+        typing = false
+        #endif
         let turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: q, scopeWords: meeting.map { "Action from \($0.title)" })
         discussion.turns.append(turn)
+        stage = turn.id
+        asked += 1
         store.saveDiscussion(discussion)
         // What was confirmed or undone since goes with the question.
         if let d = store.discussions.first(where: { $0.id == discussion.id }) { discussion = d }
@@ -297,13 +340,18 @@ struct ActionChatView: View {
         working = true
         let voice = self.voice
         let aloud: Int? = spoken ? voice.startReply() : nil
-        var onText: (@MainActor @Sendable (String) -> Void)?
-        if let aloud { onText = { voice.hear(aloud, $0) } }
-        let heard = onText
-        Task {
+        let progress = AskProgress(id, now: "Reading the meeting's record")
+        if aloud == nil { Platform.announce("Working on it") }
+        let heard: @MainActor @Sendable (String) -> Void = { more in
+            progress.hear(more)
+            if let aloud { voice.hear(aloud, more) }
+        }
+        progress.work(Task {
             var reply: String?
             var failure: String?
             do { reply = try await client.send(request, onText: heard) } catch { failure = ClaudeClient.message(for: error) }
+            guard progress.isGoing else { return }
+            progress.finish()
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
                     let r = ChatProposal.read(reply, in: store.chatRecords(this: actionID, addTo: meetingID))
@@ -328,9 +376,10 @@ struct ActionChatView: View {
                 if extra == nil, t?.draft != nil { extra = "The draft is on your screen." }
                 voice.finish(aloud, extra: extra)
             }
+            if aloud == nil { Platform.announce(failure == nil ? "The answer is ready" : "It didn't work") }
             working = false
             askQueued()
-        }
+        })
     }
 
     // MARK: Mail

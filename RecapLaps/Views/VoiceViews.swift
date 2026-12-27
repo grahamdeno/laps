@@ -80,10 +80,12 @@ struct TalkButton: View {
 /// What the voice is doing, above the reply bar. Nothing shows when it's quiet.
 struct VoiceStatus: View {
     @ObservedObject var voice: VoiceTalk
+    /// The wave is already under the question (0.27), so it isn't drawn twice.
+    var onStage = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if voice.phase != .idle {
+            if voice.phase != .idle, !(onStage && voice.phase == .thinking) {
                 JonasWave(mood: mood, loudness: { voice.loudness }).frame(height: 140)
             }
             switch voice.phase {

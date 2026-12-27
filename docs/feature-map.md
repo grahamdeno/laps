@@ -35,6 +35,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.20): follow-ups already written (off until turned on) | none | Today; Settings, Follow-ups |
 | New (0.20): Gone quiet | none | Work, Actions; Today |
 | New (0.27): Ask from any page, without leaving it | none | The Ask button on every page; ⌘J |
+| New (0.27): the question at the top, what is being looked at, the answer as it is written, Stop, and a next question while waiting | none | Every conversation: Ask, the panel beside a page, an action's chat |
 | New (0.26): What needs you, milestones you can change, a roadmap to drag, and how it got here | none | A project's page |
 | New (0.25): Not a risk, and Clean up risks | none | Work, Risks; any risk |
 | New (0.24): your morning, out loud, in two voices | none | Today |

@@ -13,6 +13,8 @@ struct ThumbBar: View {
     var onSheet = false
     /// Asks Jonas to fix the records too, once the user said what's true.
     var fix: ((String) -> Void)?
+    /// Other small buttons on the same line (0.27).
+    var before: AnyView?
     @EnvironmentObject private var store: MeetingStore
     @State private var asking = false
 
@@ -20,12 +22,14 @@ struct ThumbBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 8) {
+            HStack(spacing: before == nil ? 8 : 0) {
+                if let before { before.padding(.trailing, 10) }
                 button(true)
                 button(false)
-                if let c = mine?.correction { Text("You corrected this: \(c)").font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(3) }
+                if before == nil, let c = mine?.correction { Text("You corrected this: \(c)").font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(3) }
                 Spacer(minLength: 0)
             }
+            if before != nil, let c = mine?.correction { Text("You corrected this: \(c)").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
             if asking, !onSheet, let t = mine { panel(t) }
         }
         .sheet(isPresented: Binding(get: { asking && onSheet && mine != nil }, set: { if !$0 { asking = false } })) {
@@ -46,7 +50,7 @@ struct ThumbBar: View {
             Image(systemName: (up ? "hand.thumbsup" : "hand.thumbsdown") + (on ? ".fill" : ""))
                 .font(Theme.icon).foregroundStyle(on ? Theme.accentText : Theme.inkSecondary)
                 .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.surfaceRaised))
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(before == nil ? Theme.surfaceRaised : .clear))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
