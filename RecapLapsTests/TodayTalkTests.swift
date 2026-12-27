@@ -161,6 +161,8 @@ final class PictureTests: XCTestCase {
         XCTAssertEqual(line.points.map(\.kind), [.now, .was, .next])
         XCTAssertEqual(PicLine.places(line.points), [0.4, 0.6, 0.8])
         page.items[0].previousText = nil
+        XCTAssertEqual(PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now).points.map(\.kind), [.now, .late], "the next date of a project at risk is in doubt")
+        page.level = .onTrack
         XCTAssertEqual(PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now).points.map(\.kind), [.now, .next])
     }
 }

@@ -5,6 +5,7 @@ struct SetupView: View {
     @EnvironmentObject private var store: MeetingStore
     let finish: () -> Void
     @State private var step = 0
+    @State private var roomy = true
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var wide: Bool { sizeClass == .regular }
@@ -28,9 +29,9 @@ struct SetupView: View {
             default: terms
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 24)
-        .padding(.top, step == 0 ? 10 : 8)
-        .frame(maxWidth: step == 0 ? 900 : 560, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.horizontal, step == 0 && wide ? 44 : 18).padding(.vertical, step == 0 && !wide ? 12 : 24)
+        .padding(.top, step == 0 ? 0 : 8)
+        .frame(maxWidth: step == 0 ? 1300 : 560, maxHeight: .infinity, alignment: .topLeading)
         .frame(maxWidth: .infinity)
         .screenBackground()
         .environment(\.colorScheme, .dark)
@@ -39,29 +40,45 @@ struct SetupView: View {
 
     // MARK: Steps
 
-    /// A sample meeting before anything is asked for (0.31): what a brief is, seen rather than explained.
+    /// A sample meeting before anything is asked for (0.31, approved 2026-12-27): the meeting screen itself, with a real-looking brief drawn by the same
+    /// `BriefView`, so what a new person sees is what they get.
     private var welcome: some View {
-        VStack(spacing: 16) {
-            Text("A sample meeting").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.vertical, 6).overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
-            PicWave().frame(width: wide ? 900 : nil, height: wide ? 230 : 150).frame(maxWidth: wide ? 900 : 330)
-            Text("They moved the launch to Friday.").font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.47).tight(1.12).foregroundStyle(Theme.ink).multilineTextAlignment(.center)
-            HStack(alignment: .top, spacing: 16) {
-                Rectangle().fill(Theme.pink).frame(width: 4)
-                VStack(alignment: .leading, spacing: 4) {
-                    PicLabel("YOU COULD ASK")
-                    Text("Who tells the customer?").font(Theme.Pic.ask).foregroundStyle(Theme.ink)
+        HStack(alignment: .top, spacing: 34) {
+            if wide, roomy {
+                VStack(alignment: .leading, spacing: 12) {
+                    PicLabel("SO FAR")
+                    PicRow("Copy test failed", "9:09"); PicRow("Legal is waiting", "9:05"); PicRow("Downtime is fine", "9:02")
                 }
+                .frame(width: 230).accessibilityHidden(true)
             }
-            .fixedSize()
-            if wide {
-                Button("Record your own") { step = 1 }.buttonStyle(SmallButtonStyle(primary: true)).padding(.top, 26)
-            } else {
-                Spacer()
+            VStack(alignment: .leading, spacing: wide ? 15 : 13) {
+                Text("A sample meeting").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.vertical, 6).overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
+                PicWave().frame(height: wide ? 60 : 54)
+                ScrollView { BriefView(data: Self.sample, wide: wide).fixedSize(horizontal: false, vertical: true) }.scrollBounceBehavior(.basedOnSize)
                 Button { step = 1 } label: { Text("Record your own").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
             }
+            .frame(maxWidth: 640)
+            if wide {
+                VStack(alignment: .leading, spacing: 12) {
+                    PicLabel("STILL OPEN")
+                    PicRow(title: "Who approves it?", detail: "Marcus can answer") { PicBox() } end: { EmptyView() }
+                    PicLabel("YOUR NOTES")
+                    Text("Ravi prefers nights").font(Theme.Pic.plain).foregroundStyle(Theme.ink).padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+                }
+                .frame(width: roomy ? 250 : 280).accessibilityHidden(true)
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: wide ? .center : .top)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 1012 } action: { roomy = $0 }
     }
+
+    private static let sample = BriefData(
+        what: "A cutover is the night everyone moves from the old database to the new one. First they copy all the data and check that every record arrived. If that copy test fails, moving would lose records, so the date waits for a clean copy.",
+        stands: "The copy test failed last night. They want January 16 instead of January 9.",
+        value: ["Does January 16 work for security?", "What has to be true before we try the copy again?"],
+        terms: [.init(term: "Rollback", meaning: "going back to the old database if the night goes wrong."), .init(term: "Downtime", meaning: "how long nobody can log in.")],
+        askedOfYou: nil, headline: "Copy test failed", facts: [], why: "", worthAsking: nil)
 
     private var key: some View {
         VStack(alignment: .leading, spacing: 12) {
