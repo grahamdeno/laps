@@ -55,7 +55,7 @@ struct JobsPage: View {
         if !runs.isEmpty {
             Text("READY").sectionLabel()
             ForEach(all ? runs : Array(runs.prefix(5))) { r in
-                Button { push(.job(r.id)) } label: { PlaceRow(title: r.title, detail: "Made \(ShelfView.day(r.madeAt))", symbol: r.kind.symbol) }.buttonStyle(.plain)
+                Button { push(.job(r.id)) } label: { PlaceRow(title: r.title, detail: "Made \(ShelfView.day(r.madeAt).replacingOccurrences(of: "Today", with: "today"))", symbol: r.kind.symbol) }.buttonStyle(.plain)
                     .contextMenu { Button("Delete", role: .destructive) { store.deleteRun(r.id) } }
                     .accessibilityAction(named: "Delete") { store.deleteRun(r.id) }
             }
@@ -259,7 +259,7 @@ private struct JobResult: View {
     private struct Adding: Identifiable { let id: UUID; let next: JobPart.Next }
 
     var body: some View {
-        deskTitle(run.title, "Made \(ShelfView.day(run.madeAt))" + (run.read.map { ", from \($0) \($0 == 1 ? "meeting" : "meetings")" } ?? ""))
+        deskTitle(run.title, "Made \(ShelfView.day(run.madeAt).replacingOccurrences(of: "Today", with: "today"))" + (run.read.map { ", from \($0) \($0 == 1 ? "meeting" : "meetings")" } ?? ""))
         if let l = run.lead { Text(BriefCard.markdown(l)).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled) }
         if run.kind == .retro { Text("A starting point for the team, not the answer.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
         if run.kind == .agenda { agenda }
@@ -415,6 +415,7 @@ struct NewFeaturesView: View {
             Section { Button("Turn all of these off") { store.turnAllOff(); tick += 1 }.foregroundStyle(Theme.accentText) }
         }
         .background { Text("\(tick)").hidden().accessibilityHidden(true) }
+        .tint(Theme.switchOn)
         .scrollContentBackground(.hidden).screenBackground().font(Theme.body)
         .navigationTitle("New features").inlineTitle()
     }
@@ -454,6 +455,7 @@ struct FeatureView: View {
             }
         }
         .background { Text("\(tick)").hidden().accessibilityHidden(true) }
+        .tint(Theme.switchOn)
         .scrollContentBackground(.hidden).screenBackground().font(Theme.body)
         .navigationTitle(feature.title).inlineTitle()
         .confirmationDialog("Delete everything it made?", isPresented: $deleting, titleVisibility: .visible) { Button("Delete", role: .destructive) { store.deleteMade(feature) } }

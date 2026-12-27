@@ -116,7 +116,7 @@ struct NotRiskSheet: View {
         if k == .issue, let left = advice?.leaves {
             DeskCard(title: "A RISK IT LEAVES BEHIND") {
                 Text(left).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                Toggle("Add this risk", isOn: $keepLeft).font(Theme.callout).tint(Theme.line).frame(minHeight: 44)
+                Toggle("Add this risk", isOn: $keepLeft).font(Theme.callout).tint(Theme.switchOn).frame(minHeight: 44)
             }
         }
         Button(k == .worry ? "Drop it" : "Move it") {
