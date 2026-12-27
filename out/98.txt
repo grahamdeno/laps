@@ -1,0 +1,25 @@
+ok
+button | Settings | 31x36 at 0.91 0.10
+button | Actions | 105x32 at 0.17 0.17
+button | Questions | 105x32 at 0.43 0.17
+button | Risks | 106x32 at 0.69 0.17
+button | New action | 44x44 at 0.91 0.16
+button | Project: every project | 141x44 at 0.22 0.23
+button | Change by talking | 156x44 at 0.61 0.23
+button | Clean up | 99x44 at 0.16 0.29
+button | ORION, No owner · open 4 days | 350x133 at 0.50 0.45
+button | One DBA for cutover week | 330x19 at 0.50 0.42
+button | More | 44x44 at 0.14 0.49
+button | ORION, No owner · open today | 350x133 at 0.50 0.61
+button | Copy test failed; cause not found yet | 330x19 at 0.50 0.58
+button | More | 44x44 at 0.14 0.65
+button | BEACON, No owner · open today | 350x133 at 0.50 0.77
+button | Vendor demo may move again | 330x19 at 0.50 0.75
+button | More | 44x44 at 0.14 0.81
+button | Ask | 99x52 at 0.84 0.78
+button | Find or ask | 234x52 at 0.33 0.87
+button | Record | 126x52 at 0.80 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
+button | Undo: Added: Ask Dana to check the ORION login rule by Friday | 96x44 at 0.83 0.78
