@@ -1,0 +1,32 @@
+ok
+button | Today | 44x44 at 0.03 0.06
+button | Send to Claude | 38x36 at 0.56 0.06
+button | Discuss this meeting | 50x36 at 0.61 0.06
+button | More | 40x36 at 0.66 0.06
+button | Sprint review · ORION | 273x34 at 0.13 0.16
+button | Projects: ORION. Change | 78x44 at 0.05 0.21
+button | Who was talking, 1 voice has no name yet, 1 | 797x63 at 0.34 0.29
+field | • Database cutover planned for Friday night | 334x22 at 0.16 0.40
+field | • Rollback owner still open | 205x22 at 0.11 0.43
+field | • Three stories blocked on the move | 275x22 at 0.14 0.45
+button | This was great | 44x44 at 0.04 0.50
+button | This was off | 44x44 at 0.08 0.50
+button | Update ORION status, 4 changes to confirm | 797x55 at 0.34 0.59
+button | Database cutover, 1 brief · 1 open question | 797x64 at 0.34 0.71
+button | Not done | 18x18 at 0.04 0.81
+button | More for this item | 44x44 at 0.64 0.83
+button | Not done | 18x18 at 0.04 0.90
+button | More for this item | 44x44 at 0.64 0.92
+button | Not done | 18x18 at 0.04 0.99
+button | Close | 68x36 at 0.96 0.06
+button | About Sprint review · ORION. Ask about everything instead | 207x44 at 0.83 0.15
+button | What was decided? | 348x44 at 0.84 0.31
+button | What do I owe, and to whom? | 348x44 at 0.84 0.38
+button | What should I follow up on? | 348x44 at 0.84 0.44
+button | Don't ask about these words | 44x44 at 0.97 0.73
+button | What does this mean? | 151x44 at 0.76 0.81
+button | Who said this, and why? | 162x44 at 0.90 0.81
+button | What should I do about it? | 173x44 at 0.77 0.87
+field | Ask a question | 208x23 at 0.80 0.94
+button | Talk to Jonas | 48x48 at 0.92 0.94
+button | Ask | 48x48 at 0.97 0.94
