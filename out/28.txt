@@ -1,0 +1,24 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Projects | 44x44 at 0.25 0.06
+button | Talk it through | 107x44 at 0.89 0.16
+button | More for Jira | 44x44 at 0.96 0.16
+button | Triage, New and older items, each with a suggested priority | 902x63 at 0.61 0.24
+button | Your PI plan, What the teams committed to, from a picture or words | 902x63 at 0.61 0.34
+button | Roadmap | 153x32 at 0.30 0.46
+button | To fix, 3 | 153x32 at 0.42 0.46
+button | All items | 154x32 at 0.55 0.46
+button | Move to the new site, 3 of 6 done | 159x44 at 0.31 0.62
+button | Firewall rules, Nov 27, 2026, late | 201x44 at 0.57 0.62
+button | Cutover, Jan 11, 2027 | 374x44 at 0.81 0.62
+button | Release and adoption, 0 of 20 done | 165x44 at 0.31 0.71
+button | 2 late, Dec 7, 2026, late | 116x44 at 0.57 0.71
+button | 15 on one date, Jan 2, 2027, check the date | 205x44 at 0.71 0.71
+button | Second release, Feb 17, 2027 | 209x44 at 0.88 0.71
+button | Data checks | 95x44 at 0.29 0.80
+button | First checks, Jan 23, 2027 | 320x44 at 0.83 0.80
+button | Close | 33x16 at 0.95 0.96
+button | Ask | 99x52 at 0.95 0.93
