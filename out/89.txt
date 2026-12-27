@@ -1,0 +1,21 @@
+NOT ON SCREEN: 1 epic is under
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Projects | 44x44 at 0.25 0.06
+button | Talk it through | 107x44 at 0.89 0.16
+button | More for Jira | 44x44 at 0.96 0.16
+button | Triage, New and older items, each with a suggested priority | 902x63 at 0.61 0.24
+button | Your PI plan, What the teams committed to, from a picture or words | 902x63 at 0.61 0.34
+button | Roadmap | 153x32 at 0.30 0.46
+button | To fix, 3 | 153x32 at 0.42 0.46
+button | All items | 154x32 at 0.55 0.46
+button | 15 dates are all Jan 2, Looks like a placeholder. Give each its own date. | 874x48 at 0.61 0.57
+button | Rollout step 1,  LYRA-20, To Do, No owner, Jan 2 | 874x44 at 0.61 0.63
+button | Rollout step 2,  LYRA-21, To Do, No owner, Jan 2 | 874x44 at 0.61 0.70
+button | Rollout step 3,  LYRA-22, To Do, No owner, Jan 2 | 874x44 at 0.61 0.76
+button | Rollout step 4,  LYRA-23, To Do, No owner, Jan 2 | 874x44 at 0.61 0.82
+button | Rollout step 5,  LYRA-24, To Do, No owner, Jan 2 | 874x44 at 0.61 0.88
+button | Rollout step 6,  LYRA-25, To Do, No owner, Jan 2 | 874x44 at 0.61 0.95
+button | Ask | 99x52 at 0.95 0.93
