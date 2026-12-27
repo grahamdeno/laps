@@ -41,7 +41,6 @@ struct ShowOnDeviceSheet: View {
 struct CompanionView: View {
     @ObservedObject private var link = DeviceLink.shared
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("briefMode") private var modeRaw = BriefMode.understand.rawValue
     @State private var picked: MCPeerID?
     @State private var code = ""
 
@@ -120,16 +119,10 @@ struct CompanionView: View {
                 HStack {
                     Text(s.label).font(Theme.heading()).foregroundStyle(Theme.ink)
                     Spacer()
-                    Picker("Brief style", selection: $modeRaw) {
-                        Text("Understand").tag(BriefMode.understand.rawValue)
-                        Text("Catch up").tag(BriefMode.catchUp.rawValue)
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
                 }
                 ScrollView {
                     if let b = s.brief {
-                        BriefView(data: b, mode: BriefMode(rawValue: modeRaw) ?? .understand)
+                        BriefView(data: b)
                     } else {
                         Text("Tap Brief me when you want to understand what's being said.")
                             .font(Theme.body).foregroundStyle(Theme.inkSecondary)

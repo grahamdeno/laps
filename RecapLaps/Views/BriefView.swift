@@ -1,157 +1,88 @@
 import SwiftUI
 
-/// Which brief mode the user reads. Stored with @AppStorage("briefMode").
-enum BriefMode: String {
-    case understand
-    case catchUp = "catchup"
-}
-
-/// One brief, in Understand or Catch up mode. Sections without content are left out.
+/// One brief (0.31: the one style). It explains the topic itself, biggest and first, so someone new to it can add something now; then where it
+/// stands, what to say or ask, and the words being used. Anything asked of the reader comes before all of it. Nothing is behind a More.
 struct BriefView: View {
     let data: BriefData
-    let mode: BriefMode
+    /// iPad and Mac.
+    var wide = false
     /// Tapping a term opens it (live screen); nil shows terms as plain text.
     var onTerm: ((BriefData.Term) -> Void)? = nil
     /// "Answer" for a question the user asked (0.4).
     var leadLabel: String = "What this is"
-    /// Save a "How you can add value" line for later (0.9.2): it joins the project's Still open list.
-    var onSave: ((String) -> Void)? = nil
-    var saved: [String] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if mode == .understand { understand } else { catchUp }
+        let lead = data.lead
+        VStack(alignment: .leading, spacing: wide ? 15 : 13) {
+            if let asked = data.askedOfYou {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Asked of you").font(Theme.Pic.label).tracking(0.26).textCase(.uppercase).foregroundStyle(Theme.warning)
+                    ReadingText(asked, wide ? .sayWide : .say)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 11).frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.warning, lineWidth: 1.5))
+                .accessibilityElement(children: .combine)
+            }
+            section(leadLabel) {
+                ReadingText(lead.what, wide ? .whatWide : .briefHeadline)
+                if !lead.how.isEmpty { ReadingText(lead.how, wide ? .howWide : .callout) }
+            }
+            if !data.stands.isEmpty { section("Where it stands") { ReadingText(data.stands, wide ? .standsWide : .heading) } }
+            let say = data.toSay
+            if !say.isEmpty {
+                section("You could say or ask") {
+                    HStack(alignment: .top, spacing: 14) {
+                        Rectangle().fill(Theme.pink).frame(width: 4)
+                        VStack(alignment: .leading, spacing: 8) { ForEach(say, id: \.self) { ReadingText($0, wide ? .sayWide : .say) } }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if !data.terms.isEmpty {
+                section("Words they\u{2019}re using") {
+                    ForEach(Array(data.terms.enumerated()), id: \.offset) { _, t in term(t) }
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .textSelection(.enabled)
     }
 
-    @ViewBuilder
-    private var understand: some View {
-        section(leadLabel) {
-            ReadingText(data.what, .briefLead)
-        }
-        if !data.stands.isEmpty {
-            section("Where it stands") { ReadingText(data.stands, .body) }
-        }
-        if let asked = data.askedOfYou { highlight("Asked of you") { ReadingText(asked, .body) } }
-        if !data.value.isEmpty {
-            highlight("How you can add value") {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(Array(data.value.enumerated()), id: \.offset) { i, v in
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
-                            Text("\(i + 1).").font(Theme.body.weight(.semibold)).foregroundStyle(Theme.accentText)
-                            ReadingText(v, .body)
-                            if let onSave {
-                                Spacer(minLength: 4)
-                                let isSaved = saved.contains(v)
-                                Button { onSave(v) } label: {
-                                    Image(systemName: isSaved ? "bookmark.fill" : "bookmark")
-                                        .font(Theme.callout).foregroundStyle(Theme.accentText)
-                                        .frame(width: 44, height: 44)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(isSaved ? "Saved for later" : "Save for later")
-                                .accessibilityHint("Keeps it on the project's Still open list")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        if !data.terms.isEmpty, let onTerm {
-            // Live screen: terms as chips; a tap shows the meaning, so the explanation gets the room (0.4).
-            FlowLayout(spacing: 6) {
-                Text("Terms").sectionLabel()
-                    .frame(minHeight: 32)
-                ForEach(Array(data.terms.enumerated()), id: \.offset) { _, t in
-                    Button { onTerm(t) } label: {
-                        Text(t.term)
-                            .font(Theme.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                            .padding(.horizontal, 10)
-                            .frame(minHeight: 32)
-                            .overlay(Capsule().stroke(Theme.hairline, lineWidth: 1))
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(t.term): \(t.meaning)")
-                    .accessibilityHint("Opens the term.")
-                }
-            }
-            .padding(.top, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-        } else if !data.terms.isEmpty {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(Array(data.terms.enumerated()), id: \.offset) { _, t in
-                    let line = (Text(t.term).font(Theme.subheadline.weight(.semibold)).foregroundColor(Theme.ink)
-                                + Text(": \(t.meaning)").font(Theme.subheadline).foregroundColor(Theme.inkSecondary))
-                    if let onTerm {
-                        Button { onTerm(t) } label: {
-                            (line + Text("  More").font(Theme.subheadline.weight(.semibold)).foregroundColor(Theme.accentText))
-                                .multilineTextAlignment(.leading)
-                                .frame(minHeight: 32, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Opens the term.")
-                    } else {
-                        line
-                    }
-                }
-            }
-            .padding(.top, 10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
-        }
-    }
-
-    @ViewBuilder
-    private var catchUp: some View {
-        ReadingText(data.headline, .briefHeadline)
-        if !data.facts.isEmpty {
-            FlowLayout(spacing: 6) {
-                ForEach(Array(data.facts.enumerated()), id: \.offset) { _, f in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(f.label).font(Theme.caption2).foregroundStyle(Theme.inkSecondary)
-                        Text(f.value).font(Theme.subheadline).foregroundStyle(Theme.ink)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.surfaceRaised))
-                    .accessibilityElement(children: .combine)
-                }
-            }
-        }
-        if !data.why.isEmpty {
-            section("Why it matters") { ReadingText(data.why, .body) }
-        }
-        if let asked = data.askedOfYou { highlight("Asked of you") { ReadingText(asked, .body) } }
-        if let q = data.worthAsking {
-            section("Worth asking") { ReadingText(q, .body) }
-        }
+    @ViewBuilder private func term(_ t: BriefData.Term) -> some View {
+        let line = (Text(t.term + ": ").font(wide ? Theme.Pic.text : Theme.Pic.subStrong).foregroundColor(Theme.ink)
+                    + Text(t.meaning).font(wide ? Theme.Pic.plain : Theme.Pic.sub).foregroundColor(Theme.inkSecondary)).multilineTextAlignment(.leading)
+        if let onTerm {
+            Button { onTerm(t) } label: { line.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle().inset(by: -6)) }
+                .buttonStyle(.plain).accessibilityHint("Opens it, to check or save what it means")
+        } else { line }
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title).sectionLabel()
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title).sectionLabel().tracking(0.26)
             content()
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+extension BriefData {
+    /// What it is, in its first sentence, and how it works, in the rest.
+    var lead: (what: String, how: String) {
+        let t = what.trimmingCharacters(in: .whitespacesAndNewlines)
+        var from = t.startIndex
+        while let r = t.range(of: ". ", range: from..<t.endIndex) {
+            // Not after "e.g." or an initial: the next word starts a sentence, and what came before is long enough to be one.
+            if t[r.upperBound...].first?.isUppercase == true, t.distance(from: t.startIndex, to: r.lowerBound) >= 12 {
+                return (String(t[..<r.lowerBound]) + ".", String(t[r.upperBound...]))
+            }
+            from = r.upperBound
+        }
+        return (t, "")
     }
 
-    private func highlight<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title).sectionLabel()
-            content().foregroundStyle(Theme.ink)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.line.opacity(0.10)))
-        .accessibilityElement(children: .combine)
-    }
+    /// How to add something now; without any, the questions the brief suggests.
+    var toSay: [String] { value.isEmpty ? Array((questions ?? [worthAsking].compactMap { $0 }).prefix(2)) : value }
 }
 
 extension BriefData.Term: Identifiable {

@@ -121,6 +121,8 @@ extension Theme {
     /// The styles text to read comes in, for SwiftUI and for the system's text view (0.28, `ReadingText`).
     enum Reading: String {
         case title, heading, briefLead, briefHeadline, body, callout, subheadline, subheadlineStrong, caption
+        /// The live brief (0.31): what to say, and the larger sizes on iPad and Mac.
+        case say, whatWide, howWide, standsWide, sayWide
 
         var font: Font {
             switch self {
@@ -133,13 +135,18 @@ extension Theme {
             case .subheadline: return Theme.subheadline
             case .subheadlineStrong: return Theme.subheadline.weight(.semibold)
             case .caption: return Theme.caption
+            case .say: return .custom("Geist-SemiBold", size: 18, relativeTo: .body)
+            case .whatWide: return .custom("Geist-Bold", size: 31, relativeTo: .title2)
+            case .howWide: return .custom("Geist-Regular", size: 19, relativeTo: .body)
+            case .standsWide: return .custom("Geist-SemiBold", size: 19, relativeTo: .body)
+            case .sayWide: return .custom("Geist-SemiBold", size: 21, relativeTo: .body)
             }
         }
 
         private var name: String {
             switch self {
-            case .title, .briefHeadline: return "Geist-Bold"
-            case .heading, .briefLead, .subheadlineStrong: return "Geist-SemiBold"
+            case .title, .briefHeadline, .whatWide: return "Geist-Bold"
+            case .heading, .briefLead, .subheadlineStrong, .say, .standsWide, .sayWide: return "Geist-SemiBold"
             case .caption: return "Geist-Medium"
             default: return "Geist-Regular"
             }
@@ -154,6 +161,10 @@ extension Theme {
             case .callout: return 16
             case .subheadline, .subheadlineStrong: return 15
             case .caption: return 12
+            case .say: return 18
+            case .whatWide: return 31
+            case .howWide, .standsWide: return 19
+            case .sayWide: return 21
             }
         }
 
@@ -162,10 +173,10 @@ extension Theme {
             let base = UIFont(name: strong && name == "Geist-Regular" ? "Geist-SemiBold" : name, size: points) ?? .systemFont(ofSize: points)
             let like: UIFont.TextStyle
             switch self {
-            case .title, .briefHeadline: like = .title2
+            case .title, .briefHeadline, .whatWide: like = .title2
             case .briefLead: like = .title3
             case .heading: like = .headline
-            case .body: like = .body
+            case .body, .say, .howWide, .standsWide, .sayWide: like = .body
             case .callout: like = .callout
             case .subheadline, .subheadlineStrong: like = .subheadline
             case .caption: like = .caption1

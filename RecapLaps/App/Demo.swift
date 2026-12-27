@@ -122,7 +122,7 @@ enum Demo {
             for i in s.items.indices where s.items[i].kind == .milestone && !s.items[i].text.hasPrefix("Train") { s.items[i].roamOwner = "Ravi Shah" }
             // The cutover moved a week, except where the picture shows it before that.
             if !["p-today", "p-ended", "p-projects"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
-            for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") ? "Security" : "Database") }
+            for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") || g.contains("approves") ? "Security" : "Database") }
             store.saveProject(s)
         }
         func milestone(_ t: String, _ days: Double) -> StatusBook.Update.Change {
@@ -131,7 +131,7 @@ enum Demo {
         let ended = screen == "p-ended"
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ended || screen == "p-today" || screen == "p-projects" ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
-             gaps: ended ? [] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
+             gaps: ended ? [] : screen == "p-live" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
         page("Lyra", .onTrack, "Demo on Friday.", [milestone("Demo", 5)])
         page("Vega", .onTrack, "Nothing in the way.", [milestone("Pilot", 24)])
         for (n, name) in ["Orion", "Lyra", "Vega"].enumerated() {
@@ -604,6 +604,7 @@ enum Demo {
 
     /// The meeting being recorded in the demo: two briefs and one question asked.
     static func liveMeeting() -> Meeting {
+        if screen.hasPrefix("p-") { return pictureLive() }
         let start = Date().addingTimeInterval(-25 * 60)
         var m = Meeting.new(startedAt: start)
         m.title = "Sprint planning · ORION"
@@ -639,6 +640,30 @@ enum Demo {
                            topics: ["Database cutover", "CAB"], questions: [],
                            headline: "Friday is unlikely.", backTo: "Database cutover")
         m.liveAsks = [ask]
+        return m
+    }
+
+    /// The approved Brief me picture's meeting: 12 minutes in, on the third brief. "p-away": the user missed a stretch. "p-asked": someone asked them for something.
+    static func pictureLive() -> Meeting {
+        let start = Date().addingTimeInterval(-12 * 60)
+        var m = Meeting.new(startedAt: start)
+        m.title = "Orion sync"
+        m.project = "Orion"
+        m.attendees = ["Ravi Shah", "Priya Shah", "Marcus Lee"]
+        func lap(_ n: Int, _ from: Double, _ to: Double, _ b: BriefData, _ notes: [String]? = nil) -> Lap {
+            var l = Lap(id: UUID(), number: n, startedAt: start.addingTimeInterval(from * 60), endedAt: start.addingTimeInterval(to * 60), transcript: b.headline)
+            l.briefData = b
+            l.notes = notes
+            return l
+        }
+        let short = { (h: String) in brief(h + ".", stands: "", value: [], topics: [], questions: [], terms: [], headline: h) }
+        var last = brief("A cutover is the night everyone moves from the old database to the new one. First they copy all the data and check that every record arrived. If that copy test fails, moving would lose records, so the date waits for a clean copy.",
+                         stands: "The copy test failed last night. They want January 16 instead of January 9.",
+                         value: ["Does January 16 work for security?", "What has to be true before we try the copy again?"], topics: ["Cutover"], questions: [],
+                         terms: [("Rollback", "going back to the old database if the night goes wrong."), ("Downtime", "how long nobody can log in.")], headline: "Copy test failed")
+        if screen == "p-away" { last.away = "Legal still has the contract." }
+        if screen == "p-asked" { last.askedOfYou = "Ravi asked if you can get security to agree to the new date by Friday." }
+        m.laps = [lap(1, 0, 3, short("Downtime is fine")), lap(2, 3, 6, short("Legal is waiting"), ["Ravi prefers nights"]), lap(3, 6, 11, last)]
         return m
     }
 }

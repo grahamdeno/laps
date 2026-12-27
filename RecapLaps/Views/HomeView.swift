@@ -23,7 +23,7 @@ struct HomeView: View {
         #endif
     }
     /// Sample screens shown over the places; the others are opened there.
-    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer"]
+    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-away", "p-asked"]
 
     enum Route: Hashable { case meeting(UUID) }
 

@@ -124,3 +124,43 @@ final class TodayTalkTests: XCTestCase {
         XCTAssertTrue(log.lines.isEmpty, "no line for a change that didn't happen")
     }
 }
+
+/// 0.31: the one brief style, the words to tell someone, and a project's line. Made-up people and work.
+final class PictureTests: XCTestCase {
+    private func brief(_ what: String, value: [String] = [], questions: [String]? = nil) -> BriefData {
+        BriefData(what: what, stands: "", value: value, terms: [], askedOfYou: nil, headline: "", facts: [], why: "", worthAsking: nil, questions: questions)
+    }
+
+    func testABriefLeadsWithWhatItIsThenHowItWorks() {
+        let b = brief("A cutover is the night everyone moves over. First they copy the data, e.g. Every record. Then they check it.")
+        XCTAssertEqual(b.lead.what, "A cutover is the night everyone moves over.")
+        XCTAssertTrue(b.lead.how.hasPrefix("First they copy"))
+        XCTAssertEqual(brief("One plain sentence about it.").lead.how, "", "nothing is lost or repeated when there's one sentence")
+        XCTAssertEqual(brief("It's v2. Small.").lead.what, "It's v2. Small.")
+        XCTAssertEqual(brief("x", questions: ["A?", "B?", "C?"]).toSay, ["A?", "B?"])
+        XCTAssertEqual(brief("x", value: ["Say this"], questions: ["A?"]).toSay, ["Say this"])
+    }
+
+    func testTheWordsToTellSomeone() {
+        let day = { (m: Int, d: Int) in Calendar.current.date(from: DateComponents(year: 2027, month: m, day: d))! }
+        XCTAssertEqual(Tell.moved("Cutover", from: day(1, 9), to: day(1, 16), who: "Ravi Shah", project: "Orion", open: "Rerun the copy test").words,
+                       "Ravi, the cutover moves from January 9 to January 16. Can you rerun the copy test before then?")
+        XCTAssertEqual(Tell.the("SSO launch"), "the SSO launch")
+        XCTAssertEqual(Tell.thing("Write the rollback plan"), "The rollback plan")
+        XCTAssertEqual(Tell.thing("Send Priya the vendor list"), "The vendor list")
+        XCTAssertEqual(Tell.thing("Finish onboarding"), "Finish onboarding")
+    }
+
+    func testTheLineShowsWhereADateWas() {
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 10))!
+        var item = ProjectStatus.Item(id: UUID(), kind: .milestone, text: "Cutover Jan 16", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now)
+        item.previousText = "Cutover Jan 9"
+        var page = ProjectStatus(name: "Orion", level: .atRisk, updatedAt: now)
+        page.items = [item]
+        let line = PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now)
+        XCTAssertEqual(line.points.map(\.kind), [.now, .was, .next])
+        XCTAssertEqual(PicLine.places(line.points), [0.4, 0.6, 0.8])
+        page.items[0].previousText = nil
+        XCTAssertEqual(PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now).points.map(\.kind), [.now, .next])
+    }
+}

@@ -20,7 +20,6 @@ struct BriefCard: View {
     var thumbs: ThumbBar? = nil
 
     @State private var showHeard = false
-    @AppStorage("briefMode") private var modeRaw = BriefMode.understand.rawValue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -39,7 +38,7 @@ struct BriefCard: View {
             .accessibilityElement(children: .combine)
 
             if let data {
-                BriefView(data: data, mode: BriefMode(rawValue: modeRaw) ?? .understand)
+                BriefView(data: data)
             } else if let brief {
                 ReadingText(Self.markdown(brief))
             } else if isWorking {

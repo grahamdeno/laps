@@ -7,12 +7,14 @@ struct NotesPanel: View {
     let add: (String) -> Void
     /// Make this an action (0.9.2): the note becomes the user's own action. Nil hides it.
     var makeAction: ((String) -> Void)? = nil
+    /// Its own heading; off where the page already has one.
+    var titled = true
     @State private var text = ""
     @FocusState private var focused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Your notes").sectionLabel()
+            if titled { Text("Your notes").sectionLabel() }
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {

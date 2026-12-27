@@ -6,7 +6,6 @@ import SwiftUI
 struct CompanionDesk: View {
     let state: LinkState
     @ObservedObject var link: DeviceLink
-    @AppStorage("briefMode") private var modeRaw = BriefMode.understand.rawValue
     @State private var selected: UUID?
     @State private var asking = false
     @State private var question = ""
@@ -125,21 +124,17 @@ struct CompanionDesk: View {
                 Text(shown.map { $0.question != nil ? "You asked" : $0.at.formatted(date: .omitted, time: .shortened) } ?? state.label)
                     .font(Theme.heading()).foregroundStyle(Theme.ink)
                 Spacer()
-                Picker("Brief style", selection: $modeRaw) {
-                    Text("Understand").tag(BriefMode.understand.rawValue)
-                    Text("Catch up").tag(BriefMode.catchUp.rawValue)
+                if let say = (shown?.data ?? state.brief)?.toSay, !say.isEmpty {
+                    Menu("Save for later") { ForEach(say, id: \.self) { v in Button { link.save(v) } label: { if state.saved?.contains(v) == true { Label(v, systemImage: "checkmark") } else { Text(v) } } } }
+                        .font(Theme.Pic.subStrong).tint(Theme.link)
                 }
-                .pickerStyle(.segmented)
-                .fixedSize()
             }
             ScrollView {
                 if let e = shown, let b = e.data {
                     if let q = e.question { Text(q).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
-                    BriefView(data: b, mode: e.question == nil ? (BriefMode(rawValue: modeRaw) ?? .understand) : .understand,
-                              leadLabel: e.question == nil ? "What this is" : "Answer",
-                              onSave: { link.save($0) }, saved: state.saved ?? [])
+                    BriefView(data: b, wide: wide, leadLabel: e.question == nil ? "What this is" : "Answer")
                 } else if let b = state.brief {
-                    BriefView(data: b, mode: BriefMode(rawValue: modeRaw) ?? .understand, onSave: { link.save($0) }, saved: state.saved ?? [])
+                    BriefView(data: b, wide: wide)
                 } else {
                     Text("Tap Brief me when you want to understand what's being said.")
                         .font(Theme.body).foregroundStyle(Theme.inkSecondary)
