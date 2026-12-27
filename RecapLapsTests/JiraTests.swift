@@ -91,6 +91,23 @@ final class JiraImportTests: XCTestCase {
         XCTAssertEqual(it.links, [JiraLink(relation: "parent of", key: "ZED-6"), JiraLink(relation: "is depended on by", key: "ZED-7")])
     }
 
+    /// A date in an export is the same day everywhere: shown, and written back.
+    func testADayStaysThatDayWestOfGreenwich() throws {
+        let was = NSTimeZone.default
+        defer { NSTimeZone.default = was }
+        for zone in ["America/New_York", "America/Anchorage", "Asia/Tokyo", "UTC"] {
+            NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: zone))
+            let it = try XCTUnwrap(JiraImport.parse(Data("Summary,Issue key,Issue Type,Status,Custom field (Target end)\nGate,ZED-5,Epic,To Do,15/Jan/27".utf8)).first)
+            XCTAssertEqual(JiraBook.dayText(it.targetEnd), "2027-01-15", zone)
+            // One stored by an earlier version, and read again after that.
+            var old = it
+            old.targetEnd = Date(timeIntervalSince1970: 1_800_000_000 - 1_800_000_000.truncatingRemainder(dividingBy: 86_400))
+            let once = try JSONDecoder().decode(JiraItem.self, from: JSONEncoder().encode(old)), twice = try JSONDecoder().decode(JiraItem.self, from: JSONEncoder().encode(once))
+            XCTAssertEqual(JiraBook.dayText(once.targetEnd), "2027-01-15", zone)
+            XCTAssertEqual(once, twice, zone)
+        }
+    }
+
     func testNotAnExport() {
         XCTAssertThrowsError(try JiraImport.parse(Data("hello, world\n1,2".utf8))) { e in
             XCTAssertEqual(e as? JiraImportError, .notAnExport)

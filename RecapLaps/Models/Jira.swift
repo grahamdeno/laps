@@ -74,6 +74,13 @@ struct JiraItem: Codable, Identifiable, Equatable, Hashable {
 }
 
 extension JiraItem {
+    /// Until 0.30 an export's dates were read as midnight UTC, which is the evening before in the Americas, so a date showed, and went back to Jira, a
+    /// day early. One stored that way is put on its own day here.
+    static func localDay(_ d: Date?) -> Date? {
+        guard let d, d.timeIntervalSince1970.truncatingRemainder(dividingBy: 86_400) == 0 else { return d }
+        return d.addingTimeInterval(-Double(NSTimeZone.default.secondsFromGMT(for: d)))
+    }
+
     /// Reads what's there and defaults the rest, so a file from an earlier version (or with a field added later) loads.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -88,7 +95,7 @@ extension JiraItem {
         sprint = try? c.decodeIfPresent(String.self, forKey: .sprint)
         pi = try? c.decodeIfPresent(String.self, forKey: .pi)
         commitment = try? c.decodeIfPresent(String.self, forKey: .commitment)
-        targetEnd = try? c.decodeIfPresent(Date.self, forKey: .targetEnd)
+        targetEnd = JiraItem.localDay(try? c.decodeIfPresent(Date.self, forKey: .targetEnd))
         epicName = try? c.decodeIfPresent(String.self, forKey: .epicName)
         epicLinkRaw = try? c.decodeIfPresent(String.self, forKey: .epicLinkRaw)
         parentLinkRaw = try? c.decodeIfPresent(String.self, forKey: .parentLinkRaw)
@@ -575,7 +582,7 @@ enum JiraImport {
         guard let s = nonEmpty(s) else { return nil }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "UTC")
+        // A day in an export is a day here, not midnight somewhere else.
         for fmt in ["dd/MMM/yy h:mm a", "dd/MMM/yy", "d/MMM/yy", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "dd/MMM/yyyy",
                     "M/d/yyyy H:mm", "M/d/yyyy", "MM/dd/yyyy", "dd/MMM/yyyy h:mm a", "yyyy-MM-dd HH:mm:ss", "M/d/yy H:mm", "M/d/yy"] {
             f.dateFormat = fmt
