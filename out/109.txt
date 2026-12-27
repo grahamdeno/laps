@@ -1,0 +1,10 @@
+ok
+button | Jira | 44x44 at 0.09 0.10
+button | Talk it through | 40x36 at 0.90 0.10
+field | Rollout step 1 | 172x33 at 0.31 0.23
+button | Under LYRA-2 · Release and adoption | 271x21 at 0.43 0.31
+field | No description. | 109x20 at 0.23 0.36
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
