@@ -1,0 +1,17 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Talk it through | 107x44 at 0.70 0.16
+button | More for Jira | 44x44 at 0.91 0.16
+button | Triage, New and older items, each with a suggested priority | 370x78 at 0.50 0.25
+button | Your PI plan, What the teams committed to, from a picture or words | 370x78 at 0.50 0.36
+button | Coming up | 123x32 at 0.19 0.51
+button | To fix, 3 | 123x32 at 0.50 0.51
+button | All items | 124x32 at 0.81 0.51
+button | 15 dates are all Jan 2, Looks like a placeholder. Give each its own date. | 342x48 at 0.50 0.61
+button | 3 are late and not started, None has an owner. | 342x48 at 0.50 0.69
+button | 1 epic is under no initiative, Jonas can suggest one for it. | 342x48 at 0.50 0.76
+button | Make the fix list | 370x52 at 0.50 0.85
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
