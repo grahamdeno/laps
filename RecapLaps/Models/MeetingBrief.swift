@@ -90,7 +90,7 @@ struct MeetingBrief: Equatable {
                 who = "\(first(owner)) owes this."; other = first(owner)
             }
             let when = due.map { bucket == .overdue ? " Was due \(day($0))." : bucket == .today ? " Due today." : " Due \(day($0))." } ?? ""
-            owed.append((due, Line(id: "own-" + o.item.id.uuidString, text: o.item.text, detail: who + when, late: bucket == .overdue, who: other, mine: o.item.mine == true, when: when.trimmingCharacters(in: CharacterSet(charactersIn: " .")))))
+            owed.append((due, Line(id: "own-" + o.item.id.uuidString, text: o.item.text, detail: who + when, late: bucket == .overdue, who: other, mine: o.item.mine == true, when: due.map { (bucket == .overdue ? "Was due " : "Due ") + TodayTalk.near($0, now, calendar: calendar) } ?? "")))
         }
         b.between = owed.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }.prefix(5).map(\.line)
 

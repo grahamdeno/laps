@@ -179,47 +179,71 @@ struct PlacesView: View {
 
     @ViewBuilder private var sidePanel: some View { if let t = undo.telling { TellPanel(tell: t, beside: true) { undo.telling = nil }.id(t.id) } else if ask.open { AskPanel() } else { JiraChatPanel() } }
 
+    /// The sidebar and the page. On iPad the sidebar is ours, flush with the edge as drawn (0.31; Apple's floats over the page); when there isn't room beside
+    /// the page it slides over it.
+    #if os(iOS)
     private var split: some View {
-        NavigationSplitView(columnVisibility: $columns) {
-            sidebar.navigationSplitViewColumnWidth(min: 216, ideal: 216, max: 300)
-        } detail: {
-            NavigationStack(path: path(selection)) {
-                detail.modifier(AskSpot(about: detailAbout, phone: false, find: { select(Self.find) }))
-                    #if os(iOS)
-                    .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
-                    #endif
-                    .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: settings))
+        HStack(spacing: 0) {
+            if isWide, columns != .detailOnly {
+                sidebar.frame(width: 216)
+                Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
             }
-            .id(selection)
-            #if os(macOS)
-            .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
-                sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
-            }
-            #endif
-            .toolbar {
-                if columns == .detailOnly {
-                    #if os(iOS)
-                    ToolbarItem(placement: Self.leading) {
-                        Button { withAnimation { columns = .all } } label: { Label("Show sidebar", systemImage: "sidebar.leading") }
-                    }
-                    #endif
-                    ToolbarItem(placement: Self.leading) { placeMenu }
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button { select(Self.find) } label: { Label("Ask or find", systemImage: "magnifyingglass") }
-                        Button(action: record) { Label("Record", systemImage: "record.circle") }.accessibilityHint("Starts listening at once")
-                    }
+            pages
+        }
+        .overlay(alignment: .leading) {
+            if !isWide, columns != .detailOnly {
+                ZStack(alignment: .leading) {
+                    Theme.scrim.ignoresSafeArea().onTapGesture { withAnimation { columns = .detailOnly } }.accessibilityLabel("Close the sidebar").accessibilityAddTraits(.isButton)
+                    sidebar.frame(width: 240)
                 }
+                .transition(.opacity)
             }
         }
-        #if os(iOS)
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 } action: { wide in
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { wide in
             isWide = wide
             columns = wide && !putAway ? .all : .detailOnly
         }
         .onChange(of: columns) { _, now in if isWide { putAway = now == .detailOnly } }
-        #endif
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
         .background { keys }
+    }
+    #else
+    private var split: some View {
+        NavigationSplitView(columnVisibility: $columns) {
+            sidebar.navigationSplitViewColumnWidth(min: 216, ideal: 216, max: 300)
+        } detail: { pages }
+        .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
+        .background { keys }
+    }
+    #endif
+
+    private var pages: some View {
+        NavigationStack(path: path(selection)) {
+            detail.modifier(AskSpot(about: detailAbout, phone: false, find: { select(Self.find) }))
+                #if os(iOS)
+                .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
+                #endif
+                .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: settings))
+        }
+        .id(selection)
+        #if os(macOS)
+        .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
+            sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+        }
+        #endif
+        .toolbar {
+            if columns == .detailOnly {
+                #if os(iOS)
+                ToolbarItem(placement: Self.leading) {
+                    Button { withAnimation { columns = .all } } label: { Label("Show sidebar", systemImage: "sidebar.leading") }
+                }
+                #endif
+                ToolbarItem(placement: Self.leading) { placeMenu }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button(action: record) { Label("Record", systemImage: "record.circle") }.accessibilityHint("Starts listening at once")
+                }
+            }
+        }
     }
 
     private static var leading: ToolbarItemPlacement {
@@ -256,7 +280,10 @@ struct PlacesView: View {
         Button("", action: go).keyboardShortcut(KeyEquivalent(k), modifiers: m).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
-    private var projects: [ProjectStatus] { store.products }
+    /// The ones that need a look first.
+    private var projects: [ProjectStatus] {
+        store.products.sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
+    }
 
     private var placeMenu: some View {
         let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Ask or find" : selection == Self.across ? "Across projects" : String(selection.dropFirst(Self.projectPrefix.count)))
@@ -302,7 +329,7 @@ struct PlacesView: View {
             Spacer(minLength: 12)
             Button(action: record) {
                 HStack(spacing: 10) {
-                    Image(systemName: "record.circle").font(Theme.icon)
+                    ZStack { Circle().strokeBorder(Theme.onAccent, lineWidth: 3); Circle().fill(Theme.onAccent).padding(5) }.frame(width: 20, height: 20)
                     Text("Record").font(Theme.Pic.text)
                 }
                 .foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 53)
@@ -315,11 +342,7 @@ struct PlacesView: View {
         .padding(.horizontal, 12).padding(.top, 26).padding(.bottom, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.surface.ignoresSafeArea())
-        .navigationTitle("").inlineTitle()
-        #if os(iOS)
-        .toolbar(removing: .sidebarToggle)
-        .toolbar(.hidden, for: .navigationBar)
-        #endif
+        .contextMenu { if isWide { Button("Hide the sidebar") { withAnimation { columns = .detailOnly } } } }
     }
 
     private var sideLine: some View { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 13).padding(.vertical, 8) }
