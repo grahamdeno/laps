@@ -1,0 +1,13 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Meeting, Dec 26: BEACON standup | 181x51 at 0.27 0.27
+button | Today | 181x51 at 0.73 0.27
+button | Yes, on track | 98x44 at 0.20 0.52
+button | Something else | 113x44 at 0.48 0.52
+button | Change: Vendor demo may move again | 44x44 at 0.87 0.62
+button | That's right, next | 362x52 at 0.50 0.81
+button | Later | 40x21 at 0.10 0.87
+button | Close | 43x21 at 0.90 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
