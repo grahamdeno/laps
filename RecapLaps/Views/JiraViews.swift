@@ -539,6 +539,7 @@ struct JiraChatPanel: View {
                 }
                 Spacer()
                 Button("New") { chat.reset() }.buttonStyle(SmallButtonStyle(primary: false)).disabled(chat.busy)
+                Button("Close") { chat.visible = false }.buttonStyle(SmallButtonStyle(primary: false))
             }
             .padding(12)
             ScrollViewReader { proxy in
