@@ -1,0 +1,10 @@
+ok
+button | Done | 236x38 at 0.80 0.35
+button | Not an action | 236x38 at 0.80 0.40
+button | This is mine | 236x38 at 0.80 0.44
+button | Move to Maybe | 236x38 at 0.80 0.49
+button | Move to a project | 236x38 at 0.80 0.53
+button | Ask about this | 236x38 at 0.80 0.58
+button | Add a note | 236x38 at 0.80 0.62
+button | Schedule a meeting | 236x38 at 0.80 0.67
+button | Edit | 236x38 at 0.80 0.71
