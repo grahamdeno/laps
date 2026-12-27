@@ -89,7 +89,7 @@ struct SettingsView: View {
     private var search: some View {
         HStack(spacing: 10) {
             Pic(.find, 19, color: Theme.inkSecondary)
-            TextField("Search settings", text: $words).textFieldStyle(.plain).font(Theme.Pic.plain).foregroundStyle(Theme.ink).noAutoCaps().autocorrectionDisabled()
+            TextField("Search settings", text: $words, prompt: Text("Search settings").foregroundStyle(Theme.inkSecondary)).textFieldStyle(.plain).font(Theme.Pic.plain).foregroundStyle(Theme.ink).noAutoCaps().autocorrectionDisabled()
             if !words.isEmpty {
                 Button { words = "" } label: { Image(systemName: "xmark.circle.fill").font(Theme.icon).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).accessibilityLabel("Clear").padding(.vertical, -12).padding(.trailing, -12)

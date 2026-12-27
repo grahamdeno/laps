@@ -18,7 +18,7 @@ struct WorkPlace: View {
     var body: some View {
         VStack(spacing: 0) {
             switch Part(rawValue: partRaw) ?? .actions {
-            case .actions: ActionItemsView(top: { filter in AnyView(VStack(alignment: .leading, spacing: 14) { head(filter); quiet }) }, add: { adding = true })
+            case .actions: ActionItemsView(top: { filter in AnyView(head(filter)) }, add: { adding = true }, quiet: (follow.items.count, { push(.quiet) }))
             case .questions:
                 VStack(spacing: 0) {
                     head(AnyView(newButton("New question"))).padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12)
@@ -65,12 +65,6 @@ extension WorkPlace {
         VStack(alignment: .leading, spacing: wide ? 16 : 14) {
             HStack(alignment: .top, spacing: 12) { BigTitle("Work", wide: wide); end }
             PicSegments(choices: Part.allCases.map(\.rawValue), picked: $partRaw, wide: wide)
-        }
-    }
-
-    @ViewBuilder private var quiet: some View {
-        if store.isOn(.quiet), !follow.items.isEmpty {
-            Button { push(.quiet) } label: { PlaceRow(title: "Gone quiet", symbol: "moon.zzz", count: follow.items.count) }.buttonStyle(.plain)
         }
     }
 }

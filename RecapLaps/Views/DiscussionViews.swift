@@ -431,7 +431,8 @@ struct DiscussionView: View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return HStack(spacing: 10) {
             Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18)
-            TextField(busy ? "You can ask the next one" : quote != nil ? "Ask about this" : a.isEverything ? "Ask anything" : "Ask about \(a.title)", text: $draft, axis: .vertical)
+            let hint = busy ? "You can ask the next one" : quote != nil ? "Ask about this" : a.isEverything ? "Ask anything" : "Ask about \(a.title)"
+            TextField(hint, text: $draft, prompt: Text(hint).foregroundStyle(Theme.inkSecondary), axis: .vertical)
                 .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...4).focused($typing).submitLabel(.send).onSubmit { send(draft) }.padding(.vertical, 14)
             if empty, !busy { TalkButton(voice: voice, terms: heardTerms, send: spoke, plain: true) } else {
                 SendOrStop(busy: busy, empty: empty, label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop).scaleEffect(0.86).padding(.trailing, 2)

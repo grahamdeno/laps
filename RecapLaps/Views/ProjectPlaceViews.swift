@@ -36,7 +36,7 @@ struct ProjectsPlace: View {
         let heard = store.newProjectNames
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PicLabel("PROJECTS").accessibilityAddTraits(.isHeader)
+                PicLabel("PROJECTS").accessibilityAddTraits(.isHeader).padding(.bottom, -4)
                 NewProjectNames(most: 5)
                 if pages.isEmpty, heard.isEmpty {
                     Text("Name a project, or record a meeting and Jonas asks about the names it hears.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -45,11 +45,6 @@ struct ProjectsPlace: View {
                     ForEach(pages) { p in Button { push(.project(p.name)) } label: { card(p) }.buttonStyle(.plain) }
                 }
                 pulled
-                Button { typed = ""; adding = true } label: { PlaceRow(title: "New project", detail: nil, symbol: "plus") }.buttonStyle(.plain)
-                Button { push(.update("")) } label: { PlaceRow(title: "Write an update", detail: "Morning, evening, weekly or for leaders", symbol: "doc.plaintext") }.buttonStyle(.plain).disabled(pages.isEmpty)
-                if store.hasSharedMeetings {
-                    Button { push(.across) } label: { PlaceRow(title: "Across projects", detail: "Who is wanted in two places, and your combined meetings", symbol: "arrow.triangle.branch") }.buttonStyle(.plain)
-                }
                 if !teams.isEmpty {
                     Text("TEAMS, NOT PROJECTS").sectionLabel()
                     ForEach(teams) { t in
@@ -60,15 +55,17 @@ struct ProjectsPlace: View {
                         .buttonStyle(.plain)
                     }
                 }
-                if !pages.isEmpty, !store.knowHow.areas.isEmpty {
-                    Button { push(.whoOnWhat) } label: { PlaceRow(title: "Who is on what", detail: "Your teams across every project", symbol: "square.grid.3x3") }.buttonStyle(.plain)
+                VStack(spacing: 0) {
+                    word("New project") { typed = ""; adding = true }
+                    if !pages.isEmpty { word("Write an update") { push(.update("")) } }
+                    if store.hasSharedMeetings { word("Across projects") { push(.across) } }
+                    if !pages.isEmpty, !store.knowHow.areas.isEmpty { word("Who is on what") { push(.whoOnWhat) } }
+                    if !hasSidebar { word("People") { push(.people) } }
+                    word(store.jira.isEmpty ? "Bring in Jira" : "Jira") { push(.jira) }
                 }
-                Button { push(.jira) } label: {
-                    PlaceRow(title: "Jira", detail: store.jira.isEmpty ? "Import your plan from Jira" : "Plan, dates to fix and advice, across projects", symbol: "list.bullet.indent")
-                }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
             }
-            .padding(wide ? 24 : 16)
+            .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground()
@@ -77,6 +74,13 @@ struct ProjectsPlace: View {
             Button("Add") { store.addProject(typed) }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    /// iPad and Mac have People in the sidebar.
+    private var hasSidebar: Bool { wide }
+
+    private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 
     /// Its name, its line, and the one thing to know.

@@ -88,6 +88,8 @@ struct ActionItemsView: View {
     /// The page's name and choices, with the filter beside them.
     var top: ((AnyView) -> AnyView)? = nil
     var add: (() -> Void)? = nil
+    /// What nobody has mentioned for a while: how many, and where it opens.
+    var quiet: (count: Int, open: () -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("actionsMineOnly") private var mineOnly = false
     @AppStorage("actionsMode") private var modeRaw = Mode.ranked.rawValue
@@ -235,6 +237,7 @@ struct ActionItemsView: View {
                             .keyboardShortcut("t", modifiers: [.command, .option]).accessibilityHint("Pick between two at a time to set the order")
                     }
                     if let add { Button(action: add) { link("New action") }.buttonStyle(.plain) }
+                    if let quiet, quiet.count > 0 { Button(action: quiet.open) { link("\(quiet.count) gone quiet") }.buttonStyle(.plain) }
                 }
                 .frame(maxWidth: .infinity)
                 if !maybe.isEmpty { card("MAYBE", maybe) }

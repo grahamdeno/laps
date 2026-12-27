@@ -55,7 +55,7 @@ struct PlacesView: View {
     private func push(_ r: DeskRoute) {
         #if os(iOS)
         // After a meeting there's nothing beside it, as drawn (0.31).
-        if r == .settle, !phone { settling = true; return }
+        if r == .settle { settling = true; return }
         #endif
         paths[here, default: NavigationPath()].append(r)
     }
