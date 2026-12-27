@@ -252,8 +252,13 @@ extension MeetingStore {
 
     /// Meetings the user asked for details of that are on the calendar now: their actions are done, with the usual Undo.
     func finishScheduled() {
-        for h in handoffs where h.draft.kind == .meeting && CalendarReminders.shared.isScheduled(h.draft.subject, since: h.at) {
-            setAction(meetingID: h.meetingID, actionID: h.item.id, done: true)
+        guard isOn(Did.Rule.calendar) else { return }
+        let no = Set(work.did.filter { $0.undoneAt != nil }.compactMap(\.actionID))
+        for h in handoffs where !no.contains(h.item.id) && h.draft.kind == .meeting && CalendarReminders.shared.isScheduled(h.draft.subject, since: h.at) {
+            UndoCenter.shared.together("Marked done: \(h.item.text)") {
+                setAction(meetingID: h.meetingID, actionID: h.item.id, done: true)
+                logDid(Did(rule: .calendar, title: h.item.text, detail: "It's on your calendar", meetingID: h.meetingID, actionID: h.item.id))
+            }
         }
     }
 }

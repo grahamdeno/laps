@@ -146,7 +146,7 @@ enum DiscussionReply {
         let older = answered.dropLast(recent.count)
         var out = "EARLIER IN THIS DISCUSSION (oldest first):\n"
         if !older.isEmpty {
-            out += "Earlier questions, answers not repeated: " + older.map(\.question).joined(separator: " | ") + "\n"
+            out += "Earlier questions, answers not repeated: " + older.suffix(40).map(\.question).joined(separator: " | ") + "\n"
         }
         for t in recent {
             out += "\nQ: \(t.question)\nA: \(t.answer ?? "")\n"

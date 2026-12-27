@@ -154,6 +154,7 @@ struct QuietPage: View {
         .screenBackground()
         .deskPageTitle("Gone quiet")
         .task(id: store.quietStamp) { await follow.find(store) }
+        .onAppear { store.used(Feature.quiet.rawValue) }
         .sheet(item: $chatting) { c in
             ActionChatView(actionID: c.id, meetingID: c.meetingID, existing: store.discussions.first { $0.actionID == c.id }, start: c.start).environmentObject(store).sheetStyle()
         }

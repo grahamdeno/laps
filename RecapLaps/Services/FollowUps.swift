@@ -42,12 +42,13 @@ final class FollowUps: ObservableObject {
 
     private func writeMissing(_ store: MeetingStore) async {
         await find(store)
-        guard Self.isOn, !Demo.isOn, ClaudeClient.current() != nil else { return }
+        guard Self.isOn, !Features.paused, !Demo.isOn, ClaudeClient.current() != nil else { return }
         for i in items.filter({ $0.kind == .waiting }).prefix(Self.most) where Self.ready(i, store) == nil {
             guard Self.leftToday > 0 else { break }
             Self.countOne()
             writing = true
             let ok = await write(i, ask: Self.question(i), store: store)
+            if ok { store.used(Feature.followups.rawValue, calls: 1) }
             writing = false
             // Offline or busy: try again the next time Today opens.
             if !ok { break }

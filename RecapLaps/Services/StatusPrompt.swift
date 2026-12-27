@@ -239,6 +239,8 @@ enum StatusUpdater {
             store.saveProject(StatusBook.apply(update, to: latest, meetingID: meetingID,
                                                meetingTitle: meeting.title, date: meeting.startedAt, sentRefs: sent))
         }
+        // What the user allowed without asking (0.22). Pages built from many old meetings wait for the user.
+        if withTranscripts { store.doAlone() }
     }
 
     /// Reads the meetings about a project it hasn't read yet, oldest first: after the user names it, or says a name is part of it.

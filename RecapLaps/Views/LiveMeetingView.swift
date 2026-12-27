@@ -677,7 +677,7 @@ struct LiveMeetingView: View {
     private func checkQuiet() {
         guard session.isListening, !currentText.isEmpty else { return }
         let minutes = Int(Date().timeIntervalSince(session.lastBriefAt) / 60)
-        let auto = SpeakUpCue.autoBriefMinutes
+        let auto = Features.paused ? 0 : SpeakUpCue.autoBriefMinutes
         if auto > 0, minutes >= auto, session.working.isEmpty, !session.closingLap {
             Task { await session.lap() }
             return

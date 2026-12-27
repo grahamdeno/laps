@@ -61,6 +61,8 @@ enum Demo {
         if ["mergecard", "manycards", "risktalk"].contains(screen) { seedChanges(store) }
         if ["followups", "quiet"].contains(screen) { seedQuiet(store) }
         if ["slides", "onepage", "story", "practice"].contains(screen) { seedMade(store) }
+        if screen.hasPrefix("job") || screen == "features" { seedJobs(store) }
+        if screen == "thread" { seedThread(store) }
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan"].contains(screen) { seedNewPages(store) }
@@ -145,6 +147,45 @@ enum Demo {
         store.saveDiscussion(d)
         if var p = store.project(named: "BEACON") { p.lastMeetingDate = Date().addingTimeInterval(-16 * 86_400); store.saveProject(p) }
         store.changeLearned { $0.settle("never:Luis Vega") }
+    }
+
+    /// One of each ready-made job, and what was done without asking (0.22).
+    @MainActor
+    static func seedJobs(_ store: MeetingStore) {
+        guard let p = store.project(named: "ORION") else { return }
+        func ids(_ k: ProjectStatus.Kind) -> [UUID] { p.items.filter { $0.kind == k }.map(\.id) }
+        let met = store.keptMeetings.map(\.id)
+        func run(_ k: JobKind, _ title: String, _ parts: [JobPart], lead: String? = nil, read: Int? = nil) -> JobRun { JobRun(kind: k, title: title, project: k == .themes ? nil : "ORION", lead: lead, parts: parts, read: read) }
+        store.changeWork { b in
+            b.runs = [
+                run(.premortem, "Pre-mortem for ORION", [
+                    JobPart(title: "The only database admin was out", text: "Nobody could finish the copy that week, and no backup was named.", items: Array(ids(.risk).prefix(1)), next: .init(label: "Name a backup", action: "Train a second database admin by Friday", owner: nil)),
+                    JobPart(title: "The date moved again", text: "The copy test failed once already, and approval came late.", items: ids(.milestone), next: .init(label: "Ask for approval", action: "Ask for approval of the new date", owner: nil), added: true)]),
+                run(.agenda, "Agenda: Sprint review", [
+                    JobPart(title: "Copy test: what failed", text: "Ravi leads. Decide: fix or replace", minutes: 10), JobPart(title: "The cutover date", text: "Marcus leads. Decide: keep or move", minutes: 10),
+                    JobPart(title: "Who tells training", text: "Leave with a name", minutes: 5), JobPart(title: "Read the actions back", minutes: 5)], lead: "Leave with a yes or no on the cutover date."),
+                run(.themes, "What keeps coming up", [
+                    JobPart(title: "Waiting on approvals", text: "It cost days each time, and nobody has it.", meetings: Array(met.prefix(2)), next: .init(label: "Give it to someone", action: "Find one person to chase approvals", owner: nil))], read: max(2, met.count)),
+                run(.audiences, "ORION for Leaders, The team and The customer", [
+                    JobPart(group: "Leaders", title: "", text: "ORION is at risk. The cutover moved after a failed test. We need approval of the new date this week.", leftOut: "Who has the fix."),
+                    JobPart(group: "The team", title: "", text: "The copy test runs again on Saturday. Ravi has the fix. There's no backup for the database work yet."),
+                    JobPart(group: "The customer", title: "", text: "The cutover has a new date, so the data can be tested once more first.", leftOut: "That approval came late.")]),
+                run(.retro, "Retrospective for ORION", [
+                    JobPart(group: "Went well", title: "Search moved out early", text: "So the sprint could finish.", items: ids(.decision)), JobPart(group: "Got in the way", title: "One person holds the database work", items: Array(ids(.risk).prefix(1))),
+                    JobPart(group: "Try next", title: "Ask for approval at planning", text: "Not in the last week.", next: .init(label: "Add it", action: "Ask for approval at sprint planning", owner: nil))])]
+            b.did = [Did(rule: .date, title: "Sprint 14 demo Jan 6", detail: "Heard in Sprint review and Standup", project: "ORION"), Did(rule: .line, title: "Search story moves to Sprint 15", detail: "Heard in Sprint review and Standup", project: "ORION")]
+            b.set("feature:alone", true)
+            for k in [JobKind.premortem, .agenda, .agenda] { b.used(k.key, calls: 1, device: "demo") }
+            for f in Feature.allCases { b.set("since:" + f.rawValue, true, now: Date().addingTimeInterval((screen == "features" ? -3 : -15) * 86_400)) }
+        }
+    }
+
+    /// A conversation about one project, left a few days ago.
+    @MainActor
+    static func seedThread(_ store: MeetingStore) {
+        var d = Discussion(scope: .project("ORION"), now: Date().addingTimeInterval(60))
+        d.turns = [Discussion.Turn(id: UUID(), askedAt: Date().addingTimeInterval(-3 * 86_400), question: "Why did the date move?", answer: "Approval came late, so the cutover moved by four days. It was said in the Sprint review.")]
+        store.saveDiscussion(d)
     }
 
     /// Slides, how it got here, and practice with one answer given (0.21).

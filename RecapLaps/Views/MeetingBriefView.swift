@@ -12,7 +12,7 @@ final class LeadLines: ObservableObject {
     init() { lines = (UserDefaults.standard.dictionary(forKey: Self.key) as? [String: String]) ?? [:] }
 
     func write(_ b: MeetingBrief, now: Date = Date()) async {
-        guard !Demo.isOn, !b.isEmpty, lines[b.id] == nil, tried.insert(b.id).inserted, let client = ClaudeClient.current() else { return }
+        guard !Demo.isOn, !Features.paused, !b.isEmpty, lines[b.id] == nil, tried.insert(b.id).inserted, let client = ClaudeClient.current() else { return }
         writing.insert(b.id)
         defer { writing.remove(b.id) }
         do {

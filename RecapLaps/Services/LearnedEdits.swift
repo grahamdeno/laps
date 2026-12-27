@@ -4,7 +4,7 @@ import Foundation
 extension MeetingStore {
     private static let deviceKey = "learnedDevice"
     /// A name for this device's own counts; it says nothing about the device.
-    private static var deviceName: String {
+    static var deviceName: String {
         if let d = UserDefaults.standard.string(forKey: deviceKey) { return d }
         let d = String(UUID().uuidString.prefix(8))
         UserDefaults.standard.set(d, forKey: deviceKey)

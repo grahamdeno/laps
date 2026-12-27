@@ -353,7 +353,7 @@ struct ProjectPlace: View {
                     actions
                     others
                 }
-                if let page { MakeRows(project: page.name, push: push) }
+                if let page, store.isOn(.make) { MakeRows(project: page.name, push: push) }
                 more(meetings)
             }
             .padding(wide ? 24 : 16)
@@ -484,7 +484,8 @@ struct ProjectPlace: View {
     private func more(_ meetings: [Meeting]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("MORE ABOUT \(title.uppercased())").sectionLabel()
-            row("Ask about it", "Anything said, decided or written about it", "sparkles") { push(.newDiscussion("", DiscussionScope.project(title).raw)) }
+            row("Ask about it", "Anything said, decided or written about it", "sparkles") { push(store.isOn(.thread) ? .thread(title) : .newDiscussion("", DiscussionScope.project(title).raw)) }
+            if page != nil, store.isOn(.premortem) { row(JobKind.premortem.title, "Imagine it failed, and work back to why", JobKind.premortem.symbol) { push(.jobStart(.premortem, title)) } }
             row("Everything on the page", "Dates and Jira links, all risks, closed items", "list.bullet.rectangle") { push(.status(title)) }
             if let j = store.jiraProject(forPage: title) { row("Jira plan", "Items, dates and advice", "list.bullet.indent") { push(.jiraProject(j)) } }
             if !meetings.isEmpty {

@@ -119,7 +119,7 @@ enum MakePrompt {
 
 /// Runs the asks and keeps what comes back.
 extension MeetingStore {
-    private func makePage(_ project: String) -> (page: ProjectStatus, text: String, handles: [String: UUID])? {
+    func makePage(_ project: String) -> (page: ProjectStatus, text: String, handles: [String: UUID])? {
         guard let p = self.project(named: project) else { return nil }
         let rows = rankedActions(for: p.name).map { (item: $0.item, meeting: $0.meeting) }
         let t = MakePrompt.page(p, actions: rows, reason: StatusReport.reason(p, signals: statusSignals(p)))
@@ -136,6 +136,7 @@ extension MeetingStore {
         if let change, let old { ask = "THE SLIDES NOW:\n" + old.slides.enumerated().map { "\($0 + 1). [\($1.kind.rawValue)] \($1.title) | " + $1.points.map { [$0.lead, $0.text].compactMap { $0 }.joined(separator: " ") }.joined(separator: " | ") }.joined(separator: "\n") + "\n\nThe reader wants this changed: \(change)\nGive all the slides again, for \(audience.rawValue.lowercased()), changing only that." }
         do {
             let slides = MakePrompt.slides(try await client.send(MakePrompt.request(MakePrompt.deckRules, page: m.text, ask: ask, standing: now, tokens: 4000)), m.handles, most: 10)
+            used(Feature.make.rawValue, calls: 1)
             guard !slides.isEmpty else { return "The slides came back empty. Try again." }
             changeMade { b in
                 if let old, let i = b.decks.firstIndex(where: { $0.id == old.id }) { b.decks[i].slides = slides; b.decks[i].audience = audience; b.decks[i].changedAt = Date() }
@@ -161,6 +162,7 @@ extension MeetingStore {
         guard let client = ClaudeClient.current(deep: true) else { return ClaudeError.noKey.userMessage }
         do {
             let beats = MakePrompt.beats(try await client.send(MakePrompt.request(MakePrompt.storyRules, page: m.text, ask: "Tell how \(m.page.name) got here.")), m.handles)
+            used(Feature.make.rawValue, calls: 1)
             guard !beats.isEmpty else { return "There isn't enough history to tell yet." }
             changeMade { $0.stories.append(Story(project: m.page.name, beats: beats)) }
             return nil
@@ -172,6 +174,7 @@ extension MeetingStore {
         guard let client = ClaudeClient.current(deep: true) else { return ClaudeError.noKey.userMessage }
         do {
             let rounds = MakePrompt.questions(try await client.send(MakePrompt.request(MakePrompt.askRules, page: m.text, ask: "Ask the 5 questions.")), m.handles)
+            used(Feature.make.rawValue, calls: 1)
             guard !rounds.isEmpty else { return "The questions came back empty. Try again." }
             changeMade { $0.practices.append(Practice(project: m.page.name, rounds: rounds)) }
             return nil
@@ -184,6 +187,7 @@ extension MeetingStore {
         guard let client = ClaudeClient.current() else { return ClaudeError.noKey.userMessage }
         do {
             let reply = try await client.send(MakePrompt.request(MakePrompt.coachRules, page: m.text, ask: "THE QUESTION: \(r.question)\nTHE READER'S ANSWER: \(answer.prefix(3000))\n\nCoach them.", tokens: 1500))
+            used(Feature.make.rawValue, calls: 1, count: 0)
             guard let c = MakePrompt.coaching(reply) else { return "That didn't come back right. Try again." }
             changeMade { b in
                 guard let i = b.practices.firstIndex(where: { $0.id == practice }), let j = b.practices[i].rounds.firstIndex(where: { $0.id == round }) else { return }

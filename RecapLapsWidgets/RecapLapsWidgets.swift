@@ -6,7 +6,21 @@ import WidgetKit
 /// The Live Activity for a meeting that's recording (0.7). Plum and platinum, Geist where the system allows.
 @main
 struct RecapLapsWidgets: WidgetBundle {
-    var body: some Widget { MeetingLiveActivity() }
+    var body: some Widget {
+        MeetingLiveActivity()
+        RecordControl()
+    }
+}
+
+/// Record, in Control Center, on the Lock Screen or the Action button (0.22).
+struct RecordControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "com.grahamdeno.recaplaps.record") {
+            ControlWidgetButton(action: RecordMeetingIntent()) { Label("Record", systemImage: "record.circle") }
+        }
+        .displayName("Record a meeting")
+        .description("Opens Jonas and starts recording at once.")
+    }
 }
 
 private enum Look {
