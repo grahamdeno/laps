@@ -47,33 +47,61 @@ struct JiraBars: View {
         let names: CGFloat = rows.allSatisfy { $0.name.count < 7 } ? 58 : 100
         VStack(spacing: 14) {
             if rows.isEmpty { Text("Nothing in Jira has a date in the next four months.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading) }
-            ForEach(rows.prefix(8)) { r in
-                HStack(spacing: 0) {
-                    Button { push(.jiraProject(r.id)) } label: { Text(r.name).font(Theme.Pic.button).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7).frame(width: names, height: 34, alignment: .leading).contentShape(Rectangle().inset(by: -5)) }
-                        .buttonStyle(.plain).accessibilityHint("Opens its roadmap")
-                    GeometryReader { g in
-                        let w = g.size.width
-                        ForEach(1..<5) { m in Rectangle().fill(Theme.hairline).frame(width: 1, height: 34).offset(x: w * CGFloat(m) / 4 - 1) }
-                        ForEach(r.bars) { b in
-                            let shape = RoundedRectangle(cornerRadius: Theme.Radius.box, style: .continuous)
-                            Button { if b.mark.items.count == 1, let i = b.mark.items.first { push(.jiraItem(i.key)) } else { push(.jiraProject(r.id)) } } label: {
-                                Group { if b.check { shape.fill(Theme.surface).overlay(shape.strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))) } else if b.knowsStart { shape.fill(Theme.accent).platinumRail(cornerRadius: Theme.Radius.box) }
-                                    else { shape.fill(LinearGradient(colors: [Theme.accent.opacity(0.15), Theme.accent, Theme.accent], startPoint: .leading, endPoint: .trailing)) } }
-                                    .frame(width: w * (b.to - b.from), height: 26).contentShape(Rectangle().inset(by: -9))
-                            }
-                            .buttonStyle(.plain).offset(x: w * b.from, y: 4)
-                            .help(b.mark.items.map(\.summary).joined(separator: "\n"))
-                            .accessibilityLabel("\(r.name), \(b.mark.title()), due \(b.mark.date.formatted(.dateTime.month(.wide).day()))" + (b.knowsStart ? "" : ", no start date") + (b.check ? ", needs a look" : ""))
-                        }
-                    }
-                    .frame(height: 34)
-                }
-            }
+            ForEach(rows.prefix(8)) { r in row(r, names) }
             if rows.count > 8 { Text("\(rows.count - 8) more in the roadmap").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading) }
         }
         .padding(wide ? 22 : 16)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+    }
+
+    private func row(_ r: Row, _ names: CGFloat) -> some View {
+        HStack(spacing: 0) {
+            Button { push(.jiraProject(r.id)) } label: {
+                Text(r.name).font(Theme.Pic.button).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(width: names, height: 34, alignment: .leading).contentShape(Rectangle().inset(by: -5))
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens its roadmap")
+            GeometryReader { g in
+                ZStack(alignment: .topLeading) {
+                    lines(g.size.width)
+                    ForEach(r.bars) { b in bar(b, r, g.size.width) }
+                }
+            }
+            .frame(height: 34)
+        }
+    }
+
+    private func lines(_ w: CGFloat) -> some View {
+        ForEach(1..<5) { m in
+            let x: CGFloat = w * CGFloat(m) / 4 - 1
+            Rectangle().fill(Theme.hairline).frame(width: 1, height: 34).offset(x: x)
+        }
+    }
+
+    private func bar(_ b: Bar, _ r: Row, _ w: CGFloat) -> some View {
+        let wide: CGFloat = w * CGFloat(b.to - b.from), x: CGFloat = w * CGFloat(b.from)
+        return Button { open(b, r) } label: { shape(b).frame(width: wide, height: 26).contentShape(Rectangle().inset(by: -9)) }
+            .buttonStyle(.plain)
+            .help(b.mark.items.map(\.summary).joined(separator: "\n"))
+            .accessibilityLabel(said(b, r))
+            .offset(x: x, y: 4)
+    }
+
+    private func open(_ b: Bar, _ r: Row) {
+        if b.mark.items.count == 1, let i = b.mark.items.first { push(.jiraItem(i.key)) } else { push(.jiraProject(r.id)) }
+    }
+
+    private func said(_ b: Bar, _ r: Row) -> String {
+        let due = b.mark.date.formatted(.dateTime.month(.wide).day())
+        return "\(r.name), \(b.mark.title()), due \(due)" + (b.knowsStart ? "" : ", no start date") + (b.check ? ", needs a look" : "")
+    }
+
+    @ViewBuilder private func shape(_ b: Bar) -> some View {
+        let box = RoundedRectangle(cornerRadius: Theme.Radius.box, style: .continuous)
+        if b.check { box.fill(Theme.surface).overlay(box.strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))) }
+        else if b.knowsStart { box.fill(Theme.accent).platinumRail(cornerRadius: Theme.Radius.box) }
+        else { box.fill(LinearGradient(colors: [Theme.accent.opacity(0.15), Theme.accent, Theme.accent], startPoint: .leading, endPoint: .trailing)) }
     }
 }
 
