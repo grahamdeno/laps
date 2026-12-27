@@ -1,0 +1,3 @@
+ok
+button | Turn on reminders | 354x64 at 0.50 0.83
+button | Not now | 63x21 at 0.50 0.91
