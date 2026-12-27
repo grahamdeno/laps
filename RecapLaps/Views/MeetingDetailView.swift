@@ -185,7 +185,7 @@ struct MeetingDetailView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("SUMMARY").sectionLabel()
             if let s = m.summary {
-                ReadingText(BriefCard.markdown(s))
+                ReadingText(BriefCard.markdown(s.replacingOccurrences(of: "(?m)^[-*]\\s+", with: "\u{2022} ", options: .regularExpression)))
                 if !m.isDeleted { ThumbBar(kind: "summary", target: m.id.uuidString, text: s, project: MeetingLibrary.projects(of: m).first, meetingID: m.id, fix: { fixing = $0 }) }
                 if summarizing {
                     HStack(spacing: 8) { ProgressView().tint(Theme.accentText); Text("Writing it again…").foregroundStyle(Theme.inkSecondary) }

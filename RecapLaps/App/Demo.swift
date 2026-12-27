@@ -21,6 +21,14 @@ enum Demo {
         FileManager.default.temporaryDirectory.appendingPathComponent("RecapLapsDemo", isDirectory: true)
     }
 
+    /// Nothing to undo at the start: nobody has done anything yet.
+    @MainActor
+    static func fresh() -> MeetingStore {
+        let s = store()
+        UndoCenter.shared.startFresh()
+        return s
+    }
+
     /// A fresh store with sample meetings. Each launch starts clean.
     @MainActor
     static func store() -> MeetingStore {

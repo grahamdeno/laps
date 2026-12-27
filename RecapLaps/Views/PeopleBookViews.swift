@@ -350,7 +350,7 @@ struct PeopleView: View {
                 ForEach(checks.prefix(3)) { c in NameCheckRow(check: c, settledRaw: $settledRaw).glassCard() }
                 if !fix.isEmpty {
                     Text("NEED AN ADDRESS, \(fix.count)").sectionLabel().padding(.top, 6)
-                    rows(fix) { addressing = $0 }
+                    rows(fix) { if $0.emails.isEmpty { editing = $0 } else { addressing = $0 } }   // the whole person, unless it's only which address
                 }
                 Text(find.isEmpty ? "EVERYONE" : "FOUND, \(everyone.count)").sectionLabel().padding(.top, 6)
                 if everyone.isEmpty { Text(find.isEmpty ? "Nobody yet." : "Nobody by that name.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
