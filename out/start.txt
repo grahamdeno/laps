@@ -1,6 +1,0 @@
-105:221: execution error: System Events got an error: Can’t get menu item "CarPlay…" of menu 1 of menu item "External Displays" of menu 1 of menu bar item "I/O" of menu bar 1 of process "Simulator". (-1728)
-Detected file type from extension: PNG
-An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=60):
-The operation couldn’t be completed. Timeout waiting for screen surfaces
-Timeout waiting for screen surfaces
-iPhone 17 Pro Max – iOS 26.5, 363, 31, 297, 682
