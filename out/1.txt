@@ -1,0 +1,24 @@
+action AXRaise of window iPhone 17 Pro Max – CarPlay of application process Simulator
+/opt/homebrew/bin/cliclick
+Detected file type from extension: PNG
+Wrote screenshot to: /tmp/io/out/1a.png
+Detected file type from extension: PNG
+Wrote screenshot to: /tmp/io/out/1b.png
+9563	0	UIKitApplication:com.grahamdeno.recaplaps[0735][rb-legacy]
+getpwuid_r did not find a match for uid 501
+2026-12-27 12:47:12.125 Df RecapLaps[9563:8025] [com.apple.runningboard:process] Hit the server for a process handle f804fa50000255b that resolved to: [app<com.grahamdeno.recaplaps((null))>:9563]
+2026-12-27 12:47:12.126 Df RecapLaps[9563:8025] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: Car[2-3]:com.grahamdeno.recaplaps  persistentID: Car[2-3]:com.grahamdeno.recaplaps
+2026-12-27 12:47:12.127 Df RecapLaps[9563:8025] [com.apple.UIKit:UIAlertControllerStackManager] canShowAlerts Updated: <FBSSceneSettingsDiff: 0x108f4d440; UIApplicationSceneSettings> {
+    subclassSettings = <BSSettingsDiff: 0x10a844450> {
+        canShowAlerts = NO;
+    };
+}
+2026-12-27 12:47:12.130 Df RecapLaps[9563:8025] [com.apple.UIKit:InterfaceStyle] Not push traits update to screen for new style 1, <UIWindowScene: 0x1052df2c0> (29F35382-47EA-4955-9D3D-2F1D2A38985D)
+2026-12-27 12:47:12.147 Df RecapLaps[9563:8025] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: Car[2-3]:com.grahamdeno.recaplaps  persistentID: Car[2-3]:com.grahamdeno.recaplaps
+2026-12-27 12:47:12.191 A  RecapLaps[9563:8025] (Security) SecItemCopyMatching_ios
+2026-12-27 12:47:12.192 A  RecapLaps[9563:8025] (Security) SecItemCopyMatching_ios
+2026-12-27 12:47:12.204 Df RecapLaps[9563:9a3c] [com.apple.BackBoard:EventDelivery] policyStatus:<BKSHIDEventDeliveryPolicyObserver: 0x10587f2a0; token: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.grahamdeno.recaplaps-29F35382-47EA-4955-9D3D-2F1D2A38985D; status: none> was:an
+2026-12-27 12:47:12.359 Df RecapLaps[9563:8025] [com.apple.FrontBoard:SceneClient] [(FBSceneManager):sceneID:com.grahamdeno.recaplaps-29F35382-47EA-4955-9D3D-2F1D2A38985D] Sending action(s): BLSInvalidateFrameSpecifiersAction
+2026-12-27 12:47:12.417 Df RecapLaps[9563:8025] [com.apple.UIKit:KeyWindow] Scene target of keyboard event deferring environment did change: 0; scene: UIWindowScene: 0x1052df2c0; scene identity: com.apple.frontboard.systemappservices/FBSceneManager:sceneID%3Acom.grahamdeno.recaplaps-29F35382-47EA-49
+2026-12-27 12:47:12.418 Df RecapLaps[9563:8025] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: Car[2-3]:com.grahamdeno.recaplaps  persistentID: Car[2-3]:com.grahamdeno.recaplaps
+Retired
