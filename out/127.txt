@@ -1,0 +1,15 @@
+ok
+button | Cancel | 78x36 at 0.15 0.11
+button | Add | 55x36 at 0.88 0.11
+button | Who, Dana Cole | 338x34 at 0.50 0.35
+button | When, Friday | 338x34 at 0.50 0.41
+button | Project, None | 338x34 at 0.50 0.47
+button | Just add it | 370x61 at 0.50 0.61
+button | Email | 370x62 at 0.50 0.68
+button | Teams | 370x62 at 0.50 0.75
+button | Meeting | 370x62 at 0.50 0.82
+button | shift | 51x54 at 0.08 0.83
+button | return | 99x54 at 0.87 0.89
+button | Emoji | 68x68 at 0.11 0.96
+button | Dictate | 68x68 at 0.89 0.96
+button | Dictate | 68x68 at 0.89 0.96
