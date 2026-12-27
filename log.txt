@@ -1,0 +1,83 @@
+dd/Build/Products/Debug-iphonesimulator/RecapLaps.app
+HUB /Applications/Xcode_27.3.0.app/Contents/Developer/../Applications/DeviceHub.app
+/System/Library/CoreServices/WidgetKit Simulator.app
+Finder, DeviceHub
+68:72: execution error: System Events got an error: Can’t get process "Simulator". (-1728)
+68:72: execution error: System Events got an error: Can’t get process "Simulator". (-1728)
+68:72: execution error: System Events got an error: Can’t get menu bar 1 of process "DeviceHub". Invalid index. (-1719)
+68:72: execution error: System Events got an error: Can’t get menu bar 1 of process "DeviceHub". Invalid index. (-1719)
+68:72: execution error: System Events got an error: Can’t get process "Simulator". (-1728)
+32:40: execution error: Can’t get application "Simulator". (-1728)
+68:83: execution error: System Events got an error: Can’t get menu bar 1 of process "DeviceHub". Invalid index. (-1719)
+Port:
+    UUID: 987D59C4-B65B-4CE6-8A4C-95FA08C646C9
+    Class: Unknown
+    Port Identifier: com.apple.display.captureservice
+    Power state: On
+
+Port:
+    UUID: 3A7A3A46-2A49-495A-A399-6A8AED7788ED
+    Class: Display
+    Port Identifier: com.apple.framebuffer.display
+    Power state: On
+    Display class: 1
+    Default width: 7680
+    Default height: 4320
+    Default pixel format: 'BGRA'
+
+Port:
+    UUID: A1B89848-9194-4BF5-B980-4503118FE386
+    Class: Display
+    Port Identifier: com.apple.framebuffer.display
+    Power state: On
+    Display class: 1
+    Default width: 720
+    Default height: 480
+    Default pixel format: 'BGRA'
+
+Port:
+    UUID: F92C2F7F-D659-4026-93B9-C768608CC2A0
+    Class: Display
+    Port Identifier: com.apple.framebuffer.display
+    Power state: On
+    Display class: 1
+    Default width: 720
+    Default height: 480
+    Default pixel format: 'BGRA'
+
+Port:
+    UUID: CF411446-AE39-4079-9212-84806D054644
+    Class: Display
+    Port Identifier: com.apple.framebuffer.display
+    Power state: On
+    Display class: 0
+    Default width: 1206
+    Default height: 2622
+    Default pixel format: 'BGRA'
+    IOSurface port:
+        width              = 1206
+        height             = 2622
+        bytes per row      = 4864
+        size               = 12753408
+        pixel format       = 'BGRA'
+        bytes per element  = 4
+        CPU cache mode     = Default cache
+        Pixel size casting = Yes
+
+Port:
+    UUID: D60728BA-1046-4592-B27A-4C05B8DBEC1A
+    Class: DisplayAdapter
+    Port Identifier: com.apple.framebuffer.server
+    Power state: On
+com.grahamdeno.recaplaps: 12935
+Detected file type from extension: PNG
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=60):
+The operation couldn’t be completed. Timeout waiting for screen surfaces
+Timeout waiting for screen surfaces
+68:83: execution error: System Events got an error: Can’t get process "Simulator". (-1728)
+68:90: execution error: System Events got an error: Can’t get process "Simulator". (-1728)
+getpwuid_r did not find a match for uid 501
+Timestamp               Ty Process[PID:TID]
+2026-12-27 12:08:20.939 E  runningboardd[8863:a021] [com.apple.runningboard:process] [app<com.grahamdeno.recaplaps((null))>:12935] Error 1 setting Carplay mode to 0: Operation not permitted
+2026-12-27 12:08:23.436 E  runningboardd[8863:9edb] [com.apple.runningboard:process] [extension<com.grahamdeno.recaplaps.widgets[config:6E69CA09-34E3-3493-B8FC-B5021E1ACB71]((null):8957)>[uuid:22703FAC-9EA1-4DED-B9EE-2A6C4431E70D]:12939] Error 1 setting Carplay mode to 0: Operation not permitted
+2026-12-27 12:09:38.257 Df log[16840:0] [com.apple.log:] log run noninteractively, parent: 8854 (launchd_sim), args: 'log' 'show' '--last' '3m' '--style' 'compact' '--predicate' 'eventMessage CONTAINS[c] "carplay" AND eventMessage CONTAINS[c] "recaplaps"'
