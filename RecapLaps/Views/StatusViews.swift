@@ -438,7 +438,7 @@ struct StatusReportView: View {
                             ForEach(StatusReport.sections(s, format: format, signals: store.statusSignals(s)), id: \.title) { sec in
                                 VStack(alignment: .leading, spacing: 3) {
                                     if !sec.title.isEmpty { Text(sec.title).sectionLabel() }
-                                    ForEach(sec.lines, id: \.self) { Text($0).font(Theme.subheadline).foregroundStyle(Theme.ink) }
+                                    ForEach(sec.lines, id: \.self) { ReadingText($0, .subheadline) }
                                 }
                             }
                         }
@@ -715,9 +715,9 @@ struct DecisionList: View {
                             Image(systemName: "checkmark.seal.fill").font(Theme.caption).foregroundStyle(Theme.live)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(parts.lead).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+                                ReadingText(parts.lead, .subheadlineStrong)
                                 if !parts.rest.isEmpty {
-                                    Text(parts.rest).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                                    ReadingText(parts.rest, .caption, color: Theme.inkSecondary)
                                 }
                                 HistoryLink(item: it, project: project)
                             }

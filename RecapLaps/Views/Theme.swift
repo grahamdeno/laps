@@ -78,6 +78,71 @@ enum Theme {
     static let briefHeadline = Font.custom("Geist-Bold", size: 24, relativeTo: .title2)
 }
 
+extension Theme {
+    /// The styles text to read comes in, for SwiftUI and for the system's text view (0.28, `ReadingText`).
+    enum Reading: String {
+        case title, heading, briefLead, briefHeadline, body, callout, subheadline, subheadlineStrong, caption
+
+        var font: Font {
+            switch self {
+            case .title: return Theme.title()
+            case .heading: return Theme.heading()
+            case .briefLead: return Theme.briefLead
+            case .briefHeadline: return Theme.briefHeadline
+            case .body: return Theme.body
+            case .callout: return Theme.callout
+            case .subheadline: return Theme.subheadline
+            case .subheadlineStrong: return Theme.subheadline.weight(.semibold)
+            case .caption: return Theme.caption
+            }
+        }
+
+        private var name: String {
+            switch self {
+            case .title, .briefHeadline: return "Geist-Bold"
+            case .heading, .briefLead, .subheadlineStrong: return "Geist-SemiBold"
+            case .caption: return "Geist-Medium"
+            default: return "Geist-Regular"
+            }
+        }
+
+        private var points: CGFloat {
+            switch self {
+            case .title: return 26
+            case .briefHeadline: return 24
+            case .briefLead: return 20
+            case .heading, .body: return 17
+            case .callout: return 16
+            case .subheadline, .subheadlineStrong: return 15
+            case .caption: return 12
+            }
+        }
+
+        #if os(iOS)
+        func face(strong: Bool = false) -> UIFont {
+            let base = UIFont(name: strong && name == "Geist-Regular" ? "Geist-SemiBold" : name, size: points) ?? .systemFont(ofSize: points)
+            let like: UIFont.TextStyle
+            switch self {
+            case .title, .briefHeadline: like = .title2
+            case .briefLead: like = .title3
+            case .heading: like = .headline
+            case .body: like = .body
+            case .callout: like = .callout
+            case .subheadline, .subheadlineStrong: like = .subheadline
+            case .caption: like = .caption1
+            }
+            return UIFontMetrics(forTextStyle: like).scaledFont(for: base)
+        }
+        #else
+        func face(strong: Bool = false) -> NSFont {
+            NSFont(name: strong && name == "Geist-Regular" ? "Geist-SemiBold" : name, size: points) ?? .systemFont(ofSize: points)
+        }
+        #endif
+
+        var ascent: CGFloat { face().ascender }
+    }
+}
+
 /// The screen background: flat ground color, no glow.
 struct ScreenBackground: View {
     var body: some View {
@@ -93,7 +158,7 @@ extension View {
 
     /// The one sheet style: the app's ground and card corners, never the system's own (0.6.1).
     func sheetStyle() -> some View {
-        presentationBackground(Theme.ground).presentationCornerRadius(Theme.Radius.card)
+        modifier(AskFromSheet()).presentationBackground(Theme.ground).presentationCornerRadius(Theme.Radius.card)
     }
 
     /// A platinum rail around a plum button, so it stands out on the dark ground.

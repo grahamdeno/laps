@@ -401,7 +401,7 @@ struct AnswersView: View {
                     ForEach(all, id: \.gap.key) { a in
                         DeskCard(title: a.project.uppercased()) {
                             Text(a.gap.text).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(a.gap.answer ?? "").font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+                            ReadingText(a.gap.answer ?? "")
                             HStack {
                                 Text("You, \(a.gap.at.formatted(.dateTime.month(.abbreviated).day()))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                                 Spacer()

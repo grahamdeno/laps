@@ -295,7 +295,7 @@ struct JiraItemView: View {
     private func header(_ it: JiraItem, _ b: JiraBook) -> some View {
         DeskCard(title: "\(it.type.uppercased()) · \(it.status.uppercased())\(it.sprint.map { " · " + $0.uppercased() } ?? "")",
                  trailing: AnyView(it.keyText.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink))) {
-            Text(it.summary).font(Theme.title()).foregroundStyle(Theme.ink).textSelection(.enabled)
+            ReadingText(it.summary, .title)
             FlowButtons {
                 Text(it.components.isEmpty ? "No component" : it.components.joined(separator: ", ")).font(Theme.caption.weight(.bold))
                     .foregroundStyle(it.components.isEmpty ? Theme.warning : Theme.inkSecondary)
@@ -308,8 +308,7 @@ struct JiraItemView: View {
             } else if !it.isInitiative {
                 Text("No parent").font(Theme.callout).foregroundStyle(Theme.warning)
             }
-            Text(it.description.isEmpty ? "No description." : it.description).font(Theme.callout)
-                .foregroundStyle(it.description.isEmpty ? Theme.inkSecondary : Theme.ink).textSelection(.enabled)
+            ReadingText(it.description.isEmpty ? "No description." : it.description, color: it.description.isEmpty ? Theme.inkSecondary : Theme.ink)
             if !it.links.isEmpty {
                 FlowButtons {
                     ForEach(Array(it.links.enumerated()), id: \.offset) { _, l in

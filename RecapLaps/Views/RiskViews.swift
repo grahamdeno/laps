@@ -245,6 +245,7 @@ struct RiskCard: View {
     let s: ProjectStatus
     var showProject = false
     let said: () -> Void
+    @Environment(\.askSelected) private var askSelected
     @EnvironmentObject private var store: MeetingStore
     @State private var notRisk = false
 
@@ -293,6 +294,7 @@ struct RiskCard: View {
                     }
                 }
                 Button("Open: change, hand over, what was said", action: said)
+                if let askSelected { Button("Ask about this") { askSelected("The risk: \(it.text)") } }
                 if store.isOn(.riskcheck) { Button("Not a risk\u{2026}") { notRisk = true } }
                 MergeRiskMenu(item: it, project: s.name)
                 MoveRiskMenu(ids: [it.id], project: s.name)
@@ -422,7 +424,7 @@ struct HeardContextSheet: View {
                 VStack(alignment: .leading, spacing: 12) {
                     let now = store.project(named: project)?.items.first { $0.id == item.id }
                     Text("\(item.kind.single) · \(project)".uppercased()).sectionLabel()
-                    Text((now ?? item).text).font(Theme.title()).foregroundStyle(Theme.ink)
+                    ReadingText((now ?? item).text, .title)
                     if let now {
                         Button { typed = now.text; wording = true } label: { Label("Change the wording", systemImage: "pencil") }
                             .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
@@ -438,7 +440,7 @@ struct HeardContextSheet: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(l.at.formatted(date: .omitted, time: .shortened) + (l.speakers.isEmpty ? "" : " · " + l.speakers.joined(separator: ", ")))
                                         .font(Theme.caption.weight(.bold)).foregroundStyle(Theme.inkSecondary)
-                                    Text(l.text).font(Theme.body).foregroundStyle(l.isHeard ? Theme.ink : Theme.inkSecondary)
+                                    ReadingText(l.text, .body, color: l.isHeard ? Theme.ink : Theme.inkSecondary)
                                 }
                                 .padding(l.isHeard ? 12 : 0)
                                 .frame(maxWidth: .infinity, alignment: .leading)

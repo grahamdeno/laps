@@ -25,6 +25,8 @@ struct DiscussionView: View {
     @State private var queued: NextQuestion?
     /// The question at the top of the screen since it was asked here (0.27), and how much room it has.
     @State private var stage: UUID?
+    /// Selected words the next question is about (0.28).
+    @State private var quote: AskQuote?
     @State private var asked = 0
     @State private var placed = false
     @State private var room: CGFloat = 0
@@ -133,6 +135,13 @@ struct DiscussionView: View {
             guard answeredHere, discussion.turns.contains(where: { $0.answer != nil }) else { return }
             if case .meeting(let id) = scope, let m = store.meeting(id) { GoogleDrive.shared.exportIfOn(m, store: store) }
             else { GoogleDrive.shared.saveDiscussionsIfOn(store) }
+        }
+        // Words from an answer, asked about right here; words from the page beside it, when that's where they were selected.
+        .environment(\.askSelected, { words in quote = AskQuote(words, from: "this conversation") })
+        .onReceive(AskAnywhere.shared.$quote) { q in
+            guard anywhere != nil, let q else { return }
+            quote = q
+            Task { AskAnywhere.shared.quote = nil }
         }
         .screenBackground()
         .navigationTitle(anywhere != nil ? "Ask" : thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
@@ -377,6 +386,7 @@ struct DiscussionView: View {
         VStack(spacing: 0) {
             VoiceStatus(voice: voice, onStage: busy)
             if let next = queued { NextQuestionLine(next: next) { queued = nil } }
+            if let quote { QuoteBar(quote: quote, send: { send($0) }, drop: { self.quote = nil }) }
             typeBar
         }
         .background(Theme.surface)
@@ -384,7 +394,7 @@ struct DiscussionView: View {
 
     private var typeBar: some View {
         HStack(spacing: 8) {
-            TextField(discussion.turns.isEmpty ? "Ask a question" : busy ? "You can ask the next one" : "Ask a follow-up", text: $draft, axis: .vertical)
+            TextField(discussion.turns.isEmpty ? "Ask a question" : busy ? "You can ask the next one" : quote != nil ? "Ask about this" : "Ask a follow-up", text: $draft, axis: .vertical)
                 .lineLimit(1...4)
                 .focused($typing)
                 .submitLabel(.send)
@@ -431,8 +441,12 @@ struct DiscussionView: View {
     // MARK: Asking
 
     private func send(_ text: String, spoken: Bool = false) {
-        let q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
+        if let about = quote {
+            quote = nil
+            q = about.with(q)
+        }
         if busy {
             queued = .adding(q, spoken: spoken, to: queued)
             if !spoken { draft = "" }

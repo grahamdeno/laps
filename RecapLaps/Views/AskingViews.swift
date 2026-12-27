@@ -92,15 +92,25 @@ struct QuestionBubble: View {
     let text: String
 
     var body: some View {
+        let asked = AskQuote.read(text)
         HStack(spacing: 0) {
             Spacer(minLength: 48)
-            Text(text).font(Theme.heading()).foregroundStyle(Theme.onAccent).textSelection(.enabled)
+            VStack(alignment: .leading, spacing: 6) {
+                if let q = asked.quote {
+                    HStack(alignment: .top, spacing: 8) {
+                        Capsule().fill(Theme.onAccent.opacity(0.6)).frame(width: 2)
+                        Text("\u{201C}\(q.text)\u{201D}").font(Theme.subheadline).foregroundStyle(Theme.onAccent.opacity(0.85)).lineLimit(3)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(asked.question).font(Theme.heading()).foregroundStyle(Theme.onAccent).textSelection(.enabled)
+            }
                 .padding(.horizontal, 16).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
                 .platinumRail(cornerRadius: Theme.Radius.card)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("You asked: \(text)")
+        .accessibilityLabel("You asked: \(asked.question)" + (asked.quote.map { ", about: \($0.text)" } ?? ""))
         .accessibilityAddTraits(.isHeader)
     }
 }
@@ -115,18 +125,17 @@ struct AnswerText: View {
             ForEach(Array(lines.enumerated()), id: \.offset) { _, line in row(line) }
         }
         .foregroundStyle(Theme.ink)
-        .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private func row(_ line: AnswerLines.Line) -> some View {
         switch line {
-        case .text(let t): Text(BriefCard.markdown(t))
-        case .heading(let t): Text(BriefCard.markdown(t)).font(Theme.heading()).padding(.top, 4).accessibilityAddTraits(.isHeader)
+        case .text(let t): ReadingText(BriefCard.markdown(t))
+        case .heading(let t): ReadingText(BriefCard.markdown(t), .heading).padding(.top, 4).accessibilityAddTraits(.isHeader)
         case .item(let mark, let t, let deep):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(mark).foregroundStyle(Theme.inkSecondary).frame(minWidth: 14, alignment: .leading).accessibilityHidden(mark == "•")
-                Text(BriefCard.markdown(t))
+                ReadingText(BriefCard.markdown(t))
             }
             .padding(.leading, deep ? 22 : 0)
             .accessibilityElement(children: .combine)

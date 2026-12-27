@@ -41,10 +41,7 @@ struct BriefCard: View {
             if let data {
                 BriefView(data: data, mode: BriefMode(rawValue: modeRaw) ?? .understand)
             } else if let brief {
-                Text(Self.markdown(brief))
-                    .font(Theme.body)
-                    .foregroundStyle(Theme.ink)
-                    .textSelection(.enabled)
+                ReadingText(Self.markdown(brief))
             } else if isWorking {
                 HStack(spacing: 8) {
                     ProgressView().tint(Theme.accentText)

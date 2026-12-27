@@ -44,6 +44,12 @@ struct AskAbout: Equatable {
         }
     }
 
+    /// Where words selected on it were read.
+    @MainActor func source(_ store: MeetingStore) -> String? {
+        if case .meeting(let id) = scope, let m = store.meeting(id) { return "\(m.title), \(m.startedAt.formatted(.dateTime.month(.abbreviated).day()))" }
+        return title.isEmpty ? nil : title
+    }
+
     static func milestone(_ title: String, on project: String) -> AskAbout {
         AskAbout(scope: .project(project), title: title, viewing: "the milestone \u{201C}\(title)\u{201D} on \(project)")
     }
@@ -66,6 +72,8 @@ final class AskAnywhere: ObservableObject {
     @Published var open = false
     /// The page on screen. Nil: it has no button.
     @Published private(set) var here: AskAbout?
+    /// Words selected on a page, for the next question (0.28).
+    @Published var quote: AskQuote?
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
 
@@ -75,6 +83,15 @@ final class AskAnywhere: ObservableObject {
     func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false) {
         listening = listen
         if about != nil || talk == nil { begin(about ?? here ?? AskAbout(), store) }
+        open = true
+    }
+
+    /// Asks about words selected on a page. A conversation about that page goes on; one about another page is put away.
+    func ask(_ words: String, about: AskAbout, _ store: MeetingStore) {
+        guard let q = AskQuote(words, from: about.source(store)) else { return }
+        listening = false
+        if talk?.about != about { begin(about, store) }
+        quote = q
         open = true
     }
 
@@ -122,6 +139,7 @@ struct AskSpot: ViewModifier {
             // Room under the last line, so the button never covers it.
             .contentMargins(.bottom, about == nil || ask.open ? 0 : 76, for: .scrollContent)
             .overlay(alignment: .bottomTrailing) { if about != nil, !ask.open { spot.padding(.horizontal, 16).padding(.bottom, 12) } }
+            .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
             .onAppear { ask.arrived(about) }
             .onChange(of: about) { _, now in ask.arrived(now) }
     }

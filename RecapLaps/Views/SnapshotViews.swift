@@ -67,7 +67,7 @@ struct SnapshotView: View {
                 if let was = s.was { Text("was \(was.words)").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                 if s.setByUser { Text("Set by you").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
             }
-            if !s.why.isEmpty { Text(s.why).font(Theme.briefLead).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+            if !s.why.isEmpty { ReadingText(s.why, .briefLead) }
             Label(s.asOf, systemImage: s.quiet ? "exclamationmark.triangle" : "clock")
                 .font(Theme.caption).foregroundStyle(s.quiet ? Theme.warning : Theme.inkSecondary)
         }
@@ -87,7 +87,7 @@ struct SnapshotView: View {
                         .font(Theme.caption.weight(.semibold))
                         .foregroundStyle(l.alert ? Theme.warning : Theme.accentText)
                     }
-                    Text(l.text).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    ReadingText(l.text)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)

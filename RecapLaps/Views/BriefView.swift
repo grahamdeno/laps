@@ -29,19 +29,19 @@ struct BriefView: View {
     @ViewBuilder
     private var understand: some View {
         section(leadLabel) {
-            Text(data.what).font(Theme.briefLead).foregroundStyle(Theme.ink)
+            ReadingText(data.what, .briefLead)
         }
         if !data.stands.isEmpty {
-            section("Where it stands") { Text(data.stands).font(Theme.body).foregroundStyle(Theme.ink) }
+            section("Where it stands") { ReadingText(data.stands, .body) }
         }
-        if let asked = data.askedOfYou { highlight("Asked of you") { Text(asked).font(Theme.body) } }
+        if let asked = data.askedOfYou { highlight("Asked of you") { ReadingText(asked, .body) } }
         if !data.value.isEmpty {
             highlight("How you can add value") {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(Array(data.value.enumerated()), id: \.offset) { i, v in
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text("\(i + 1).").font(Theme.body.weight(.semibold)).foregroundStyle(Theme.accentText)
-                            Text(v).font(Theme.body)
+                            ReadingText(v, .body)
                             if let onSave {
                                 Spacer(minLength: 4)
                                 let isSaved = saved.contains(v)
@@ -109,7 +109,7 @@ struct BriefView: View {
 
     @ViewBuilder
     private var catchUp: some View {
-        Text(data.headline).font(Theme.briefHeadline).foregroundStyle(Theme.ink)
+        ReadingText(data.headline, .briefHeadline)
         if !data.facts.isEmpty {
             FlowLayout(spacing: 6) {
                 ForEach(Array(data.facts.enumerated()), id: \.offset) { _, f in
@@ -125,11 +125,11 @@ struct BriefView: View {
             }
         }
         if !data.why.isEmpty {
-            section("Why it matters") { Text(data.why).font(Theme.body).foregroundStyle(Theme.ink) }
+            section("Why it matters") { ReadingText(data.why, .body) }
         }
-        if let asked = data.askedOfYou { highlight("Asked of you") { Text(asked).font(Theme.body) } }
+        if let asked = data.askedOfYou { highlight("Asked of you") { ReadingText(asked, .body) } }
         if let q = data.worthAsking {
-            section("Worth asking") { Text(q).font(Theme.body).foregroundStyle(Theme.ink) }
+            section("Worth asking") { ReadingText(q, .body) }
         }
     }
 

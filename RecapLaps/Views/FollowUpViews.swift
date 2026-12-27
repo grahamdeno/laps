@@ -60,7 +60,7 @@ struct FollowUpToday: View {
             }
             Text("To \(r.draft.to.isEmpty ? i.who : r.draft.to.joined(separator: ", "))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             Text(r.draft.subject).font(Theme.heading()).foregroundStyle(Theme.ink)
-            Text(r.draft.body).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            ReadingText(r.draft.body)
             Text(i.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             if let m = meetsToday(i.who) {
                 HStack {

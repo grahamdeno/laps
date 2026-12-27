@@ -174,7 +174,7 @@ struct UpdateView: View {
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
                         .accessibilityLabel("The update, in your words")
                 } else if !asReport { daily(all) } else {
-                    Text(written.isEmpty ? "No project to report on yet." : written).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled).glassCard()
+                    ReadingText(written.isEmpty ? "No project to report on yet." : written).glassCard()
                     let gaps = chosen.flatMap { p in p.openGaps.map { "\(p.name): \($0)" } }
                     if !gaps.isEmpty {
                         DeskCard(title: "CAN'T SAY YET · \(gaps.count)") { ForEach(gaps.prefix(6), id: \.self) { Text($0).font(Theme.caption).foregroundStyle(Theme.ink) } }

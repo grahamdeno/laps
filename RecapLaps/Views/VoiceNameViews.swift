@@ -193,12 +193,11 @@ struct VoiceNamesView: View {
                 ForEach(Array(runs.enumerated()), id: \.offset) { _, x in
                     VStack(alignment: .leading, spacing: 1) {
                         Text(x.run.who.isEmpty ? "Not sure who" : VoiceFace.words(x.run.who)).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText)
-                        Text(x.run.text).font(Theme.callout).foregroundStyle(Theme.ink)
+                        ReadingText(x.run.text)
                     }
                     .accessibilityElement(children: .combine)
                 }
             }
-            .textSelection(.enabled)
         }
     }
 

@@ -28,6 +28,8 @@ struct ActionChatView: View {
     @StateObject private var voice = VoiceTalk()
     @State private var queued: NextQuestion?
     @State private var stage: UUID?
+    /// Selected words the next question is about (0.28).
+    @State private var quote: AskQuote?
     @State private var asked = 0
     @State private var room: CGFloat = 0
     @State private var stopped: Set<UUID> = []
@@ -92,6 +94,7 @@ struct ActionChatView: View {
                 }
                 inputBar
             }
+            .environment(\.askSelected, { words in quote = AskQuote(words, from: "this conversation") })
             .screenBackground()
             .navigationTitle("Ask about this")
             .inlineTitle()
@@ -199,7 +202,7 @@ struct ActionChatView: View {
             } else {
                 if !d.to.isEmpty { Text("To: \(d.to.joined(separator: ", "))").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                 Text(d.subject).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                Text(d.body).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+                ReadingText(d.body)
             }
             FlowButtons {
                 Button(d.kind == .meeting ? "Email it to me" : "Open in Mail") { open(id) }
@@ -237,6 +240,7 @@ struct ActionChatView: View {
         VStack(spacing: 0) {
             VoiceStatus(voice: voice, onStage: busy)
             if let next = queued { NextQuestionLine(next: next) { queued = nil } }
+            if let quote { QuoteBar(quote: quote, send: { send($0) }, drop: { self.quote = nil }) }
             typeBar
         }
         .background(Theme.surface)
@@ -296,8 +300,12 @@ struct ActionChatView: View {
     // MARK: Claude
 
     private func send(_ raw: String, spoken: Bool = false) {
-        let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        var q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
+        if let about = quote {
+            quote = nil
+            q = about.with(q)
+        }
         if busy {
             queued = .adding(q, spoken: spoken, to: queued)
             if !spoken { text = "" }

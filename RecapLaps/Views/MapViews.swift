@@ -271,7 +271,7 @@ struct MapPage: View {
                                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
                                     .frame(maxWidth: .infinity, alignment: .trailing).id(t.id)
                             } else {
-                                Text(t.text).font(t.id == m.turns.last?.id ? Theme.heading() : Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled).id(t.id)
+                                ReadingText(t.text, t.id == m.turns.last?.id ? .heading : .callout).id(t.id)
                             }
                         }
                         if working { ProgressView().tint(Theme.accentText).id("working") }

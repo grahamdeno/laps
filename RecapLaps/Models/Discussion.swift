@@ -38,7 +38,7 @@ struct Discussion: Codable, Identifiable, Equatable {
         turns = []
     }
 
-    var title: String { turns.first?.question ?? "New discussion" }
+    var title: String { turns.first.map { AskQuote.read($0.question).question } ?? "New discussion" }
     var scopeValue: DiscussionScope { DiscussionScope(raw: scope) }
 
     init(from decoder: Decoder) throws {
