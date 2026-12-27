@@ -206,17 +206,28 @@ extension MeetingStore {
 
     // MARK: Addresses
 
-    func setAddress(_ email: String, for name: String) -> Bool {
-        let e = email.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard e.contains("@"), !e.contains(where: \.isWhitespace), !e.contains(";"), !e.contains(",") else { return false }
+    func setAddress(_ email: String, for name: String) -> Bool { setAddresses([email], for: name) }
+
+    /// The addresses to use for someone, the main one first, three at most (0.27). They take the place of the ones used before.
+    @discardableResult
+    func setAddresses(_ emails: [String], for name: String) -> Bool {
+        var list: [String] = []
+        for raw in emails {
+            let e = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard e.contains("@"), !e.contains(where: \.isWhitespace), !e.contains(";"), !e.contains(",") else { return false }
+            if !list.contains(where: { $0.lowercased() == e.lowercased() }) { list.append(e) }
+        }
+        list = Array(list.prefix(Contact.most))
+        guard !list.isEmpty else { return false }
+        let ids = Set(list.map { $0.lowercased() })
         let before = knowHow.contacts
         changeKnowHow { k in
-            k.contacts.removeAll { $0.byUser && PersonName.key($0.name) == PersonName.key(name) || $0.id == e.lowercased() }
-            k.contacts.append(Contact(name: name, email: e, byUser: true))
+            k.contacts.removeAll { $0.byUser && PersonName.key($0.name) == PersonName.key(name) || ids.contains($0.id) }
+            for (n, e) in list.enumerated() { k.contacts.append(Contact(name: name, email: e, byUser: true, main: n == 0 && list.count > 1 ? true : nil)) }
         }
-        UndoCenter.shared.record("Saved an address for \(name)") { [weak self] in
+        UndoCenter.shared.record(list.count == 1 ? "Saved an address for \(name)" : "Saved \(list.count) addresses for \(name)") { [weak self] in
             self?.changeKnowHow { k in
-                k.contacts.removeAll { $0.id == e.lowercased() }
+                k.contacts.removeAll { ids.contains($0.id) }
                 for c in before where !k.contacts.contains(where: { $0.id == c.id }) { k.contacts.append(c) }
             }
         }

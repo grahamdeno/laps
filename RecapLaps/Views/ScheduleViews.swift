@@ -158,7 +158,7 @@ struct ScheduleView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(c.on ? "Takes them out" : "Adds them to the meeting")
-                if e.emails.count != 1 {
+                if e.email == nil {
                     Button(e.emails.isEmpty ? "Add" : "Pick") { addressing = e }
                         .buttonStyle(.plain).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44)
                         .accessibilityLabel(e.emails.isEmpty ? "Add an address for \(e.name)" : "Pick an address for \(e.name)")

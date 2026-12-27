@@ -509,6 +509,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Ask from anywhere (0.27, approved 2026-12-26):** one Ask button at the bottom right of every page (`Views/AskAnywhere.swift`, put there by `AskSpot` in `PlaceRoutes`); tap to type, hold to talk (also a VoiceOver action), ⌘J. The page stays: a sheet over the lower part on iPhone, the inspector beside it on iPad and Mac (shared with Jira's Talk it through, one at a time).
   `AskAbout.page` says what each page is about; a project's page goes on with its one conversation. Taking the chip off starts one about everything. Closing puts it down as a bar that follows the user; End lets go of it (it stays in Discussions). Pages with a conversation or a bar of their own have no button (`AskAbout.page` returns nil). Not while recording: that screen has its own Ask.
   The AI is told what's on screen (`AppLookup.answer(viewing:)`; people as first name and last initial). No switch (product owner, 2026-12-26). No stored data changed.
+- **Up to three addresses for a person (0.27, asked for 2026-12-26):** `KnowHow.setAddresses`, the main one first; Jonas writes to the main one and recognizes someone by any of them. Data: optional `Contact.main` in knowhow.json (older files load; an older version that saves it asks which one again). Addresses still never go to the AI or Drive.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

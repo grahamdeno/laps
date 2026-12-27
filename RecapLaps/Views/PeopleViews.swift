@@ -438,7 +438,6 @@ struct PersonView: View {
     let name: String
     @EnvironmentObject private var store: MeetingStore
     @State private var addressing = false
-    @State private var typed = ""
     @State private var mail: OutgoingMail?
     @State private var notice: String?
 
@@ -451,6 +450,7 @@ struct PersonView: View {
                 KnowHow.plain(MeetingFocus.matchPerson(o, people: store.people)?.name ?? o) == plain } == true }.map { (meeting: m, item: $0) }
         }
         let address = store.knowHow.address(for: name)
+        let others = address == nil ? [] : store.knowHow.addresses(for: name).filter { $0 != address }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 deskTitle(name, about(areas))
@@ -481,12 +481,19 @@ struct PersonView: View {
                 DeskCard(title: "EMAIL") {
                     if let address {
                         Text(address).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
+                        ForEach(others, id: \.self) { e in
+                            HStack {
+                                Text(e).font(Theme.callout).foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
+                                Spacer(minLength: 8)
+                                Button("Email this one") { mail = OutgoingMail(to: [e], subject: "", body: "") }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                            }
+                        }
                         FlowButtons {
                             Button("Email them") { mail = OutgoingMail(to: [address], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: true))
                             Button("Copy") { Platform.pasteboardString = address; Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false))
                         }
                     } else { Text("Not on a calendar invite Jonas can read.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-                    Button(address == nil ? "Add an address" : "Change it") { typed = address ?? ""; addressing = true }
+                    Button(address == nil ? "Add an address" : "Change or add another") { addressing = true }
                         .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                     if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
                 }
@@ -501,10 +508,8 @@ struct PersonView: View {
         .inlineTitle()
         .task { await store.refreshAddresses() }
         .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
-        .alert("Address for \(name)", isPresented: $addressing) {
-            TextField("name@work.com", text: $typed).emailContent()
-            Button("Save") { if !store.setAddress(typed, for: name) { notice = "That doesn't look like an email address, so nothing was saved." } }
-            Button("Cancel", role: .cancel) {}
+        .sheet(isPresented: $addressing) {
+            AddressSheet(entry: store.peopleBook().person(name) ?? PersonEntry(name: name, detail: "", emails: store.knowHow.everyAddress(for: name), known: true)).environmentObject(store).sheetStyle()
         }
     }
 

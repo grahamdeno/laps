@@ -55,4 +55,27 @@ final class PeopleBookTests: XCTestCase {
         XCTAssertNil(store.knowHow.address(for: "Owen Clark"))
         XCTAssertEqual(store.knowHow.address(for: "Luis Vega"), "luis@example.com")
     }
+
+    @MainActor func testSomeoneCanHaveThreeAddresses() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = MeetingStore(directory: dir)
+        store.changeKnowHow { $0.contacts = [Contact(name: "Vega, Luis", email: "luis@example.com"), Contact(name: "Luis Vega", email: "lvega@example.org")] }
+        XCTAssertTrue(store.setAddresses(["lvega@example.org", "Luis@example.com", "luis@example.com", "lv@example.net", "one@example.too.many"], for: "Luis Vega"))
+        let k = MeetingStore(directory: dir).knowHow
+        XCTAssertEqual(k.addresses(for: "Luis Vega"), ["lvega@example.org", "Luis@example.com", "lv@example.net"])
+        // The main one is the one to write to, by any form of the name.
+        XCTAssertEqual(k.address(for: "Luis Vega"), "lvega@example.org")
+        XCTAssertEqual(k.address(for: "Luis"), "lvega@example.org")
+        let e = PeopleBook(contacts: k.contacts).person("Luis Vega")
+        XCTAssertEqual(e?.email, "lvega@example.org")
+        XCTAssertEqual(e?.needs, false)
+        // Pasting them again with a known address changes nothing.
+        store.addPeople([.init(name: "Luis Vega", email: "lv@example.net", role: "Ops")])
+        XCTAssertEqual(store.knowHow.address(for: "Luis Vega"), "lvega@example.org")
+        XCTAssertFalse(store.setAddresses(["fine@example.com", "not one"], for: "Luis Vega"))
+        XCTAssertEqual(store.knowHow.addresses(for: "Luis Vega").count, 3)
+        // Down to one again.
+        XCTAssertTrue(store.setAddress("lv@example.net", for: "Luis Vega"))
+        XCTAssertEqual(store.knowHow.addresses(for: "Luis Vega"), ["lv@example.net"])
+    }
 }
