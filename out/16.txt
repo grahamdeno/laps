@@ -1,0 +1,26 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Today | 44x44 at 0.25 0.06
+button | Meeting, Dec 23: Sprint review · ORION | 136x52 at 0.38 0.24
+button | Meeting, Dec 25: CAB weekly | 136x52 at 0.50 0.24
+button | Today | 136x52 at 0.61 0.24
+button | Ahead, Jan 6: Sprint 14 demo | 136x52 at 0.72 0.24
+button | Ahead, Jan 9: Database cutover | 136x52 at 0.83 0.24
+button | Yes, at risk | 86x44 at 0.37 0.50
+button | Keep on track | 104x44 at 0.46 0.50
+button | Something else | 113x44 at 0.55 0.50
+button | Change: Database cutover Jan 9 | 44x44 at 0.86 0.61
+button | Change | 44x44 at 0.86 0.61
+button | Change: Copy test failed; cause not found yet | 44x44 at 0.86 0.72
+button | Change | 44x44 at 0.86 0.72
+button | Change: CAB to set the cutover date | 44x44 at 0.86 0.80
+button | Change | 44x44 at 0.86 0.80
+button | Put the cutover on the CAB agenda, You | 601x55 at 0.58 0.97
+button | Change: Put the cutover on the CAB agenda | 44x44 at 0.86 0.97
+button | Undo: Confirmed 1 change on BEACON | 96x44 at 0.84 0.80
+button | That's right | 680x52 at 0.61 0.87
+button | Later | 40x21 at 0.34 0.94
+button | Close | 44x21 at 0.87 0.94
