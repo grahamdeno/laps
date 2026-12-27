@@ -1,0 +1,2 @@
+ok
+button | Set up | 354x64 at 0.50 0.90
