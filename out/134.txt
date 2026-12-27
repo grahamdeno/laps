@@ -1,0 +1,16 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Ravi S., Today to Dec 28, ORION: Write the rollback plan, LYRA: Finish the copy test | 416x57 at 0.42 0.32
+button | Sam Ortiz, Jan 1 to Jan 2, LYRA: Check the load balancer, BEACON: Tune the search alerts | 416x57 at 0.42 0.40
+button | Put it on LYRA | 53x44 at 0.65 0.37
+button | Put it on BEACON | 75x44 at 0.71 0.37
+button | Put it on ORION | 63x44 at 0.77 0.37
+button | Open Combined standup | 55x44 at 0.96 0.49
+button | LYRA, At risk | 263x44 at 0.36 0.58
+button | BEACON, On track | 263x44 at 0.61 0.58
+button | ORION, At risk | 263x44 at 0.86 0.58
+button | Everything still open and decided, From every combined meeting, as one list | 902x63 at 0.61 0.96
+button | Ask | 99x52 at 0.95 0.93
