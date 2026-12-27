@@ -1,0 +1,21 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Meeting, Dec 23: Sprint review · ORION | 72x51 at 0.14 0.27
+button | Meeting, Dec 25: CAB weekly | 72x51 at 0.32 0.27
+button | Today | 72x51 at 0.50 0.27
+button | Ahead, Jan 6: Sprint 14 demo | 72x51 at 0.68 0.27
+button | Ahead, Jan 9: Database cutover | 72x51 at 0.86 0.27
+button | Change: Database cutover Jan 9 | 44x44 at 0.87 0.42
+button | Change: Copy test failed; cause not found yet | 44x44 at 0.87 0.52
+button | Change: CAB to set the cutover date | 44x44 at 0.87 0.63
+button | Put the cutover on the CAB agenda, You | 283x75 at 0.43 0.80
+button | Change: Put the cutover on the CAB agenda | 44x44 at 0.87 0.78
+button | Set up a session on the rollback plan, You | 283x75 at 0.43 0.89
+button | Change: Set up a session on the rollback plan | 44x44 at 0.87 0.87
+button | Undo: Status: At risk | 96x44 at 0.82 0.73
+button | That's right | 362x52 at 0.50 0.81
+button | Later | 40x21 at 0.10 0.87
+button | Close | 43x21 at 0.90 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
