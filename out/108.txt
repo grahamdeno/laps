@@ -1,0 +1,13 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+field | Find or ask | 271x24 at 0.49 0.18
+button | Clear | 17x17 at 0.91 0.18
+button | Ask Jonas: “jira”, An answer from everything you've recorded | 370x62 at 0.50 0.26
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
+button | shift | 51x54 at 0.08 0.83
+button | go | 99x54 at 0.87 0.89
+button | Emoji | 68x68 at 0.11 0.96
+button | Dictate | 68x68 at 0.89 0.96
+button | Dictate | 68x68 at 0.89 0.96
