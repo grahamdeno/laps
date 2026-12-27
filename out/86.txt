@@ -1,0 +1,12 @@
+ok
+button | Done | 65x36 at 0.87 0.13
+field | Name | 310x22 at 0.50 0.26
+field | name@work.com | 310x22 at 0.50 0.32
+field | Role or team, if you know it | 310x22 at 0.50 0.38
+button | Save | 84x52 at 0.19 0.45
+button | Paste | 80x44 at 0.18 0.66
+button | shift | 51x54 at 0.08 0.83
+button | return | 99x54 at 0.87 0.89
+button | Emoji | 68x68 at 0.11 0.96
+button | Dictate | 68x68 at 0.89 0.96
+button | Dictate | 68x68 at 0.89 0.96
