@@ -42,8 +42,7 @@ struct JiraBars: View {
     }
 
     var body: some View {
-        let order = store.products.sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name < b.name }.map { MeetingLibrary.key($0.name) }
-        let rows = Self.rows(store.jira, name: { k in store.pageName(forJira: k) ?? store.jira.items.first { $0.project == k }?.projectName ?? k }, order: order, heard: store.jiraHeardDates())
+        let rows = self.rows
         let names: CGFloat = rows.allSatisfy { $0.name.count < 7 } ? 58 : 100
         VStack(spacing: 14) {
             if rows.isEmpty { Text("Nothing in Jira has a date in the next four months.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading) }
@@ -53,6 +52,20 @@ struct JiraBars: View {
         .padding(wide ? 22 : 16)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+    }
+
+    /// Each Jira project under its page's name, the ones that need a look first.
+    private var rows: [Row] {
+        let pages: [ProjectStatus] = store.products.sorted { (a: ProjectStatus, b: ProjectStatus) -> Bool in
+            let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level)
+            return x != y ? x < y : a.name < b.name
+        }
+        let order: [String] = pages.map { MeetingLibrary.key($0.name) }
+        func name(_ k: String) -> String {
+            if let page = store.pageName(forJira: k) { return page }
+            return store.jira.items.first { $0.project == k }?.projectName ?? k
+        }
+        return Self.rows(store.jira, name: name, order: order, heard: store.jiraHeardDates())
     }
 
     private func row(_ r: Row, _ names: CGFloat) -> some View {
