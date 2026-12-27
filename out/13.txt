@@ -1,0 +1,1 @@
+2026-12-27 12:57:16.952 E  SpringBoard[6511:1b004] [com.apple.UIKit:KeyboardArbiter] [<_UIKeyboardArbiterClientHandle: 0x106bf0540; [app<com.grahamdeno.recaplaps((null))>:35608] <<UIKBArbiterClientFocusContext: 0x106a5f760; contextID = b4ad9e64; sceneIdentity 
