@@ -1,0 +1,19 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Today | 44x44 at 0.25 0.06
+button | Morning | 182x32 at 0.31 0.20
+button | Evening | 182x32 at 0.46 0.20
+button | Weekly | 182x32 at 0.61 0.20
+button | Leaders | 182x32 at 0.76 0.20
+button | One line | 182x32 at 0.91 0.20
+button | By project | 126x32 at 0.28 0.26
+button | By team | 127x32 at 0.39 0.26
+button | By person | 127x32 at 0.49 0.26
+button | Projects: every project | 148x44 at 0.29 0.32
+button | Team: every team | 133x44 at 0.42 0.32
+button | Change words | 106x44 at 0.28 0.93
+button | Share | 44x44 at 0.89 0.93
+button | Copy | 86x52 at 0.95 0.93
