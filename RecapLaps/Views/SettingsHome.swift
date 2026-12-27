@@ -229,7 +229,7 @@ struct SettingsView: View {
             if TubeDrums.canFeel || Demo.isOn { rows.append(Setting(title: "Haptics", detail: "A tap you feel when you finish something", on: flag({ TubeDrums.feelOn }, { TubeDrums.feelOn = $0 }), also: "vibration drums")) }
             return [SettingSection(title: "", rows: rows)]
         case .knows:
-            let look = store.termsWorthALook.count, rules = store.learned.rules.count
+            let look = store.termsWorthALook.count, rules = store.knowHow.notes.count
             return [SettingSection(title: "", rows: [
                 Setting(title: "People", detail: "Names, areas, addresses", value: "\(store.people.count)", page: AnyView(PeopleView().environmentObject(store)), also: "team organization email"),
                 Setting(title: "Team glossary", detail: look == 0 ? "Terms and what they mean" : "\(look) worth a look", value: "\(store.glossary.count)", page: AnyView(GlossaryView().environmentObject(store)), also: "terms acronyms words"),

@@ -22,10 +22,13 @@ struct JiraBars: View {
             var bars: [Bar] = [], last = 0.0
             for m in JiraPlan.marks(dated, all: mine, heard: heard, apart: span * 0.14, now: now, calendar: calendar) {
                 let due = m.items.last?.targetEnd ?? m.date
-                let to = min(1, max(last + 0.09, due.timeIntervalSince(start) / span))
-                let from = max(last == 0 ? 0 : last + 0.06, min(to - 0.09, m.date.timeIntervalSince(start) / span - (m.check || m.late ? 0.16 : 0.22)))
+                let look = m.check || m.late
+                let ends: Double = due.timeIntervalSince(start) / span, begins: Double = m.date.timeIntervalSince(start) / span
+                let to: Double = min(1, max(last + 0.09, ends))
+                let lead: Double = look ? 0.16 : 0.22, room: Double = last == 0 ? 0 : last + 0.06
+                let from: Double = max(room, min(to - 0.09, begins - lead))
                 guard from < to else { continue }
-                bars.append(Bar(id: m.id, from: max(0, from), to: to, check: m.check || m.late, mark: m))
+                bars.append(Bar(id: m.id, from: max(0, from), to: to, check: look, mark: m))
                 last = to
             }
             return Row(id: key, name: name(key), bars: bars)

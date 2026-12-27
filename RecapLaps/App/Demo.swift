@@ -234,7 +234,11 @@ enum Demo {
             b.items = items
             b.importedAt = now.addingTimeInterval(-3600)
             if ["p-jiradone", "p-jiramail", "p-jiraproof"].contains(screen) {
-                b.changes = (0..<21).map { n in JiraChange(kind: n == 20 ? .create : .update, key: n == 20 ? "NEW-1" : items[n + 4].key, field: n == 1 ? "Assignee" : JiraBook.targetEnd, from: "", to: JiraBook.dayText(at(0.6)), why: "Decided in your review", sentAt: screen == "p-jiraproof" ? now.addingTimeInterval(-day) : nil) }
+                let sent: Date? = screen == "p-jiraproof" ? now.addingTimeInterval(-day) : nil
+                for n in 0..<21 {
+                    let made = n == 20
+                    b.changes.append(JiraChange(kind: made ? .create : .update, key: made ? "NEW-1" : items[n + 4].key, field: n == 1 ? "Assignee" : JiraBook.targetEnd, to: JiraBook.dayText(at(0.6)), why: "Decided in your review", sentAt: sent))
+                }
                 var new = item("NEW-1", "Orion", "Extra training day", at(0.7)); new.proposed = true; new.projectKey = "ORI"; b.items.append(new)
                 if screen == "p-jiraproof" { b.changes = [b.changes[4], b.changes[1]]; b.lastDiff = JiraDiff(proof: JiraProof(sent: 21, missing: b.changes.map(\.id))) }
                 else { let cards = JiraReview.cards(b, now: now).map(\.id); b.snoozed = cards + cards.prefix(2).map { JiraBook.skip + $0 } }

@@ -172,7 +172,7 @@ extension Theme {
             case .callout: return 16
             case .subheadline, .subheadlineStrong: return 15
             case .caption: return 12
-            case .say: return 18
+            case .say, .quote: return 18
             case .whatWide: return 31
             case .howWide, .standsWide: return 19
             case .sayWide: return 21
@@ -187,7 +187,7 @@ extension Theme {
             case .title, .briefHeadline, .whatWide: like = .title2
             case .briefLead: like = .title3
             case .heading: like = .headline
-            case .body, .say, .howWide, .standsWide, .sayWide: like = .body
+            case .body, .say, .quote, .howWide, .standsWide, .sayWide: like = .body
             case .callout: like = .callout
             case .subheadline, .subheadlineStrong: like = .subheadline
             case .caption: like = .caption1

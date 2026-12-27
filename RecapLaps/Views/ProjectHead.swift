@@ -39,11 +39,17 @@ struct ProjectHead: View {
 
     /// Late first, then one with no date, then by date.
     static func next(_ steps: [WorkStep]) -> [WorkStep] {
-        let open = steps.filter { $0.state != .done && $0.itemID != nil }
-        let late = open.filter { $0.state == .late }.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
-        let none = open.filter { $0.state != .late && $0.date == nil }
-        let dated = open.filter { $0.state != .late && $0.date != nil }.sorted { ($0.date ?? .distantFuture) < ($1.date ?? .distantFuture) }
-        return Array(late.prefix(1)) + Array(none.prefix(1)) + dated + late.dropFirst() + none.dropFirst()
+        let open: [WorkStep] = steps.filter { $0.state != .done && $0.itemID != nil }
+        let ahead: [WorkStep] = open.filter { $0.state != .late }
+        let late: [WorkStep] = open.filter { $0.state == .late }.sorted { a, b in (a.date ?? .distantPast) > (b.date ?? .distantPast) }
+        let none: [WorkStep] = ahead.filter { $0.date == nil }
+        let dated: [WorkStep] = ahead.filter { $0.date != nil }.sorted { a, b in (a.date ?? .distantFuture) < (b.date ?? .distantFuture) }
+        var out: [WorkStep] = Array(late.prefix(1))
+        out.append(contentsOf: none.prefix(1))
+        out.append(contentsOf: dated)
+        out.append(contentsOf: late.dropFirst())
+        out.append(contentsOf: none.dropFirst())
+        return out
     }
 
     private var sentence: some View {
