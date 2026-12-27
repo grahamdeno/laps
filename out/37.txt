@@ -1,0 +1,39 @@
+ok
+button | Cancel | 78x36 at 0.15 0.13
+button | Month | 362x37 at 0.50 0.28
+button | Previous Month | 43x37 at 0.80 0.28
+button | Next Month | 43x37 at 0.91 0.28
+button | Show year picker | 131x37 at 0.23 0.28
+button | Friday, January 1 | 51x43 at 0.76 0.36
+button | Saturday, January 2 | 51x43 at 0.89 0.36
+button | Sunday, January 3 | 51x43 at 0.11 0.41
+button | Monday, January 4 | 51x43 at 0.24 0.41
+button | Tuesday, January 5 | 51x43 at 0.37 0.41
+button | Wednesday, January 6 | 51x43 at 0.50 0.41
+button | Thursday, January 7 | 51x43 at 0.63 0.41
+button | Friday, January 8 | 51x43 at 0.76 0.41
+button | Saturday, January 9 | 51x43 at 0.89 0.41
+button | Sunday, January 10 | 51x43 at 0.11 0.46
+button | Monday, January 11 | 51x43 at 0.24 0.46
+button | Tuesday, January 12 | 51x43 at 0.37 0.46
+button | Wednesday, January 13 | 51x43 at 0.50 0.46
+button | Thursday, January 14 | 51x43 at 0.63 0.46
+button | Friday, January 15 | 51x43 at 0.76 0.46
+button | Saturday, January 16 | 51x43 at 0.89 0.46
+button | Sunday, January 17 | 51x43 at 0.11 0.51
+button | Monday, January 18 | 51x43 at 0.24 0.51
+button | Tuesday, January 19 | 51x43 at 0.37 0.51
+button | Wednesday, January 20 | 51x43 at 0.50 0.51
+button | Thursday, January 21 | 51x43 at 0.63 0.51
+button | Friday, January 22 | 51x43 at 0.76 0.51
+button | Saturday, January 23 | 51x43 at 0.89 0.51
+button | Sunday, January 24 | 51x43 at 0.11 0.56
+button | Monday, January 25 | 51x43 at 0.24 0.56
+button | Tuesday, January 26 | 51x43 at 0.37 0.56
+button | Wednesday, January 27 | 51x43 at 0.50 0.56
+button | Thursday, January 28 | 51x43 at 0.63 0.56
+button | Friday, January 29 | 51x43 at 0.76 0.56
+button | Saturday, January 30 | 51x43 at 0.89 0.56
+button | Sunday, January 31 | 51x42 at 0.11 0.61
+button | Save Jan 16 | 140x52 at 0.22 0.69
+button | No date yet | 362x52 at 0.50 0.77
