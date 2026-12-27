@@ -1,0 +1,16 @@
+ok
+button | Settings | 31x36 at 0.91 0.10
+field | Good morning. ORION is now at risk. 2 open risks nobody is handling yet. BEACON is now on  | 368x135 at 0.50 0.31
+button | Listen | 78x44 at 0.14 0.44
+button | I'll ask it | 71x44 at 0.16 0.71
+button | I know the answer | 128x44 at 0.43 0.71
+button | Not today | 80x44 at 0.71 0.71
+button | Say it your way | 146x44 at 0.25 0.77
+button | 1 done, 1 for another day | 153x44 at 0.23 0.86
+button | 7:04 AM  Sprint review · ORION | 342x44 at 0.50 0.97
+button | Ask | 99x52 at 0.84 0.78
+button | Find or ask | 234x52 at 0.33 0.87
+button | Record | 126x52 at 0.80 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
