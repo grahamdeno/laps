@@ -1,0 +1,25 @@
+ok
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
+button | Settings | 31x36 at 0.91 0.10
+button | New action | 44x44 at 0.91 0.16
+button | Ask | 99x52 at 0.84 0.78
+button | Find or ask | 234x52 at 0.33 0.87
+button | Record | 126x52 at 0.80 0.87
+button | Actions | 105x32 at 0.17 0.17
+button | Questions | 105x32 at 0.43 0.17
+button | Risks | 106x32 at 0.69 0.17
+button | Person: Anyone | 94x44 at 0.20 0.32
+button | Team: Every team | 122x44 at 0.49 0.32
+button | This or that | 63x15 at 0.84 0.47
+button | Not done | 18x18 at 0.20 0.54
+button | More for this item | 44x44 at 0.87 0.55
+button | Not done | 18x18 at 0.20 0.72
+button | More for this item | 44x44 at 0.87 0.74
+button | Not done | 18x18 at 0.20 0.88
+button | More for this item | 44x44 at 0.87 0.90
+button | Mine | 169x32 at 0.29 0.27
+button | Everyone | 169x32 at 0.71 0.27
+button | Ranked | 169x32 at 0.29 0.37
+button | By date | 169x32 at 0.71 0.37
