@@ -1,0 +1,91 @@
+dd/Build/Products/Debug-iphonesimulator/RecapLaps.app
+HUB /Applications/Xcode_26.6.0.app/Contents/Developer/../Developer/Applications/Simulator.app
+/System/Library/CoreServices/WidgetKit Simulator.app
+/Applications/Xcode_26.0.1.app/Contents/Developer/Applications/Simulator.app
+/Applications/Xcode_26.4.1.app/Contents/Developer/Applications/Simulator.app
+/Applications/Xcode_26.2.app/Contents/Developer/Applications/Simulator.app
+/Applications/Xcode_26.1.1.app/Contents/Developer/Applications/Simulator.app
+/Applications/Xcode_26.3.app/Contents/Developer/Applications/Simulator.app
+/Applications/Xcode_26.5.app/Contents/Developer/Applications/Simulator.app
+/Applications/Xcode_26.6.app/Contents/Developer/Applications/Simulator.app
+Finder, Simulator
+Apple, Simulator, File, Edit, Device, I/O, Features, Debug, Window, Help
+About This Mac, System Information, missing value, System Settings…, 1 update, App Store, missing value, Recent Items, missing value, Force Quit…, Force Quit Simulator, missing value, Sleep, Restart…, Restart, Shut Down…, Shut Down, missing value, Lock Screen, Log Out Anka…, Log Out Anka, missing value, About Simulator, missing value, Settings…, missing value, missing value, Services, missing value, Hide Simulator, Hide Others, Show All, missing value, Quit Simulator, Quit Simulator…, New Simulator…, Open Simulator, missing value, Save Screen, Save Screen…, Record Screen, Record Screen…, Stop Recording, missing value, GPU Selection, missing value, Close Window, Close All, Close Window…, Undo, Redo, missing value, Cut, Copy, Copy Screen, Paste, missing value, Automatically Sync Pasteboard, Get Pasteboard, Send Pasteboard, missing value, AutoFill, Restart, Erase All Content and Settings…, missing value, Rotate Left, Rotate Right, Orientation, Rotate Device Automatically, missing value, Home, Re-Center Open Apps, Lock, Action Button, Siri, Shake, App Switcher, missing value, missing value, missing value, Trigger Screenshot, missing value, Input, Keyboard, missing value, Audio Input, Audio Output, Increase Volume, Decrease Volume, missing value, External Displays, missing value, Face ID, Authorize Apple Pay, missing value, Toggle Appearance, Toggle In-call Status Bar, Show StandBy, missing value, missing value, Increase Preferred Text Size, Decrease Preferred Text Size, Toggle Increase Contrast, missing value, Trigger iCloud Sync, missing value, Location, Slow Animations, Graphics Quality Override, missing value, Color Blended Layers, Color Copied Images, Color Misaligned Images, Color Off-screen Rendered, missing value, Open System Log…, Simulate Memory Warning, missing value, missing value, Show Parallel Testing Devices, Minimize, Minimize All, Zoom All, Fill, Center, missing value, Move & Resize, Full Screen Tile, missing value, Remove Window from Set, Enter Full Screen, Show Device Bezels, Show Apple TV Remote, Stay On Top, missing value, Physical Size, Point Accurate, Pixel Accurate, Fit Screen, missing value, Bring All to Front, Arrange in Front, missing value, iPhone 17 Pro Max – iOS 26.5, Simulator Help
+68:72: execution error: System Events got an error: Can’t get process "DeviceHub". (-1728)
+68:72: execution error: System Events got an error: Can’t get process "DeviceHub". (-1728)
+Disabled, missing value, 640×480, 720×480, 1024×768, 1280×720 (720p), 1920×1080 (1080p), 3840×2160 (4K), missing value, CarPlay…
+menu item CarPlay… of menu External Displays of menu item External Displays of menu I/O of menu bar item I/O of menu bar 1 of application process Simulator
+68:83: execution error: System Events got an error: Can’t get process "DeviceHub". (-1728)
+could not create image from display
+Port:
+    UUID: FF1E256E-4ADC-41A8-B7B1-505A87D95DC1
+    Class: Unknown
+    Port Identifier: com.apple.display.captureservice
+    Power state: On
+
+Port:
+    UUID: DB90AC60-AD8B-4B5C-B58D-17E4046D7AC6
+    Class: Display
+    Port Identifier: com.apple.framebuffer.display
+    Power state: On
+    Display class: 0
+    Default width: 1320
+    Default height: 2868
+    Default pixel format: 'BGRA'
+    IOSurface port:
+        width              = 1320
+        height             = 2868
+        bytes per row      = 5312
+        size               = 15234816
+        pixel format       = 'BGRA'
+        bytes per element  = 4
+        CPU cache mode     = Default cache
+        Pixel size casting = Yes
+
+Port:
+    UUID: 7F5205B8-D44A-47B8-8937-18FF4E54DEF1
+    Class: Display
+    Port Identifier: com.apple.framebuffer.display
+    Power state: On
+    Display class: 1
+    Default width: 720
+    Default height: 480
+    Default pixel format: 'BGRA'
+
+Port:
+    UUID: 8011196E-15B0-4EDB-A881-B5FCD5F3AEFD
+    Class: DisplayAdapter
+    Port Identifier: com.apple.framebuffer.server
+    Power state: On
+    Creatable Screen Properties:
+    (101) CarPlay:
+        Screen ID: 101
+        Name: CarPlay
+        Unique ID: CarPlay
+        Seed: 1
+        Screen Type: CarPlay
+        Pixel Size: {720, 480}
+        Dot Pitch: 460
+        Mask URL: (none)
+        Preferred UI Scale: 1
+        Pixel Format: 'BGRA'
+        Colorspace: sRGB
+        HDR Mode: SDR
+        Refresh Rate: 6000
+    Connected Screens:
+    (2) TVOut:
+        Screen ID: 2
+        Name: TVOut
+        Unique ID: PurpleTVOut
+com.grahamdeno.recaplaps: 8796
+Detected file type from extension: PNG
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=60):
+The operation couldn’t be completed. Timeout waiting for screen surfaces
+Timeout waiting for screen surfaces
+static text Width of window TV Out Extended Setup of application process Simulator, text field 1 of window TV Out Extended Setup of application process Simulator, static text Height of window TV Out Extended Setup of application process Simulator, text field 2 of window TV Out Extended Setup of application process Simulator, checkbox Back Button of window TV Out Extended Setup of application process Simulator, checkbox Home Button of window TV Out Extended Setup of application process Simulator, checkbox Knob of window TV Out Extended Setup of application process Simulator, checkbox Knob nudge of window TV Out Extended Setup of application process Simulator, checkbox Touch screen is lo-fi of window TV Out Extended Setup of application process Simulator, button Load… of window TV Out Extended Setup of application process Simulator, button Save… of window TV Out Extended Setup of application process Simulator, button Run of window TV Out Extended Setup of application process Simulator, static text Scale of window TV Out Extended Setup of application process Simulator, combo box 1 of window TV Out Extended Setup of application process Simulator, button 1 of combo box 1 of window TV Out Extended Setup of application process Simulator, checkbox Touch screen of window TV Out Extended Setup of application process Simulator, button 4 of window TV Out Extended Setup of application process Simulator, button 5 of window TV Out Extended Setup of application process Simulator, group 1 of button 5 of window TV Out Extended Setup of application process Simulator, button 6 of window TV Out Extended Setup of application process Simulator, static text TV Out Extended Setup of window TV Out Extended Setup of application process Simulator
+TV Out Extended Setup, iPhone 17 Pro Max – iOS 26.5, 115, 389, 363, 31, 333, 206, 297, 682
+getpwuid_r did not find a match for uid 501
+Timestamp               Ty Process[PID:TID]
+2026-12-27 12:15:07.885 E  runningboardd[4564:7bc0] [com.apple.runningboard:process] [app<com.grahamdeno.recaplaps((null))>:8796] Error 1 setting Carplay mode to 0: Operation not permitted
+2026-12-27 12:15:09.402 E  runningboardd[4564:7bb8] [com.apple.runningboard:process] [xpcservice<com.grahamdeno.recaplaps.widgets([osservice<com.apple.chronod>:4633])>{vt hash: 232863648}[uuid:1BD83542-4A32-43EE-8ACC-1DA1A66A988B]{definition:com.grahamdeno.recaplaps.widgets[extension][client]}:8802] Error 1 setting Carplay mode to 0: Operation not permitted
+2026-12-27 12:16:29.202 Df log[11668:0] [com.apple.log:] log run noninteractively, parent: 4556 (launchd_sim), args: 'log' 'show' '--last' '3m' '--style' 'compact' '--predicate' 'eventMessage CONTAINS[c] "carplay" AND eventMessage CONTAINS[c] "recaplaps"'
