@@ -1,0 +1,4 @@
+ok
+field | Claude API key | 354x51 at 0.50 0.35
+button | Continue | 354x64 at 0.50 0.83
+button | Skip for now | 96x21 at 0.50 0.91
