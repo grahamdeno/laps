@@ -226,6 +226,8 @@ struct OrgView: View {
     /// Opens the maps (0.15).
     let openMaps: () -> Void
     var openAcross: (() -> Void)? = nil
+    /// Ask or find, in this page's own top row.
+    var bar: AnyView? = nil
     @EnvironmentObject private var store: MeetingStore
     /// iPad and Mac: whose page is beside the list.
     @State private var chosen: String?
@@ -252,6 +254,7 @@ struct OrgView: View {
                 VStack(alignment: .leading, spacing: beside ? 16 : 14) {
                     HStack(alignment: .top, spacing: 12) {
                         BigTitle("People", wide: beside)
+                        if beside, let bar { bar }
                         Button("Add") { setup = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Add or update people")
                     }
                     if store.knowHow.areas.isEmpty { intro }
@@ -266,12 +269,12 @@ struct OrgView: View {
                     Button(action: openMaps) { PlaceRow(title: "Maps", detail: "Your organization, and how work runs, drawn by talking it through", symbol: "point.3.connected.trianglepath.dotted") }.buttonStyle(.plain)
                     NavigationLink { PeopleView().environmentObject(store) } label: { PlaceRow(title: "Names, roles and addresses", detail: "Everyone in one list", symbol: "person.text.rectangle") }.buttonStyle(.plain)
                 }
-                .padding(.horizontal, beside ? 28 : 18).padding(.top, beside ? 16 : 12).padding(.bottom, 14)
+                .padding(.horizontal, beside ? 28 : 18).padding(.top, beside ? 22 : 12).padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if beside, let n = chosen ?? list.first?.people.first?.name {
                 Rectangle().fill(Theme.hairline).frame(width: 1)
-                PersonView(name: n, beside: true, sort: openAcross).id(n).frame(width: 356).background(Theme.surface)
+                PersonView(name: n, beside: true, sort: openAcross).id(n).frame(width: 356).background(Theme.surface.ignoresSafeArea())
             }
         }
         .screenBackground()

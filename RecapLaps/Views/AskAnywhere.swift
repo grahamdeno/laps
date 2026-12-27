@@ -152,6 +152,8 @@ struct AskSpot: ViewModifier {
     var full = false
     /// The page has the bar in its own top row.
     var own = false
+    /// On a page with a back button (iPad): in the same row.
+    var inBar = false
     /// The first pages open the page that finds things too.
     var find: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
@@ -160,23 +162,55 @@ struct AskSpot: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                if !phone, !own, let about, !ask.open {
+                if !phone, !own, !inRow, let about, !ask.open, UndoCenter.shared.telling == nil {
                     HStack {
                         Spacer(minLength: 0)
-                        Group {
-                            if let t = ask.talk { AskPutDown(talk: t) } else {
-                                AskField(text: about.field, small: true) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
-                            }
-                        }
-                        .frame(width: 290)
+                        bar(about)
                     }
                     .padding(.horizontal, 28).padding(.top, 22)
                     .background(Theme.ground)
                 }
             }
+            .modifier(AskInBar(on: inRow && !phone && !ask.open, bar: about.map { AnyView(bar($0)) }))
             .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
             .onAppear { ask.arrived(about, full: full) }
             .onChange(of: about) { _, now in ask.arrived(now, full: full) }
+    }
+}
+
+extension AskSpot {
+    private var inRow: Bool {
+        #if os(iOS)
+        return inBar
+        #else
+        return false
+        #endif
+    }
+
+    private func bar(_ about: AskAbout) -> some View {
+        Group {
+            if let t = ask.talk { AskPutDown(talk: t) } else {
+                AskField(text: about.field, small: true) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
+            }
+        }
+        .frame(width: 290)
+    }
+}
+
+/// Ask or find beside the back button on iPad.
+private struct AskInBar: ViewModifier {
+    let on: Bool
+    let bar: AnyView?
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.toolbar {
+            if on, let bar {
+                if #available(iOS 26, *) { ToolbarItem(placement: .topBarTrailing) { bar }.sharedBackgroundVisibility(.hidden) } else { ToolbarItem(placement: .topBarTrailing) { bar } }
+            }
+        }
+        #else
+        content
+        #endif
     }
 }
 

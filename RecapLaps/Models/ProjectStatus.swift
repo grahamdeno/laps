@@ -740,6 +740,14 @@ enum StatusReport {
         return waiting == 0 ? nil : waiting == 1 ? "1 open risk nobody is handling yet" : "\(waiting) open risks nobody is handling yet"
     }
 
+    /// The one sentence on a project's page (0.31): the user's own reason, else what was last heard, else what the records show.
+    static func say(_ s: ProjectStatus, signals: [String] = []) -> String {
+        let own = s.levelSetByUser == true ? (s.levelReason ?? "").trimmingCharacters(in: CharacterSet(charactersIn: ". \n")) : ""
+        if !own.isEmpty { return own }
+        let note = firstSentence(s.note)
+        return !note.isEmpty ? note : reason(s, signals: signals) ?? ""
+    }
+
     /// The heaviest open risk by likelihood and impact; the first of equals, so the line doesn't change by itself. Nil
     /// when none has both scores.
     static func topRisk(_ s: ProjectStatus) -> ProjectStatus.Item? {

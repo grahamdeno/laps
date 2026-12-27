@@ -9,6 +9,7 @@ import AppKit
 /// Talk an action through with Claude, and get an email draft or a meeting's details to finish in Mail (0.9.1).
 /// The app never sends anything: Mail opens with the draft, and the user sends it (or doesn't).
 struct ActionChatView: View {
+    @Environment(\.openURL) private var openURL
     let actionID: UUID
     let meetingID: UUID
     @EnvironmentObject private var store: MeetingStore
@@ -205,6 +206,9 @@ struct ActionChatView: View {
                 ReadingText(d.body)
             }
             FlowButtons {
+                if d.kind == .email, d.to.count == 1, let address = store.knowHow.address(for: d.to[0]), let u = TeamsLink.chat(to: address, message: d.body) {
+                    Button("Open in Teams") { Platform.pasteboardString = d.body; openURL(u); say("Opened in Teams. You press Send there.") }.buttonStyle(SecondaryButtonStyle())
+                }
                 Button(d.kind == .meeting ? "Email it to me" : "Open in Mail") { open(id) }
                     .buttonStyle(PrimaryButtonStyle())
                     .accessibilityHint(d.kind == .meeting ? "Opens Mail with these details addressed to your work email" : "Opens Mail with this draft for you to finish and send")

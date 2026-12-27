@@ -16,6 +16,7 @@ struct FollowUpToday: View {
     @State private var sending: (item: QuietItem, discussion: UUID, turn: UUID)?
     @State private var said: String?
     @State private var failed = false
+    @Environment(\.openURL) private var openURL
 
     private static let ways = ["Shorter", "Warmer", "Firmer", "Ask for a call"]
 
@@ -85,12 +86,22 @@ struct FollowUpToday: View {
             }
             if failed { Text("That couldn't be written just now. Try again in a moment.").font(Theme.caption).foregroundStyle(Theme.warning) }
             FlowButtons {
+                if let u = teams(i, r.draft) {
+                    Button("Open in Teams") {
+                        sending = (i, r.discussion.id, r.turn.id)
+                        said = nil
+                        Platform.pasteboardString = r.draft.body
+                        openURL(u)
+                        finished("Opened in Teams")
+                    }
+                    .buttonStyle(SmallButtonStyle(primary: true))
+                }
                 Button("Open in Mail") {
                     sending = (i, r.discussion.id, r.turn.id)
                     said = nil
                     mail = OutgoingMail(to: (r.draft.to.isEmpty ? [i.who] : r.draft.to).compactMap { store.knowHow.address(for: $0) }, subject: r.draft.mailSubject, body: r.draft.body)
                 }
-                .buttonStyle(SmallButtonStyle(primary: true))
+                .buttonStyle(SmallButtonStyle(primary: teams(i, r.draft) == nil))
                 Button(changing ? "Go back" : "Change it") { withAnimation(.easeOut(duration: 0.2)) { changing.toggle() } }.buttonStyle(SmallButtonStyle(primary: false))
                 Button("Not now") { log.leave("f-" + i.id, "Follow-up left for tomorrow: \(i.text)") }.buttonStyle(SmallButtonStyle(primary: false))
             }
@@ -98,6 +109,12 @@ struct FollowUpToday: View {
             ThumbBar(kind: "draft", target: r.turn.id.uuidString, text: "\(r.draft.subject)\n\(r.draft.body)", project: i.project, meetingID: i.meetingID)
         }
         .glassCard()
+    }
+
+    /// One person with a work address: a message is quicker than an email.
+    private func teams(_ i: QuietItem, _ d: MailDraft) -> URL? {
+        let to = d.to.isEmpty ? [i.who] : d.to
+        return to.count == 1 ? store.knowHow.address(for: to[0]).flatMap { TeamsLink.chat(to: $0, message: d.body) } : nil
     }
 
     private func meetsToday(_ who: String) -> UpcomingMeeting? {
@@ -119,7 +136,7 @@ struct FollowUpToday: View {
         guard let s = sending else { return }
         sending = nil
         if store.recordFollowUp(s.discussion, s.turn, outcome: outcome) {
-            said = "\(outcome == "Sent" ? "Sent to" : "Opened in Mail for") \(MeetingBrief.first(s.item.who)). If it's still quiet in \(FollowUps.days) days, it comes back."
+            said = "\(outcome == "Sent" ? "Sent to" : "\(outcome) for") \(MeetingBrief.first(s.item.who)). If it's still quiet in \(FollowUps.days) days, it comes back."
             TubeDrums.play(.done)
         } else { said = outcome == "Not sent" ? nil : outcome + "." }
     }

@@ -224,6 +224,7 @@ struct ActionPage: View {
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var chat: Chat?
+    @State private var telling: Tell?
     @State private var scheduling = false
     @State private var editing = false
 
@@ -261,6 +262,9 @@ struct ActionPage: View {
                     }
                     .buttonStyle(SmallButtonStyle(primary: true))
                     Button("Schedule it") { scheduling = true }.buttonStyle(SmallButtonStyle(primary: false))
+                    if a.mine != true, let who = a.owner, !who.isEmpty {
+                        Button("Ask \(MeetingBrief.first(who))") { telling = .status(a.text, who: who, project: a.project ?? m.title, due: due) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Asks how it's going, in Teams or Mail")
+                    }
                     Button("Email") { chat = Chat(start: a.mine == true ? "Draft the email for this." : "Draft a short, friendly email about this to whoever has it.") }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Change") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
                     if hasMenu { Menu { menu } label: { Text("More") }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false)) }
@@ -272,6 +276,7 @@ struct ActionPage: View {
         .sheet(item: $chat) { c in
             ActionChatView(actionID: a.id, meetingID: m.id, existing: store.discussions.first { $0.actionID == a.id }, start: c.start).environmentObject(store).sheetStyle()
         }
+        .sheet(item: $telling) { t in TellPanel(tell: t) { telling = nil }.environmentObject(store).presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).sheetStyle() }
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $editing) { ActionEditSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
     }

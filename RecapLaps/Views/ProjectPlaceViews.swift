@@ -82,7 +82,7 @@ struct ProjectsPlace: View {
     /// Its name, its line, and the one thing to know.
     private func card(_ p: ProjectStatus) -> some View {
         let next = store.line(for: p.name).ahead.first
-        let why = StatusReport.reason(p, signals: store.statusSignals(p)) ?? StatusReport.firstSentence(p.note)
+        let why = StatusReport.say(p, signals: store.statusSignals(p))
         let say = !why.isEmpty ? why : next.map { "\($0.late ? "Was due" : "Next:") \(ShelfView.day($0.date)), \($0.text)" } ?? "Nothing heard yet"
         return VStack(alignment: .leading, spacing: 10) {
             MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)).frame(maxWidth: 300, alignment: .leading)
@@ -188,6 +188,8 @@ struct ProjectPlace: View {
     @State private var moving = false
     @State private var step: WorkStep?
     @State private var notRisk: ProjectStatus.Item?
+    /// The rest of the page, kept open once it's opened.
+    @AppStorage("projectEverything") private var everything = false
     @State private var merging = false
     @State private var deleting = false
     @State private var renaming = false
@@ -222,6 +224,7 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if page == nil || everything { Group {
                 if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
                     if let p = page { StatusCard(status: p) } else {
                         Text("No status yet. It builds after each meeting about \(name).").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -237,6 +240,11 @@ struct ProjectPlace: View {
                 }
                 if let page, store.isOn(.make) { Button { push(.make(.practice, page.name)) } label: { PlaceRow(title: MakeKind.practice.title, detail: MakeKind.practice.detail, symbol: MakeKind.practice.symbol) }.buttonStyle(.plain) }
                 more(meetings)
+                } }
+                if page != nil {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less about \(title)" : "Everything about \(title)").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityHint("The roadmap, by team, decisions, your position and meetings")
+                }
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -383,7 +391,6 @@ struct ProjectPlace: View {
             PositionCard(status: p)
     }
 
-    /// Ways to send it.
     /// What's done to the project itself, at the end of the page.
     private var menu: some View {
         Menu {

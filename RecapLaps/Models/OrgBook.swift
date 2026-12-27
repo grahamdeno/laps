@@ -199,7 +199,7 @@ struct Handoff: Identifiable, Equatable {
 
     /// Mail said it went (or, on a Mac, that it opened).
     static func went(_ d: MailDraft) -> Bool {
-        d.openedAt != nil && (d.outcome == "Sent" || d.outcome == "Opened in Mail")
+        d.openedAt != nil && (d.outcome == "Sent" || d.outcome == "Opened in Mail" || d.outcome == "Opened in Teams")
     }
 
     static func all(_ discussions: [Discussion], meetings: [Meeting], now: Date = Date(), days: Double = 45) -> [Handoff] {

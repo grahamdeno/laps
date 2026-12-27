@@ -9,6 +9,10 @@ struct ProjectHead: View {
     let openRisk: (ProjectStatus.Item) -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var ask: DateAsk?
+    @ObservedObject private var talk = AskAnywhere.shared
+    @ObservedObject private var undo = UndoCenter.shared
+    /// Something is open beside the page: only its line and what's next.
+    private var beside: Bool { wide && (talk.open || undo.telling != nil) }
 
     private var bad: Bool { page.level == .atRisk || page.level == .offTrack }
 
@@ -22,11 +26,11 @@ struct ProjectHead: View {
                     else if let id = p.itemID, let s = work.step(WorkStep.ref(id)) { openStep(s) }
                     else if let k = p.key { push(.jiraItem(k)) }
                 }
-                sentence
-                buttons(work)
+                if undo.telling == nil || !wide { sentence }
+                if !beside { buttons(work) }
             }
             .glassCard()
-            if wide {
+            if wide, !beside {
                 HStack(alignment: .top, spacing: 16) {
                     nextCard(Array(next.prefix(2)))
                     way.frame(maxWidth: .infinity, alignment: .top)
@@ -53,7 +57,7 @@ struct ProjectHead: View {
     }
 
     private var sentence: some View {
-        let why = StatusReport.reason(page, signals: store.statusSignals(page)) ?? StatusReport.firstSentence(page.note)
+        let why = StatusReport.say(page, signals: store.statusSignals(page))
         return HStack(alignment: .top, spacing: 10) {
             Pic(bad ? .warn : .check, 22, color: bad ? Theme.warning : Theme.live).padding(.top, 1)
             Text(why.isEmpty ? "\(page.level.words)." : MeetingBrief.ended(why)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -75,7 +79,7 @@ struct ProjectHead: View {
             .buttonStyle(SmallButtonStyle(primary: step == nil))
             if let owner {
                 Button("Tell \(Tell.first(owner))") {
-                    let words = StatusReport.reason(page, signals: store.statusSignals(page)) ?? StatusReport.firstSentence(page.note)
+                    let words = StatusReport.say(page, signals: store.statusSignals(page))
                     UndoCenter.shared.telling = Tell(who: owner, project: page.name, words: "\(Tell.first(owner)), \(page.name) is \(page.level.words.lowercased()). \(words.isEmpty ? "" : MeetingBrief.ended(words) + " ")How is your part going?", subject: page.name)
                 }
                 .buttonStyle(SmallButtonStyle(primary: false))

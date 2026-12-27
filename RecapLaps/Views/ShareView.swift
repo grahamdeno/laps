@@ -29,8 +29,8 @@ struct ShareView: View {
                     PicSegments(choices: ShareWords.Reader.allCases.map(\.rawValue), picked: $readerRaw, wide: wide)
                     if wide {
                         HStack(alignment: .top, spacing: 18) {
-                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) { ForEach(Form4.allCases, id: \.self) { tile($0) } }
-                            made(page, parts)
+                            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) { ForEach(Form4.allCases, id: \.self) { tile($0) } }.frame(maxWidth: .infinity)
+                            VStack(spacing: 14) { made(page, parts) }.frame(maxWidth: .infinity)
                         }
                     } else {
                         HStack(spacing: 10) { ForEach(Form4.allCases, id: \.self) { tile($0) } }
@@ -89,12 +89,12 @@ struct ShareView: View {
             .contentShape(Rectangle())
             .onTapGesture { change(parts) }
             .accessibilityAction(named: "Change the words") { change(parts) }
-            VStack(spacing: 0) {
+            if !wide { VStack(spacing: 0) {
                 word(editing ? "Start over" : "Change the words") { if editing { editing = false } else { change(parts) } }
                 word("The whole status report") { report = true }
                 word("On one screen") { snapshot = true }
             }
-            .frame(maxWidth: .infinity).opacity(wide ? 0 : 1).frame(height: wide ? 0 : nil).accessibilityHidden(wide)
+            .frame(maxWidth: .infinity) }
         }
     }
 
@@ -131,6 +131,7 @@ struct ShareView: View {
                 ShareLink(item: text) { Text("Send") }.buttonStyle(SmallButtonStyle(primary: true))
                 copyButton(text)
                 Menu("More") {
+                    Button(editing ? "Start over" : "Change the words") { if editing { editing = false } else { words = text; editing = true } }
                     Button("The whole status report") { report = true }
                     Button("On one screen") { snapshot = true }
                 }

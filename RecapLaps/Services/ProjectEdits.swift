@@ -86,6 +86,8 @@ extension MeetingStore {
         guard let old = before?.items.first(where: { $0.id == id }), let now = self.project(named: project)?.items.first(where: { $0.id == id }), now.text != old.text,
               let who = now.roamOwner, !isMe(who) else { return }
         let was = MilestoneOrder.rows([old]).first?.due
+        // The same day said another way isn't news.
+        if let was, Calendar.current.isDate(was, inSameDayAs: to) { return }
         // Something else of theirs on this project that has no date.
         let open = self.project(named: project)?.open(.milestone).first { i in
             i.id != id && i.roamOwner.map { KnowHow.plain($0) == KnowHow.plain(who) } == true && MilestoneOrder.dateWords(i.text) == nil

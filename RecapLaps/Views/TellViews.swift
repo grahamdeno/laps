@@ -9,7 +9,9 @@ struct TellPanel: View {
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.openURL) private var openURL
     @State private var words = ""
-    @State private var teams = false
+    /// Teams first: a quick question to a teammate is a message, not an email (product owner, 2026-12-27). The last choice is kept.
+    @AppStorage("tellByTeams") private var teams = true
+    @State private var typed = ""
     @State private var mail: OutgoingMail?
     @State private var said: String?
 
@@ -26,8 +28,8 @@ struct TellPanel: View {
             }
             HStack(spacing: 12) {
                 Text("To \(Tell.first(tell.who))").font(Theme.Pic.text).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                chip("Mail", !teams) { teams = false }
                 chip("Teams", teams) { teams = true }
+                chip("Mail", !teams) { teams = false }
             }
             .frame(minHeight: 46)
             TextField("What to say", text: $words, axis: .vertical).textFieldStyle(.plain).font(Theme.Pic.buttonWide.weight(.regular)).foregroundStyle(Theme.ink)
@@ -35,10 +37,17 @@ struct TellPanel: View {
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.notice, style: .continuous).fill(Theme.surface))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.notice, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             if let said { Text(said).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-            else if teams, address == nil { Text("Teams needs \(Tell.first(tell.who))'s work address. Add it in People.").font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
+            else if teams, address == nil {
+                Text("Teams needs \(Tell.first(tell.who))\u{2019}s work address, once.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                HStack(spacing: 8) {
+                    TextField("name@work.com", text: $typed).emailContent().textFieldStyle(.plain).font(Theme.Pic.plain).padding(.horizontal, 14).frame(minHeight: 44)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+                    Button("Save") { if !store.setAddress(typed, for: tell.who) { said = "That doesn\u{2019}t look like an address." } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).disabled(!typed.contains("@"))
+                }
+            }
             Spacer(minLength: 0)
             Button {
-                if teams { if let address, let u = TeamsLink.chat(to: address, message: words) { openURL(u) } }
+                if teams { if let address, let u = TeamsLink.chat(to: address, message: words) { Platform.pasteboardString = words; openURL(u); tell.done?(); close() } }
                 else { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: tell.subject, body: words) }
             } label: { Text(teams ? "Open in Teams" : "Open in Mail").frame(maxWidth: .infinity) }
                 .buttonStyle(PrimaryButtonStyle()).disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || teams && address == nil)
@@ -48,7 +57,7 @@ struct TellPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background((beside ? Theme.surface : Theme.ground).ignoresSafeArea())
         .onAppear { words = tell.words }
-        .mailing($mail, notice: { said = $0 }, outcome: { said = $0; if $0 == "Sent" { close() } })
+        .mailing($mail, notice: { said = $0 }, outcome: { said = $0; if $0 == "Sent" || $0 == "Opened in Mail" { tell.done?() }; if $0 == "Sent" { close() } })
     }
 
     private func chip(_ t: String, _ on: Bool, _ go: @escaping () -> Void) -> some View {

@@ -29,7 +29,7 @@ final class LeadLines: ObservableObject {
         }
     }
 
-    func line(_ id: String) -> String? { lines[id].flatMap { $0.isEmpty ? nil : $0 } }
+    func line(_ id: String) -> String? { if Demo.isOn, Demo.screen == "p-ready" { return "Leave with a firm cutover date." }; return lines[id].flatMap { $0.isEmpty ? nil : $0 } }
 }
 
 extension MeetingStore {
@@ -105,6 +105,7 @@ struct MeetingBriefView: View {
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var leads = LeadLines.shared
     @State private var chosen: String?
+    @AppStorage("briefEverything") private var everything = false
 
     var body: some View {
         let b = store.meetingBrief(meeting, project: chosen, now: now)
@@ -130,7 +131,8 @@ struct MeetingBriefView: View {
                 if !b.between.isEmpty || !b.missing.isEmpty { VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard() }
                 if let p = b.projects.first { practice(p).buttonStyle(SecondaryButtonStyle()) }
             }
-            rest(b, lead)
+            if everything { rest(b, lead) }
+            Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
         .task(id: b.id + b.projects.joined()) { await leads.write(b) }
     }

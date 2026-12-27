@@ -191,7 +191,7 @@ struct MeetingRow: View {
             Text(when).font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary)
             Text(meeting.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             if let summary = meeting.summary {
-                Text(NextMeetingCard.firstSentences(summary, count: 1))
+                Text(NextMeetingCard.firstSentences(summary, count: 1).replacingOccurrences(of: #"(?m)^\s*[-•]\s*"#, with: "", options: .regularExpression))
                     .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2)
             }
             Text(actions).font(Theme.Pic.sub).foregroundStyle(open > 0 ? Theme.accentText : Theme.inkSecondary)

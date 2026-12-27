@@ -7,7 +7,20 @@ struct Tell: Equatable, Identifiable {
     var project: String
     var words: String
     var subject: String
+    /// Once it's gone to Teams or Mail: a question is marked asked.
+    var done: (@MainActor () -> Void)? = nil
     var id: String { who + words }
+    static func == (a: Tell, b: Tell) -> Bool { a.id == b.id && a.project == b.project && a.subject == b.subject }
+
+    /// "Ravi, where are we on the rollback plan? It's due Thursday."
+    static func status(_ text: String, who: String, project: String, due: Date?, now: Date = Date()) -> Tell {
+        let when = due.map { d in d < Calendar.current.startOfDay(for: now) ? " It was due \(TodayTalk.near(d, now))." : " It's due \(TodayTalk.near(d, now))." } ?? ""
+        return Tell(who: who, project: project, words: "\(first(who)), where are we on \(lower(thing(text)))?\(when)", subject: String(text.prefix(80)))
+    }
+
+    static func question(_ text: String, who: String, project: String?) -> Tell {
+        Tell(who: who, project: project ?? "", words: "\(first(who)), \(lower(text))\(project.map { " I need it for \($0)." } ?? "")", subject: project.map { "Question on \($0)" } ?? "A question")
+    }
 
     static func first(_ name: String) -> String { MeetingBrief.first(name) }
 

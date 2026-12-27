@@ -284,8 +284,6 @@ struct QuestionPage: View {
     let discuss: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var answer = ""
-    @State private var mail: OutgoingMail?
-    @State private var notice: String?
     @State private var asking: Bool?
 
     var body: some View {
@@ -325,13 +323,12 @@ struct QuestionPage: View {
                     }
                     FlowButtons {
                         if let at = pick?.meeting { askAt(at, pick?.who) }
-                        Button("Email \(NextStep.names([first]))") { write(to: first, meeting) }.buttonStyle(SmallButtonStyle(primary: false))
+                        Button("Ask \(MeetingBrief.first(first.name))") { ask(first) }.buttonStyle(SmallButtonStyle(primary: false))
                     }
                 }
             } else if let area {
                 Text("This is \(area.name), and no one is listed for it.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             }
-            if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
             if q.unasked, let meeting {
                 Text("Came up in \(meeting.title), \(meeting.startedAt.formatted(.dateTime.month(.abbreviated).day()))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
@@ -346,10 +343,6 @@ struct QuestionPage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .mailing($mail, notice: { notice = $0 }) { said in
-            notice = said
-            if said == "Sent" || said == "Opened in Mail" { store.answerQuestion(q, .asked) }
-        }
     }
 
     private func finish(_ s: ProjectStatus.GapState.State, _ a: String? = nil) {
@@ -372,12 +365,11 @@ struct QuestionPage: View {
         .accessibilityHint(on ? "Takes it out of the brief for \(m.title)" : "Puts it first in the brief for \(m.title)")
     }
 
-    /// Filled in from the question itself; nothing goes to the AI.
-    private func write(to p: KnowHow.Ask, _ meeting: Meeting?) {
-        let first = p.name.split(separator: " ").first.map(String.init) ?? p.name
-        let about = q.projects.first ?? store.answerPage(q)
-        mail = OutgoingMail(to: [store.knowHow.address(for: p.name)].compactMap { $0 }, subject: about.map { "Question on \($0)" } ?? "A question",
-                            body: "Hi \(first),\n\n\(q.text)\n\nI'm missing this for \(about.map { "\($0)'s" } ?? "our") status. If it isn't yours to answer, could you point me to who would know?\n\nThank you")
+    /// Teams or Mail, with the words filled in from the question itself; nothing goes to the AI.
+    private func ask(_ p: KnowHow.Ask) {
+        var t = Tell.question(q.text, who: p.name, project: q.projects.first ?? store.answerPage(q))
+        t.done = { [store, q] in store.answerQuestion(q, .asked) }
+        UndoCenter.shared.telling = t
     }
 }
 

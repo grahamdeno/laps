@@ -36,6 +36,7 @@ struct PlacesView: View {
     @State private var isWide = true
     @State private var putAway = false
     @State private var typing = false
+    @State private var settling = false
     @AppStorage("workPart") private var workPart = WorkPlace.Part.actions.rawValue
 
     private static let find = "find"
@@ -44,12 +45,20 @@ struct PlacesView: View {
     private static let people = "people"
     private static let settingsPage = "settings"
 
+    /// Something is beside the page, with its own way to ask or close.
+    private var panelOpen: Bool { !phone && (jira.visible || ask.open || undo.telling != nil) }
     private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) || selection == Self.across ? Place.projects.rawValue : Place.today.rawValue) : selection }
     private func path(_ key: String) -> Binding<NavigationPath> {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
     }
     private var here: String { phone ? tab : selection }
-    private func push(_ r: DeskRoute) { paths[here, default: NavigationPath()].append(r) }
+    private func push(_ r: DeskRoute) {
+        #if os(iOS)
+        // After a meeting there's nothing beside it, as drawn (0.31).
+        if r == .settle, !phone { settling = true; return }
+        #endif
+        paths[here, default: NavigationPath()].append(r)
+    }
     /// Goes to a place's first page; the one you're in goes back to it.
     private func select(_ v: String) {
         paths[v] = NavigationPath()
@@ -71,12 +80,20 @@ struct PlacesView: View {
                     }
                 }
                 .animation(.snappy(duration: 0.25), value: jira.visible || ask.open || undo.telling != nil)
+                // By the whole window: a panel beside the page doesn't put the sidebar away.
+                .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { wide in
+                    isWide = wide
+                    columns = wide && !putAway ? .all : .detailOnly
+                }
                 #else
                 split
                 #endif
             }
         }
             .environmentObject(jira)
+            #if os(iOS)
+            .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen == "p-settle" ? Demo.settling(store) : .all) { settling = false }.environmentObject(store) }
+            #endif
             .onAppear {
                 jira.open = { key in push(.jiraItem(key)) }
                 openDemo()
@@ -195,7 +212,7 @@ struct PlacesView: View {
                 sidebar.frame(width: 216)
                 Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
             }
-            pages
+            VStack(spacing: 0) { pages; InlineUndo().padding(.horizontal, 28).padding(.bottom, 16) }
         }
         .overlay(alignment: .leading) {
             if !isWide, columns != .detailOnly {
@@ -205,10 +222,6 @@ struct PlacesView: View {
                 }
                 .transition(.opacity)
             }
-        }
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { wide in
-            isWide = wide
-            columns = wide && !putAway ? .all : .detailOnly
         }
         .onChange(of: columns) { _, now in if isWide { putAway = now == .detailOnly } }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
@@ -226,7 +239,7 @@ struct PlacesView: View {
 
     private var pages: some View {
         NavigationStack(path: path(selection)) {
-            detail.modifier(AskSpot(about: detailAbout, phone: false, own: selection == Place.work.rawValue && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Self.people || selection == Place.work.rawValue && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif
@@ -380,6 +393,10 @@ struct PlacesView: View {
         return selection == Self.find ? nil : AskAbout()
     }
 
+    private var topBar: some View {
+        Group { if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } } }.frame(maxWidth: 230)
+    }
+
     @ViewBuilder private var detail: some View {
         if selection.hasPrefix(Self.projectPrefix) {
             ProjectPlace(name: String(selection.dropFirst(Self.projectPrefix.count)), wide: true, push: push)
@@ -390,7 +407,7 @@ struct PlacesView: View {
         } else if selection == Self.settingsPage {
             SettingsView(wide: true).onDisappear(perform: settled)
         } else if selection == Self.people {
-            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) })
+            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) }, bar: panelOpen ? nil : AnyView(topBar))
         } else {
             let p = Place(rawValue: selection) ?? .today
             root(p).deskPageTitle(p.title)
@@ -423,8 +440,10 @@ struct PlacesView: View {
             if phone { open(Demo.screen == "p-jiramail" ? .jiraSend : .jiraReview, in: .work) } else { selection = "work" }
         case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         case "p-share": if phone { open(.share("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion"; paths[selection] = NavigationPath([DeskRoute.share("Orion")]) }
-        case "p-settle": open(.settle)
-        case "p-project", "p-ask", "p-tell": if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
+        case "p-settle": settling = true
+        case "p-project", "p-ask", "p-tell":
+            if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
+            if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "work": selection = "work"
         case "projects": selection = "projects"
         case "meetings": selection = "meetings"
@@ -490,9 +509,9 @@ private struct PlaceRoutes: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r))) }
+            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: HomeView.Route.self) { route in
-                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone)) }
+                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
             }
     }
 

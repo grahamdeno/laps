@@ -9,9 +9,13 @@ struct JiraReviewView: View {
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("jiraAdmin") private var admin = ""
+    /// The export being reviewed and how many of its cards were answered, so "4 of 23" goes on where it was left.
+    @AppStorage("jiraReviewed") private var reviewed = ""
+    private var stamp: String { "\(Int(store.jira.importedAt?.timeIntervalSince1970 ?? 0))" }
+    private var answered: Int { reviewed.hasPrefix(stamp + "|") ? Int(reviewed.dropFirst(stamp.count + 1)) ?? 0 : 0 }
+    private func count() { reviewed = "\(stamp)|\(answered + 1)" }
     @State private var pulled: CGFloat = 0
     @State private var fresh: [TriageLook]?
-    @State private var start = 0
     @State private var picking: Pick?
 
     struct Pick: Identifiable { let id = UUID(); let keys: [String]; let card: String }
@@ -31,10 +35,9 @@ struct JiraReviewView: View {
             let now = store.isOn(.triage) ? await store.buildTriage().fresh : []
             guard !Task.isCancelled else { return }
             fresh = now
-            start = max(start, store.jiraCards(now).count)
         }
         .sheet(item: $picking) { p in
-            JiraDatesSheet(keys: p.keys) { store.jiraDates($0); TubeDrums.play(.right) }.environmentObject(store).sheetStyle()
+            JiraDatesSheet(keys: p.keys) { store.jiraDates($0); count(); TubeDrums.play(.right) }.environmentObject(store).sheetStyle()
         }
     }
 
@@ -59,7 +62,7 @@ struct JiraReviewView: View {
 
     @ViewBuilder private func stage(_ cards: [JiraCard]) -> some View {
         if let c = cards.first {
-            let all = max(start, 1), done = max(0, start - cards.count)
+            let done = answered, all = cards.count + done
             GeometryReader { g in
                 RoundedRectangle(cornerRadius: Theme.Radius.box / 2).fill(Theme.track)
                 RoundedRectangle(cornerRadius: Theme.Radius.box / 2).fill(Theme.link).frame(width: g.size.width * CGFloat(min(done + 1, all)) / CGFloat(all))
@@ -75,7 +78,7 @@ struct JiraReviewView: View {
                     ForEach(Array(c.choices.enumerated()), id: \.element.id) { n, x in
                         Button(x.label) { answer(x.answer, c) }.buttonStyle(SmallButtonStyle(primary: n == 0))
                     }
-                    Button("Skip") { store.jiraSkip(c.id) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("It comes back with your next export")
+                    Button("Skip") { skip(c) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("It comes back with your next export")
                 }
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
@@ -85,7 +88,7 @@ struct JiraReviewView: View {
             .gesture(DragGesture(minimumDistance: 24).onChanged { pulled = $0.translation.width }.onEnded { d in
                 let far = d.translation.width
                 withAnimation(.snappy(duration: 0.2)) { pulled = 0 }
-                if far > 120, let first = c.choices.first { answer(first.answer, c) } else if far < -120 { store.jiraSkip(c.id) }
+                if far > 120, let first = c.choices.first { answer(first.answer, c) } else if far < -120 { skip(c) }
             })
             .id(c.id)
             if !beside { Text("Swipe or tap").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity).accessibilityLabel("Swipe right for \(c.choices.first?.label ?? "the first answer"), left to skip") }
@@ -113,11 +116,14 @@ struct JiraReviewView: View {
                 store.jiraSnooze(c.id)
                 Platform.announce("Question copied")
             }
-        case .priority(let k, let p): if let l = fresh?.first(where: { $0.id == k }) { store.decide(l, .sorted, priority: p) }; return
+        case .priority(let k, let p): if let l = fresh?.first(where: { $0.id == k }) { store.decide(l, .sorted, priority: p); count() }; return
         case .open(let k): push(.jiraItem(k)); return
         }
+        count()
         TubeDrums.play(.right)
     }
+
+    private func skip(_ c: JiraCard) { store.jiraSkip(c.id); count() }
 }
 
 /// New dates for a few items at once. Items without one are left as they are.

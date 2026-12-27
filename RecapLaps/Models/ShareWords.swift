@@ -37,7 +37,8 @@ enum ShareWords {
 
         /// "Orion is at risk." and why, with what moved unless the why says it already.
         func stands() -> Part {
-            let why = StatusReport.why(p, signals: signals) ?? p.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let note = p.note.trimmingCharacters(in: .whitespacesAndNewlines)
+            let why = p.levelSetByUser == true || note.isEmpty ? StatusReport.say(p, signals: signals) : note
             let said = moved.filter { m in !why.lowercased().contains(m.split(separator: " ").first.map { $0.lowercased() } ?? "-") }
             let text = ([why.isEmpty || why.hasSuffix(".") ? why : why + "."] + said).filter { !$0.isEmpty }.joined(separator: " ")
             return Part(lead: p.level == .unknown ? "\(p.name)." : "\(p.name) is \(p.level.words.lowercased()).", text: text)
