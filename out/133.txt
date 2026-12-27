@@ -1,0 +1,10 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+field | Still open: No CAB date for the cutover. | 495x33 at 0.44 0.15
+button | Listen, about a minute | 177x44 at 0.31 0.21
+button | See the whole day | 129x44 at 0.44 0.21
+button | Ask about this meeting | 207x44 at 0.32 0.84
+button | Ask | 99x52 at 0.95 0.93
