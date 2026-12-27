@@ -1,0 +1,8 @@
+ok
+button | Done | 65x36 at 0.70 0.14
+button | Draft an email for this | 205x52 at 0.36 0.41
+button | Set up a meeting for this | 228x52 at 0.54 0.41
+button | What's the next step? | 204x52 at 0.36 0.48
+field | What do you need? | 408x23 at 0.45 0.84
+button | Talk to Jonas | 48x48 at 0.66 0.84
+button | Send | 48x48 at 0.71 0.84
