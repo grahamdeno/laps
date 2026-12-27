@@ -1,0 +1,23 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Give it to Owen | 111x44 at 0.21 0.07
+button | Someone else | 105x44 at 0.50 0.07
+button | Add a milestone | 42x15 at 0.87 0.17
+button | Mark Sprint 14 demo done | 44x44 at 0.13 0.23
+button | Sprint 14 demo, Jan 6 | 294x44 at 0.56 0.23
+button | Mark Database cutover done | 44x44 at 0.13 0.29
+button | Database cutover, Jan 15 | 294x44 at 0.56 0.29
+button | Security. 1 open action. Owen Clark | 342x48 at 0.50 0.42
+button | Security, 1 open action | 342x48 at 0.50 0.42
+button | Database. Next: Database cutover, Jan 15. Ravi S. | 342x48 at 0.50 0.50
+button | Database, Next: Database cutover, Jan 15 | 342x48 at 0.50 0.50
+button | Not in a team yet. Next: Sprint 14 demo, Jan 6. You | 342x48 at 0.50 0.57
+button | Not in a team yet, Next: Sprint 14 demo, Jan 6 | 342x48 at 0.50 0.57
+button | New action | 84x15 at 0.82 0.82
+button | Not done | 18x18 at 0.13 0.86
+button | More for this item | 44x44 at 0.87 0.88
+button | Not done | 18x18 at 0.13 0.99
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
