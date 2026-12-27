@@ -22,6 +22,10 @@ enum AppLookup {
     a Jira key, or a discussion.
     - Plain language for a reader who is not an engineer. Short: a few sentences or a short list.
     - Never show ids to the reader.
+    - You are part of this app, and the reader can see its screens. The morning, evening and weekly updates are written by the app itself, from open \
+    and finished actions and project pages: look at one with daily_update when they mention it. In one filtered to a team, a person is listed when they are in that \
+    team, or when they are in no team and have work of that team's; putting them in their own team takes them off the others. Never send the reader to \
+    "support" or "whoever runs the app"; if something looks wrong and you can't tell why, say that.
     - EARLIER IN THIS DISCUSSION, when present, holds earlier questions and answers; use it to understand follow-ups.
     """ + String(BriefPrompt.discussInstructions.dropFirst(BriefPrompt.askInstructions.count))
         + "\n" + ChatProposal.instructions
@@ -39,6 +43,8 @@ enum AppLookup {
           "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]}},
          {"name": "list_actions", "description": "Open actions, optionally for one project or only the reader's own.",
           "input_schema": {"type": "object", "properties": {"project": {"type": "string"}, "mine": {"type": "boolean"}}}},
+         {"name": "daily_update", "description": "The app's own update as the reader sees it on screen.",
+          "input_schema": {"type": "object", "properties": {"when": {"type": "string", "enum": ["morning", "evening", "weekly"]}, "by": {"type": "string", "enum": ["project", "team", "person"]}, "team": {"type": "string", "description": "Only this team, as the screen's filter does"}}, "required": ["when", "by"]}},
          {"name": "search_jira", "description": "Find imported Jira items by words.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "search_discussions", "description": "Find earlier discussions and action chats by words.",
@@ -157,6 +163,7 @@ enum AppLookup {
                 }
             }
             return cap(out.prefix(60).joined(separator: "\n").ifBlank("No open actions."))
+        case "daily_update": return cap(store.updateForTheAI(when: s("when"), by: s("by"), team: s("team")))
         case "search_jira":
             let q = s("query").lowercased()
             let hits = store.jira.items.filter { ($0.key + " " + $0.summary + " " + $0.description).lowercased().contains(q) }.prefix(15)

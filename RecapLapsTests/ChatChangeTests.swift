@@ -70,6 +70,24 @@ final class ChatChangeTests: XCTestCase {
         XCTAssertTrue(missing.text.contains(ChatProposal.notFound))
     }
 
+    func testNothingSaysToTapWhenThereIsNothingToTap() {
+        let r = ChatProposal.read("I've set up a change to close it. Tap it to confirm.\n\nThe date moved to Jan. 9 last week.\nCHANGE {\"do\": \"done\", \"id\": \"x\"}", in: records())
+        XCTAssertTrue(r.changes.isEmpty)
+        XCTAssertFalse(r.text.lowercased().contains("tap it"))
+        XCTAssertTrue(r.text.hasPrefix("The date moved to Jan. 9 last week."), r.text)
+        XCTAssertTrue(r.text.contains(ChatProposal.notFound))
+    }
+
+    @MainActor
+    func testATeamThatIsntThereYetIsMadeWithTheSameTap() {
+        let c = change(["do": "team", "name": "Dana Reyes", "value": "Infrastructure"])
+        XCTAssertEqual(c?.isNewTeam, true)
+        XCTAssertEqual(c?.title, "Make this team, and put them in it?")
+        let s = store()
+        ChatChanges.apply(c!, store: s) { _ in }
+        XCTAssertEqual(s.knowHow.area(named: "Infrastructure")?.everyone, ["Dana Reyes"])
+    }
+
     // MARK: Making a change
 
     @MainActor

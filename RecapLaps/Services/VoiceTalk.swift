@@ -215,6 +215,7 @@ final class VoiceTalk: NSObject, ObservableObject {
     /// Drops what was heard, stops talking, and lets go of the microphone.
     func cancel() {
         turn += 1
+        if problem?.hasPrefix("Getting Apple") == true { problem = nil }
         stopSpeaking()
         watch = []
         words = ""

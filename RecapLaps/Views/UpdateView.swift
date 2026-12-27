@@ -19,6 +19,26 @@ extension MeetingStore {
         return finished + r.list.compactMap { r.rows[$0] }.map { make($0.item, $0.meeting) }
     }
 
+    /// The update as it's on screen, for Ask (0.27), with everyone as first name and last initial.
+    func updateForTheAI(when: String, by: String, team: String) -> String {
+        let kind: DailyUpdate.Kind = when == "morning" ? .morning : when == "weekly" ? .weekly : .evening
+        let area = team.isEmpty ? nil : knowHow.area(named: team)
+        if !team.isEmpty, area == nil { return "There's no team called \(team)." }
+        let all = updateActions(since: DailyUpdate.start(kind, now: Date()))
+        let parts: [DailyUpdate.Part]
+        switch by {
+        case "team": parts = DailyUpdate.byTeam(all, teams: knowHow.areas)
+        case "person": parts = DailyUpdate.byPerson(kind, actions: all, me: updateName, team: area?.id, home: { n in self.knowHow.area(of: n).map(\.name) })
+        default: parts = DailyUpdate.byProject(kind, pages: projects, actions: all, team: area?.id)
+        }
+        var out = DailyUpdate.text(kind, parts: parts, filter: area?.name)
+        var names = Set(everyone + all.flatMap(\.who))
+        for p in projects { for i in p.items { if let o = i.roamOwner { names.insert(o) } } }
+        // The longest first, so "Dana Reyes" isn't cut by "Dana".
+        for n in names.sorted(by: { $0.count > $1.count }) where n.contains(" ") { out = out.replacingOccurrences(of: n, with: TeamName.owner(n)) }
+        return out
+    }
+
     /// The team whose work an action is: where it was put, what its words name, the team it was given to, else the one team its people are in.
     private func team(of a: ActionItem, _ who: OwnerNames.Who) -> String? {
         if let t = ProductWork.areaName(a.text, tagged: a.area, components: [], knowHow: knowHow) { return t }
