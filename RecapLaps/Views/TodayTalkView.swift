@@ -91,6 +91,7 @@ struct TodayTalkView: View {
     var settings: () -> Void = {}
     @State private var triage = 0
     @State private var saying: String?
+    @State private var showHandled = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var log = TodayLog.shared
     @ObservedObject private var follow = FollowUps.shared
@@ -148,6 +149,7 @@ struct TodayTalkView: View {
                         if let next { meetingRow(next) }
                     }
                 }
+                handled
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -235,6 +237,9 @@ struct TodayTalkView: View {
     /// Everything else a card could do before, held under the card and in VoiceOver's actions.
     @ViewBuilder private func more(_ t: TodayTalk.Topic) -> some View {
         if case .mine = t.kind { Button("Not today") { log.leave(t.id, "Left for tomorrow: \(t.subject)") } }
+        if case .theirs(let mid, let aid, let owner) = t.kind, let item = store.meeting(mid)?.actions?.first(where: { $0.id == aid }) {
+            Button("Have Jonas write to \(MeetingBrief.first(owner))") { chatting = Target(item: item, meetingID: mid, start: "Draft a short, friendly email to \(owner) asking how this is going and whether anything is in the way.") }
+        }
         Button("Say it your way") { saying = t.id; typing = true }
         Section("\(t.why) \(t.source)") { Button("Read it to me") { voice.say(t.say) } }
     }
@@ -251,6 +256,35 @@ struct TodayTalkView: View {
         }
         .frame(maxWidth: .infinity).padding(.top, 22)
         .accessibilityElement(children: .combine)
+    }
+
+    /// What was settled or put aside today: one line under the card, opened to undo any of it (0.16; it used to push the card off the screen).
+    @ViewBuilder private var handled: some View {
+        if !log.lines.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Button { withAnimation(.easeOut(duration: 0.2)) { showHandled.toggle() } } label: {
+                    HStack(spacing: 6) {
+                        Text(log.words).font(Theme.Pic.button)
+                        Image(systemName: showHandled ? "chevron.up" : "chevron.down").font(Theme.caption2.weight(.semibold)).accessibilityHidden(true)
+                    }
+                    .foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showHandled ? "Open" : "Folded")
+                if showHandled {
+                    ForEach(log.lines) { line in
+                        HStack(spacing: 10) {
+                            Text(line.text).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                            Spacer(minLength: 0)
+                            Button("Undo") { log.undo(line) }
+                                .font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44)
+                                .accessibilityLabel("Undo: \(line.text)")
+                        }
+                        Divider().overlay(Theme.hairline)
+                    }
+                }
+            }
+        }
     }
 
     // MARK: The next meeting and the projects
@@ -336,7 +370,8 @@ struct TodayTalkView: View {
             if let item = store.meeting(mid)?.actions?.first(where: { $0.id == aid }) {
                 reply(t.yes, first: true) { done(t, mid, aid) }
                 reply("Ask \(MeetingBrief.first(owner))") {
-                    chatting = Target(item: item, meetingID: mid, start: "Draft a short, friendly email to \(owner) asking how this is going and whether anything is in the way.")
+                    let m = store.meeting(mid)
+                    UndoCenter.shared.telling = .status(item.text, who: owner, project: item.project ?? m?.title ?? "", due: m.flatMap { ActionDue.date(from: item.due, meetingDate: $0.startedAt) })
                 }
                 reply("Tomorrow") { log.leave(t.id, "Left for tomorrow: \(t.subject)") }
             }

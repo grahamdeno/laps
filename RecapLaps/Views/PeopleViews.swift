@@ -476,6 +476,7 @@ struct PersonView: View {
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .background { if beside { Theme.surface.ignoresSafeArea() } }
         .screenBackground()
         .navigationTitle("").inlineTitle()
         .sheet(item: $opened) { o in ActionPage(actionID: o.id, meetingID: o.meetingID, menu: AnyView(EmptyView()), hasMenu: false).environmentObject(store).sheetStyle() }
