@@ -1,0 +1,14 @@
+ok
+button | Find or ask | 44x44 at 0.09 0.10
+button | Teams | 181x32 at 0.27 0.23
+button | Everyone | 181x32 at 0.73 0.23
+button | Security, Marcus Lee leads, Owen Clark. 1 open | 362x87 at 0.50 0.31
+button | Database, Ravi S. leads | 362x69 at 0.50 0.41
+button | Training, No one listed | 362x69 at 0.50 0.50
+button | Maps, Your organization, and how work runs, drawn by talking it through | 362x78 at 0.50 0.60
+button | Add or update people | 362x52 at 0.50 0.69
+button | Names, roles and addresses | 215x21 at 0.32 0.76
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
