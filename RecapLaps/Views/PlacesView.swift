@@ -358,7 +358,7 @@ struct PlacesView: View {
         } else if selection == Self.find {
             FindPlace(wide: true, push: push, follow: follow, settings: settings)
         } else if selection == Self.people {
-            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) })
+            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) })
         } else {
             let p = Place(rawValue: selection) ?? .today
             root(p).deskPageTitle(p.title)
@@ -382,6 +382,11 @@ struct PlacesView: View {
         switch Demo.screen {
         case "p-ready", "brief": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
         case "p-projects": selection = "projects"
+        case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
+        case "p-people": if phone { open(.people) } else { selection = Self.people }
+        case "p-work", "p-action": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
+        case "p-settle": open(.settle)
         case "p-project", "p-ask", "p-tell": if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "work": selection = "work"
         case "projects": selection = "projects"
@@ -466,8 +471,8 @@ private struct PlaceRoutes: ViewModifier {
         case .maps: MapsView(wide: !phone, push: push)
         case .map(let id): MapPage(id: id, wide: !phone)
         case .area(let id): AreaView(id: id) { push(.person($0)) }
-        case .person(let name): PersonView(name: name)
-        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) })
+        case .person(let name): PersonView(name: name, sort: { push(.across) })
+        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) })
         case .questions:
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }

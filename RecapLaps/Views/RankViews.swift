@@ -85,6 +85,9 @@ enum RankAxis: String, Identifiable {
 struct ActionItemsView: View {
     enum Mode: String { case ranked, byDate }
 
+    /// The page's name and choices, with the filter beside them.
+    var top: ((AnyView) -> AnyView)? = nil
+    var add: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("actionsMineOnly") private var mineOnly = false
     @AppStorage("actionsMode") private var modeRaw = Mode.ranked.rawValue
@@ -150,74 +153,45 @@ struct ActionItemsView: View {
 
     // MARK: Panes
 
-    private var pickers: some View {
-        VStack(spacing: 10) {
-            Picker("Whose", selection: $mineOnly) {
-                Text("Mine").tag(true)
-                Text("Everyone").tag(false)
-            }
-            .pickerStyle(.segmented)
-            whoAndArea
-            Picker("View", selection: Binding(get: { mode.rawValue }, set: { modeRaw = $0 })) {
-                Text("Ranked").tag(Mode.ranked.rawValue)
-                Text("By date").tag(Mode.byDate.rawValue)
-            }
-            .pickerStyle(.segmented)
-        }
+    /// Whose, which team, and in what order: one button beside the page's name (`WorkPlace`).
+    private func openPeople() -> [(name: String, count: Int)] {
+        let open = store.keptMeetings.flatMap { $0.actions ?? [] }.filter { !$0.done && !$0.isDismissed && !$0.isMaybe }
+        return Array(WorkFilter.people(open.map { (name: $0.owner, mine: $0.mine == true) }).prefix(30))
     }
 
-    @ViewBuilder private var whoAndArea: some View {
-        HStack(spacing: 8) {
-            if !mineOnly {
-                Menu {
-                    Button("Anyone") { filter.who = .everyone }
-                    Button("Nobody yet") { filter.who = .noOne }
-                    Divider()
-                    let open = store.keptMeetings.flatMap { $0.actions ?? [] }.filter { !$0.done && !$0.isDismissed && !$0.isMaybe }
-                    ForEach(WorkFilter.people(open.map { (name: $0.owner, mine: $0.mine == true) }).prefix(30), id: \.name) { p in
-                        Button("\(p.name) (\(p.count))") { filter.who = .person(p.name) }
-                    }
-                } label: { filterLabel(whoWords, on: filter.who != .everyone) }
-                .accessibilityLabel("Person: \(whoWords)")
+    private var filterMenu: some View {
+        Menu {
+            Section("Whose") {
+                Toggle("Mine", isOn: Binding(get: { mineOnly }, set: { mineOnly = $0; if $0 { filter.who = .everyone } }))
+                Toggle("Everyone's", isOn: Binding(get: { !mineOnly && filter.who == .everyone }, set: { _ in mineOnly = false; filter.who = .everyone }))
+                Toggle("Nobody's", isOn: Binding(get: { filter.who == .noOne }, set: { mineOnly = false; filter.who = $0 ? .noOne : .everyone }))
+                Menu("One person's") {
+                    ForEach(openPeople(), id: \.name) { p in Button("\(p.name) (\(p.count))") { mineOnly = false; filter.who = .person(p.name) } }
+                }
             }
             if !store.knowHow.areas.isEmpty {
-                Menu {
+                Menu("Team: \(areaWords)") {
                     Button("Every team") { filter.area = nil }
-                    Divider()
                     ForEach(store.knowHow.areas) { a in Button(a.name) { filter.area = a.id } }
-                } label: { filterLabel(areaWords, on: filter.area != nil) }
-                .accessibilityLabel("Team: \(areaWords)")
+                }
             }
-            Spacer(minLength: 0)
-            if isWide {
-                Button(showPick ? "Hide PICK chart" : "PICK chart") { withAnimation { showPick.toggle() } }
-                    .buttonStyle(SmallButtonStyle(primary: false))
+            Section("Order") {
+                Toggle("What matters most", isOn: Binding(get: { mode == .ranked }, set: { _ in modeRaw = Mode.ranked.rawValue }))
+                Toggle("By date", isOn: Binding(get: { mode == .byDate }, set: { _ in modeRaw = Mode.byDate.rawValue }))
             }
-        }
-        // "Mine" is already a person: a name left over from Everyone would show an empty list.
-        .onChange(of: mineOnly) { _, mine in if mine { filter.who = .everyone } }
+            if isWide { Toggle("PICK chart beside the list", isOn: $showPick) }
+        } label: { Text(filterWords) }
+        .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+        .accessibilityLabel("Filter: \(filterWords)")
     }
 
-    private var whoWords: String {
-        switch filter.who {
-        case .everyone, .me: return "Anyone"
-        case .noOne: return "Nobody yet"
-        case .person(let p): return p
-        }
+    private var filterWords: String {
+        let who: String? = mineOnly ? "Mine" : { switch filter.who { case .person(let p): return MeetingBrief.first(p); case .noOne: return "Nobody\u{2019}s"; default: return nil } }()
+        let all = [who, filter.area == nil ? nil : areaWords].compactMap { $0 }
+        return all.isEmpty ? "Filter" : all.joined(separator: ", ")
     }
-    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "Every team" }
 
-    private func filterLabel(_ words: String, on: Bool) -> some View {
-        HStack(spacing: 4) {
-            Text(words).lineLimit(1)
-            Image(systemName: "chevron.down").font(Theme.caption2).accessibilityHidden(true)
-        }
-        .font(Theme.callout.weight(on ? .semibold : .regular))
-        .foregroundStyle(on ? Theme.accentText : Theme.ink)
-        .padding(.horizontal, 12)
-        .frame(minHeight: 44)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
-    }
+    private var areaWords: String { filter.area.flatMap { id in store.knowHow.areas.first { $0.id == id }?.name } ?? "every team" }
 
     @ViewBuilder private func widePane(_ r: RankedActions) -> some View {
         ScrollView {
@@ -243,98 +217,73 @@ struct ActionItemsView: View {
         let maybe = open.filter { ActionLearning.showsAsMaybe($0.item, examples: learned) }
         let done = all.filter { $0.item.done && !$0.item.isDismissed }
         let dismissed = all.filter { $0.item.isDismissed }
-        return List(selection: isWide ? $selection : nil) {
-            Section {
-                pickers.listRowBackground(Color.clear)
-            } header: {
-                Text("\(r.list.count) open · \(done.count) done · \(dismissed.count) not actions").sectionLabel()
-            }
-            if r.list.isEmpty && maybe.isEmpty {
-                Text(filter != .all ? "Nothing open for this choice." : mineOnly ? "Nothing of yours yet." : "Claude lists action items when it writes a meeting's summary.")
-                    .foregroundStyle(Theme.inkSecondary)
-            }
-            if mode == .byDate { byDate(r) } else { ranked(r) }
-            if !maybe.isEmpty {
-                Section { plainRows(maybe) } header: { Text("MAYBE · \(maybe.count)").sectionLabel() } footer: {
-                    Text("Ideas nobody took on yet, and items like ones you said weren't actions. Maybe items aren't ranked. Tick one, or move it to Actions.")
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                if let top { top(AnyView(filterMenu)) }
+                if r.list.isEmpty && maybe.isEmpty {
+                    Text(filter != .all ? "Nothing open for this choice." : mineOnly ? "Nothing of yours yet." : "Actions show here after a meeting's summary.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
-            }
-            if !done.isEmpty {
-                Section {
-                    Button(showDone ? "Hide done" : "Show \(done.count) done") { withAnimation { showDone.toggle() } }
-                        .foregroundStyle(Theme.inkSecondary)
-                    if showDone { plainRows(done) }
+                if mode == .byDate {
+                    let groups = Dictionary(grouping: r.list.compactMap { r.rows[$0] }) { ActionDue.bucket($0.input.due) }
+                    ForEach(ActionDue.Bucket.allCases, id: \.self) { b in
+                        if let list = groups[b], !list.isEmpty { card(b.heading.uppercased(), list.map { (meeting: $0.meeting, item: $0.item) }) }
+                    }
+                } else if !r.list.isEmpty { rankedCard(r) }
+                VStack(spacing: 0) {
+                    if r.list.count > 1 {
+                        Button { ranking = .list } label: { link("Sort with me") }.buttonStyle(.plain).disabled(ranking != nil)
+                            .keyboardShortcut("t", modifiers: [.command, .option]).accessibilityHint("Pick between two at a time to set the order")
+                    }
+                    if let add { Button(action: add) { link("New action") }.buttonStyle(.plain) }
                 }
+                .frame(maxWidth: .infinity)
+                if !maybe.isEmpty { card("MAYBE", maybe) }
+                fold(done.count, "done", $showDone, done)
+                fold(dismissed.count, "not actions", $showDismissed, dismissed)
             }
-            if !dismissed.isEmpty {
-                Section {
-                    Button(showDismissed ? "Hide not actions" : "Show \(dismissed.count) not actions") { withAnimation { showDismissed.toggle() } }
-                        .foregroundStyle(Theme.inkSecondary)
-                    if showDismissed { plainRows(dismissed) }
+            .padding(.horizontal, isWide ? 28 : 18).padding(.top, isWide ? 16 : 12).padding(.bottom, 14)
+        }
+    }
+
+    private func link(_ t: String) -> some View { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }
+
+    private func rankedCard(_ r: RankedActions) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(r.list.enumerated()), id: \.element) { index, id in
+                if let row = r.rows[id] {
+                    if index > 0 { rule }
+                    ActionRow(item: row.item, meeting: row.meeting, reason: ActionRank.reason(row.input), size: row.input.size, moves: moves(for: id, in: r))
+                        .background { if isWide, showPick, selection == id { RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.selected).padding(.horizontal, -8).padding(.vertical, -3) } }
+                        .simultaneousGesture(TapGesture().onEnded { if isWide { selection = id } })
+                        .draggable(id.uuidString)
+                        .dropDestination(for: String.self) { ids, _ in
+                            guard let from = ids.first.flatMap(UUID.init(uuidString:)), from != id, r.list.contains(from), let to = r.list.firstIndex(of: id) else { return false }
+                            saveList(ActionRank.move(from, to: to, in: r.list), r, label: "Moved an action")
+                            return true
+                        }
                 }
             }
         }
-        #if os(iOS)
-        .listStyle(.insetGrouped)
-        #else
-        .listStyle(.inset)
-        #endif
-        .scrollContentBackground(.hidden)
+        .glassCard()
     }
 
-    // MARK: Ranked
+    private var rule: some View { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
-    @ViewBuilder private func ranked(_ r: RankedActions) -> some View {
-        if !r.list.isEmpty {
-            Section {
-                ForEach(Array(r.list.enumerated()), id: \.element) { index, id in
-                    if let row = r.rows[id] {
-                        VStack(alignment: .leading, spacing: 6) {
-                            if index == 3 { Text("THEN, IN ORDER").sectionLabel().padding(.top, 6) }
-                            HStack(alignment: .top, spacing: 6) {
-                                Text("\(index + 1)")
-                                    .font(index < 3 ? Theme.heading() : Theme.callout)
-                                    .foregroundStyle(index < 3 ? Theme.accentText : Theme.inkSecondary)
-                                    .frame(minWidth: 22, alignment: .leading)
-                                    .padding(.top, 12)
-                                    .accessibilityLabel("Number \(index + 1)")
-                                ActionRow(item: row.item, meeting: row.meeting, showSource: true,
-                                          reason: ActionRank.reason(row.input), size: row.input.size,
-                                          moves: moves(for: id, in: r))
-                            }
-                        }
-                        .tag(id)
-                        .listRowBackground(selection == id && isWide ? Theme.surfaceRaised : Theme.surface)
-                        .swipeActions(edge: .leading) { doneSwipe(row.meeting, row.item) }
-                        .swipeActions(edge: .trailing) { notActionSwipe(row.meeting, row.item) }
-                    }
-                }
-                .onMove { from, to in
-                    var order = r.list
-                    order.move(fromOffsets: from, toOffset: to)
-                    saveList(order, r, label: "Moved an action")
-                }
-            } header: {
-                HStack {
-                    Text("TOP 3 TODAY").sectionLabel()
-                    Spacer()
-                    if r.list.count > 1 {
-                        Button("This or that") { ranking = .list }
-                            .font(Theme.caption)
-                            .foregroundStyle(Theme.accentText)
-                            .frame(minHeight: 44)
-                            .disabled(ranking != nil)
-                            .keyboardShortcut("t", modifiers: [.command, .option])
-                            .accessibilityHint("Pick between two items at a time to set the order")
-                    }
-                }
-            } footer: {
-                if store.ranking.list.isEmpty {
-                    Text("In the app's order: what's due, who's waiting, and how quick it is. Drag, or use This or that, and your order wins.")
-                } else {
-                    Text("In your order. New items are placed among yours.")
-                }
+    private func card(_ title: String, _ list: [(meeting: Meeting, item: ActionItem)]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            PicLabel(title)
+            ForEach(Array(list.enumerated()), id: \.element.item.id) { i, p in
+                if i > 0 { rule }
+                ActionRow(item: p.item, meeting: p.meeting)
             }
+        }
+        .glassCard()
+    }
+
+    @ViewBuilder private func fold(_ n: Int, _ words: String, _ open: Binding<Bool>, _ list: [(meeting: Meeting, item: ActionItem)]) -> some View {
+        if n > 0 {
+            Button { withAnimation { open.wrappedValue.toggle() } } label: { Text(open.wrappedValue ? "Hide \(words)" : "\(n) \(words)").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+            if open.wrappedValue { card(words.uppercased(), list) }
         }
     }
 
@@ -366,47 +315,6 @@ struct ActionItemsView: View {
         case .effort:
             let full = ActionRank.reorderSubset(full: r.fullEffort, newOrder: shownOrder)
             store.changeRanking("Ranked effort") { $0.effort = full }
-        }
-    }
-
-    // MARK: By date
-
-    @ViewBuilder private func byDate(_ r: RankedActions) -> some View {
-        let rows = r.list.compactMap { r.rows[$0] }
-        let groups = Dictionary(grouping: rows) { ActionDue.bucket($0.input.due) }
-        ForEach(ActionDue.Bucket.allCases, id: \.self) { b in
-            if let list = groups[b], !list.isEmpty {
-                Section {
-                    plainRows(list.map { (meeting: $0.meeting, item: $0.item) })
-                } header: { Text(b.heading).sectionLabel() }
-            }
-        }
-    }
-
-    // MARK: Rows
-
-    @ViewBuilder private func plainRows(_ list: [(meeting: Meeting, item: ActionItem)]) -> some View {
-        ForEach(list, id: \.item.id) { p in
-            ActionRow(item: p.item, meeting: p.meeting, showSource: true)
-                .listRowBackground(Theme.surface)
-                .swipeActions(edge: .leading) { doneSwipe(p.meeting, p.item) }
-                .swipeActions(edge: .trailing) { notActionSwipe(p.meeting, p.item) }
-        }
-    }
-
-    @ViewBuilder private func doneSwipe(_ m: Meeting, _ a: ActionItem) -> some View {
-        Button { PendingDone.shared.toggle(a, meetingID: m.id, store: store) } label: {
-            Label(a.done || PendingDone.shared.isPending(a.id) ? "Not done" : "Done", systemImage: "checkmark")
-        }
-        .tint(Theme.switchOn)
-    }
-
-    @ViewBuilder private func notActionSwipe(_ m: Meeting, _ a: ActionItem) -> some View {
-        if !a.isDismissed {
-            Button { store.dismissAction(meetingID: m.id, actionID: a.id, reason: "discussion") } label: {
-                Label("Not an action", systemImage: "xmark")
-            }
-            .tint(Theme.inkSecondary)
         }
     }
 }

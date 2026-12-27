@@ -129,6 +129,7 @@ enum Demo {
             .init(action: .add, ref: nil, kind: .milestone, text: "\(t) \(now.addingTimeInterval(days * day).formatted(short))", heard: nil)
         }
         let ended = screen == "p-ended"
+        defer { pictureChanges(store, now) }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ended || screen == "p-today" || screen == "p-projects" ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
@@ -141,12 +142,56 @@ enum Demo {
                 m.endedAt = m.startedAt.addingTimeInterval(1800)
                 m.summary = "- \(name) moved along"
                 m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
-                if n == 0, k == 0, !ended {
+                if ["p-work", "p-action", "p-person", "p-people"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                else if n == 0, k == 0, !ended {
                     m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
                                  ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]
                 }
                 store.save(m)
             }
+        }
+    }
+
+    /// The list the picture shows in Work, and what Ravi has.
+    private static func pictureWork(_ project: String, _ now: Date) -> [ActionItem]? {
+        let cal = Calendar.current, short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        let today = now.formatted(short)
+        let thursday = (cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: 5), matchingPolicy: .nextTime) ?? now).formatted(short)
+        func a(_ text: String, _ owner: String?, _ due: String?, mine: Bool? = nil) -> ActionItem { ActionItem(id: UUID(), text: text, done: false, owner: owner, due: due, mine: mine) }
+        if screen == "p-person" || screen == "p-people" {
+            return project == "Orion" ? [a("Rerun the copy test", "Ravi Shah", nil), a("Write the rollback plan", "Ravi Shah", thursday)] : project == "Lyra" ? [a("Run the load test", "Ravi Shah", thursday)] : nil
+        }
+        return project != "Orion" ? nil : [a("Send Priya the vendor list", nil, today, mine: true), a("Book the training room", nil, thursday, mine: true), a("Write the rollback plan", "Ravi Shah", thursday),
+                                            a("Ask legal for a date", "Dana Reyes", nil), a("Check the login rule", nil, nil)]
+    }
+
+    /// What a meeting an hour ago changed, for "after the meeting"; and the picture's risks.
+    @MainActor private static func pictureChanges(_ store: MeetingStore, _ now: Date) {
+        let day: TimeInterval = 86_400, short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        guard var p = store.project(named: "Orion") else { return }
+        if screen == "p-settle" {
+            var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
+            m.title = "Orion sync"
+            m.endedAt = now.addingTimeInterval(-1800)
+            m.summary = "- The cutover moves a week"
+            m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"])
+            m.actions = [ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: now.addingTimeInterval(4 * day).formatted(short))]
+            store.save(m)
+            if let i = p.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { p.items[i].text = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))"; p.items[i].previousText = nil }
+            p = StatusBook.apply(StatusBook.Update(level: .atRisk, note: p.note, changes: [
+                .init(action: .add, ref: nil, kind: .decision, text: "Two hours of downtime is fine", heard: "two hours is fine")], gaps: []), to: p, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)
+            store.saveProject(p)
+            if let i = p.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { store.setMilestoneDate(p.items[i].id, now.addingTimeInterval(20 * day), in: "Orion") }
+        } else if screen == "p-risks" {
+            func risk(_ t: String, _ page: String, _ owner: String?, _ roam: String?) {
+                guard var s = store.project(named: page) else { return }
+                s.items.append(.init(id: UUID(), kind: .risk, text: t, heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: roam, roamOwner: owner))
+                store.saveProject(s)
+            }
+            risk("Access may slip", "Lyra", nil, nil)
+            risk("Legal is slow", "Orion", "Dana Reyes", "owned")
+            risk("Copy fails on big tables", "Orion", "Ravi Shah", "mitigated")
+            risk("Demo without live data", "Vega", "you", "mitigated")
         }
     }
 

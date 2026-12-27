@@ -70,6 +70,7 @@ struct ActionRow: View {
     var moves: RankMoves? = nil
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var pendingDone = PendingDone.shared
+    @State private var opened = Demo.isOn && Demo.screen == "p-action"
     @State private var editing = false
     @State private var chatting = false
     @State private var noting = false
@@ -80,51 +81,42 @@ struct ActionRow: View {
     private func toggleDone() { pendingDone.toggle(item, meetingID: meeting.id, store: store) }
 
     private var due: Date? { ActionDue.date(from: item.due, meetingDate: meeting.startedAt) }
+    private var nobody: Bool { item.mine != true && ["", "unknown", "none"].contains((item.owner ?? "").trimmingCharacters(in: .whitespaces).lowercased()) }
+    /// One line under it: nobody has it, else when it's due.
+    private var under: (words: String, warn: Bool) {
+        if showsDone { return ("Done", false) }
+        if item.isDismissed { return ("Not an action", false) }
+        if nobody, !isMaybe { return ("Nobody has it", true) }
+        guard let due else { return (isMaybe ? "An idea" : "No date", false) }
+        let late = ActionDue.bucket(due) == .overdue, day = TodayTalk.near(due, Date())
+        return (late ? "Late, was due \(day)" : day.prefix(1).uppercased() + day.dropFirst(), late || ActionDue.bucket(due) == .today)
+    }
     private var isMaybe: Bool { ActionLearning.showsAsMaybe(item) }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
-            Button(action: toggleDone) {
-                Image(systemName: showsDone ? "checkmark.square.fill" : "square")
-                    .font(Theme.iconLarge)
-                    .foregroundStyle(Theme.accentText)
-                    .contentTransition(.symbolEffect(.replace))
-                    .frame(width: 44, height: 44, alignment: .top)
+        HStack(spacing: 12) {
+            Button(action: toggleDone) { PicBox(done: showsDone).padding(10).contentShape(Rectangle()) }
+                .buttonStyle(.plain).padding(-10)
+                .accessibilityLabel(showsDone ? "Done" : "Not done")
+                .accessibilityHint(showsDone ? "Marks it open" : "Marks it done")
+            Button { opened = true } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.text).font(Theme.Pic.text).foregroundStyle(item.done || item.isDismissed ? Theme.inkSecondary : Theme.ink)
+                            .strikethrough(showsDone, color: Theme.link).animation(.easeOut(duration: 0.2), value: showsDone)
+                        let u = under
+                        if !u.words.isEmpty { Text(u.words).font(u.warn ? Theme.Pic.subStrong : Theme.Pic.sub).foregroundStyle(u.warn ? Theme.warning : Theme.inkSecondary) }
+                    }
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    PicFace(name: item.mine == true ? "Me" : nobody ? nil : item.owner)
+                }
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(showsDone ? "Done" : "Not done")
-            .accessibilityHint(showsDone ? "Marks it open" : "Marks it done")
-            VStack(alignment: .leading, spacing: 4) {
-                if !showsDone && !item.isDismissed {
-                    HStack(spacing: 6) {
-                        DueBadge(due: due)
-                        if let size { Text(size.words).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-                    }
-                }
-                Text(item.text)
-                    .foregroundStyle(item.done || item.isDismissed ? Theme.inkSecondary : Theme.ink)
-                    .strikethrough(showsDone, color: Theme.accentText)
-                    .animation(.easeOut(duration: 0.2), value: showsDone)
-                    .multilineTextAlignment(.leading)
-                let who = [item.owner, item.due.map { "said: \($0)" }].compactMap { $0 }.joined(separator: " · ")
-                if !who.isEmpty {
-                    Text(who).font(Theme.caption).foregroundStyle(item.mine == true ? Theme.accentText : Theme.inkSecondary)
-                }
-                if let reason {
-                    Text(reason).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        .accessibilityLabel("Why: \(reason)")
-                }
-                if let p = item.project { Text("Project: \(p)").font(Theme.caption).foregroundStyle(Theme.accentText) }
-                ForEach(store.notes(on: item.id)) { NoteRow(note: $0) }
-                if showSource { Text(meeting.title.uppercased()).sectionLabel() }
-            }
-            Spacer(minLength: 0)
-            Menu { menu } label: {
-                Image(systemName: "ellipsis").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    .frame(width: 44, height: 44)
-            }
-            .accessibilityLabel("More for this item")
+            .accessibilityHint("Opens it")
         }
+        .frame(minHeight: 46)
         .contentShape(Rectangle())
         .contextMenu { menu }
         .accessibilityAction(named: showsDone ? "Mark not done" : "Mark done") { toggleDone() }
@@ -140,6 +132,7 @@ struct ActionRow: View {
                 Button("Move down") { moves.down() }
             }
         }
+        .sheet(isPresented: $opened) { ActionPage(actionID: item.id, meetingID: meeting.id, reason: reason, menu: AnyView(menu)).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $editing) { ActionEditSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $noting) { NoteSheet(action: item, meetingID: meeting.id, moves: isMaybe).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
@@ -217,6 +210,70 @@ struct ActionRow: View {
 
     private func dismiss(_ reason: String) {
         store.dismissAction(meetingID: meeting.id, actionID: item.id, reason: reason)
+    }
+}
+
+/// One action by itself (0.31): whose it is and when, where it came from, and what to do about it.
+struct ActionPage: View {
+    let actionID: UUID
+    let meetingID: UUID
+    var reason: String?
+    /// Everything else the row can do.
+    let menu: AnyView
+    var hasMenu = true
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var chat: Chat?
+    @State private var scheduling = false
+    @State private var editing = false
+
+    struct Chat: Identifiable { let id = UUID(); var start: String? }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } else { Color.clear.onAppear { dismiss() } }
+            }
+            .screenBackground()
+            .navigationTitle("").inlineTitle()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
+        }
+    }
+
+    private func page(_ a: ActionItem, _ m: Meeting) -> some View {
+        let due = ActionDue.date(from: a.due, meetingDate: m.startedAt)
+        let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "Nobody has it" : "\(a.owner ?? "") has it"
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                BigTitle(a.text)
+                Text(due.map { "\(whose), due \(TodayTalk.near($0, Date()))" } ?? whose).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                VStack(alignment: .leading, spacing: 10) {
+                    PicLabel("FROM")
+                    PicRow("\(m.title), \(ShelfView.day(m.startedAt))", [reason, a.due.map { "Said: \u{201C}\($0)\u{201D}" }, a.project.map { "On \($0)" }].compactMap { $0 }.joined(separator: ". "))
+                }
+                .glassCard()
+                ForEach(store.notes(on: a.id)) { NoteRow(note: $0) }
+                FlowButtons {
+                    Button(a.done ? "Not done" : "Done") {
+                        if !a.done { TubeDrums.play(.done) }
+                        store.setAction(meetingID: m.id, actionID: a.id, done: !a.done)
+                        dismiss()
+                    }
+                    .buttonStyle(SmallButtonStyle(primary: true))
+                    Button("Schedule it") { scheduling = true }.buttonStyle(SmallButtonStyle(primary: false))
+                    Button("Email") { chat = Chat(start: a.mine == true ? "Draft the email for this." : "Draft a short, friendly email about this to whoever has it.") }.buttonStyle(SmallButtonStyle(primary: false))
+                    Button("Change") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
+                    if hasMenu { Menu { menu } label: { Text("More") }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false)) }
+                }
+                AskField(text: "Ask about this action") { chat = Chat() } talk: { chat = Chat() }.padding(.top, 6)
+            }
+            .padding(18)
+        }
+        .sheet(item: $chat) { c in
+            ActionChatView(actionID: a.id, meetingID: m.id, existing: store.discussions.first { $0.actionID == a.id }, start: c.start).environmentObject(store).sheetStyle()
+        }
+        .sheet(isPresented: $scheduling) { ScheduleSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $editing) { ActionEditSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
     }
 }
 

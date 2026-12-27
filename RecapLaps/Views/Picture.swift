@@ -233,6 +233,30 @@ struct PicStack<Content: View>: View {
     }
 }
 
+/// A row of choices, the picked one raised.
+struct PicSegments: View {
+    let choices: [String]
+    @Binding var picked: String
+    var wide = false
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(choices, id: \.self) { c in
+                Button { withAnimation(.easeOut(duration: 0.15)) { picked = c } } label: {
+                    Text(c).font(wide ? Theme.Pic.text : Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background { if c == picked { RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.surface) } }
+                        .contentShape(Rectangle().inset(by: -4))
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(c == picked ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.track))
+        .frame(maxWidth: wide ? 620 : .infinity)
+        .accessibilityElement(children: .contain)
+    }
+}
+
 /// A project in one row: its name, and its line without words. Two meetings back, now, and the next date.
 struct MiniLine: View {
     let name: String
