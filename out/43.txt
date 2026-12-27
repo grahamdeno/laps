@@ -1,0 +1,22 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Actions | 155x32 at 0.46 0.14
+button | Questions | 155x32 at 0.58 0.14
+button | Risks | 156x32 at 0.71 0.14
+button | New action | 44x44 at 0.80 0.14
+button | Project: every project | 142x44 at 0.29 0.22
+button | Change by talking | 156x44 at 0.42 0.22
+button | Clean up | 100x44 at 0.54 0.22
+button | ORION, No owner · open 4 days | 215x133 at 0.33 0.38
+button | One DBA for cutover week | 195x19 at 0.33 0.35
+button | More | 44x44 at 0.27 0.43
+button | ORION, No owner · open today | 215x153 at 0.33 0.57
+button | Copy test failed; cause not found yet | 195x39 at 0.33 0.54
+button | More | 44x44 at 0.27 0.62
+button | BEACON, No owner · open today | 215x153 at 0.33 0.76
+button | Vendor demo may move again | 195x39 at 0.33 0.73
+button | More | 44x44 at 0.27 0.81
+button | Ask | 99x52 at 0.95 0.93
