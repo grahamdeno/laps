@@ -1,0 +1,14 @@
+ok
+button | Sheet Grabber | 76x25 at 0.50 0.08
+button | Close | 68x36 at 0.87 0.11
+button | About Database cutover. Ask about everything instead | 177x44 at 0.39 0.19
+button | Where does ORION stand? | 370x44 at 0.50 0.35
+button | What's still open on ORION? | 370x44 at 0.50 0.41
+button | What did we decide about ORION? | 370x44 at 0.50 0.47
+button | Talk to Jonas | 48x48 at 0.76 0.57
+button | Ask | 48x48 at 0.90 0.57
+button | shift | 51x54 at 0.08 0.83
+button | send | 99x54 at 0.87 0.89
+button | Emoji | 68x68 at 0.11 0.96
+button | Dictate | 68x68 at 0.89 0.96
+button | Dictate | 68x68 at 0.89 0.96
