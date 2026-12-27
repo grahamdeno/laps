@@ -1,0 +1,44 @@
+ok
+field | Search briefs | 220x23 at 0.12 0.12
+button | Database cutover | 126x44 at 0.08 0.18
+button | Test sign-in | 91x44 at 0.17 0.18
+button | Build server | 93x44 at 0.25 0.18
+button | 4:15 AM, The copy test failed; Friday is at risk. | 236x74 at 0.12 0.26
+button | 4:23 AM, Test sign-in loop and a slow build server. | 236x74 at 0.12 0.36
+button | More | 36x44 at 0.65 0.07
+button | End meeting | 47x44 at 0.69 0.07
+button | ORION · Using: ORION status, 4 open actions. Change what goes with briefs | 566x44 at 0.48 0.14
+button | Topic: Test sign-in | 87x30 at 0.29 0.25
+button | Topic: Build server | 89x30 at 0.37 0.25
+field | Single sign-on (SSO) to the test environment is failing: the login page loops back instead | 537x104 at 0.48 0.37
+field | Open. Only troubleshooting tips so far; no decisions yet. | 432x22 at 0.43 0.49
+button | HOW YOU CAN ADD VALUE, 1., Ask whether the sign-in loop affects everyone, and who would re | 534x204 at 0.48 0.64
+field | Ask whether the sign-in loop affects everyone, and who would report it. | 397x44 at 0.44 0.59
+button | Save for later | 11x17 at 0.67 0.58
+field | Note the slow build server; ask if it slows the team. | 395x22 at 0.45 0.65
+button | Save for later | 11x17 at 0.67 0.65
+field | Offer to chase the access request if testing stays blocked. | 384x44 at 0.44 0.72
+button | Save for later | 11x17 at 0.67 0.71
+button | SSO: single sign-on, one login for every work app | 51x44 at 0.31 0.82
+button | RAM: short-term memory a computer uses to run programs | 54x44 at 0.36 0.82
+button | Test environment: a copy of the app for trying changes safely | 144x44 at 0.45 0.82
+button | This was great | 44x44 at 0.27 0.88
+button | This was off | 44x44 at 0.32 0.88
+button | Hearing, Listening… | 494x90 at 0.45 0.76
+button | Add a photo or file | 64x90 at 0.68 0.76
+button | Ravi S. | 56x26 at 0.31 0.85
+button | Priya | 60x26 at 0.37 0.85
+button | Marcus Lee | 74x26 at 0.43 0.85
+button | Owen Clark | 64x26 at 0.50 0.85
+button | Brief me | 482x64 at 0.44 0.93
+button | Ask about this meeting | 84x64 at 0.67 0.93
+button | Answered | 81x44 at 0.77 0.19
+button | Ask it | 57x44 at 0.83 0.19
+button | Answered | 81x44 at 0.77 0.31
+button | Ask it | 57x44 at 0.83 0.31
+button | Answered | 81x44 at 0.77 0.44
+button | Ask it | 57x44 at 0.83 0.44
+button | Answered | 81x44 at 0.77 0.57
+button | Answered | 81x44 at 0.77 0.70
+field | Type a note | 220x23 at 0.83 0.93
+button | Add note | 44x44 at 0.96 0.93
