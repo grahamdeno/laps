@@ -1,0 +1,11 @@
+ok
+button | People | 44x44 at 0.09 0.10
+button | Edit | 46x44 at 0.89 0.18
+button | Ravi S., Leads | 334x43 at 0.50 0.31
+button | Dana Cole, In Database | 334x44 at 0.50 0.36
+button | Add a note | 82x21 at 0.19 0.52
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
+button | Undo: Changed Database | 96x44 at 0.83 0.78
