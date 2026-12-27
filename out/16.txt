@@ -1,0 +1,21 @@
+ok
+button | More | 36x44 at 0.78 0.11
+button | End meeting | 47x44 at 0.90 0.11
+button | ORION · Using: ORION status, 4 open actions. Change what goes with briefs | 267x44 at 0.37 0.17
+button | Still open · 5 | 94x44 at 0.84 0.17
+button | Brief me | 72x36 at 0.74 0.26
+button | Dismiss | 10x10 at 0.89 0.26
+button | Topic: Test sign-in | 87x30 at 0.19 0.39
+button | Topic: Build server | 88x30 at 0.42 0.39
+field | Test sign-in loop and a slow build server. | 329x62 at 0.49 0.47
+field | Should the sign-in problem go to IT? | 281x22 at 0.43 0.55
+button | This was great | 44x44 at 0.13 0.60
+button | This was off | 44x44 at 0.26 0.60
+button | Too quiet. Move the phone closer., Listening… | 298x89 at 0.41 0.75
+button | Add a photo or file | 64x89 at 0.88 0.75
+button | Ravi S. | 56x26 at 0.25 0.84
+button | Priya | 60x26 at 0.42 0.84
+button | Marcus Lee | 73x26 at 0.62 0.84
+button | Owen Clark | 64x26 at 0.82 0.84
+button | Brief me | 286x64 at 0.40 0.92
+button | Ask about this meeting | 84x64 at 0.86 0.92
