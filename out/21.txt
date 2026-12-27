@@ -1,0 +1,14 @@
+ok
+button | Done | 65x36 at 0.70 0.14
+field | Copy test failed; cause not found yet | 469x33 at 0.47 0.25
+button | Change the wording | 177x21 at 0.35 0.32
+button | Who has it: Nobody | 74x44 at 0.68 0.40
+button | How it's handled: Not ROAMed | 113x44 at 0.67 0.46
+button | Team: Not set | 71x44 at 0.69 0.52
+button | Likelihood: Not set | 71x44 at 0.69 0.59
+button | Impact: Not set | 71x44 at 0.69 0.65
+button | Hand it to someone | 157x44 at 0.34 0.73
+button | Not a risk | 79x44 at 0.44 0.73
+button | Merge another into this | 201x21 at 0.57 0.73
+button | Move to another project | 214x21 at 0.37 0.79
+field | We plan to copy the database Friday night and switch Monday. | 483x22 at 0.48 0.96
