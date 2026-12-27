@@ -85,6 +85,7 @@ enum Theme {
         static let text = Font.custom("Geist-SemiBold", size: 17, relativeTo: .body)
         static let plain = Font.custom("Geist-Regular", size: 17, relativeTo: .body)
         static let sub = Font.custom("Geist-Regular", size: 15, relativeTo: .subheadline)
+        static let soft = Font.custom("Geist-Regular", size: 16, relativeTo: .callout)
         static let subStrong = Font.custom("Geist-SemiBold", size: 15, relativeTo: .subheadline)
         static let button = Font.custom("Geist-SemiBold", size: 16, relativeTo: .callout)
         static let buttonWide = Font.custom("Geist-SemiBold", size: 18, relativeTo: .body)

@@ -7,7 +7,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 |---|---|---|
 | Today as a conversation, answers that do the work, Undo, Listen | Today | Today |
 | Say it your way, by typing or voice | Bar at the bottom of Today | On the card it's about ("Say it your way") |
-| Meeting brief, 30 minutes before; any meeting still ahead | Today | Today |
+| Meeting brief; any meeting still ahead | Today, by itself from 30 minutes before | Today, Get ready or any line under it; the notice before a meeting. Today no longer turns into the brief by itself (his yes, 2026-12-27) |
 | Status changes to confirm | Inbox | Today, What changed; a project's page, Check changes |
 | The user's own new actions | Inbox | Today, What changed |
 | Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Ask or find, To check (the whole Inbox, with its keys) |

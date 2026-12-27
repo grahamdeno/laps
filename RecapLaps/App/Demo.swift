@@ -15,6 +15,12 @@ enum Demo {
         if screen.hasPrefix("p-") {
             guard screen != "p-ended" else { return [] }
             let cal = Calendar.current
+            if screen.hasPrefix("p-day") {
+                // A full day: eight left, or the first one just started.
+                let first = screen == "p-day-end" ? now.addingTimeInterval(-240) : cal.date(bySettingHour: 9, minute: 0, second: 0, of: now.addingTimeInterval(86_400)) ?? now
+                let day: [(Double, String)] = [(0, "Orion sync"), (30, "Lyra standup"), (60, "Vega planning"), (90, "Design review"), (120, "Security check-in"), (240, "Orion data review"), (270, "Lyra demo prep"), (360, "Weekly leads")]
+                return day.map { UpcomingMeeting(title: $0.1, start: first.addingTimeInterval($0.0 * 60), end: nil, people: 3, attendees: ["Ravi Shah", "Priya Shah", "Marcus Lee"]) }
+            }
             let nine = cal.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now
             return [UpcomingMeeting(title: "Orion sync", start: nine > now ? nine : nine.addingTimeInterval(86_400), end: nil, people: 3, attendees: screen == "p-ready" ? ["Ravi Shah", "Priya Shah"] : ["Ravi Shah", "Priya Shah", "Marcus Lee"])]
         }
@@ -32,6 +38,12 @@ enum Demo {
     static func fresh() -> MeetingStore {
         let s = store()
         UndoCenter.shared.startFresh()
+        if screen.hasPrefix("p-day") {
+            for (t, aside) in [("Done: send the agenda", false), ("Done: book the training room", false), ("For Monday: ask legal for a date", true)] {
+                TodayLog.shared.did(t, leaving: aside ? ("demo", Date()) : nil) { UndoCenter.shared.record(t) {} }
+            }
+            UndoCenter.shared.hide()
+        }
         return s
     }
 
@@ -122,7 +134,7 @@ enum Demo {
             s.proposals.removeAll()
             for i in s.items.indices where s.items[i].kind == .milestone && !s.items[i].text.hasPrefix("Train") { s.items[i].roamOwner = "Ravi Shah" }
             // The cutover moved a week, except where the picture shows it before that.
-            if !["p-today", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
+            if !["p-today", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
             if screen == "p-share", name == "Orion", let i = s.items.firstIndex(where: { $0.text.hasPrefix("Train") }) {
                 s.items[i].confirmed = false
                 s.note = "The copy test failed, so the cutover moves one week, to \(now.addingTimeInterval(20 * day).formatted(.dateTime.month(.wide).day()))."
@@ -134,9 +146,9 @@ enum Demo {
         func milestone(_ t: String, _ days: Double) -> StatusBook.Update.Change {
             .init(action: .add, ref: nil, kind: .milestone, text: "\(t) \(now.addingTimeInterval(days * day).formatted(short))", heard: nil)
         }
-        let ended = screen == "p-ended"
+        let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
-        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
+        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
         if screen == "p-ask" {

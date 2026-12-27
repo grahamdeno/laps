@@ -40,6 +40,9 @@ final class UndoCenter: ObservableObject {
         if showing?.id == recent[i].id { showing = recent[i] }
     }
 
+    /// Puts the yellow bar away; what it offered stays in the list.
+    func hide() { hideTask?.cancel(); showing = nil }
+
     /// The sample data is put together, not changed by anyone.
     func startFresh() { recent = []; showing = nil }
 

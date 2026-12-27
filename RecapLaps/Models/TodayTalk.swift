@@ -244,6 +244,11 @@ enum TodayTalk {
         return (f.string(from: d), due)
     }
 
+    /// Today's meetings still to come, soonest first, and one that started in the last ten minutes (0.31).
+    static func coming(_ list: [UpcomingMeeting], now: Date) -> [UpcomingMeeting] {
+        list.filter { $0.start > now || (now.timeIntervalSince($0.start) < 600 && ($0.end ?? .distantFuture) > now) }.sorted { $0.start < $1.start }
+    }
+
     /// Where "Move it to" goes: the workday after today, or after the day it's already due, so a move always moves it.
     /// `until`: the last day it stays off Today.
     static func nextMove(due: Date?, now: Date = Date(), calendar: Calendar = .current) -> (name: String, due: String, until: Date) {
@@ -269,15 +274,26 @@ enum TodayTalk {
 final class TodayLog: ObservableObject {
     static let shared = TodayLog()
 
-    struct Line: Identifiable {
-        let id = UUID()
+    struct Line: Identifiable, Codable, Equatable {
+        var id = UUID()
         let text: String
-        /// Its place in the app's Undo list, when it changed something.
+        /// Its place in the app's Undo list, when it changed something. That list is kept in memory only.
         var undo: UUID?
-        /// What was left, when it changed nothing.
+        /// The card it hid, to show again.
         var leftID: String?
         /// Put off to another day, whether or not that changed a date.
         var aside = false
+        /// How to put it back once the Undo list has let go of it (0.31).
+        var back: Back?
+        /// The day it was handled: the list is only ever today's.
+        var day = ""
+    }
+
+    /// What a line changed, and how it was before (0.31).
+    enum Back: Codable, Equatable {
+        case done(meeting: UUID, action: UUID)
+        case due(meeting: UUID, action: UUID, was: String?, now: String?)
+        case question(text: String, project: String, was: ProjectStatus.GapState?, now: ProjectStatus.GapState.State)
     }
 
     @Published private(set) var lines: [Line] = []
@@ -286,7 +302,29 @@ final class TodayLog: ObservableObject {
     @Published private var leftOn: [String: String]
     private static let key = "todayLeft"
 
-    init() { leftOn = (UserDefaults.standard.dictionary(forKey: Self.key) as? [String: String]) ?? [:] }
+    private static let linesKey = "todayLines"
+    private let saved: UserDefaults
+
+    init(saved: UserDefaults = .standard) {
+        self.saved = saved
+        leftOn = (saved.dictionary(forKey: Self.key) as? [String: String]) ?? [:]
+        if !Demo.isOn, let d = saved.data(forKey: Self.linesKey), let l = try? JSONDecoder().decode([Line].self, from: d) { lines = l.filter { $0.day == Self.day() } }
+    }
+
+    /// What was handled today; yesterday's is gone at midnight.
+    func shown(_ now: Date = Date()) -> [Line] { let today = Self.day(now); return lines.filter { $0.day == today } }
+
+    /// Kept on this device, so a restart doesn't lose the way back.
+    private func keep() {
+        guard !Demo.isOn else { return }
+        saved.set(try? JSONEncoder().encode(lines), forKey: Self.linesKey)
+    }
+    private func add(_ line: Line) {
+        if lines.contains(where: { $0.day != line.day }) { inRound = 0 }
+        lines = lines.filter { $0.day == line.day } + [line]
+        inRound += 1
+        keep()
+    }
 
     static func day(_ now: Date = Date()) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: now)
@@ -300,9 +338,8 @@ final class TodayLog: ObservableObject {
 
     func leave(_ id: String, _ text: String, now: Date = Date()) {
         hide(id, until: now, now: now)
-        let line = Line(text: text, undo: nil, leftID: id, aside: true)
-        lines.append(line)
-        inRound += 1
+        let line = Line(text: text, undo: nil, leftID: id, aside: true, day: Self.day(now))
+        add(line)
         UndoCenter.shared.record(text) { [weak self] in self?.show(id); self?.remove(line.id) }
     }
 
@@ -311,23 +348,22 @@ final class TodayLog: ObservableObject {
         let today = Self.day(now)
         leftOn = leftOn.filter { $0.value >= today }
         leftOn[id] = Self.day(until)
-        UserDefaults.standard.set(leftOn, forKey: Self.key)
+        saved.set(leftOn, forKey: Self.key)
     }
 
     private func show(_ id: String) {
         leftOn[id] = nil
-        UserDefaults.standard.set(leftOn, forKey: Self.key)
+        saved.set(leftOn, forKey: Self.key)
     }
 
     /// Runs a change and keeps a line for it, only when something really changed. `leaving`: moved to another day, so it's off
     /// Today until then even when it's still first on the list (0.15.1).
-    func did(_ text: String, leaving: (id: String, until: Date)? = nil, _ change: () -> Void) {
+    func did(_ text: String, leaving: (id: String, until: Date)? = nil, back: Back? = nil, _ change: () -> Void) {
         let before = UndoCenter.shared.recent.first?.id
         change()
         guard let entry = UndoCenter.shared.recent.first?.id, entry != before else { return }
-        let line = Line(text: text, undo: entry, leftID: nil, aside: leaving != nil)
-        lines.append(line)
-        inRound += 1
+        let line = Line(text: text, undo: entry, leftID: leaving?.id, aside: leaving != nil, back: back, day: Self.day())
+        add(line)
         if let leaving { hide(leaving.id, until: leaving.until) }
         UndoCenter.shared.whenUndone(entry) { [weak self] in
             if let leaving { self?.show(leaving.id) }
@@ -335,8 +371,30 @@ final class TodayLog: ObservableObject {
         }
     }
 
-    func undo(_ line: Line) {
-        if let e = line.undo { UndoCenter.shared.undo(e); return }
+    /// Whether Undo would still do something: not once what it changed has been changed again since.
+    func canUndo(_ line: Line, in store: MeetingStore) -> Bool {
+        if let e = line.undo, UndoCenter.shared.recent.contains(where: { $0.id == e }) { return true }
+        func action(_ m: UUID, _ a: UUID) -> ActionItem? { store.meeting(m)?.actions?.first { $0.id == a } }
+        switch line.back {
+        case .done(let m, let a): return action(m, a)?.done == true
+        case .due(let m, let a, _, let now): return action(m, a).map { !$0.done && $0.due == now } ?? false
+        case .question(let q, let p, _, let now): return store.project(named: p)?.gapState(q)?.state == now
+        case nil: return line.undo == nil && line.leftID != nil
+        }
+    }
+
+    /// The app's own Undo while it has it, else put back from what the line remembers.
+    func undo(_ line: Line, in store: MeetingStore? = nil) {
+        if let e = line.undo, UndoCenter.shared.recent.contains(where: { $0.id == e }) { UndoCenter.shared.undo(e); return }
+        if let store, line.back != nil {
+            guard canUndo(line, in: store) else { return }
+            switch line.back {
+            case .done(let m, let a): store.setAction(meetingID: m, actionID: a, done: false)
+            case .due(let m, let a, let was, _): store.updateAction(meetingID: m, actionID: a, label: "Date put back") { $0.due = was }
+            case .question(let q, let p, let was, _): store.setGap(q, was?.state, answer: was?.answer, in: p)
+            case nil: break
+            }
+        }
         if let id = line.leftID { show(id) }
         remove(line.id)
     }
@@ -345,7 +403,7 @@ final class TodayLog: ObservableObject {
 
     /// "2 done, 3 for another day": what the folded line says.
     var words: String {
-        let aside = lines.filter(\.aside).count, done = lines.count - aside
+        let list = shown(), aside = list.filter(\.aside).count, done = list.count - aside
         return [done > 0 ? "\(done) done" : nil, aside > 0 ? "\(aside) for another day" : nil].compactMap { $0 }.joined(separator: ", ")
     }
 
@@ -353,6 +411,7 @@ final class TodayLog: ObservableObject {
         guard lines.contains(where: { $0.id == id }) else { return }
         lines.removeAll { $0.id == id }
         inRound = max(inRound - 1, 0)
+        keep()
     }
 }
 

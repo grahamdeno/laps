@@ -95,7 +95,7 @@ final class TodayTalkTests: XCTestCase {
     }
 
     @MainActor func testSomethingMovedStaysOffTodayUntilThen() {
-        let log = TodayLog()
+        let log = TodayLog(saved: UserDefaults(suiteName: UUID().uuidString)!)
         let id = "moved-" + UUID().uuidString, now = Date(), until = now.addingTimeInterval(86_400)
         log.did("Moved", leaving: (id, until)) { UndoCenter.shared.record("Moved") {} }
         XCTAssertTrue(log.left(now).contains(id))
@@ -112,8 +112,52 @@ final class TodayTalkTests: XCTestCase {
         XCTAssertEqual(TodayTalk.question("what's next?", about: nil), "what's next?")
     }
 
+    @MainActor func testWhatWasHandledTodayCanBePutBackAfterARestart() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = MeetingStore(directory: dir), saved = UserDefaults(suiteName: UUID().uuidString)!
+        var m = Meeting.new(startedAt: Date())
+        let sent = ActionItem(id: UUID(), text: "Send the list", done: false), book = ActionItem(id: UUID(), text: "Book the room", done: false, due: "Friday")
+        m.actions = [sent, book]
+        store.save(m)
+        let log = TodayLog(saved: saved)
+        log.did("Done: the list", back: .done(meeting: m.id, action: sent.id)) { store.setAction(meetingID: m.id, actionID: sent.id, done: true) }
+        log.did("For Monday: the room", leaving: ("a-room", Date()), back: .due(meeting: m.id, action: book.id, was: "Friday", now: "Monday")) {
+            store.updateAction(meetingID: m.id, actionID: book.id, label: "Moved") { $0.due = "Monday" }
+        }
+        log.leave("a-later", "For tomorrow: later")
+        UndoCenter.shared.startFresh()   // what a restart, or thirty newer changes, does to the Undo list
+        let again = TodayLog(saved: saved)
+        XCTAssertEqual(again.shown().map(\.text), ["Done: the list", "For Monday: the room", "For tomorrow: later"])
+        XCTAssertEqual(again.words, "1 done, 2 for another day")
+        for l in again.shown() { XCTAssertTrue(again.canUndo(l, in: store)); again.undo(l, in: store) }
+        let now = try XCTUnwrap(store.meeting(m.id)?.actions)
+        XCTAssertEqual(now.map(\.done), [false, false])
+        XCTAssertEqual(now[1].due, "Friday")
+        XCTAssertTrue(again.left().isEmpty)
+        XCTAssertTrue(TodayLog(saved: saved).shown().isEmpty)
+    }
+
+    @MainActor func testUndoIsNotOfferedOnceItWasChangedAgainAndTheListEndsAtMidnight() {
+        let store = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        var m = Meeting.new(startedAt: Date())
+        let a = ActionItem(id: UUID(), text: "Send the list", done: false)
+        m.actions = [a]
+        store.save(m)
+        let log = TodayLog(saved: UserDefaults(suiteName: UUID().uuidString)!)
+        log.did("Done: the list", back: .done(meeting: m.id, action: a.id)) { store.setAction(meetingID: m.id, actionID: a.id, done: true) }
+        UndoCenter.shared.startFresh()
+        store.setAction(meetingID: m.id, actionID: a.id, done: false)
+        XCTAssertFalse(log.canUndo(log.shown()[0], in: store))
+        XCTAssertTrue(log.shown(Date().addingTimeInterval(86_400)).isEmpty)
+    }
+
+    func testAMeetingStaysForItsFirstTenMinutes() {
+        func at(_ min: Double, end: Double? = nil) -> UpcomingMeeting { UpcomingMeeting(title: "M\(Int(min))", start: now.addingTimeInterval(min * 60), end: end.map { now.addingTimeInterval($0 * 60) }, people: 2) }
+        XCTAssertEqual(TodayTalk.coming([at(60), at(-4), at(-12), at(30), at(-6, end: -1)], now: now).map(\.title), ["M-4", "M30", "M60"])
+    }
+
     @MainActor func testLeftForTomorrowCanBeTakenBackAndEndsWithTheDay() {
-        let log = TodayLog()
+        let log = TodayLog(saved: UserDefaults(suiteName: UUID().uuidString)!)
         log.leave("a-test", "Left", now: now)
         XCTAssertTrue(log.left(now).contains("a-test"))
         XCTAssertFalse(log.left(now.addingTimeInterval(86_400)).contains("a-test"))

@@ -530,6 +530,9 @@ Merging anything else to `main` uploads and deploys nothing.
   takes them all out. They're read into project pages only for the projects the user picks (`OldMeetingReader`: a new summary and one status call each, oldest first). Old actions are marked `past`, off
   every list, and old changes don't wait to be confirmed. **Never put a real file of meetings in this repo.**
 - **Up to three addresses for a person (0.27, asked for 2026-12-26):** `KnowHow.setAddresses`, the main one first; Jonas writes to the main one and recognizes someone by any of them. Data: optional `Contact.main` in knowhow.json (older files load; an older version that saves it asks which one again). Addresses still never go to the AI or Drive.
+- **Today on a full day (0.31, drawing approved 2026-12-27):** the next meeting, two plain lines after it, the rest folded ("5 more today"); one that started stays ten minutes, marked
+  Now; meetings stay when no cards are left. Today never turns into a brief by itself. "2 done, 1 for another day" opens to Undo all day: `TodayLog.Line.back` puts a change back after a
+  restart or thirty newer changes, isn't offered once the thing was changed again, and ends at midnight (kept in UserDefaults on this device).
 - **Every screen as in the approved picture (0.31, product owner 2026-12-27):** the "Jonas, the whole app" picture is the measure for every screen; where another note here says otherwise about looks or
   places, the picture wins. Four places: Today, Meetings, Projects, Work, with Ask or find on every page and Record. Shared pieces: `Views/Picture.swift` (`Theme.Pic` sizes). Today is one card at a time
   (`TodayCard`); the brief before a meeting is `ReadyPage`; the live screen is always dark and keeps Brief me's rule (it explains the topic; asked of you first); after a meeting, `SettleView`; telling
