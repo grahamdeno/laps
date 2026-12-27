@@ -1,0 +1,10 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Triage | 44x44 at 0.25 0.06
+button |  LYRA-44 · Priority | 154x21 at 0.74 0.30
+button | Undo | 54x44 at 0.95 0.32
+button | Checklist | 100x44 at 0.72 0.38
+button | Ask | 99x52 at 0.95 0.93
