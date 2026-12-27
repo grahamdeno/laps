@@ -1,0 +1,18 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Yes, at risk | 86x44 at 0.19 0.10
+button | Keep on track | 104x44 at 0.44 0.10
+button | Something else | 113x44 at 0.73 0.10
+button | Change: Database cutover Jan 9 | 44x44 at 0.87 0.20
+button | Change: Copy test failed; cause not found yet | 44x44 at 0.87 0.31
+button | Change: CAB to set the cutover date | 44x44 at 0.87 0.41
+button | Put the cutover on the CAB agenda, You | 283x75 at 0.43 0.58
+button | Change: Put the cutover on the CAB agenda | 44x43 at 0.87 0.57
+button | Set up a session on the rollback plan, You | 283x75 at 0.43 0.67
+button | Change: Set up a session on the rollback plan | 44x44 at 0.87 0.65
+button | That's right | 362x52 at 0.50 0.81
+button | Later | 40x21 at 0.10 0.87
+button | Close | 43x21 at 0.90 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
