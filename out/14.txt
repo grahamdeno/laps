@@ -1,0 +1,10 @@
+ok
+button | Understand | 250x42 at 0.52 0.12
+button | Catch up | 250x42 at 0.52 0.16
+button | Add a note | 250x42 at 0.52 0.24
+button | Show on another device | 250x64 at 0.52 0.30
+button | Rename meeting | 250x42 at 0.52 0.36
+button | Brief a longer stretch | 250x64 at 0.52 0.42
+button | My questions | 250x42 at 0.52 0.48
+button | When to tap you | 250x42 at 0.52 0.53
+button | Read the full thread | 250x42 at 0.52 0.57
