@@ -1,0 +1,17 @@
+ok
+button | Settings | 31x36 at 0.91 0.10
+button | Actions | 105x32 at 0.17 0.17
+button | Questions | 105x32 at 0.43 0.17
+button | Risks | 106x32 at 0.69 0.17
+button | New action | 44x44 at 0.91 0.16
+button | No CAB date for the cutover., Tied to the Jan 9 date | 362x63 at 0.50 0.36
+button | Who owns the copy-test fix?, Part of why ORION is at risk | 362x63 at 0.50 0.45
+button | Go through these 2 | 200x52 at 0.30 0.53
+button | BEACON, 1 | 338x44 at 0.50 0.64
+button | Came up in meetings, 1 | 338x44 at 0.50 0.70
+button | Ask | 99x52 at 0.84 0.78
+button | Find or ask | 234x52 at 0.33 0.87
+button | Record | 126x52 at 0.80 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
