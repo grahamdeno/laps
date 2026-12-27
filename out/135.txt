@@ -1,0 +1,14 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Ravi S., Today to Dec 28, ORION: Write the rollback plan, LYRA: Finish the copy test | 342x56 at 0.50 0.35
+button | Sam Ortiz, Jan 1 to Jan 2, LYRA: Check the load balancer, BEACON: Tune the search alerts | 342x56 at 0.50 0.43
+button | Put it on LYRA | 53x44 at 0.14 0.62
+button | Put it on BEACON | 74x44 at 0.32 0.62
+button | Put it on ORION | 63x44 at 0.51 0.62
+button | Open Combined standup | 55x44 at 0.89 0.71
+button | LYRA, At risk | 342x44 at 0.50 0.79
+button | BEACON, On track | 342x44 at 0.50 0.93
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
