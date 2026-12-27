@@ -1,0 +1,19 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | New action | 84x15 at 0.82 0.21
+button | Not done | 18x18 at 0.13 0.26
+button | More for this item | 44x44 at 0.87 0.27
+button | Not done | 18x18 at 0.13 0.39
+button | More for this item | 44x44 at 0.87 0.40
+button | Not done | 18x18 at 0.13 0.50
+button | More for this item | 44x44 at 0.87 0.51
+button | Not done | 18x18 at 0.13 0.65
+button | More for this item | 44x44 at 0.87 0.66
+button | All risks | 46x15 at 0.87 0.84
+button | One DBA for cutover week, Nobody owns it | 342x44 at 0.50 0.90
+button | Give One DBA for cutover week to someone | 130x44 at 0.24 0.96
+button | One DBA for cutover week isn't a risk | 79x44 at 0.52 0.96
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
