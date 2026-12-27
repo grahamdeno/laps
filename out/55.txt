@@ -1,0 +1,30 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Morning | 72x32 at 0.14 0.23
+button | Evening | 72x32 at 0.32 0.23
+button | Weekly | 72x32 at 0.50 0.23
+button | Leaders | 72x32 at 0.68 0.23
+button | One line | 73x32 at 0.86 0.23
+button | Projects: every project | 148x44 at 0.23 0.29
+field | Leadership update, week of Dec 27 | 256x20 at 0.40 0.35
+field | BEACON status, week of Dec 27 | 235x20 at 0.37 0.40
+field | Status | 47x20 at 0.14 0.45
+field | - On track. Search is being tuned. | 243x20 at 0.38 0.47
+field | A risk to know | 104x20 at 0.21 0.52
+field | - Vendor demo may move again | 231x20 at 0.37 0.54
+field | ORION status, week of Dec 27 | 220x20 at 0.35 0.59
+field | Status | 47x20 at 0.14 0.64
+field | - At risk. The cutover slipped a week after the copy test failed. CAB approval for the new | 335x62 at 0.50 0.69
+field | Next milestones | 118x20 at 0.23 0.76
+field | - Sprint 14 demo Jan 6 | 164x20 at 0.28 0.78
+field | - Database cutover Jan 9 | 184x20 at 0.31 0.81
+field | A risk to know | 104x20 at 0.21 0.85
+field | - One DBA for cutover week | 204x20 at 0.33 0.88
+field | What we need | 104x20 at 0.21 0.93
+field | - CAB to set the cutover date | 212x20 at 0.34 0.95
+button | Change words | 106x44 at 0.18 0.86
+button | Share | 44x44 at 0.62 0.86
+button | Copied | 101x52 at 0.82 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
