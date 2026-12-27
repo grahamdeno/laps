@@ -1,0 +1,20 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.77
+button | Follow iPhone | 226x44 at 0.11 0.84
+field | Good morning. ORION is now at risk. 2 open risks nobody is handling yet. BEACON is now on  | 483x101 at 0.43 0.28
+button | Listen | 79x44 at 0.27 0.39
+button | 7:03 AM  Sprint review · ORION | 332x44 at 0.83 0.45
+button | I'll ask it | 71x44 at 0.27 0.60
+button | I know the answer | 128x44 at 0.36 0.60
+button | Not today | 81x44 at 0.46 0.60
+button | Add your Claude key, For briefs, summaries and answers. Transcription works without it. | 360x78 at 0.83 0.56
+button | Say it your way | 146x44 at 0.30 0.66
+button | What changed, BEACON and ORION, 4 | 360x63 at 0.83 0.68
+button | 1 for another day | 113x44 at 0.28 0.75
+button | Your morning, out loud, Two voices, a few minutes. For the car or a walk | 360x78 at 0.83 0.78
+button | Give Jonas a job, A pre-mortem, an agenda, or anything you need done | 360x78 at 0.83 0.89
+button | To check when you have time, Ideas, other people's actions and dates, 4 | 360x63 at 0.83 0.99
+button | Ask | 99x52 at 0.95 0.85
+button | Undo: Moved to Monday | 96x44 at 0.72 0.93
