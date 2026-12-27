@@ -1,0 +1,20 @@
+ok
+button | Settings | 31x36 at 0.91 0.10
+button | Yes, it's done | 98x44 at 0.19 0.06
+button | Schedule it | 89x44 at 0.44 0.06
+button | Move it to Monday | 129x44 at 0.74 0.06
+button | Not today | 80x44 at 0.17 0.12
+button | Say it your way | 146x44 at 0.25 0.18
+button | 7:13 AM  Sprint review · ORION | 342x44 at 0.50 0.31
+button | Add your Claude key, For briefs, summaries and answers. Transcription works without it. | 370x78 at 0.50 0.41
+button | What changed, BEACON and ORION, 4 | 370x62 at 0.50 0.54
+button | Your morning, out loud, Two voices, a few minutes. For the car or a walk | 370x78 at 0.50 0.63
+button | Give Jonas a job, A pre-mortem, an agenda, or anything you need done | 370x78 at 0.50 0.73
+button | To check when you have time, Ideas, other people's actions and dates, 4 | 370x62 at 0.50 0.83
+button | Morning update, Written and ready to change or copy | 370x62 at 0.50 0.91
+button | Ask | 99x52 at 0.84 0.78
+button | Find or ask | 234x52 at 0.33 0.87
+button | Record | 126x52 at 0.80 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
