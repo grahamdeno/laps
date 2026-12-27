@@ -123,7 +123,7 @@ extension MeetingStore {
         guard let p = self.project(named: project) else { return nil }
         let rows = rankedActions(for: p.name).map { (item: $0.item, meeting: $0.meeting) }
         let t = MakePrompt.page(p, actions: rows, reason: StatusReport.reason(p, signals: statusSignals(p)))
-        return (p, t.text, t.handles)
+        return (p, t.text + planText(p.name), t.handles)
     }
 
     /// What went wrong, in words, or nil. `change`: what to do differently to the slides already there.

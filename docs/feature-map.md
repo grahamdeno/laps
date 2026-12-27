@@ -34,6 +34,8 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.19): tube drums, heard and felt | none | Done, Looks right, Undo, Merge, Inbox empty, Start, End, your name; Settings, Drums |
 | New (0.20): follow-ups already written (off until turned on) | none | Today; Settings, Follow-ups |
 | New (0.20): Gone quiet | none | Work, Actions; Today |
+| New (0.23): Jira triage with a suggested priority | none | Jira; Today when new items wait |
+| New (0.23): PI plan from a picture or words, against Jira | none | Jira, Your PI plan |
 | New (0.22): jobs, your own or ready-made | none | Today; a project's page (pre-mortem) |
 | New (0.22): Without asking, Pause, and a switch for every new feature | none | Settings, New features |
 | New (0.22): one conversation per project | none | A project's page, Ask about it |
