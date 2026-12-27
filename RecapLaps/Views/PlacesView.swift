@@ -339,6 +339,7 @@ struct PlacesView: View {
         case "drums", "followset": settings()
         case "quiet": open(.quiet)
         case "triage", "triagenoplan": open(.triage, in: .projects)
+        case "morning": open(.morning)
         case "piplan": open(.piPlan, in: .projects)
         case "jobs": open(.jobs)
         case "jobstart": open(.jobStart(.premortem, "ORION"))
@@ -398,6 +399,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jobStart(let k, let p): JobStart(kind: k, project: p, push: push)
         case .job(let id): JobPage(id: id, wide: !phone, push: push)
         case .thread(let p): ThreadPage(project: p)
+        case .morning: MorningPage(wide: !phone)
         case .triage: TriagePage(wide: !phone, push: push)
         case .piPlan: PlanPage(wide: !phone, push: push)
         case .discussions:
@@ -463,6 +465,9 @@ private struct TodayMore: View {
                 .accessibilityHint("Goes through them one project at a time")
             }
             KeepQuestion()
+            if store.isOn(.aloud), !store.projects.isEmpty, Calendar.current.component(.hour, from: Date()) < 13 || store.morningShow() != nil {
+                Button { push(.morning) } label: { PlaceRow(title: "Your morning, out loud", detail: "Two voices, a few minutes. For the car or a walk", symbol: "headphones") }.buttonStyle(.plain)
+            }
             if store.isOn(.triage), !store.jira.isEmpty { TriageRow(push: push) }
             if store.isOn(.jobs) {
                 let ready = store.work.runs.max { $0.madeAt < $1.madeAt }

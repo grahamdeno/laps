@@ -580,4 +580,4 @@ As a program manager, I say what should change and confirm it, so my records sta
 ## Next (approved 2026-12-26)
 
 - 0.22 (built): jobs with five ready-made ones; small things it may do without asking (off until turned on, listed with Undo, never sends, deletes or changes a status); pause everything; one conversation per project; one-press Record; a switch and numbers for every new feature.
-- 0.23 (built): Jira triage and the PI plan. 0.24: the morning out loud, two voices. 0.25: CarPlay, once Apple grants the entitlement.
+- 0.23 (built): Jira triage and the PI plan. 0.24 (built): the morning out loud, two voices. 0.25: CarPlay, once Apple grants the entitlement.

@@ -71,6 +71,12 @@ final class VoiceTalk: NSObject, ObservableObject {
 
     /// Called before a meeting starts listening.
     static func stopAll() async {
+        MorningPlayer.shared.pause()
+        await stopTalking()
+    }
+
+    /// Whoever is talking or listening stops, and has let go of the sound when this returns.
+    static func stopTalking() async {
         current?.cancel()
         _ = await opening?.value
         opening = nil
@@ -102,6 +108,7 @@ final class VoiceTalk: NSObject, ObservableObject {
             return
         }
         if let other = Self.current, other !== self { other.cancel() }
+        MorningPlayer.shared.pause()
         Self.current = self
         stopSpeaking()
         problem = nil
@@ -243,6 +250,7 @@ final class VoiceTalk: NSObject, ObservableObject {
         guard !isHearing, phase != .finishing else { return -1 }
         stopSpeaking()
         if let other = Self.current, other !== self { other.cancel() }
+        MorningPlayer.shared.pause()
         Self.current = self
         stream = SpokenStream()
         open = true
