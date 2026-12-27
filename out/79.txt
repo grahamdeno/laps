@@ -1,0 +1,19 @@
+ok
+button | What was said | 44x44 at 0.09 0.13
+button | Send to Claude | 38x36 at 0.60 0.13
+button | Discuss this meeting | 50x36 at 0.75 0.13
+button | More | 40x36 at 0.90 0.13
+button | Sprint review · ORION | 272x34 at 0.38 0.22
+button | Projects: ORION. Change | 77x44 at 0.14 0.27
+button | Who was talking, 1 voice has no name yet, 1 | 370x62 at 0.50 0.34
+field | • Database cutover planned for Friday night | 334x22 at 0.49 0.45
+field | • Rollback owner still open | 205x22 at 0.32 0.47
+field | • Three stories blocked on the move | 275x22 at 0.41 0.50
+button | This was great | 44x44 at 0.12 0.54
+button | This was off | 44x44 at 0.25 0.54
+button | Update ORION status, 4 changes to confirm | 370x54 at 0.50 0.63
+button | Database cutover, 1 brief · 1 open question | 370x64 at 0.50 0.74
+button | Not done | 18x18 at 0.12 0.84
+button | More for this item | 44x44 at 0.88 0.85
+button | Not done | 18x18 at 0.12 0.92
+button | More for this item | 44x44 at 0.88 0.93
