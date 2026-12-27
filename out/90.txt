@@ -1,0 +1,16 @@
+ok
+button | Jira | 44x44 at 0.09 0.10
+button |  LYRA-44 | 87x21 at 0.18 0.27
+button | High | 50x44 at 0.13 0.47
+button | Medium | 69x44 at 0.30 0.47
+button | Low | 47x44 at 0.47 0.47
+button | Same as LYRA-43 | 125x44 at 0.23 0.60
+button | Close it | 67x44 at 0.48 0.60
+button | Keep it | 63x44 at 0.67 0.60
+button | Next quarter | 97x44 at 0.19 0.66
+button | Skip | 50x44 at 0.39 0.66
+button | Back to where it stands | 181x21 at 0.26 0.77
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
