@@ -76,7 +76,7 @@ extension BriefPrompt {
     }
 
     static func statusUpdate(project: ProjectStatus, meeting: Meeting, signals: [String] = [], earlier: String = "",
-                             org: String = "") -> BriefRequest? {
+                             org: String = "", riskTest: Bool = false, notRisks: [String] = []) -> BriefRequest? {
         guard let summary = meeting.summary else { return nil }
         let refs = StatusBook.refs(project).sorted { $0.key < $1.key }
         var current = "Project: \(project.name)\nStatus: \(project.level.words)\n"
@@ -106,10 +106,15 @@ extension BriefPrompt {
         if !dropped.isEmpty {
             current += "The reader said these are not needed; never list them as gaps again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }
-        if !project.movedAway.isEmpty {
-            current += "The reader moved these to other projects, or merged them into another line here; never add them again: "
-                + project.movedAway.suffix(15).map(\.text).joined(separator: "; ") + "\n"
+        let notRisk = project.movedAway.filter { $0.became != nil }, elsewhere = project.movedAway.filter { $0.became == nil }
+        if !notRisk.isEmpty {
+            current += "The reader said these aren't risks; never add them as risks again: " + notRisk.suffix(25).map(\.text).joined(separator: "; ") + "\n"
         }
+        if !elsewhere.isEmpty {
+            current += "The reader moved these to other projects, or merged them into another line here; never add them again: "
+                + elsewhere.suffix(15).map(\.text).joined(separator: "; ") + "\n"
+        }
+        if riskTest, !notRisks.isEmpty { current += "What the reader said about others like them: " + notRisks.joined(separator: "; ") + ".\n" }
         if project.levelSetByUser == true {
             current += "The reader set the status themselves\(project.levelReason.map { ": \($0)" } ?? ""). Suggest a change only if this meeting clearly calls for one.\n"
         }
@@ -128,7 +133,7 @@ extension BriefPrompt {
         if !actions.isEmpty { record += "Actions:\n" + actions.joined(separator: "\n") + "\n" }
 
         return BriefRequest(
-            instructions: statusInstructions,
+            instructions: statusInstructions + (riskTest ? RiskCheckPrompt.addRule : ""),
             background: project.positionText + (org.isEmpty ? "" : "\n" + org + """
                 For every line you add, and for a risk or milestone you update or hear again, also give "area", and add "gap_areas" to the object: a list as long as \
                 "gaps", in the same order. Each is the one functional area above whose work it is, spelled exactly as \
@@ -228,7 +233,8 @@ enum StatusUpdater {
                   let request = BriefPrompt.statusUpdate(project: current, meeting: meeting,
                                                          signals: StatusSignals.reasons(current, jira: store.jiraItems(forPage: name)),
                                                          earlier: withTranscripts ? BriefPrompt.earlierTranscripts(for: meeting, project: name, all: store.keptMeetings) : "",
-                                                         org: store.knowHow.orgText),
+                                                         org: store.knowHow.orgText, riskTest: store.isOn(.riskcheck),
+                                                         notRisks: StatusBook.notRiskExamples(store.projects.filter { $0.id != current.id })),
                   let reply = try? await client.send(request),
                   let update = BriefParser.parseStatus(reply)
             else { continue }

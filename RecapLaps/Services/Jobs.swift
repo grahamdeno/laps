@@ -35,7 +35,7 @@ final class Jobs: ObservableObject {
         case .premortem: return "Pre-mortem for \(a.project ?? "")"
         case .agenda: return "Agenda: \(a.words.prefix(60))"
         case .themes: return "What keeps coming up"
-        case .audiences: return "\(a.project ?? "") for \(a.detail)"
+        case .audiences: return "\(a.project ?? "") for \(a.detail.lowercased())"
         case .retro: return "Retrospective for \(a.project ?? "")"
         }
     }

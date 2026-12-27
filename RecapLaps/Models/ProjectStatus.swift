@@ -96,6 +96,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var mayReplace: UUID? = nil
         /// When the user last said a decision nobody had mentioned for a while still holds (0.18).
         var stillTrueAt: Date? = nil
+        /// The user said this is a risk when asked (0.25), so it isn't asked again.
+        var riskSaid: Bool? = nil
 
         static let firmAt = 3
         var firmness: Int { confirmed ? 3 : min(heardCount, 2) }
@@ -175,6 +177,9 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var text: String
         var to: String
         var at: Date
+        /// What the user said it was instead of a risk (0.25, `NotRisk`), and the line as it stood, with what was said.
+        var became: String? = nil
+        var was: Item? = nil
     }
 
     struct GapState: Codable, Identifiable, Equatable {

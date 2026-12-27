@@ -53,7 +53,7 @@ struct TriagePage: View {
         ForEach([Pile.fresh, .older] + (s.outside.isEmpty ? [] : [.outside]), id: \.self) { p in
             let n = list(s, p).count
             Button { pile = p; picked = nil; decided = 0 } label: {
-                PlaceRow(title: p.rawValue + " items", detail: p == .fresh ? "Made in the last \(Triage.newDays) days, never triaged" : p == .older ? "\(Self.batch) at a time, worst first" : "Open work that matches no objective",
+                PlaceRow(title: p == .outside ? p.rawValue : p.rawValue + " items", detail: p == .fresh ? "Made in the last \(Triage.newDays) days, never triaged" : p == .older ? "\(Self.batch) at a time, worst first" : "Open work that matches no objective",
                          symbol: p == .fresh ? "tray.and.arrow.down" : p == .older ? "clock.arrow.circlepath" : "square.dashed", count: n)
             }
             .buttonStyle(.plain).disabled(n == 0).accessibilityAddTraits(pile == p ? .isSelected : [])
@@ -104,7 +104,7 @@ struct TriagePage: View {
             .frame(height: 12).accessibilityHidden(true)
             Text("High \(h) · Medium \(m) · Low \(l)" + (s.unset > 0 ? " · Not set \(s.unset)" : "")).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             if s.tooManyHigh {
-                Text("Room for about \(s.room) High. With \(h), High stops meaning anything.").font(Theme.callout).foregroundStyle(Theme.ink)
+                Text("Room for about \(s.room) High. With \(h), High stops meaning anything.").font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Button("Sort out the \(h)") { sorting = true }.buttonStyle(SmallButtonStyle(primary: true))
             }
         }
@@ -243,7 +243,7 @@ struct TooManyHigh: View {
         let down = high.filter { !stays.contains($0.id) }.map(\.id)
         NavigationStack {
             List {
-                Section { Text("Strongest first: what others wait on, what you committed to, what's due. The top \(room) stay High. Change any of them.").font(Theme.callout).foregroundStyle(Theme.ink) }
+                Section { Text("Strongest first: what others wait on, what you committed to, what's due. The top \(room == 1 ? "one stays" : "\(room) stay") High. Change any of them.").font(Theme.callout).foregroundStyle(Theme.ink) }
                     .listRowBackground(Color.clear)
                 Section {
                     ForEach(high) { x in
@@ -259,7 +259,7 @@ struct TooManyHigh: View {
                 .listRowBackground(Theme.surface)
             }
             .scrollContentBackground(.hidden).screenBackground()
-            .navigationTitle("Too many are High").inlineTitle()
+            .navigationTitle("High items").inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Make \(down.count) Medium") { store.lower(down); dismiss() }.disabled(down.isEmpty) }

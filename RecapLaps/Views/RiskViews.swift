@@ -246,6 +246,7 @@ struct RiskCard: View {
     var showProject = false
     let said: () -> Void
     @EnvironmentObject private var store: MeetingStore
+    @State private var notRisk = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -292,6 +293,7 @@ struct RiskCard: View {
                     }
                 }
                 Button("Open: change, hand over, what was said", action: said)
+                if store.isOn(.riskcheck) { Button("Not a risk\u{2026}") { notRisk = true } }
                 MergeRiskMenu(item: it, project: s.name)
                 MoveRiskMenu(ids: [it.id], project: s.name)
                 Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
@@ -303,6 +305,7 @@ struct RiskCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
         .draggable(it.id.uuidString)
+        .sheet(isPresented: $notRisk) { NotRiskSheet(item: it, project: s.name).environmentObject(store).sheetStyle() }
         .accessibilityElement(children: .combine)
         .accessibilityActions {
             ForEach(RiskBoard.Column.allCases) { c in
@@ -489,6 +492,7 @@ struct RiskEditor: View {
     let moved: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var handing = false
+    @State private var notRisk = Demo.isOn && Demo.screen == "notrisk"
 
     private static let likely = ["Not set", "Unlikely", "Possible", "Likely"], impact = ["Not set", "Low", "Medium", "High"]
 
@@ -521,12 +525,14 @@ struct RiskEditor: View {
             FlowButtons {
                 Button { handing = true } label: { Label("Hand it to someone", systemImage: "person.badge.plus") }.buttonStyle(SmallButtonStyle(primary: true))
                     .accessibilityHint("Makes an action you can email or send in Teams, and makes them the owner")
+                if store.isOn(.riskcheck) { Button("Not a risk") { notRisk = true }.buttonStyle(SmallButtonStyle(primary: false)) }
                 MergeRiskMenu(item: it, project: project)
                     .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).padding(.horizontal, 8).frame(minHeight: 44)
                 MoveRiskMenu(ids: [it.id], project: project, done: moved)
                     .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).padding(.horizontal, 8).frame(minHeight: 44)
             }
         }
+        .sheet(isPresented: $notRisk) { NotRiskSheet(item: it, project: project, done: moved).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $handing) {
             NewActionView(project: project, start: "Take care of this risk: \(it.text)", person: it.roamOwner) { who in
                 store.editRisk(it.id, in: project, label: "\(who) has it") { r in
