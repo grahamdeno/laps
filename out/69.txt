@@ -1,0 +1,10 @@
+NOT ON SCREEN: Ravi S.
+button | Cancel | 78x36 at 0.15 0.13
+button | Add | 55x36 at 0.88 0.13
+button | Who, Me | 338x34 at 0.50 0.37
+button | When, No date | 338x34 at 0.50 0.43
+button | Project, ORION | 338x34 at 0.50 0.49
+button | Just add it | 370x61 at 0.50 0.62
+button | Email | 370x62 at 0.50 0.69
+button | Teams | 370x62 at 0.50 0.76
+button | Meeting | 370x62 at 0.50 0.83
