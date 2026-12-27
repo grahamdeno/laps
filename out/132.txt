@@ -1,0 +1,14 @@
+ok
+button | Settings | 31x36 at 0.91 0.10
+button | ORION, At risk, 2 open risks nobody is handling yet, Next: Jan 6, Sprint 14 demo, 4 change | 370x124 at 0.50 0.10
+button | BEACON, On track, Search is being tuned, 2 changes to check | 370x100 at 0.50 0.25
+button | OPS TEAM, On track, The team is busy with two products, Next: Jan 3, Dashboards for LYRA | 370x100 at 0.50 0.38
+button | Across projects, Who is wanted in two places, and your combined meetings | 370x78 at 0.50 0.50
+button | Who is on what, Your teams across every project | 370x62 at 0.50 0.60
+button | Jira, Plan, dates to fix and advice, across projects | 370x62 at 0.50 0.69
+button | Ask | 99x52 at 0.84 0.78
+button | Find or ask | 234x52 at 0.33 0.87
+button | Record | 126x52 at 0.80 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
