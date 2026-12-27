@@ -1,0 +1,13 @@
+ok
+button | Done | 65x36 at 0.70 0.14
+field | One DBA for cutover week | 335x33 at 0.41 0.25
+button | Change the wording | 177x21 at 0.35 0.32
+button | Who has it: Ravi S. | 65x44 at 0.69 0.40
+button | How it's handled: Owned | 68x44 at 0.69 0.46
+button | Team: Not set | 71x44 at 0.69 0.52
+button | Likelihood: Not set | 71x44 at 0.69 0.59
+button | Impact: Not set | 71x44 at 0.69 0.65
+button | Hand it to someone | 157x44 at 0.34 0.73
+button | Not a risk | 79x44 at 0.44 0.73
+button | Move to another project | 214x21 at 0.58 0.73
+button | Open the meeting | 126x44 at 0.33 0.91
