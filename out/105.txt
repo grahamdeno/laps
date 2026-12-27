@@ -1,0 +1,16 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | 15 dates are all Jan 2, Looks like a placeholder. Give each its own date. | 342x48 at 0.50 0.03
+button | 3 are late and not started, None has an owner. | 342x48 at 0.50 0.10
+button | 1 epic is under no initiative, Jonas can suggest one for it. | 342x48 at 0.50 0.17
+button | Make the fix list | 370x52 at 0.50 0.26
+button | Add to my questions | 141x44 at 0.33 0.50
+button | Not now | 71x44 at 0.62 0.50
+button | Open LYRA-10 | 104x44 at 0.28 0.68
+button | Not now | 72x44 at 0.52 0.68
+button | Add to my questions | 141x44 at 0.33 0.82
+button | Not now | 71x44 at 0.62 0.82
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
