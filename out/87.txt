@@ -1,0 +1,5 @@
+ok
+button | Import an export | 250x42 at 0.65 0.19
+button | Send to Jira, 0 | 250x42 at 0.65 0.23
+button | Copy the export query | 250x64 at 0.65 0.30
+button | A project with no items yet | 250x64 at 0.65 0.37
