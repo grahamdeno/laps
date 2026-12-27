@@ -1,0 +1,10 @@
+ok
+button | Done | 65x36 at 0.70 0.14
+button | Team glossary, 3 terms | 540x78 at 0.50 0.28
+button | Your meetings in Claude, Off | 540x78 at 0.50 0.37
+button | People, Names, roles and addresses | 540x78 at 0.50 0.47
+button | What Jonas has learned, Your rules, what you like and what changed | 540x78 at 0.50 0.56
+button | Recent changes, 2 to undo | 540x78 at 0.50 0.65
+button | Projects, 2 status pages | 540x78 at 0.50 0.75
+button | Reminders, Off | 540x52 at 0.50 0.90
+button | Sync with iCloud, Not available | 540x52 at 0.50 0.96
