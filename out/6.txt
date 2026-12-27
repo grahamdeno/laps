@@ -1,0 +1,12 @@
+2026-12-27 12:50:20.031 Df lsd[6564:db03] [com.apple.xpc:connection] [0x107b19200] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.032 Df lsd[6564:db03] [com.apple.xpc:connection] [0x107b19500] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.044 Df cfprefsd[6561:dd1e] [com.apple.xpc:connection] [0x105f6d080] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.069 Df locationd[6535:a8d5] [com.apple.locationd.Core:Core] {"msg":"RBS #dic AppMonitor received Termination", "pid":19206, "bundleId":com.grahamdeno.recaplaps, "isUserKill":0}
+2026-12-27 12:50:20.069 Df locationd[6535:a8d5] [com.apple.locationd.Core:Core] {"msg":"RBS #AppMonitor Post Application State Change Notification", "notification":Terminated, "pid":19206, "bundleId":com.grahamdeno.recaplaps}
+2026-12-27 12:50:20.924 Df localspeechrecognition[19458:e661] [com.apple.xpc:connection] [0x105e34000] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.967 Df localspeechrecognition[19458:e661] [com.apple.xpc:connection] [0x10562e590] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.968 Df localspeechrecognition[19458:e661] [com.apple.xpc:connection] [0x10562e710] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.974 Df fontservicesd[7348:dd57] [com.apple.xpc:connection] [0x101175c80] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.979 Df axassetsd[6520:de4e] [com.apple.xpc:connection] [0x103981c80] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.980 Df axassetsd[6520:de4e] [com.apple.xpc:connection] [0x103980780] invalidated because the client process (pid 19206) either cancelled the connection or exited
+2026-12-27 12:50:20.980 Df axassetsd[6520:de4e] [com.apple.xpc:connection] [0x103982b80] invalidated because the client process (pid 19206) either cancelled the connection or exited
