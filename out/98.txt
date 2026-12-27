@@ -1,0 +1,8 @@
+ok
+button | Jira | 44x44 at 0.09 0.10
+button | Back to where it stands | 181x20 at 0.26 0.30
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
+button | Undo: Keep LYRA-43 | 96x44 at 0.83 0.78
