@@ -143,6 +143,10 @@ struct DiscussionView: View {
             quote = q
             Task { AskAnywhere.shared.quote = nil }
         }
+        .onReceive(AskAnywhere.shared.$ready) { q in
+            guard anywhere != nil, let q, !busy else { return }
+            Task { AskAnywhere.shared.ready = nil; send(q) }
+        }
         .screenBackground()
         .navigationTitle(anywhere != nil ? "Ask" : thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
         .inlineTitle()

@@ -17,6 +17,8 @@ final class UndoCenter: ObservableObject {
         let undo: () -> Void
         /// Runs after it's undone, from wherever (0.9.6: a receipt in a chat says so).
         var after: (() -> Void)? = nil
+        /// Someone else's work changed: the words to tell them, beside Undo (0.31).
+        var tell: Tell? = nil
     }
 
     @Published private(set) var recent: [Entry] = []
@@ -27,6 +29,16 @@ final class UndoCenter: ObservableObject {
     @Published var ownBars = 0
     /// Sheets that are open. Each shows Undo itself, because the app's own bar is behind it, dimmed (0.29).
     @Published var sheets = 0
+
+    /// The words being read over, in the sheet or beside the page.
+    @Published var telling: Tell?
+
+    /// Offers to tell someone about the change just made.
+    func offer(_ tell: Tell) {
+        guard let i = recent.indices.first else { return }
+        recent[i].tell = tell
+        if showing?.id == recent[i].id { showing = recent[i] }
+    }
 
     /// The sample data is put together, not changed by anyone.
     func startFresh() { recent = []; showing = nil }
@@ -77,6 +89,7 @@ final class UndoCenter: ObservableObject {
 struct UndoNotice: View {
     let text: String
     var large = false
+    var tell: Tell? = nil
     let undo: () -> Void
 
     var body: some View {
@@ -92,6 +105,15 @@ struct UndoNotice: View {
             .buttonStyle(.plain)
             .fixedSize()
             .accessibilityLabel("Undo: \(text)")
+            if let tell {
+                Button { UndoCenter.shared.telling = tell } label: {
+                    Text("Tell \(Tell.first(tell.who))").font(Theme.Pic.button).foregroundStyle(Theme.onNotice).lineLimit(1)
+                        .padding(.horizontal, 12).frame(minHeight: 44)
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.onButtonAlways))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).fixedSize()
+            }
         }
         .padding(.leading, 16).padding(.trailing, 9).padding(.vertical, 9)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.notice, style: .continuous).fill(Theme.notice))
@@ -105,7 +127,7 @@ struct InlineUndo: View {
         // A stack, not a group: it has to be there with nothing to undo, to say it's here.
         VStack(spacing: 0) {
             if let e = center.showing {
-                UndoNotice(text: e.label) { center.undo(e.id) }.padding(.bottom, 4)
+                UndoNotice(text: e.label, tell: e.tell) { center.undo(e.id) }.padding(.bottom, 4)
             }
         }
         .preference(key: OwnUndo.self, value: true)
@@ -183,7 +205,7 @@ struct UndoBar: View {
 
     @ViewBuilder private var bar: some View {
         if let e = center.showing {
-            UndoNotice(text: e.label, large: onDesk) { center.undo(e.id) }
+            UndoNotice(text: e.label, large: onDesk, tell: e.tell) { center.undo(e.id) }
             .frame(maxWidth: onDesk ? 640 : .infinity)
             .padding(.horizontal, 16)
             // On a desk it has its own room under the page, so it never covers a button (0.12).

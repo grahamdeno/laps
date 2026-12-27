@@ -1,0 +1,55 @@
+import Foundation
+
+/// Telling someone about a change that touches their work (0.31): the words are written here, on the device, and the user sends them. Offered only when a
+/// date or an owner changed for someone else.
+struct Tell: Equatable, Identifiable {
+    var who: String
+    var project: String
+    var words: String
+    var subject: String
+    var id: String { who + words }
+
+    static func first(_ name: String) -> String { MeetingBrief.first(name) }
+
+    /// "Ravi, the cutover moves from January 9 to January 16. Can you rerun the copy test before then?" `open`: something else of theirs with no date yet.
+    static func moved(_ title: String, from: Date?, to: Date, who: String, project: String, open: String? = nil) -> Tell {
+        func day(_ d: Date) -> String { d.formatted(.dateTime.month(.wide).day()) }
+        let it = the(title)
+        var words = from.map { "\(first(who)), \(it) moves from \(day($0)) to \(day(to))." } ?? "\(first(who)), \(it) is now set for \(day(to))."
+        words += open.map { " Can you \(lower($0)) before then?" } ?? " Does that still work for you?"
+        return Tell(who: who, project: project, words: words, subject: "\(project): \(title), \(day(to))")
+    }
+
+    static func given(_ title: String, who: String, project: String, risk: Bool) -> Tell {
+        Tell(who: who, project: project, words: "\(first(who)), can you take this one on \(project)? \(risk ? "It's a risk nobody has yet: " : "")\(MeetingBrief.ended(title))", subject: "\(project): \(title)")
+    }
+
+    static func invite(_ who: String, meeting: String, at start: Date, why: String) -> Tell {
+        let when = start.formatted(.dateTime.weekday(.wide).hour().minute())
+        return Tell(who: who, project: meeting, words: "\(first(who)), can you join \(meeting), \(when)? \(MeetingBrief.ended(why))", subject: "\(meeting), \(when)")
+    }
+
+    /// "Cutover" is "the cutover"; "SSO launch" is "the SSO launch"; "The copy test" stays as it is, small.
+    static func the(_ title: String) -> String {
+        let t = lower(title)
+        return ["the ", "a ", "an ", "our "].contains { t.lowercased().hasPrefix($0) } ? t : "the " + t
+    }
+
+    /// The first letter small, unless the word is a name or short for something ("SSO").
+    static func lower(_ s: String) -> String {
+        guard let w = s.split(separator: " ").first else { return s }
+        let tail = String(w.dropFirst())
+        return tail == tail.lowercased() ? s.prefix(1).lowercased() + s.dropFirst() : s
+    }
+
+    /// What an action is about, without its verb: "Write the rollback plan" is "The rollback plan".
+    static func thing(_ text: String) -> String {
+        let t = text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+        let w = t.split(separator: " ").map(String.init)
+        guard let i = w.firstIndex(where: { ["the", "a", "an"].contains($0.lowercased()) }), i > 0, i < 3, i < w.count - 1 else { return t }
+        var rest = Array(w[i...])
+        if let to = rest.lastIndex(where: { $0.lowercased() == "to" }), to > 1, w[0].lowercased() == "send" { rest = Array(rest[..<to]) }
+        let s = rest.joined(separator: " ")
+        return s.prefix(1).uppercased() + s.dropFirst()
+    }
+}

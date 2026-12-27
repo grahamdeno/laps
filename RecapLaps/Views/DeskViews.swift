@@ -7,6 +7,8 @@ enum DeskRoute: Hashable {
     case cleanRisks
     /// The morning, out loud (0.24).
     case morning
+    /// Getting ready for a meeting on today's calendar (0.31): its `MeetingBrief.id`.
+    case ready(String)
     case meeting(UUID)
     case status(String)
     case area(String)

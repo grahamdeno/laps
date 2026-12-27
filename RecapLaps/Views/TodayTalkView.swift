@@ -94,9 +94,6 @@ struct TodayTalkView: View {
     @ObservedObject private var follow = FollowUps.shared
     @StateObject private var voice = VoiceTalk()
     @State private var draft = ""
-    /// A meeting whose brief the user opened early, and one they put aside to see the whole day.
-    @State private var opened: UpcomingMeeting?
-    @State private var aside: String?
     @State private var answering: String?
     @State private var answer = ""
     @State private var scheduling: Target?
@@ -112,7 +109,7 @@ struct TodayTalkView: View {
 
     var body: some View {
         // Each minute, so the greeting and the meetings ahead stay true.
-        TimelineView(.periodic(from: .now, by: 60)) { ctx in page(now: ctx.date) }
+        TimelineView(.periodic(from: .now, by: 60)) { ctx in day(now: ctx.date) }
             .screenBackground()
             .onDisappear { voice.cancel() }
             .sheet(item: $scheduling) { ScheduleSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
@@ -120,24 +117,6 @@ struct TodayTalkView: View {
                 ActionChatView(actionID: t.item.id, meetingID: t.meetingID, existing: store.discussions.first { $0.actionID == t.item.id }, start: t.start)
                     .environmentObject(store).sheetStyle()
             }
-    }
-
-    @ViewBuilder private func page(now: Date) -> some View {
-        let today = CalendarReminders.shared.todaysMeetings(now: now)
-        // Close to a meeting, Today is about that meeting.
-        let early = opened.flatMap { now < $0.start.addingTimeInterval(600) ? $0 : nil }
-        if let m = early ?? MeetingBrief.focus(today, now: now), early != nil || aside != MeetingBrief.id(m.title, m.start) {
-            ScrollView {
-                MeetingBriefView(meeting: m, wide: wide, now: now, close: { aside = MeetingBrief.id(m.title, m.start); opened = nil }, voice: voice)
-                    .padding(wide ? 24 : 16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .id(MeetingBrief.id(m.title, m.start))
-                ownWords("brief", nil, about: m.title).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, wide ? 24 : 16).padding(.bottom, 16)
-            }
-        } else {
-            day(now: now)
-        }
     }
 
     private func day(now: Date) -> some View {
@@ -280,7 +259,7 @@ struct TodayTalkView: View {
                 Text(m.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Get ready") { opened = m }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityHint("Opens the brief for \(m.title)")
+            Button("Get ready") { push(.ready(MeetingBrief.id(m.title, m.start))) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityHint("Opens the brief for \(m.title)")
         }
         .frame(minHeight: 46)
         .glassCard()
@@ -305,7 +284,7 @@ struct TodayTalkView: View {
                     tickBox("Done: \(owed.text)") { finish(owed) }
                 } end: { EmptyView() }
             }
-            Button("Get ready") { opened = m }.buttonStyle(SmallButtonStyle(primary: true)).padding(.top, 4).accessibilityHint("Opens the brief for \(m.title)")
+            Button("Get ready") { push(.ready(MeetingBrief.id(m.title, m.start))) }.buttonStyle(SmallButtonStyle(primary: true)).padding(.top, 4).accessibilityHint("Opens the brief for \(m.title)")
         }
         .glassCard()
     }
@@ -395,19 +374,6 @@ struct TodayTalkView: View {
 
     // MARK: Say it your way
 
-    /// On the card itself: "Say it your way", then the field and the microphone.
-    @ViewBuilder private func ownWords(_ id: String, _ topic: TodayTalk.Topic?, about meeting: String? = nil) -> some View {
-        if saying == id {
-            sayRow { self.send($0, topic, about: meeting) }
-        } else {
-            Button { withAnimation(.easeOut(duration: 0.2)) { saying = id }; typing = true } label: {
-                Label(meeting == nil ? "Say it your way" : "Ask about this meeting", systemImage: "text.bubble")
-                    .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
     private func sayRow(_ send: @escaping (String) -> Void) -> some View {
         VStack(spacing: 0) {
             VoiceStatus(voice: voice)
@@ -433,13 +399,13 @@ struct TodayTalkView: View {
         }
     }
 
-    private func send(_ text: String, _ topic: TodayTalk.Topic?, about meeting: String? = nil) {
+    private func send(_ text: String, _ topic: TodayTalk.Topic?) {
         let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !said.isEmpty else { return }
         draft = ""
         typing = false
         saying = nil
         voice.cancel()
-        ask(meeting.map { "Before \u{201C}\($0)\u{201D}: \(said)" } ?? TodayTalk.question(said, about: topic))
+        ask(TodayTalk.question(said, about: topic))
     }
 }

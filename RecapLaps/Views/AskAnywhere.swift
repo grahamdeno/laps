@@ -32,6 +32,9 @@ struct AskAbout: Equatable {
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
             return AskAbout(scope: .meeting(id), title: m.title)
+        case .ready(let id):
+            let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
+            return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
         case .person(let n): return AskAbout(title: n, viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for")
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
@@ -76,14 +79,17 @@ final class AskAnywhere: ObservableObject {
     @Published private(set) var here: AskAbout?
     /// Words selected on a page, for the next question (0.28).
     @Published var quote: AskQuote?
+    /// A question to ask as soon as it opens (0.31: "Why?" on a project).
+    @Published var ready: String?
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
 
     func arrived(_ about: AskAbout?) { if here != about { here = about } }
 
     /// Picks up the conversation that was put down, else starts one about the page.
-    func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false) {
+    func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil) {
         listening = listen
+        ready = asking
         if about != nil || talk == nil { begin(about ?? here ?? AskAbout(), store) }
         open = true
     }

@@ -26,6 +26,7 @@ struct PlacesView: View {
     @ObservedObject private var startRequest = StartRequest.shared
     @StateObject private var jira = JiraChat()
     @ObservedObject private var ask = AskAnywhere.shared
+    @ObservedObject private var undo = UndoCenter.shared
     /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
@@ -60,12 +61,12 @@ struct PlacesView: View {
                 // Beside the whole split view: the system's inspector doesn't show on a page opened from another (0.28).
                 HStack(spacing: 0) {
                     split
-                    if jira.visible || ask.open {
+                    if jira.visible || ask.open || undo.telling != nil {
                         Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
-                        sidePanel.frame(width: 380).transition(.move(edge: .trailing))
+                        sidePanel.frame(width: 356).transition(.move(edge: .trailing))
                     }
                 }
-                .animation(.snappy(duration: 0.25), value: jira.visible || ask.open)
+                .animation(.snappy(duration: 0.25), value: jira.visible || ask.open || undo.telling != nil)
                 #else
                 split
                 #endif
@@ -83,11 +84,17 @@ struct PlacesView: View {
             .sheet(isPresented: Binding(get: { phone && ask.open }, set: { if !$0 { ask.putDown(store) } })) {
                 AskPanel().environmentObject(store).presentationDetents([.fraction(0.6), .large]).presentationDragIndicator(.visible).sheetStyle()
             }
+            .sheet(item: Binding(get: { phone ? undo.telling : nil }, set: { if $0 == nil { undo.telling = nil } })) { t in
+                TellPanel(tell: t) { undo.telling = nil }.environmentObject(store).presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).sheetStyle()
+            }
             .onChange(of: Inbox.needYou(store.inbox)) { was, now in if was > 0, now == 0 { TubeDrums.inboxEmptied() } }
             .onChange(of: startRequest.today, initial: true) { _, open in
                 guard open else { return }
                 startRequest.today = false
-                select(Place.today.rawValue)
+                // The notice before a meeting opens that meeting's brief.
+                let now = Date()
+                if let m = MeetingBrief.focus(CalendarReminders.shared.todaysMeetings(now: now), now: now) { self.open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
+                else { select(Place.today.rawValue) }
             }
     }
 
@@ -170,7 +177,7 @@ struct PlacesView: View {
 
     // MARK: iPad and Mac
 
-    @ViewBuilder private var sidePanel: some View { if ask.open { AskPanel() } else { JiraChatPanel() } }
+    @ViewBuilder private var sidePanel: some View { if let t = undo.telling { TellPanel(tell: t, beside: true) { undo.telling = nil }.id(t.id) } else if ask.open { AskPanel() } else { JiraChatPanel() } }
 
     private var split: some View {
         NavigationSplitView(columnVisibility: $columns) {
@@ -185,7 +192,7 @@ struct PlacesView: View {
             }
             .id(selection)
             #if os(macOS)
-            .inspector(isPresented: Binding(get: { jira.visible || ask.open }, set: { on in if !on { jira.visible = false; if ask.open { ask.putDown(store) } } })) {
+            .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
                 sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
             }
             #endif
@@ -373,6 +380,9 @@ struct PlacesView: View {
     private func openDemo() {
         guard Demo.isOn, paths.isEmpty else { return }
         switch Demo.screen {
+        case "p-ready", "brief": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
+        case "p-projects": selection = "projects"
+        case "p-project", "p-ask", "p-tell": if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "work": selection = "work"
         case "projects": selection = "projects"
         case "meetings": selection = "meetings"
@@ -446,6 +456,7 @@ private struct PlaceRoutes: ViewModifier {
 
     @ViewBuilder private func page(_ route: DeskRoute) -> some View {
         switch route {
+        case .ready(let id): ReadyPage(id: id, wide: !phone, push: push)
         case .meeting(let id): MeetingDetailView(meetingID: id)
         case .status(let name): ProjectStatusView(name: name)
         case .project(let name): ProjectPlace(name: name, wide: !phone, push: push)

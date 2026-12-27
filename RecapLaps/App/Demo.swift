@@ -119,6 +119,9 @@ enum Demo {
                                      meetingID: UUID(), meetingTitle: "\(name) sync", date: now.addingTimeInterval(-3 * day))
             for p in s.proposals { s = StatusBook.confirm(p.id, in: s) }
             s.proposals.removeAll()
+            for i in s.items.indices where s.items[i].kind == .milestone && !s.items[i].text.hasPrefix("Train") { s.items[i].roamOwner = "Ravi Shah" }
+            // The cutover moved a week, except where the picture shows it before that.
+            if !["p-today", "p-ended", "p-projects"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
             for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") ? "Security" : "Database") }
             store.saveProject(s)
         }
@@ -126,7 +129,8 @@ enum Demo {
             .init(action: .add, ref: nil, kind: .milestone, text: "\(t) \(now.addingTimeInterval(days * day).formatted(short))", heard: nil)
         }
         let ended = screen == "p-ended"
-        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", 13), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
+        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ended || screen == "p-today" || screen == "p-projects" ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
+                                                                                                milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
         page("Lyra", .onTrack, "Demo on Friday.", [milestone("Demo", 5)])
         page("Vega", .onTrack, "Nothing in the way.", [milestone("Pilot", 24)])

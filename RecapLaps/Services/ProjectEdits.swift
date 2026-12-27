@@ -38,6 +38,11 @@ extension MeetingStore {
 
     /// Naming someone means the risk is owned (0.27): one nobody had sorted yet moves to Owned. Taking the name off leaves a mitigated or accepted one where it is.
     func setRiskOwner(_ id: UUID, _ owner: String?, in project: String) {
+        defer {
+            if let owner, !isMe(owner), let r = self.project(named: project)?.items.first(where: { $0.id == id }), r.roamOwner == owner {
+                UndoCenter.shared.offer(.given(r.text, who: owner, project: project, risk: true))
+            }
+        }
         editRisk(id, in: project, label: owner.map { "\($0) has it" } ?? "Nobody has it") { r in
             r.roamOwner = owner
             let now = RiskBoard.Column(stored: r.roam)
@@ -69,6 +74,25 @@ extension MeetingStore {
         return jira.items.filter { $0.project == p }
     }
 
+    // MARK: Telling someone (0.31)
+
+    func isMe(_ name: String) -> Bool {
+        let n = KnowHow.plain(name)
+        return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && n == KnowHow.plain(AppSettings.userName))
+    }
+
+    /// The owner of a date that moved hears about it from the user, when it isn't their own.
+    private func offerToTell(_ id: UUID, moved to: Date, from before: ProjectStatus?, in project: String) {
+        guard let old = before?.items.first(where: { $0.id == id }), let now = self.project(named: project)?.items.first(where: { $0.id == id }), now.text != old.text,
+              let who = now.roamOwner, !isMe(who) else { return }
+        let was = MilestoneOrder.rows([old]).first?.due
+        // Something else of theirs on this project that has no date.
+        let open = self.project(named: project)?.open(.milestone).first { i in
+            i.id != id && i.roamOwner.map { KnowHow.plain($0) == KnowHow.plain(who) } == true && MilestoneOrder.dateWords(i.text) == nil
+        }
+        UndoCenter.shared.offer(.moved(ProjectLine.title(now.text), from: was, to: to, who: who, project: project, open: open.map { ProjectLine.title($0.text) }))
+    }
+
     // MARK: Milestones by hand (0.26)
 
     func finishMilestone(_ id: UUID, _ done: Bool, in project: String) {
@@ -79,6 +103,8 @@ extension MeetingStore {
     }
 
     func setMilestoneDate(_ id: UUID, _ date: Date?, in project: String) {
+        let before = self.project(named: project)
+        defer { if let date { offerToTell(id, moved: date, from: before, in: project) } }
         editProject(project, label: date.map { "Moved to \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "No date") { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
             let new = MilestoneEdit.dated(p.items[i].text, date)

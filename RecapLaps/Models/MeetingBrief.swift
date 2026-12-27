@@ -131,7 +131,7 @@ struct MeetingBrief: Equatable {
         }
         b.since = Array(b.since.prefix(4))
         b.missing = missing.map { g in
-            Line(id: "who-" + g.area, text: "Nobody from \(g.area) is invited", detail: g.why + " \(NextStep.list(g.people.map(first))) \(g.people.count == 1 ? "covers" : "cover") it.")
+            Line(id: "who-" + g.area, text: "\(g.area) isn't invited", detail: g.why + " \(NextStep.list(g.people.map(first))) \(g.people.count == 1 ? "covers" : "cover") it.", who: g.people.first)
         }
         return b
     }
