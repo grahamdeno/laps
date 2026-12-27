@@ -82,11 +82,33 @@ final class MilestoneTests: XCTestCase {
         func step(_ id: String, _ d: Int) -> WorkStep { WorkStep(id: id, refs: [id], title: id, date: day(d), state: d < 0 ? .late : .ahead, area: "Operations", who: nil, itemID: nil, key: nil) }
         let steps = [step("a", 4), step("b", 10), step("c", -3)]
         let l = TrackLayout.make(steps, waits: [])
-        XCTAssertEqual(l.column, ["c": 0, "a": 1, "b": 2])
-        XCTAssertEqual(l.date(at: 2, steps: steps, moving: "c"), day(7))
-        XCTAssertEqual(l.date(at: 5, steps: steps, moving: "c"), day(17))
+        let a = l.column["a"] ?? 0, b = l.column["b"] ?? 0
+        XCTAssertEqual(l.column["c"], 0)
+        XCTAssertTrue(a >= l.now && b > a)
+        XCTAssertEqual(l.date(at: b, steps: steps, moving: "c"), day(7))
+        XCTAssertEqual(l.date(at: b + 3, steps: steps, moving: "c"), day(17))
         // Never in the past.
         XCTAssertGreaterThanOrEqual(l.date(at: 0, steps: steps, moving: "b"), day(0))
+    }
+
+    func testANewDateMovesTheBox() {
+        let monday = calendar.dateInterval(of: .weekOfYear, for: Date())?.start ?? Date()
+        func step(_ id: String, _ week: Int, area: String) -> WorkStep {
+            WorkStep(id: id, refs: [id], title: id, date: calendar.date(byAdding: .day, value: week * 7 + 2, to: monday), state: .ahead, area: area, who: nil, itemID: nil, key: nil)
+        }
+        func columns(_ week: Int) -> [String: Int] { TrackLayout.make([step("a", 1, area: "Operations"), step("b", week, area: "Security")], waits: [], today: monday).column }
+        XCTAssertEqual(columns(1)["a"], columns(1)["b"], "the same week is the same place on every track")
+        XCTAssertGreaterThan(columns(2)["b"] ?? 0, columns(1)["b"] ?? 0)
+        XCTAssertGreaterThan(columns(3)["b"] ?? 0, columns(2)["b"] ?? 0)
+        XCTAssertEqual(columns(30)["b"], columns(3)["b"], "a long empty stretch closes up")
+    }
+
+    func testAMovedDateIsAStory() {
+        var p = ProjectStatus(name: "ORION", updatedAt: Date())
+        var m = item(MilestoneEdit.dated("Cutover", day(9)))
+        m.versions = [.init(text: MilestoneEdit.dated("Cutover", day(5)), owner: nil, at: day(-1), source: nil), .init(text: m.text, owner: nil, at: Date(), source: nil)]
+        p.items = [m]
+        XCTAssertTrue(TurningPoints.build(p, meetings: []).isStory)
     }
 
     @MainActor func testUndatedMilestonesLeaveTheTracks() {

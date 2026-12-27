@@ -23,6 +23,10 @@ struct LiveMeetingView: View {
     @State private var showAsk = false
     @State private var askQuote: AskQuote?
     @State private var showCueSettings = false
+    /// Where More goes: most of a screen further down. In a box, so scrolling doesn't draw the screen again.
+    private final class NextPage { var y: CGFloat = 0 }
+    @State private var nextPage = NextPage()
+    @State private var briefAt = ScrollPosition(edge: .top)
     @State private var moreBelow = false
     /// While holding Brief me and sliding up: which stop is chosen (0 = the newest), nil when not sliding (0.6).
     @State private var slideIndex: Int?
@@ -422,6 +426,8 @@ struct LiveMeetingView: View {
                     briefContent(entry).fixedSize(horizontal: false, vertical: true)
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                .scrollPosition($briefAt)
+                .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.y + g.containerSize.height * 0.8 } action: { _, y in nextPage.y = y }
                 .onScrollGeometryChange(for: Bool.self) { g in
                     g.contentSize.height - g.contentOffset.y - g.containerSize.height > 8
                 } action: { _, more in moreBelow = more }
@@ -429,14 +435,17 @@ struct LiveMeetingView: View {
                     if moreBelow {
                         VStack(spacing: 0) {
                             LinearGradient(colors: [Theme.surface.opacity(0), Theme.surface], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 36)
-                            Label("More", systemImage: "chevron.down")
-                                .font(Theme.caption.weight(.semibold))
-                                .foregroundStyle(Theme.accentText)
-                                .frame(maxWidth: .infinity)
-                                .background(Theme.surface)
+                                .frame(height: 36).allowsHitTesting(false)
+                            Button { withAnimation(reduceMotion ? nil : .snappy) { briefAt.scrollTo(y: nextPage.y) } } label: {
+                                Label("More", systemImage: "chevron.down")
+                                    .font(Theme.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.accentText)
+                                    .frame(maxWidth: .infinity, minHeight: 32)
+                                    .background(Theme.surface)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .allowsHitTesting(false)
                         .accessibilityHidden(true)
                     }
                 }

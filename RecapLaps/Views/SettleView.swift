@@ -280,9 +280,30 @@ struct SettleView: View {
             JonasWave(mood: .thinking).frame(height: 160)
             Text("Updating the projects this meeting was about. You can leave; the changes will be on Today.").font(Theme.callout).foregroundStyle(Theme.ink)
         } else {
+            let loose = store.nobodyHas(source)
+            if !loose.isEmpty {
+                DeskCard(title: loose.count == 1 ? "NOBODY HAS THIS YET" : "NOBODY HAS THESE \(loose.count) YET") {
+                    ForEach(loose.prefix(6)) { a in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(a.item.text).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            Menu("Give it to") {
+                                Button("Me") { give(a, nil) }
+                                ForEach(store.everyone, id: \.self) { n in Button(n) { give(a, n) } }
+                                Divider()
+                                Button("Not an action") { store.dismissAction(meetingID: a.meetingID, actionID: a.item.id, reason: "discussion") }
+                            }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).fixedSize()
+                            .accessibilityLabel("Give \(a.item.text) to someone")
+                        }
+                    }
+                    if loose.count > 6 { Text("\(loose.count - 6) more are in To check.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+                }
+            }
             VStack(alignment: .leading, spacing: 8) {
-                Label(finished.isEmpty ? "Nothing to go through" : "That's everything", systemImage: "checkmark.circle").font(Theme.title()).foregroundStyle(Theme.ink)
-                Text(finished.isEmpty ? (meeting == nil ? "New changes show up here after your next meeting." : "No project changed and no action came out of this one.")
+                Label(!loose.isEmpty ? (finished.isEmpty ? "No project changed" : "Almost done") : finished.isEmpty ? "Nothing to go through" : "That's everything",
+                      systemImage: loose.isEmpty ? "checkmark.circle" : "person.crop.circle.badge.questionmark").font(Theme.title()).foregroundStyle(Theme.ink)
+                Text(finished.isEmpty ? (meeting == nil ? "New changes show up here after your next meeting." : loose.isEmpty ? "No project changed and no action came out of this one." : "Only what nobody has is left.")
                      : "\(finished.joined(separator: ", ")) up to date.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 let ideas = (meeting?.actions ?? []).filter { $0.isMaybe && !$0.isDismissed && !$0.done }.count
@@ -291,6 +312,13 @@ struct SettleView: View {
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
             }
+        }
+    }
+
+    private func give(_ a: Settle.Act, _ name: String?) {
+        store.updateAction(meetingID: a.meetingID, actionID: a.item.id, label: "\(name ?? "You") \(name == nil ? "have" : "has") it") { i in
+            i.owner = name ?? "you"
+            i.mine = name == nil
         }
     }
 

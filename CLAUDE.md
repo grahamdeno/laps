@@ -16,7 +16,7 @@ go or no-go are still owed before 1.0.
 ## Targets
 
 - **RecapLaps** (`com.grahamdeno.recaplaps`): iPhone and iPad (from 0.2). Entitlements: iCloud documents
-  (`iCloud.com.grahamdeno.recaplaps`) only. 
+  (`iCloud.com.grahamdeno.recaplaps`) and, from 0.29, CarPlay voice-based conversation.
 - **RecapLapsWidgets** (`com.grahamdeno.recaplaps.widgets`, iOS app extension, from 0.7; App ID registered by Grok 2026-12-22): the meeting's Live Activity
   on the Lock Screen and in the Dynamic Island (title, elapsed time, latest brief headline, name heard, a Brief me
   button through `BriefMeIntent`). Updated locally by the app; no push, no server. No entitlements.
@@ -516,6 +516,11 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Select words, ask Jonas (0.28, approved 2026-12-26):** text to read is `ReadingText` (the system's text view, since SwiftUI's Text can't add to the menu): select, then Ask Jonas. `EnvironmentValues.askSelected` says where the words go: the Ask panel about that page (on iPad it sits beside the whole split view, since the inspector is missing on pushed pages) (`AskAnywhere.ask`), the conversation itself, or a recording's own Ask; a sheet closes first (`AskFromSheet`, in `sheetStyle`). Where it's nil, the plain Text is shown.
   The words are kept inside the question (`AskQuote.with`, taken apart by `AskQuote.read`), so no stored data changed. Rows with a menu or a drag aren't selectable; a risk's menu has Ask about this. Not in the desk's Inbox, where selected text would take its keys.
 - **Ask fixes (0.27):** a team that isn't on the list yet is made with the same tap (`ChatChange.isNewTeam`); a reply never says to tap when no change could be found (`ChatProposal.withoutTap`); Ask can read the app's own updates (`daily_update`, short names).
+- **In the car (0.29, approved 2026-12-26; Apple granted the CarPlay voice-based conversation entitlement 2026-12-27):** `Car/CarScene.swift` (the only file that uses CarPlay) and `Car/CarTalk.swift`, iPhone only, iOS 26.4 and later. Opens listening; quiet ends a turn
+  (`CarWords.isFinished`), the answer is spoken, then it listens once more. Morning update, next meeting, what went quiet and practice by button or by name (worked out on the device). **Nothing it says is shown, and it changes nothing**: a proposed change waits for a tap in the conversation, which is
+  kept with the others. Never while a meeting records. The wave is drawn as short loops (`CarWave`), since Apple's screen takes pictures only. `VoiceTalk.holdsSound` keeps the car's sound between question and answer. The entitlement is in `project.yml` and needs the capability on the App ID; the upload checks for it.
+- **Brief me's purpose (product owner, 2026-12-27):** it gives someone enough understanding of an unfamiliar topic to add value right then; it isn't a recap. What it is and how it works comes first and largest, then where it stands, what to say or ask, and the terms, none of it hidden. When the two styles become one, Understand is the one that stays.
+- **Small fixes from the whole-app evaluation (0.29):** Undo shows inside every sheet (`SheetUndo`, in `sheetStyle`); a milestone stands in the column of its week (`TrackLayout`); going through a meeting isn't over while an action has nobody (`nobodyHas`); + in Work adds what's in front of you.
 - **Up to three addresses for a person (0.27, asked for 2026-12-26):** `KnowHow.setAddresses`, the main one first; Jonas writes to the main one and recognizes someone by any of them. Data: optional `Contact.main` in knowhow.json (older files load; an older version that saves it asks which one again). Addresses still never go to the AI or Drive.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).

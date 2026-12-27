@@ -158,7 +158,7 @@ extension View {
 
     /// The one sheet style: the app's ground and card corners, never the system's own (0.6.1).
     func sheetStyle() -> some View {
-        modifier(AskFromSheet()).presentationBackground(Theme.ground).presentationCornerRadius(Theme.Radius.card)
+        modifier(AskFromSheet()).modifier(SheetUndo()).presentationBackground(Theme.ground).presentationCornerRadius(Theme.Radius.card)
     }
 
     /// A platinum rail around a plum button, so it stands out on the dark ground.

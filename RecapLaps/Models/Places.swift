@@ -177,6 +177,12 @@ enum DailyUpdate {
             let own = actions.filter { a in a.isTeam(team) && a.projects.contains { page.matches($0) } }
             var rows = work(own, now: now, calendar: calendar) { names($0) }
             var more: [Row] = []
+            // A status that moved is news, even when nothing else was said (0.29).
+            let was = page.previousLevel.flatMap { $0 == .unknown || $0 == page.level ? nil : $0 }
+            if team == nil, let at = page.levelChangedAt, at >= from, at <= now, page.level != .unknown, was != nil || page.level != .onTrack {
+                more.append(Row(head: page.level == .onTrack ? .done : .blocked, text: "Now \(page.level.words.lowercased())"
+                                + (was.map { ", was \($0.words.lowercased())" } ?? "")))
+            }
             for i in s.items where i.updatedAt >= from {
                 if i.closed, i.kind != .decision { more.append(Row(head: .done, text: i.kind == .risk ? "No longer a risk: \(i.text)" : i.text, confirmed: i.isFirm)) }
                 else if !i.closed, i.kind == .decision { more.append(Row(head: .done, text: "Decided: \(i.text)", confirmed: i.isFirm)) }
@@ -187,6 +193,8 @@ enum DailyUpdate {
             let serious = s.open(.risk).filter { ($0.likelihood ?? 0) * ($0.impact ?? 0) >= ChangeLines.serious && RiskBoard.Column(stored: $0.roam) != .accepted }
             more += serious.prefix(2).map { Row(head: .blocked, text: $0.text, confirmed: $0.isFirm, note: $0.roamOwner ?? "nobody owns it") }
             rows += more
+            // On track for the first time is quiet news, but it isn't "nothing heard".
+            if rows.isEmpty, team == nil, page.level == .onTrack, let at = page.levelChangedAt, at >= from, at <= now { rows = [Row(head: .done, text: "Now on track")] }
             return Part(name: page.name, rows: rows, under: page.level == .unknown ? "" : page.level.words)
         }
         .filter { team == nil || !$0.rows.isEmpty }

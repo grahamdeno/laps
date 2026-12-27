@@ -23,6 +23,13 @@ final class VoiceTalk: NSObject, ObservableObject {
     @Published private(set) var words = ""
     @Published var problem: String?
 
+    /// In the car (0.29): the phone is locked or put away, and the car's screen is the one in use.
+    var keepsGoing = false
+    /// Between a question and its answer in the car, the sound stays Jonas's, so the radio doesn't come back in the gaps. `CarTalk` lets it go.
+    static var holdsSound = false
+    /// How long since a word was heard.
+    var quietFor: TimeInterval { Date().timeIntervalSince(lastWordsAt) }
+
     private static weak var current: VoiceTalk?
     /// The microphone being let go. Whoever listens next waits for it, because letting go also ends the audio session.
     private static var stopping: Task<[String], Never>?
@@ -54,7 +61,7 @@ final class VoiceTalk: NSObject, ObservableObject {
 
     @objc private func leftApp() {
         #if os(iOS)
-        if isHearing { cancel() }
+        if isHearing, !keepsGoing { cancel() }
         #else
         // Not while it's starting: the permission question itself takes the Mac app out of front.
         if phase == .listening { cancel() }
@@ -328,7 +335,7 @@ final class VoiceTalk: NSObject, ObservableObject {
         phase = .idle
         #if os(iOS)
         // Never while a meeting listens: it owns the session.
-        if !Self.meetingIsRecording {
+        if !Self.meetingIsRecording, !Self.holdsSound {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
         #endif
@@ -485,6 +492,14 @@ enum VoiceList {
 
 /// Added to a question that was spoken.
 enum VoicePrompt {
+    static let driving = """
+
+
+    THEY ARE DRIVING
+    One to three short sentences, the most useful one first. Never ask them to look at, tap or read anything, or to pick up the phone. \
+    If they ask for something long, give the point and say the rest is ready when they're parked.
+    """
+
     static let text = """
 
 

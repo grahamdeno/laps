@@ -98,6 +98,7 @@ jobs:
           for X in "$APP"/PlugIns/*.appex; do [ -d "$X" ] && codesign --force --sign - "$X"; done
           codesign --force --sign - --entitlements RecapLaps/RecapLaps.entitlements "$APP"
           codesign -d --entitlements - "$APP" | grep -q "iCloud.com.grahamdeno.recaplaps"
+          codesign -d --entitlements - "$APP" | grep -q "carplay-voice-based-conversation"
 
       - name: Upload to TestFlight
         run: |

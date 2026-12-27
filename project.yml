@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.28.0"
+    MARKETING_VERSION: "0.29.0"
     CURRENT_PROJECT_VERSION: "1"
     # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
     GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"
@@ -38,6 +38,8 @@ targets:
         com.apple.developer.icloud-container-identifiers: [iCloud.com.grahamdeno.recaplaps]
         com.apple.developer.icloud-services: [CloudDocuments]
         com.apple.developer.ubiquity-container-identifiers: [iCloud.com.grahamdeno.recaplaps]
+        # Granted by Apple on 2026-12-27 (0.29).
+        com.apple.developer.carplay-voice-based-conversation: true
     info:
       path: RecapLaps/Info.plist
       properties:
@@ -58,6 +60,16 @@ targets:
         NSBonjourServices:
           - _recaplaps._tcp
           - _recaplaps._udp
+        # The car's screen (0.29). Only iPhone runs CarPlay; iPad keeps its one window.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: Car
+                UISceneClassName: CPTemplateApplicationScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarScene
+        UIApplicationSceneManifest~ipad:
+          UIApplicationSupportsMultipleScenes: false
         UILaunchScreen:
           UIColorName: SmokeGround
         UIAppFonts:

@@ -282,7 +282,8 @@ final class ModernEngine {
         #endif
         let input = engine.inputNode
         input.removeTap(onBus: 0)
-        input.installTap(onBus: 0, bufferSize: 4096, format: input.outputFormat(forBus: 0),
+        let heard = try Microphone.format(input)
+        input.installTap(onBus: 0, bufferSize: 4096, format: heard,
                          block: Self.makeTap(feeder))
         engine.prepare()
         try engine.start()

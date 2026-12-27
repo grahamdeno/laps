@@ -111,8 +111,8 @@ struct TurningPoints: Equatable {
         var id: Date { date }
     }
     var days: [Day] = []
-    /// Fewer than three days say nothing a roadmap doesn't.
-    var isStory: Bool { days.count >= 3 }
+    /// Fewer than three days say nothing a roadmap doesn't, unless a date moved (0.29).
+    var isStory: Bool { days.count >= 3 || days.contains { $0.events.contains { $0.kind == .moved } } }
 
     static let most = 12
 

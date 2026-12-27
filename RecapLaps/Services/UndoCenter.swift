@@ -25,6 +25,8 @@ final class UndoCenter: ObservableObject {
     private var hideTask: Task<Void, Never>?
     /// Screens showing Undo in their own button bar; the app's bar stays away, so it never covers their buttons (0.12.1).
     @Published var ownBars = 0
+    /// Sheets that are open. Each shows Undo itself, because the app's own bar is behind it, dimmed (0.29).
+    @Published var sheets = 0
 
     /// The sample data is put together, not changed by anyone.
     func startFresh() { recent = []; showing = nil }
@@ -107,8 +109,36 @@ struct InlineUndo: View {
                 UndoNotice(text: e.label) { center.undo(e.id) }.padding(.bottom, 4)
             }
         }
+        .preference(key: OwnUndo.self, value: true)
         .onAppear { center.ownBars += 1 }
         .onDisappear { center.ownBars = max(0, center.ownBars - 1) }
+    }
+}
+
+/// Set by a screen that shows Undo in its own button bar.
+struct OwnUndo: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+/// Undo inside a sheet, unless the sheet has its own (0.29).
+struct SheetUndo: ViewModifier {
+    @ObservedObject private var center = UndoCenter.shared
+    @State private var own = false
+
+    func body(content: Content) -> some View {
+        content
+            .onPreferenceChange(OwnUndo.self) { v in Task { @MainActor in own = v } }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    if !own, let e = center.showing {
+                        UndoNotice(text: e.label) { center.undo(e.id) }.frame(maxWidth: 640).padding(.horizontal, 16).padding(.vertical, 8)
+                    }
+                }
+                .animation(.easeOut(duration: 0.2), value: center.showing?.id)
+            }
+            .onAppear { center.sheets += 1 }
+            .onDisappear { center.sheets = max(0, center.sheets - 1) }
     }
 }
 
@@ -127,9 +157,9 @@ struct WithUndoBar<Content: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             content
-            if onDesk, center.showing != nil, center.ownBars == 0 { UndoBar() }
+            if onDesk, center.showing != nil, center.ownBars == 0, center.sheets == 0 { UndoBar() }
         }
-        .overlay(alignment: .bottom) { if !onDesk, center.ownBars == 0 { UndoBar() } }
+        .overlay(alignment: .bottom) { if !onDesk, center.ownBars == 0, center.sheets == 0 { UndoBar() } }
         .animation(.easeOut(duration: 0.2), value: center.showing?.id)
     }
 }

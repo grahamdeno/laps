@@ -77,6 +77,19 @@ extension MeetingStore {
         return Settle.steps(source, projects: projects, actions: list)
     }
 
+    /// Actions from this meeting, or the last two weeks, that nobody has: going through it isn't over while there are some (0.29).
+    func nobodyHas(_ source: Settle.Source) -> [Settle.Act] {
+        let since = Date().addingTimeInterval(-14 * 86_400)
+        let from: [Meeting]
+        if case .meeting(let id) = source { from = meeting(id).map { [$0] } ?? [] } else { from = keptMeetings.filter { $0.startedAt >= since }.sorted { $0.startedAt > $1.startedAt } }
+        return from.flatMap { m in
+            (m.actions ?? []).filter { a in
+                !a.done && !a.isDismissed && !a.isMaybe && a.mine != true
+                    && ["", "unknown", "none"].contains((a.owner ?? "").trimmingCharacters(in: .whitespaces).lowercased())
+            }.map { Settle.Act(meetingID: m.id, item: $0) }
+        }
+    }
+
     /// "That's right" on one project: the lines in sight are confirmed and the actions kept or dropped, with one Undo.
     func settle(_ step: Settle.Step, lines: [ChangeLines.Line], dropping dropped: Set<UUID>) {
         let kept = step.actions.filter { !dropped.contains($0.id) }.count
