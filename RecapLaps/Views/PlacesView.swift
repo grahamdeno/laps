@@ -92,7 +92,7 @@ struct PlacesView: View {
         }
             .environmentObject(jira)
             #if os(iOS)
-            .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen == "p-settle" ? Demo.settling(store) : .all) { settling = false }.environmentObject(store) }
+            .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen == "p-settle" ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
             #endif
             .onAppear {
                 jira.open = { key in push(.jiraItem(key)) }
@@ -212,7 +212,7 @@ struct PlacesView: View {
                 sidebar.frame(width: 216)
                 Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
             }
-            VStack(spacing: 0) { pages; InlineUndo().padding(.horizontal, 28).padding(.bottom, 16) }
+            VStack(spacing: 0) { pages; InlineUndo().padding(.horizontal, 28).padding(.bottom, undo.showing == nil ? 0 : 16) }
         }
         .overlay(alignment: .leading) {
             if !isWide, columns != .detailOnly {

@@ -40,7 +40,7 @@ struct TellPanel: View {
             else if teams, address == nil {
                 Text("Teams needs \(Tell.first(tell.who))\u{2019}s work address, once.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 HStack(spacing: 8) {
-                    TextField("name@work.com", text: $typed).emailContent().textFieldStyle(.plain).font(Theme.Pic.plain).padding(.horizontal, 14).frame(minHeight: 44)
+                    TextField("Work address", text: $typed, prompt: Text(verbatim: "name@work.com").foregroundStyle(Theme.inkSecondary)).emailContent().textFieldStyle(.plain).font(Theme.Pic.plain).padding(.horizontal, 14).frame(minHeight: 44)
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                     Button("Save") { if !store.setAddress(typed, for: tell.who) { said = "That doesn\u{2019}t look like an address." } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).disabled(!typed.contains("@"))
                 }

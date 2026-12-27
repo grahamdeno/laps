@@ -359,6 +359,6 @@ final class TodayLog: ObservableObject {
 extension Date {
     /// "9:00": a time today, short enough for a label. A 24-hour clock stays as it is.
     var clock: String {
-        formatted(date: .omitted, time: .shortened).replacingOccurrences(of: #"[\s\u{202F}]*[AaPp]\.?[Mm]\.?$"#, with: "", options: .regularExpression)
+        formatted(date: .omitted, time: .shortened).replacingOccurrences(of: #"[\s\u202F]*[AaPp]\.?[Mm]\.?$"#, with: "", options: .regularExpression)
     }
 }

@@ -151,7 +151,7 @@ struct JiraWork: View {
                 }
                 if wide, !ask.open {
                     Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
-                    JiraReviewView(beside: true, push: push).frame(width: 356)
+                    JiraReviewView(beside: true, push: push).frame(width: 356).background(Theme.surface.ignoresSafeArea())
                 }
             }
             .screenBackground()

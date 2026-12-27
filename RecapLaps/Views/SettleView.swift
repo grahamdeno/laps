@@ -125,7 +125,7 @@ struct SettleView: View {
             if !shown.isEmpty || !step.actions.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
-                        PicRow(title: l.main.text, detail: about(l, page), first: i == 0) { EmptyView() } end: { Menu { changeMenu(l, page, step.project ?? "") } label: { mark(true) }.accessibilityLabel("Change: \(l.main.text)") }
+                        PicRow(title: title(l, page), detail: about(l, page), first: i == 0) { EmptyView() } end: { Menu { changeMenu(l, page, step.project ?? "") } label: { mark(true) }.accessibilityLabel("Change: \(l.main.text)") }
                             .modifier(Landing(index: i, landed: settled))
                     }
                     ForEach(Array(step.actions.enumerated()), id: \.element.id) { i, a in
@@ -159,7 +159,7 @@ struct SettleView: View {
 
     private func changeCard(_ l: ChangeLines.Line, _ page: ProjectStatus?, _ project: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(l.main.text).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(title(l, page)).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             Text(about(l, page)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
             Menu { changeMenu(l, page, project) } label: { changeWord }.accessibilityLabel("Change: \(l.main.text)")
         }
@@ -192,10 +192,22 @@ struct SettleView: View {
         return due.map { "Due \(TodayTalk.near($0, Date()))" } ?? (a.item.mine == true ? "Yours. No date" : "No date")
     }
 
+    /// "Cutover moves to Jan 16" when only its day changed.
+    private func title(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> String { moved(l, page)?.title ?? l.main.text }
+
+    private func moved(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> (title: String, was: String)? {
+        guard l.main.action == .update, l.main.kind == .milestone, let it = page?.items.first(where: { $0.id == l.main.itemID }), let before = it.previousText else { return nil }
+        let name = ProjectLine.title(it.text)
+        var old = it
+        old.text = before
+        guard name == ProjectLine.title(before), let to = MilestoneOrder.rows([it]).first?.due, let from = MilestoneOrder.rows([old]).first?.due else { return nil }
+        return ("\(name) moves to \(ShelfView.day(to))", "Was \(ShelfView.day(from))")
+    }
+
     private func about(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> String {
         let p = l.main
         var words = word(p)
-        if p.action == .update, let was = page?.items.first(where: { $0.id == p.itemID })?.previousText { words = "Was \(was)" }
+        if p.action == .update, let was = page?.items.first(where: { $0.id == p.itemID })?.previousText { words = moved(l, page)?.was ?? "Was \(was)" }
         if source != meetingSource(p.meetingID) { words += ". \(p.meetingTitle), \(ShelfView.day(p.date))" }
         return words
     }

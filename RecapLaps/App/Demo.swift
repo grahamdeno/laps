@@ -114,6 +114,7 @@ enum Demo {
                          Person(name: "Owen Clark", role: "Security"), Person(name: "Priya Shah", role: "Leads Testing"), Person(name: "Dana Reyes", role: ""), Person(name: "Sam Ortiz", role: "")])
         store.saveOrg(OrgDraft(areas: [FunctionalArea(name: "Database", lead: "Ravi Shah", members: ["Kim Park"]), FunctionalArea(name: "Security", lead: "Marcus Lee", members: ["Owen Clark"]),
                                        FunctionalArea(name: "Testing", lead: "Priya Shah", members: [])]))
+        for (n, e) in [("Ravi Shah", "ravi@example.com"), ("Priya Shah", "priya@example.com")] { _ = store.setAddress(e, for: n) }
         func page(_ name: String, _ level: ProjectStatus.Level, _ note: String, _ changes: [StatusBook.Update.Change], gaps: [String] = []) {
             var s = StatusBook.apply(StatusBook.Update(level: level, note: note, changes: changes, gaps: gaps), to: ProjectStatus(name: name, updatedAt: now),
                                      meetingID: UUID(), meetingTitle: "\(name) sync", date: now.addingTimeInterval(-3 * day))

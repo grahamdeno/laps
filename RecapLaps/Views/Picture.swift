@@ -78,8 +78,14 @@ struct PicShape: Shape {
 extension View {
     /// The picture sets its big words close together. Older systems keep the font's own line height.
     @ViewBuilder func tight(_ factor: CGFloat) -> some View {
-        if #available(iOS 26, macOS 26, *) { lineHeight(.multiple(factor: factor)) } else { self }
+        if #available(iOS 26, macOS 26, *) { lineHeight(.multiple(factor: factor)).textRenderer(WholeLetters()) } else { self }
     }
+}
+
+/// Lines set close together keep the tails of their letters: without the room below, the "g" and "y" of the last line are cut off.
+struct WholeLetters: TextRenderer {
+    var displayPadding: EdgeInsets { EdgeInsets(top: 6, leading: 2, bottom: 12, trailing: 2) }
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) { for line in layout { context.draw(line) } }
 }
 
 /// The one big line at the top of a page.

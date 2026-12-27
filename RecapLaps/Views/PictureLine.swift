@@ -28,7 +28,9 @@ struct PicLine: Equatable {
             if let w = was, let d = first?.date, calendar.isDate(w, inSameDayAs: d) { was = nil }
         }
         if let was { out.append(Point(id: "was", kind: .was, date: was)) }
-        for a in line.ahead.prefix(was == nil ? 2 : 1) { out.append(Point(id: a.id, kind: a.late ? .late : .next, date: a.date, word: a.text, itemID: a.itemID, key: a.key)) }
+        // The next date of a project in trouble is the one in doubt, until it's been moved.
+        let doubt = was == nil && (page?.level == .atRisk || page?.level == .offTrack)
+        for (n, a) in line.ahead.prefix(was == nil ? 2 : 1).enumerated() { out.append(Point(id: a.id, kind: a.late || (doubt && n == 0) ? .late : .next, date: a.date, word: a.text, itemID: a.itemID, key: a.key)) }
         return PicLine(points: out)
     }
 
@@ -83,7 +85,7 @@ struct PicLineView: View {
                     if p.kind != .now {
                         Button { open?(p) } label: { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain).disabled(open == nil || p.kind == .was)
                             .frame(width: 48, height: 60).position(x: x, y: y + 8)
-                            .accessibilityLabel(p.kind == .past ? "Meeting, \(Self.words(p)): \(p.word)" : p.kind == .was ? "It was \(Self.words(p))" : "\(p.kind == .late ? "Was due" : "Next"), \(Self.words(p)): \(p.word)")
+                            .accessibilityLabel(p.kind == .past ? "Meeting, \(Self.words(p)): \(p.word)" : p.kind == .was ? "It was \(Self.words(p))" : "\(p.kind == .late ? (p.date < Date() ? "Was due" : "In doubt") : "Next"), \(Self.words(p)): \(p.word)")
                     }
                 }
             }
