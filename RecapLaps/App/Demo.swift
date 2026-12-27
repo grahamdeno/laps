@@ -77,6 +77,11 @@ enum Demo {
         if ["checks", "learned", "history"].contains(screen) { seedLearned(store) }
         if screen == "schedule" || screen == "peoplebook" || screen == "addpeople" { seedPeople(store) }
         if ["across", "maps", "orgmap", "processmap", "jiraplan", "jirareview", "jirasend"].contains(screen) { seedNewPages(store) }
+        if screen == "jirasend" {
+            var dates: [String: Date] = [:]
+            for (i, k) in ["LYRA-20", "LYRA-21", "LYRA-22", "LYRA-23"].enumerated() { dates[k] = Date().addingTimeInterval(Double(20 + i * 7) * 86_400) }
+            store.jiraDates(dates)
+        }
         if screen == "projects" || screen == "who" {
             var n = Meeting.new(startedAt: Date().addingTimeInterval(-3 * 86_400))
             n.title = "Reporting catch-up"

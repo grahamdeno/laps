@@ -23,7 +23,9 @@ struct OldMeetingsView: View {
                         VStack(alignment: .leading, spacing: 14) { list }.frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 14) { side }.frame(maxWidth: .infinity, alignment: .leading)
                     }
-                } else if added != nil || checking != nil { side } else { list }
+                } else {
+                    VStack(alignment: .leading, spacing: 14) { if added != nil || checking != nil { side } else { list } }
+                }
             }
             .padding(wide ? 24 : 16).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -76,7 +78,7 @@ struct OldMeetingsView: View {
                 Text("Any you don't check go in as suggested.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
         }
-        let shown = added == nil ? rest : plans
+        let shown = added == nil ? rest : plans.sorted { $0.recording.start > $1.recording.start }
         if !shown.isEmpty {
             DeskCard(title: added == nil ? "READY · \(rest.count)" : "MONTHS") {
                 ForEach(months(shown), id: \.name) { m in
@@ -98,7 +100,7 @@ struct OldMeetingsView: View {
             }
         }
         if added == nil {
-            Button("Bring them in") { bring() }.buttonStyle(PrimaryButtonStyle()).disabled(!plans.contains(where: \.on))
+            Button { bring() } label: { Text("Bring them in").frame(maxWidth: wide ? nil : .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(!plans.contains(where: \.on))
         }
     }
 
