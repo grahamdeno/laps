@@ -1,0 +1,7 @@
+ok
+button | Done | 65x36 at 0.70 0.15
+field | Name | 488x22 at 0.50 0.29
+field | name@work.com | 488x22 at 0.50 0.35
+field | Role or team, if you know it | 488x22 at 0.50 0.42
+button | Save | 84x52 at 0.32 0.49
+button | Paste | 80x44 at 0.32 0.68
