@@ -352,9 +352,10 @@ struct LiveMeetingView: View {
             TimelineView(.periodic(from: .now, by: 1)) { ctx in
                 let hearing = transcriber.hearing(at: ctx.date)
                 let fine = transcriber.isRunning && hearing == .clear && transcriber.problem == nil
+                let loud: (() -> Double)? = transcriber.levelNow == nil ? nil : { Double(transcriber.levelNow ?? 0) * 8 }
                 Button { showHeard = true } label: {
                     VStack(alignment: .leading, spacing: 4) {
-                        PicWave(loudness: transcriber.levelNow == nil ? nil : { Double(transcriber.levelNow ?? 0) * 8 }, paused: !transcriber.isRunning && !Demo.isOn)
+                        PicWave(loudness: loud, paused: !transcriber.isRunning && !Demo.isOn)
                             .frame(height: shown == nil ? 130 : wide ? 60 : 54)
                         if !fine { Label(statusText(hearing), systemImage: started ? "exclamationmark.triangle" : "ellipsis").font(Theme.Pic.subStrong).foregroundStyle(started ? Theme.warning : Theme.inkSecondary) }
                     }
@@ -362,7 +363,7 @@ struct LiveMeetingView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(statusText(hearing))
-                .accessibilityHint("Shows everything heard since the last brief.")
+                .accessibilityHint(Text("Shows everything heard since the last brief."))
             }
         }
     }
