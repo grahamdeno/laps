@@ -1,0 +1,5 @@
+ok
+row | Reminders | 82x122 at 0.15 0.19
+row | More | 81x122 at 0.37 0.19
+row | Copy | 82x138 at 0.15 0.34
+row | Save to Files | 81x138 at 0.37 0.34
