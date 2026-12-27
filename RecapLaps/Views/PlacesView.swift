@@ -22,6 +22,8 @@ struct PlacesView: View {
     let record: () -> Void
     let follow: () -> Void
     let settings: () -> Void
+    /// Settings was open: the key may be new.
+    var settled: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var startRequest = StartRequest.shared
     @StateObject private var jira = JiraChat()
@@ -34,11 +36,13 @@ struct PlacesView: View {
     @State private var isWide = true
     @State private var putAway = false
     @State private var typing = false
+    @AppStorage("workPart") private var workPart = WorkPlace.Part.actions.rawValue
 
     private static let find = "find"
     private static let projectPrefix = "project:"
     private static let across = "across"
     private static let people = "people"
+    private static let settingsPage = "settings"
 
     private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) || selection == Self.across ? Place.projects.rawValue : Place.today.rawValue) : selection }
     private func path(_ key: String) -> Binding<NavigationPath> {
@@ -98,6 +102,9 @@ struct PlacesView: View {
             }
     }
 
+    /// A sheet on iPhone, a page on iPad and Mac.
+    private func openSettings() { if phone { settings() } else { select(Self.settingsPage) } }
+
     // MARK: iPhone
 
     private var tabs: some View {
@@ -111,7 +118,7 @@ struct PlacesView: View {
                             #if os(iOS)
                             .toolbar(.hidden, for: .navigationBar)
                             #endif
-                            .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: settings))
+                            .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: openSettings))
                     }
                     #if os(iOS)
                     .toolbar(.hidden, for: .tabBar)
@@ -134,7 +141,7 @@ struct PlacesView: View {
         VStack(spacing: 0) {
             PutAsideUndo().padding(.horizontal, 14).padding(.bottom, 4)
             InlineUndo().padding(.horizontal, 14)
-            if let about = ask.here {
+            if let about = ask.here, !ask.full {
                 HStack(spacing: 10) {
                     if let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
                         AskField(text: about.field) { if about.isEverything { push(.find) } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
@@ -144,7 +151,7 @@ struct PlacesView: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            HStack(spacing: 0) {
+            if !ask.full { HStack(spacing: 0) {
                 ForEach(Place.allCases) { p in
                     let on = p.rawValue == tab
                     // A tap on the place you're in goes back to its first page.
@@ -162,7 +169,7 @@ struct PlacesView: View {
                     .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
                 }
             }
-            .padding(.horizontal, 14).padding(.top, 6)
+            .padding(.horizontal, 14).padding(.top, 6) }
         }
         .animation(.easeOut(duration: 0.2), value: store.recentlyPutAside)
     }
@@ -219,11 +226,11 @@ struct PlacesView: View {
 
     private var pages: some View {
         NavigationStack(path: path(selection)) {
-            detail.modifier(AskSpot(about: detailAbout, phone: false, find: { select(Self.find) }))
+            detail.modifier(AskSpot(about: detailAbout, phone: false, own: selection == Place.work.rawValue && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif
-                .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: settings))
+                .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: openSettings))
         }
         .id(selection)
         #if os(macOS)
@@ -271,7 +278,7 @@ struct PlacesView: View {
                 key("f") { select(Self.find) }
                 key("j") { if ask.open { ask.putDown(store) } else { ask.start(store) } }
                 key("r", [.command, .shift]) { record() }
-                key(",") { settings() }
+                key(",") { openSettings() }
             }
         }
     }
@@ -286,14 +293,14 @@ struct PlacesView: View {
     }
 
     private var placeMenu: some View {
-        let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Ask or find" : selection == Self.across ? "Across projects" : String(selection.dropFirst(Self.projectPrefix.count)))
+        let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Ask or find" : selection == Self.settingsPage ? "Settings" : selection == Self.people ? "People" : selection == Self.across ? "Across projects" : String(selection.dropFirst(Self.projectPrefix.count)))
         return Menu {
             ForEach(Place.allCases) { p in Button { select(p.rawValue) } label: { Label(p.title, systemImage: p.symbol) } }
             if !projects.isEmpty { Menu("Projects by name") { ForEach(projects) { p in Button(p.name) { select(Self.projectPrefix + p.name) } } } }
             if store.hasSharedMeetings { Button("Across projects") { select(Self.across) } }
             Divider()
             Button(action: follow) { Label("Follow iPhone", systemImage: "ipad.and.iphone") }
-            Button(action: settings) { Label("Settings", systemImage: "gearshape") }
+            Button(action: openSettings) { Label("Settings", systemImage: "gearshape") }
         } label: {
             HStack(spacing: 4) {
                 Text(name).font(Theme.callout.weight(.semibold)).lineLimit(1)
@@ -379,7 +386,9 @@ struct PlacesView: View {
         } else if selection == Self.across {
             AcrossProjectsView(wide: true, push: push)
         } else if selection == Self.find {
-            FindPlace(wide: true, push: push, follow: follow, settings: settings)
+            FindPlace(wide: true, push: push, follow: follow, settings: openSettings)
+        } else if selection == Self.settingsPage {
+            SettingsView(wide: true).onDisappear(perform: settled)
         } else if selection == Self.people {
             OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) })
         } else {
@@ -391,8 +400,8 @@ struct PlacesView: View {
     @ViewBuilder private func root(_ p: Place) -> some View {
         switch p {
         case .today:
-            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: hasKey, settings: settings)
-        case .meetings: AllMeetingsView(push: push)
+            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: hasKey, settings: openSettings)
+        case .meetings: AllMeetingsView(wide: !phone, place: true, push: push, follow: follow)
         case .work: WorkPlace(wide: !phone, push: push)
         case .projects: ProjectsPlace(wide: !phone, push: push)
         }
@@ -408,7 +417,12 @@ struct PlacesView: View {
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
+        case "p-jiraone", "p-jiradone", "p-jiramail":
+            UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set("yes", forKey: "jiraAdmin")
+            if phone { open(Demo.screen == "p-jiramail" ? .jiraSend : .jiraReview, in: .work) } else { selection = "work" }
         case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
+        case "p-share": if phone { open(.share("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion"; paths[selection] = NavigationPath([DeskRoute.share("Orion")]) }
         case "p-settle": open(.settle)
         case "p-project", "p-ask", "p-tell": if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "work": selection = "work"
@@ -441,7 +455,7 @@ struct PlacesView: View {
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
         case "checks": open(.checks)
         case "learned": open(.learned)
-        case "drums", "followset": settings()
+        case "drums", "followset": openSettings()
         case "quiet": open(.quiet)
         case "triage", "triagenoplan": open(.triage, in: .projects)
         case "morning": open(.morning)
@@ -454,7 +468,7 @@ struct PlacesView: View {
         case "job-premortem", "job-agenda", "job-themes", "job-audiences", "job-retro":
             if let r = store.work.runs.first(where: { "job-" + $0.kind.rawValue == Demo.screen }) { open(.job(r.id)) }
         case "thread": open(.thread("ORION"), in: .projects)
-        case "features": settings()
+        case "p-settings", "features": openSettings()
         case "slides": open(.make(.slides, "ORION"), in: .projects)
         case "onepage": open(.make(.page, "ORION"), in: .projects)
         case "story": open(.make(.story, "ORION"), in: .projects)
@@ -476,7 +490,7 @@ private struct PlaceRoutes: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone)) }
+            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r))) }
             .navigationDestination(for: HomeView.Route.self) { route in
                 if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone)) }
             }
@@ -505,6 +519,8 @@ private struct PlaceRoutes: ViewModifier {
         case .learned: LearnedView(wide: !phone)
         case .quiet: QuietPage(wide: !phone, push: push)
         case .make(let k, let p): MakePage(kind: k, project: p, wide: !phone)
+        case .share(let p): ShareView(project: p, wide: !phone, push: push)
+        case .jiraMore: JiraPlanView(wide: !phone, push: push)
         case .jobs: JobsPage(wide: !phone, push: push)
         case .jobStart(let k, let p): JobStart(kind: k, project: p, push: push)
         case .job(let id): JobPage(id: id, wide: !phone, push: push)
@@ -532,9 +548,10 @@ private struct PlaceRoutes: ViewModifier {
         case .jira: JiraPlanView(wide: !phone, push: push)
         case .jiraItem(let key): JiraItemView(key: key, push: push)
         case .jiraProject(let p): JiraPlanView(wide: !phone, push: push, initialProject: p)
-        case .jiraSend: JiraSendView(push: push)
+        case .jiraSend: JiraEmailPage(wide: !phone, push: push)
+        case .jiraChanges: JiraSendView(push: push)
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
-        case .jiraReview: JiraReviewView(wide: !phone, push: push)
+        case .jiraReview: JiraReviewView(push: push)
         }
     }
 }

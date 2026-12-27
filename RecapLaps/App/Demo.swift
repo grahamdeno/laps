@@ -122,6 +122,11 @@ enum Demo {
             for i in s.items.indices where s.items[i].kind == .milestone && !s.items[i].text.hasPrefix("Train") { s.items[i].roamOwner = "Ravi Shah" }
             // The cutover moved a week, except where the picture shows it before that.
             if !["p-today", "p-ended", "p-projects"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
+            if screen == "p-share", name == "Orion", let i = s.items.firstIndex(where: { $0.text.hasPrefix("Train") }) {
+                s.items[i].confirmed = false
+                s.note = "The copy test failed, so the cutover moves one week, to \(now.addingTimeInterval(20 * day).formatted(.dateTime.month(.wide).day()))."
+                s.items.append(.init(id: UUID(), kind: .ask, text: "approval for the new date by Friday", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now))
+            }
             for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") || g.contains("approves") ? "Security" : "Database") }
             store.saveProject(s)
         }
@@ -133,6 +138,12 @@ enum Demo {
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ended || screen == "p-today" || screen == "p-projects" ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
+        if screen == "p-ask" {
+            var d = Discussion(scope: .project("Orion"))
+            d.turns = [Discussion.Turn(id: UUID(), askedAt: now, question: "Why did this move?",
+                                       answer: "**The copy test failed.** Ravi asked for a week to rerun it.\n\n> \u{201C}We need one more week to be safe.\u{201D}\n> Ravi, Orion sync, 9:09")]
+            store.saveDiscussion(d)
+        }
         page("Lyra", .onTrack, "Demo on Friday.", [milestone("Demo", 5)])
         page("Vega", .onTrack, "Nothing in the way.", [milestone("Pilot", 24)])
         for (n, name) in ["Orion", "Lyra", "Vega"].enumerated() {
@@ -182,6 +193,8 @@ enum Demo {
                 .init(action: .add, ref: nil, kind: .decision, text: "Two hours of downtime is fine", heard: "two hours is fine")], gaps: []), to: p, meetingID: m.id, meetingTitle: m.title, date: m.startedAt)
             store.saveProject(p)
             if let i = p.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { store.setMilestoneDate(p.items[i].id, now.addingTimeInterval(20 * day), in: "Orion") }
+        } else if screen.hasPrefix("p-jira") {
+            seedPictureJira(store, now)
         } else if screen == "p-risks" {
             func risk(_ t: String, _ page: String, _ owner: String?, _ roam: String?) {
                 guard var s = store.project(named: page) else { return }
@@ -192,6 +205,40 @@ enum Demo {
             risk("Legal is slow", "Orion", "Dana Reyes", "owned")
             risk("Copy fails on big tables", "Orion", "Ravi Shah", "mitigated")
             risk("Demo without live data", "Vega", "you", "mitigated")
+        }
+    }
+
+    /// Three small projects in Jira: one with a placeholder date on 15 items, one fine, one with late ones.
+    @MainActor private static func seedPictureJira(_ store: MeetingStore, _ now: Date) {
+        let cal = Calendar.current, day: TimeInterval = 86_400
+        let month = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? now
+        func at(_ part: Double) -> Date { cal.startOfDay(for: month.addingTimeInterval(part * 121 * day)) }
+        func short(_ d: Date) -> String { "\(cal.component(.day, from: d)) \(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][cal.component(.month, from: d) - 1])" }
+        func item(_ key: String, _ name: String, _ text: String, _ due: Date?, status: String = "In Progress") -> JiraItem {
+            var i = JiraItem(key: key, summary: text, type: "Epic", status: status)
+            i.projectName = name; i.targetEnd = due; i.assignee = "Ravi Shah"; i.parent = key.prefix(3) + "-1"
+            return i
+        }
+        var items: [JiraItem] = [("ORI", "Orion"), ("LYR", "Lyra"), ("VEG", "Vega")].map { k, n in var i = item(k + "-1", n, "\(n) work", nil); i.type = "Initiative"; i.parent = nil; return i }
+        items.append(item("ORI-10", "Orion", "Vendor list agreed", at(0.27)))
+        let work = ["Copy test", "Training", "Login rule", "Help desk guide", "Rollback plan", "Old reports", "Data owners", "Backups", "Alerts", "Test users", "Access list", "Help pages", "Support hours", "Final check", "Sign-off"]
+        for (n, w) in work.enumerated() {
+            let real = at(0.52).addingTimeInterval(Double(6 + n) * day)
+            items.append(item("ORI-\(37 + n)", "Orion", n < 9 ? "\(w), \(short(real.addingTimeInterval(-7 * day))) - \(short(real))" : w, at(0.52)))
+        }
+        items.append(item("ORI-60", "Orion", "Close out", at(0.84)))
+        items.append(item("LYR-10", "Lyra", "First demo", at(0.38))); items.append(item("LYR-11", "Lyra", "Second demo", at(0.68)))
+        for n in 0..<22 { items.append(item("VEG-\(20 + n)", "Vega", "Pilot step \(n + 1)", now.addingTimeInterval(-Double(3 + n % 5) * day), status: "To Do")) }
+        items.append(item("VEG-60", "Vega", "Pilot", at(0.6)))
+        store.changeJira("Sample") { b in
+            b.items = items
+            b.importedAt = now.addingTimeInterval(-3600)
+            if ["p-jiradone", "p-jiramail", "p-jiraproof"].contains(screen) {
+                b.changes = (0..<21).map { n in JiraChange(kind: n == 20 ? .create : .update, key: n == 20 ? "NEW-1" : items[n + 4].key, field: n == 1 ? "Assignee" : JiraBook.targetEnd, from: "", to: JiraBook.dayText(at(0.6)), why: "Decided in your review", sentAt: screen == "p-jiraproof" ? now.addingTimeInterval(-day) : nil) }
+                var new = item("NEW-1", "Orion", "Extra training day", at(0.7)); new.proposed = true; new.projectKey = "ORI"; b.items.append(new)
+                if screen == "p-jiraproof" { b.changes = [b.changes[4], b.changes[1]]; b.lastDiff = JiraDiff(proof: JiraProof(sent: 21, missing: b.changes.map(\.id))) }
+                else { let cards = JiraReview.cards(b, now: now).map(\.id); b.snoozed = cards + cards.prefix(2).map { JiraBook.skip + $0 } }
+            }
         }
     }
 

@@ -22,6 +22,8 @@ enum DeskRoute: Hashable {
     case jiraItem(String)
     case jiraProject(String)
     case jiraSend
+    /// Each change waiting for Jira, to undo one or share a file (0.31: the email has its own page).
+    case jiraChanges
     /// Every suggestion about Jira, one at a time (0.30).
     case jiraReview
     case oldMeetings
@@ -53,6 +55,10 @@ enum DeskRoute: Hashable {
     case changeRisks(String)
     /// Something made from a project (0.21).
     case make(MakeKind, String)
+    /// Everything a project can tell someone (0.31).
+    case share(String)
+    /// Everything else about Jira, behind the first page (0.31).
+    case jiraMore
     /// Jobs (0.22): the page, a ready-made one about to start (its project may be empty), one result, and a project's one conversation.
     case jobs
     case jobStart(JobKind, String)

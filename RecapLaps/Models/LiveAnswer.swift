@@ -42,6 +42,8 @@ enum AnswerLines {
         case heading(String)
         /// `mark` is "•" or a number; `deep` for one inside another.
         case item(mark: String, text: String, deep: Bool)
+        /// Someone's own words, and who said them where (0.31).
+        case quote(String, from: String)
     }
 
     static func read(_ answer: String) -> [Line] {
@@ -56,7 +58,12 @@ enum AnswerLines {
             let t = line.trimmingCharacters(in: .whitespaces)
             let deep = line.prefix { $0 == " " || $0 == "\t" }.count >= 2
             if t.isEmpty { close(); continue }
-            if let r = t.range(of: #"^#{1,6}\s+"#, options: .regularExpression) {
+            if t.hasPrefix(">") {
+                close()
+                let words = t.drop { $0 == ">" || $0 == " " }
+                guard !words.isEmpty else { continue }
+                if case .quote(let said, let from)? = out.last, from.isEmpty { out[out.count - 1] = .quote(said, from: String(words)) } else { out.append(.quote(String(words), from: "")) }
+            } else if let r = t.range(of: #"^#{1,6}\s+"#, options: .regularExpression) {
                 close()
                 out.append(.heading(String(t[r.upperBound...]).replacingOccurrences(of: "**", with: "")))
             } else if t.hasPrefix("**"), t.hasSuffix("**"), t.count > 4, t.components(separatedBy: "**").count == 3 {

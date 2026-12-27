@@ -34,7 +34,7 @@ enum Theme {
     /// Dims the screen behind a list that rises over it (never blurs).
     static var scrim: Color { Color.black.opacity(0.45) }
     /// Switches: the system green, which reads as "on" in light and dark (platinum looked off in dark, 0.6.1).
-    static var switchOn: Color { Color.green }
+    static var switchOn: Color { link }
     static var warning: Color { c("Warning") }
     /// The Undo notice, and only that: yellow, so it's seen from anywhere on the screen, with dark words in light and dark (0.12.2).
     static var notice: Color { c("Notice") }
@@ -72,6 +72,8 @@ enum Theme {
         static let control: CGFloat = 14
         /// Cards, the button bar, main buttons, sheets.
         static let card: CGFloat = 20
+        /// The bar to ask in, round at one line.
+        static let bar: CGFloat = 27
     }
     /// The picture's sizes, by what they're for (0.31). Every one follows Dynamic Type.
     enum Pic {
@@ -88,6 +90,9 @@ enum Theme {
         static let buttonWide = Font.custom("Geist-SemiBold", size: 18, relativeTo: .body)
         /// The one sentence under a project's line, and an answer.
         static let say = Font.custom("Geist-SemiBold", size: 19, relativeTo: .body)
+        static let answer = Font.custom("Geist-Regular", size: 19, relativeTo: .body)
+        /// Words to send to someone.
+        static let mail = Font.custom("Geist-Regular", size: 18, relativeTo: .body)
         static let ask = Font.custom("Geist-SemiBold", size: 23, relativeTo: .title3)
         static let label = Font.custom("Geist-Bold", size: 13, relativeTo: .footnote)
         static let tab = Font.custom("Geist-SemiBold", size: 13, relativeTo: .caption)
@@ -126,6 +131,8 @@ extension Theme {
         case title, heading, briefLead, briefHeadline, body, callout, subheadline, subheadlineStrong, caption
         /// The live brief (0.31): what to say, and the larger sizes on iPad and Mac.
         case say, whatWide, howWide, standsWide, sayWide
+        /// Someone's own words in an answer.
+        case quote
 
         var font: Font {
             switch self {
@@ -141,6 +148,7 @@ extension Theme {
             case .say: return .custom("Geist-SemiBold", size: 18, relativeTo: .body)
             case .whatWide: return .custom("Geist-Bold", size: 31, relativeTo: .title2)
             case .howWide: return .custom("Geist-Regular", size: 19, relativeTo: .body)
+            case .quote: return Theme.Pic.mail
             case .standsWide: return .custom("Geist-SemiBold", size: 19, relativeTo: .body)
             case .sayWide: return .custom("Geist-SemiBold", size: 21, relativeTo: .body)
             }

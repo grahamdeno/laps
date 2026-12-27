@@ -4,9 +4,12 @@ import SwiftUI
 
 /// Every suggestion about Jira, one at a time.
 struct JiraReviewView: View {
-    var wide = false
+    /// In the panel beside the plan, on iPad and Mac.
+    var beside = false
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
+    @AppStorage("jiraAdmin") private var admin = ""
+    @State private var pulled: CGFloat = 0
     @State private var fresh: [TriageLook]?
     @State private var start = 0
     @State private var picking: Pick?
@@ -16,13 +19,14 @@ struct JiraReviewView: View {
     var body: some View {
         let cards = store.jiraCards(fresh ?? [])
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                deskTitle("Review Jira", store.jira.importedAt.map { "From your export, \(ShelfView.day($0))" })
-                if fresh == nil { ProgressView().tint(Theme.accentText) } else if wide { DeskColumns(rightWidth: 420) { stage(cards) } right: { list } } else { stage(cards) }
+            VStack(alignment: .leading, spacing: 14) {
+                if fresh == nil { ProgressView().tint(Theme.accentText).frame(maxWidth: .infinity) } else { stage(cards) }
             }
-            .padding(wide ? 24 : 16).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .screenBackground().deskPageTitle("Review Jira")
+        .safeAreaInset(edge: .bottom) { email(cards) }
+        .background { if beside { Theme.surface.ignoresSafeArea() } }
+        .modifier(OwnPage(on: !beside))
         .task(id: store.triageStamp) {
             let now = store.isOn(.triage) ? await store.buildTriage().fresh : []
             guard !Task.isCancelled else { return }
@@ -34,49 +38,58 @@ struct JiraReviewView: View {
         }
     }
 
-    @ViewBuilder private func stage(_ cards: [JiraCard]) -> some View {
-        if let c = cards.first {
-            let done = max(0, start - cards.count)
-            VStack(alignment: .leading, spacing: 14) {
-                ProgressView(value: Double(done), total: Double(max(start, 1))).tint(Theme.line).accessibilityHidden(true)
-                Text("\(min(done + 1, max(start, 1))) of \(max(start, 1))").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-                DeskCard {
-                    Text(c.from).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText)
-                    Text(c.title).font(Theme.title()).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                    Text(c.detail).font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                    FlowButtons {
-                        ForEach(Array(c.choices.enumerated()), id: \.element.id) { n, x in
-                            Button(x.label) { answer(x.answer, c) }.buttonStyle(SmallButtonStyle(primary: n == 0))
-                        }
-                        Button("Skip") { store.jiraSkip(c.id) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("It comes back with your next export")
-                    }
-                    .padding(.top, 4)
-                }
-                .id(c.id)
-                if !store.jira.changes.isEmpty, !wide {
-                    Button { push(.jiraSend) } label: { PlaceRow(title: "Email what's decided so far", symbol: "envelope", count: store.jira.changes.count) }.buttonStyle(.plain)
-                }
+    private struct OwnPage: ViewModifier {
+        let on: Bool
+        func body(content: Content) -> some View { if on { content.screenBackground().deskPageTitle("Review Jira") } else { content } }
+    }
+
+    /// One button: at the end of the review, and beside it on iPad and Mac.
+    @ViewBuilder private func email(_ cards: [JiraCard]) -> some View {
+        let n = store.jira.changes.count
+        if n > 0, beside || cards.isEmpty {
+            Group {
+                if beside { Button { push(.jiraSend) } label: { Text("Email it to me").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity, minHeight: 56) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                else { Button { push(.jiraSend) } label: { Text("Email it to me").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(admin.isEmpty) }
             }
-        } else {
-            JiraEmailCard(skipped: store.jira.skipped)
+            .accessibilityHint("\(n) \(n == 1 ? "change" : "changes") so far. Shows the files and steps first")
+            .frame(maxWidth: 560).padding(.horizontal, beside ? 20 : 18).padding(.top, 8).padding(.bottom, beside ? 22 : 10).frame(maxWidth: .infinity)
+            .background(beside ? Theme.surface : Theme.ground)
         }
     }
 
-    /// iPad and Mac: what's been decided, beside the card.
-    private var list: some View {
-        let changes = store.jira.changes
-        return DeskCard(title: "FOR JIRA · \(changes.count)") {
-            if changes.isEmpty { Text("What you decide collects here.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-            ForEach(changes.suffix(12).reversed()) { c in
-                HStack(alignment: .firstTextBaseline) {
-                    Text((c.kind == .create ? "New: " : "\(c.key), \(c.field): ") + String(c.to.prefix(80))).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(2)
-                    Spacer(minLength: 8)
-                    Button("Undo") { store.jiraUndoChange(c.id) }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44)
+    @ViewBuilder private func stage(_ cards: [JiraCard]) -> some View {
+        if let c = cards.first {
+            let all = max(start, 1), done = max(0, start - cards.count)
+            GeometryReader { g in
+                RoundedRectangle(cornerRadius: Theme.Radius.box / 2).fill(Theme.track)
+                RoundedRectangle(cornerRadius: Theme.Radius.box / 2).fill(Theme.link).frame(width: g.size.width * CGFloat(min(done + 1, all)) / CGFloat(all))
+            }
+            .frame(height: 8).accessibilityHidden(true)
+            if !beside { Spacer().frame(height: 26) }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(min(done + 1, all)) of \(all)").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
+                Text(c.from).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Text(c.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text(c.detail).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                FlowButtons {
+                    ForEach(Array(c.choices.enumerated()), id: \.element.id) { n, x in
+                        Button(x.label) { answer(x.answer, c) }.buttonStyle(SmallButtonStyle(primary: n == 0))
+                    }
+                    Button("Skip") { store.jiraSkip(c.id) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("It comes back with your next export")
                 }
             }
-            if changes.count > 12 { Text("and \(changes.count - 12) more").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-            if !changes.isEmpty { Button("Email it to me") { push(.jiraSend) }.buttonStyle(SmallButtonStyle(primary: false)) }
-        }
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+            .offset(x: pulled).opacity(1 - min(0.5, abs(Double(pulled)) / 400))
+            .gesture(DragGesture(minimumDistance: 24).onChanged { pulled = $0.translation.width }.onEnded { d in
+                let far = d.translation.width
+                withAnimation(.snappy(duration: 0.2)) { pulled = 0 }
+                if far > 120, let first = c.choices.first { answer(first.answer, c) } else if far < -120 { store.jiraSkip(c.id) }
+            })
+            .id(c.id)
+            if !beside { Text("Swipe or tap").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity).accessibilityLabel("Swipe right for \(c.choices.first?.label ?? "the first answer"), left to skip") }
+        } else { JiraDone(beside: beside, push: push) }
     }
 
     private func answer(_ a: JiraCard.Answer, _ c: JiraCard) {
@@ -153,69 +166,6 @@ struct JiraDatesSheet: View {
     private func start(_ i: JiraItem) -> Date { store.jiraHeardDates()[i.key] ?? max(i.targetEnd ?? Date(), Date().addingTimeInterval(7 * 86_400)) }
 }
 
-/// The end of the review: one email, with the files and the steps that fit what the user may do in Jira.
-struct JiraEmailCard: View {
-    var skipped = 0
-    @EnvironmentObject private var store: MeetingStore
-    @AppStorage("jiraAdmin") private var admin = ""
-    @State private var mail: OutgoingMail?
-    @State private var notice: String?
-    @State private var askingEmail = false
-    @State private var typed = ""
-    @State private var reading = false
-
-    private var isAdmin: Bool { admin == "yes" }
-
-    var body: some View {
-        let n = store.jira.changes.count
-        DeskCard {
-            Image(systemName: n == 0 ? "checkmark.circle" : "checkmark.circle.fill").font(Theme.iconLarge).foregroundStyle(Theme.accentText).accessibilityHidden(true)
-            Text(n == 0 ? "Nothing to change" : "\(n) to change" + (skipped > 0 ? ", \(skipped) skipped" : "")).font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-            if n == 0 { Text(skipped > 0 ? "\(skipped) skipped. They come back with your next export." : "New suggestions come with your next export or meeting.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) } else {
-                Text("Are you a Jira administrator?").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).padding(.top, 4)
-                FlowButtons {
-                    ForEach([("yes", "Yes"), ("no", "No"), ("unsure", "Not sure")], id: \.0) { v, t in
-                        Button(t) { admin = v }.buttonStyle(SmallButtonStyle(primary: admin == v)).accessibilityAddTraits(admin == v ? .isSelected : [])
-                    }
-                }
-                Text(admin.isEmpty ? "It decides which steps you get." : isAdmin ? "You get files Jira can load, with two items to try first." : "Only an administrator can load changes from a file. You get the changes grouped, to make a few at a time.")
-                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                if let at = store.jira.importedAt, Date().timeIntervalSince(at) > 3 * 86_400, isAdmin {
-                    Label("Your export is from \(JiraReview.day(at)). Export and import it again first, so the files don't carry old values.", systemImage: "exclamationmark.triangle").font(Theme.callout).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
-                }
-                Button { send() } label: { Label("Email it to me", systemImage: "envelope").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(admin.isEmpty)
-                DisclosureGroup("Read the email first", isExpanded: $reading) {
-                    ReadingText(JiraMail.body(store.jira, admin: isAdmin)).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 8)
-                }
-                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).tint(Theme.accentText)
-                if let notice { Text(notice).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-            }
-        }
-        .mailing($mail, notice: { notice = $0; store.jiraSent() }, outcome: { said in
-            if said == "Not sent" || said.hasPrefix("Mail couldn't") { notice = said + "."; return }
-            store.jiraSent()
-            notice = "\(said). After you load them, export from Jira again and open it here: Jonas tells you which took."
-        })
-        .alert("Your work email", isPresented: $askingEmail) {
-            TextField("you@work.com", text: $typed).emailContent()
-            Button("Continue") {
-                let e = typed.trimmingCharacters(in: .whitespaces)
-                guard e.contains("@") else { notice = "That doesn't look like an email address."; return }
-                AppSettings.workEmail = e
-                send()
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("The files and steps go here. It's kept on this \(Platform.deviceWord) only.") }
-        .onDisappear { JiraFiles.clear() }
-    }
-
-    private func send() {
-        guard !AppSettings.workEmail.isEmpty else { askingEmail = true; return }
-        let n = store.jira.changes.count
-        mail = OutgoingMail(to: [AppSettings.workEmail], subject: "Your Jira changes, \(n)", body: JiraMail.body(store.jira, admin: isAdmin), files: JiraFiles.write(store.jira, admin: isAdmin))
-    }
-}
-
 /// The files, in a folder of their own that doesn't linger.
 enum JiraFiles {
     private static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("jira-mail", isDirectory: true) }
@@ -234,33 +184,6 @@ enum JiraFiles {
     static func clear() { try? FileManager.default.removeItem(at: folder) }
 }
 
-/// "19 of 21 are in Jira": what the newest export says about what was emailed.
-struct JiraProofCard: View {
-    @EnvironmentObject private var store: MeetingStore
-    let push: (DeskRoute) -> Void
-
-    var body: some View {
-        if let p = store.jira.lastDiff?.proof {
-            let left = store.jira.changes.filter { p.missing.contains($0.id) }
-            DeskCard {
-                Label("\(p.sent - left.count) of \(p.sent) are in Jira", systemImage: left.isEmpty ? "checkmark.circle.fill" : "checkmark.circle").font(Theme.title()).foregroundStyle(Theme.ink)
-                if !left.isEmpty {
-                    Text(left.count == 1 ? "1 didn't take" : "\(left.count) didn't take").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    ForEach(left.prefix(6)) { c in
-                        Button { push(.jiraItem(c.key)) } label: {
-                            HStack { Text(c.key).font(Theme.callout.weight(.semibold)); Text(c.kind == .create ? "New item" : c.field).font(Theme.callout).foregroundStyle(Theme.inkSecondary); Spacer(); Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true) }
-                                .foregroundStyle(Theme.ink).frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    if left.count > 6 { Text("and \(left.count - 6) more").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-                    Button("Try \(left.count == 1 ? "it" : "them") again") { push(.jiraSend) }.buttonStyle(SmallButtonStyle(primary: true))
-                }
-            }
-        }
-    }
-}
-
 /// How many there are to go through, on the Jira page.
 struct JiraReviewRow: View {
     let push: (DeskRoute) -> Void
@@ -274,12 +197,12 @@ struct JiraReviewRow: View {
                 DeskCard {
                     HStack(spacing: 12) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(n) to review").font(Theme.title()).foregroundStyle(Theme.ink)
-                            Text(JiraReview.time(n)).font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                            Text("\(n) to review").font(Theme.Pic.question).foregroundStyle(Theme.ink)
+                            Text(JiraReview.time(n)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                         }
                         .accessibilityElement(children: .combine)
                         Spacer(minLength: 8)
-                        Button("Start") { push(.jiraReview) }.buttonStyle(SmallButtonStyle(primary: true))
+                        Button("Start") { push(.jiraReview) }.buttonStyle(SmallButtonStyle(primary: true, compact: true)).fixedSize()
                     }
                 }
             } else if !store.jira.changes.isEmpty {

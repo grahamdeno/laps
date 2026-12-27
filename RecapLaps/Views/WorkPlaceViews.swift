@@ -13,6 +13,7 @@ struct WorkPlace: View {
     @State private var adding = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var follow = FollowUps.shared
+    @ObservedObject private var ask = AskAnywhere.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,17 +22,14 @@ struct WorkPlace: View {
             case .questions:
                 VStack(spacing: 0) {
                     head(AnyView(newButton("New question"))).padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12)
-                    QuestionsHome(beside: wide, discuss: { q in
+                    QuestionsHome(beside: wide, bare: true, discuss: { q in
                         let scope: DiscussionScope = q.projects.first.map { .project($0) } ?? q.meetingID.map { .meeting($0) } ?? .all
                         push(.newDiscussion(q.text, scope.raw))
                     })
                 }
             case .risks: RisksPlace(wide: wide, push: push, top: { AnyView(head($0)) }, add: { adding = true })
             case .jira:
-                VStack(spacing: 0) {
-                    head(AnyView(EmptyView())).padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12)
-                    JiraPlanView(wide: wide, push: push)
-                }
+                JiraWork(wide: wide, push: push, head: AnyView(head(wide && !store.jira.isEmpty && !ask.open ? AnyView(askField) : AnyView(EmptyView()))))
             }
         }
         .background { Button("") { adding = true }.keyboardShortcut("n", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true).disabled(partRaw == Part.jira.rawValue) }
@@ -53,6 +51,14 @@ struct WorkPlace: View {
 
 extension WorkPlace {
     private func newButton(_ t: String) -> some View { Button("New") { adding = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel(t) }
+
+    /// Beside "Work" on the Jira page, where the review takes the top right corner.
+    private var askField: some View {
+        Group {
+            if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { push(.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } }
+        }
+        .frame(maxWidth: 230)
+    }
 
     /// "Work", what narrows the list, and the four kinds of it.
     private func head(_ end: AnyView) -> some View {

@@ -93,7 +93,7 @@ struct SetupView: View {
     private var reminders: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Remind you to record?").font(Theme.Pic.big).foregroundStyle(Theme.ink)
-            Text("A few minutes before each meeting on your calendar, a tap starts recording with the meeting's name. When you record, who's invited (first name and last initial) and the invite's agenda go with your briefs; you can turn that off in Settings, Briefs.")
+            Text("A few minutes before each meeting on your calendar, a tap starts recording with the meeting's name. When you record, who's invited (first name and last initial) and the invite's agenda go with your briefs; you can turn that off in Settings, Meetings.")
                 .font(Theme.body).foregroundStyle(Theme.inkSecondary)
             Spacer()
             primary("Turn on reminders") {

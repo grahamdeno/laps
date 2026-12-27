@@ -182,8 +182,6 @@ struct ProjectPlace: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var checking = false
     @State private var showBoard = false
-    @State private var showSnapshot = false
-    @State private var showReport = false
     @State private var adding = false
     @State private var said: ProjectStatus.Item?
     @State private var allActions = false
@@ -207,8 +205,8 @@ struct ProjectPlace: View {
                 HStack(alignment: .top, spacing: 12) {
                     BigTitle(title, wide: wide)
                     if page != nil {
-                        Menu { shareMenu } label: { Text("Share") }
-                            .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+                        Button("Share") { push(.share(title)) }
+                            .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
                     }
                 }
                 if let p = page { ProjectHead(page: p, wide: wide, push: push, openStep: { step = $0 }, openRisk: { said = $0 }) }
@@ -237,7 +235,7 @@ struct ProjectPlace: View {
                         others
                     }
                 }
-                if let page, store.isOn(.make) { MakeRows(project: page.name, push: push) }
+                if let page, store.isOn(.make) { Button { push(.make(.practice, page.name)) } label: { PlaceRow(title: MakeKind.practice.title, detail: MakeKind.practice.detail, symbol: MakeKind.practice.symbol) }.buttonStyle(.plain) }
                 more(meetings)
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
@@ -247,8 +245,6 @@ struct ProjectPlace: View {
         .deskPageTitle(title)
         .sheet(isPresented: $checking) { NavigationStack { SettleView(source: .project(title)) { checking = false } }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showBoard) { RiskBoardView(name: title).environmentObject(store).sheetStyle() }
-        .sheet(isPresented: $showSnapshot) { SnapshotView(name: title).environmentObject(store).sheetStyle() }
-        .sheet(isPresented: $showReport) { StatusReportView(name: title).environmentObject(store).sheetStyle() }
         .alert("Rename \(title)", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Rename") {
@@ -388,12 +384,6 @@ struct ProjectPlace: View {
     }
 
     /// Ways to send it.
-    @ViewBuilder private var shareMenu: some View {
-        Button { showReport = true } label: { Label("Status report", systemImage: "doc.plaintext") }
-        Button { showSnapshot = true } label: { Label("On one screen", systemImage: "rectangle.grid.2x2") }
-        ForEach([MakeKind.slides, .page, .story], id: \.self) { k in Button { push(.make(k, title)) } label: { Label(k.title, systemImage: k.symbol) } }
-    }
-
     /// What's done to the project itself, at the end of the page.
     private var menu: some View {
         Menu {

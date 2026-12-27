@@ -4,133 +4,10 @@ import AuthenticationServices
 import UIKit
 #endif
 
-/// Settings, scannable in one look: four short groups, each row showing its current value; details one tap deeper.
-struct SettingsView: View {
-    @EnvironmentObject private var store: MeetingStore
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var sync = CloudSync.shared
-
-    @AppStorage("appearance") private var appearance = "dark"
-    @State private var refresh = 0
-    @State private var feel = TubeDrums.feelOn
-
-    private var glossaryLine: String {
-        let toCheck = store.termsWorthALook.count
-        let n = store.glossary.count
-        let terms = n == 1 ? "1 term" : "\(n) terms"
-        return toCheck == 0 ? terms : "\(terms) · \(toCheck) worth a look"
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section("Team knowledge") {
-                    NavigationLink { GlossaryView().environmentObject(store) } label: {
-                        row("Team glossary", glossaryLine)
-                    }
-                    NavigationLink { DriveSettings().environmentObject(store) } label: {
-                        row("Your meetings in Claude", GoogleDrive.shared.connected && GoogleDrive.isOn ? "Saving to Google Drive" : "Off")
-                    }
-                    NavigationLink { PeopleView().environmentObject(store) } label: {
-                        row("People", "Names, roles and addresses")
-                    }
-                    NavigationLink { LearnedView().environmentObject(store) } label: { row("What Jonas has learned", "Your rules, what you like and what changed") }
-                    NavigationLink { RecentChangesView() } label: {
-                        row("Recent changes", UndoCenter.shared.recent.isEmpty ? "None yet" : "\(UndoCenter.shared.recent.count) to undo")
-                    }
-                    NavigationLink { ProjectsSettings().environmentObject(store) } label: {
-                        row("Projects", store.projects.count == 1 ? "1 status page" : "\(store.projects.count) status pages")
-                    }
-                }
-
-                Section("Meetings") {
-                    NavigationLink { RemindersSettings() } label: {
-                        value("Reminders", CalendarReminders.isOn ? "\(CalendarReminders.leadMinutes) min before" : "Off")
-                    }
-                    NavigationLink { SyncSettings().environmentObject(store) } label: {
-                        value("Sync with iCloud", sync.status == .on ? "On" : (CloudSync.isOn ? "Not available" : "Off"))
-                    }
-                    #if os(macOS)
-                    NavigationLink { ListenSettings() } label: { value("Listen to", MacListenSource.current.label) }
-                    #else
-                    NavigationLink { ReadAloudSettings() } label: { value("Read briefs aloud", AppSettings.speakBriefs ? "Headphones" : "Off") }
-                    #endif
-                    NavigationLink { VoicesSettings() } label: { value("Voices", AppSettings.tellVoices ? "Who is talking" : "Off") }
-                }
-
-                Section("Briefs") {
-                    NavigationLink { NameSettings() } label: {
-                        value("Your name", AppSettings.userName.isEmpty ? "Not set" : AppSettings.userName)
-                    }
-                    NavigationLink { DetailPage(title: "Voice") { VoicePicker() } } label: {
-                        value("Voice", VoiceList.chosen().map(VoiceList.label) ?? "Apple's voice")
-                    }
-                    NavigationLink { InviteSettings() } label: {
-                        value("From the calendar invite", InviteSettings.line)
-                    }
-                    NavigationLink { KeySettings() } label: {
-                        value("Claude key", Keychain.readAPIKey() != nil ? "Saved" : "Not set")
-                    }
-                    NavigationLink { FollowUpSettings().environmentObject(store) } label: { value("Follow-ups", FollowUps.isOn ? "Written for you" : "Off") }
-                    NavigationLink { ActionSettings() } label: {
-                        value("Action items", AppSettings.actionRule.isEmpty ? "Default" : "Your rule")
-                    }
-                    NavigationLink { ModelSettings() } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            LabeledContent("Claude model") { Text(AppSettings.model.name).foregroundStyle(Theme.inkSecondary) }
-                            if AppSettings.opusForSummaries && AppSettings.model != .deep {
-                                Text("Opus writes summaries and answers Ask").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                            }
-                        }
-                    }
-                }
-
-                Section {
-                    NavigationLink { LookSettings() } label: {
-                        value("Appearance", appearance == "system" ? "Match \(Platform.deviceWord)" : appearance.capitalized)
-                    }
-                    NavigationLink { NewFeaturesView().environmentObject(store) } label: { row("New features", store.work.paused ? "Paused" : "Turn each on or off, and see how it's doing") }
-                    if TubeDrums.canFeel { Toggle("Haptics", isOn: $feel).onChange(of: feel) { _, on in TubeDrums.feelOn = on } }
-                    NavigationLink { PrivacyNote() } label: { Text("What leaves this \(Platform.deviceWord)") }
-                } footer: {
-                    Text("Jonas \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, 8)
-                }
-            }
-            // Rows read their values when drawn; coming back from a detail page redraws them.
-            .onAppear { refresh += 1 }
-            .background { Text("\(refresh)").hidden().accessibilityHidden(true) }
-            .scrollContentBackground(.hidden)
-            .screenBackground()
-            .font(Theme.body)
-            .navigationTitle("Settings")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
-        }
-    }
-
-    private func row(_ title: String, _ detail: String) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-            Text(detail).font(Theme.subheadline).foregroundStyle(Theme.inkSecondary)
-        }
-        .padding(.vertical, 2)
-    }
-
-    private func value(_ title: String, _ detail: String) -> some View {
-        LabeledContent(title) { Text(detail).foregroundStyle(Theme.inkSecondary) }
-    }
-}
-
 // MARK: Detail pages
 
 /// A detail page in Settings: a form on the app's background with a title.
-private struct DetailPage<Content: View>: View {
+struct DetailPage<Content: View>: View {
     let title: String
     @ViewBuilder var content: Content
     var body: some View {
@@ -138,6 +15,7 @@ private struct DetailPage<Content: View>: View {
             .scrollContentBackground(.hidden)
             .screenBackground()
             .font(Theme.body)
+            .tint(Theme.switchOn)
             .navigationTitle(title)
             .inlineTitle()
     }
@@ -403,7 +281,7 @@ struct RemindersSettings: View {
             } footer: {
                 Text(remindersBlocked
                      ? "Jonas needs Full Access to calendars and permission to notify. Turn them on in the Settings app, under Jonas."
-                     : "A notification before each meeting on this \(Platform.deviceWord)'s calendars. Tap it to start recording. Meetings started by hand take the name of the calendar event happening now. Who's invited and the agenda go with briefs only if you leave them on in Settings, From the calendar invite.")
+                     : "A notification before each meeting on this \(Platform.deviceWord)'s calendars. Tap it to start recording. Meetings started by hand take the name of the calendar event happening now. Who's invited and the agenda go with briefs only if you leave them on in Settings, Meetings, Use the invite.")
             }
         }
     }
@@ -509,7 +387,7 @@ struct PrivacyNote: View {
                 Text("Asking your meetings lets Claude look things up in the app (meetings and their transcripts, project pages, actions, Jira, earlier discussions and action chats with their drafts, the glossary and people); only what it looks up goes to the AI, and it can't change anything: it can only suggest a change, which happens when you tap to confirm.")
                 Text("Your position on a project goes to the AI with every brief, summary, status update and question about that project, so it reads your view first. Risk columns, owners and scores go with the project's status.")
                 Text("After a summary, the status update also gets how many of that project's Jira items are late and not started (a count, no keys), your answers to its open questions, and your reason for a status you set.")
-                Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, From the calendar invite. A name you tap as who's talking goes the same way.")
+                Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, Meetings, Use the invite. A name you tap as who's talking goes the same way.")
                 Text("When a meeting has a project, briefs also send that project's status page, open actions, what's still open and matching Jira items. You can leave any of them out from the line under the meeting's title.")
                 Text("With Google Drive connected, your meetings (with everyone invited) and discussions are saved to your own Drive. Project pages with your position, risks, decisions and open actions, a list of what's open now, your people list and your glossary are kept current there. Transcripts are included unless you turn them off. Jonas can see only the files it made there.")
                 Text("Your standing notes go to the AI when they apply: with briefs, summaries, questions and chats about that action, project, team or subject, or always for one marked Everything. With Google Drive connected, they're kept there too, with your teams and who's in them, in one document called \u{201C}Jonas · how we work\u{201D}.")

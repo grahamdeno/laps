@@ -36,7 +36,7 @@ struct HomeView: View {
 
     var body: some View {
         PlacesView(phone: isPhone, hasKey: hasKey, record: { session = MeetingSession(store: store) }, follow: { showJoin = true },
-                   settings: { showSettings = true })
+                   settings: { showSettings = true }, settled: { hasKey = Keychain.readAPIKey() != nil })
             .onChange(of: session != nil) { _, on in if on { AskAnywhere.shared.open = false } }
             // No keys while something is shown over it (Fable, 0.8.5).
             .disabled(session != nil || showSettings || showJoin || showSetup)
@@ -188,13 +188,13 @@ struct MeetingRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(when).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-            Text(meeting.title).font(Theme.heading()).foregroundStyle(Theme.ink)
+            Text(when).font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary)
+            Text(meeting.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             if let summary = meeting.summary {
                 Text(NextMeetingCard.firstSentences(summary, count: 1))
-                    .font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(2)
+                    .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2)
             }
-            Text(actions).font(Theme.caption).foregroundStyle(open > 0 ? Theme.accentText : Theme.inkSecondary)
+            Text(actions).font(Theme.Pic.sub).foregroundStyle(open > 0 ? Theme.accentText : Theme.inkSecondary)
         }
         .accessibilityElement(children: .combine)
     }

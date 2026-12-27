@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 /// Ask, as a discussion (0.8.5): a thread of questions and answers about your meetings, follow-ups that carry the
 /// earlier turns, one-tap suggested follow-ups, a scope you can change mid-thread, and answers you can turn into an
@@ -66,6 +69,14 @@ struct DiscussionView: View {
         _startQuestion = State(initialValue: nil)
     }
 
+    /// In the panel beside a page, on iPad and Mac.
+    private var beside: Bool {
+        #if os(iOS)
+        return anywhere != nil && UIDevice.current.userInterfaceIdiom != .phone
+        #else
+        return anywhere != nil
+        #endif
+    }
     private var older: Int { thread == nil || showOlder ? 0 : max(0, discussion.turns.count - 8) }
     /// An answer is coming, asked here or before this conversation was put down.
     private var busy: Bool { working || (discussion.turns.last.map { AskProgress.going[$0.id] != nil } ?? false) }
@@ -77,13 +88,16 @@ struct DiscussionView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if let anywhere { aboutRow(anywhere) } else { header }
+                    if anywhere == nil { header } else {
+                        if beside { closeRow }
+                    }
                     if discussion.turns.isEmpty {
                         if voice.phase == .idle, !risks, anywhere == nil { JonasWave().frame(height: 200) }
                         Text(risks ? "Say it your way, like \u{201C}merge the two about testing and give it to Dana\u{201D}. You confirm every change with a tap."
                              : "Ask anything about your meetings, or say what changed (\u{201C}that's done\u{201D}). You confirm every change with a tap.")
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         starters
+                        if let anywhere, !anywhere.isEverything { aboutRow(anywhere) }
                     }
                     turnList
                     // Said before the first question; Settings keeps it (0.27).
@@ -93,7 +107,7 @@ struct DiscussionView: View {
                             .padding(.top, 4)
                     }
                 }
-                .padding()
+                .padding(.horizontal, anywhere == nil ? 16 : 20).padding(.top, anywhere == nil ? 16 : 26).padding(.bottom, 16)
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
@@ -147,7 +161,11 @@ struct DiscussionView: View {
             guard anywhere != nil, let q, !busy else { return }
             Task { AskAnywhere.shared.ready = nil; send(q) }
         }
+        .background { if beside { Theme.surface.ignoresSafeArea() } }
         .screenBackground()
+        #if os(iOS)
+        .toolbar(anywhere == nil ? .automatic : .hidden, for: .navigationBar)
+        #endif
         .navigationTitle(anywhere != nil ? "Ask" : thread.map { "Talk about \($0)" } ?? (discussion.turns.isEmpty ? "Ask" : "Discussion"))
         .inlineTitle()
         .toolbar {
@@ -182,7 +200,7 @@ struct DiscussionView: View {
             Button("Show \(older) earlier") { showOlder = true }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
         }
         ForEach(Array(discussion.turns.enumerated()).dropFirst(older), id: \.element.id) { n, turn in
-            if thread != nil, n == 0 || !Calendar.current.isDate(discussion.turns[n - 1].askedAt, inSameDayAs: turn.askedAt) {
+            if thread != nil, anywhere == nil || !Calendar.current.isDateInToday(turn.askedAt), n == 0 || !Calendar.current.isDate(discussion.turns[n - 1].askedAt, inSameDayAs: turn.askedAt) {
                 Text(turn.askedAt.formatted(.dateTime.month(.abbreviated).day())).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
             }
             turnView(turn, before: n > 0 ? discussion.turns[n - 1] : nil)
@@ -195,7 +213,17 @@ struct DiscussionView: View {
     }
 
 
-    /// "About ORION \u{2715}": the page it was opened on; taking it off asks about everything.
+    /// iPad and Mac: puts the conversation away. On iPhone the page behind it, or a swipe down, does.
+    private var closeRow: some View {
+        HStack {
+            Spacer()
+            Button { AskAnywhere.shared.putDown(store) } label: { Image(systemName: "xmark").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Close").accessibilityHint("Keeps it, to go on with later")
+        }
+        .padding(.top, -20).padding(.trailing, -12).padding(.bottom, -14)
+    }
+
+    /// "About ORION \u{2715}": the page it was opened on; taking it off asks about everything. Said before the first question; the bar says it after.
     private func aboutRow(_ a: AskAbout) -> some View {
         HStack(spacing: 8) {
             Text("About").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -346,7 +374,7 @@ struct DiscussionView: View {
     private func turnMenu(_ t: Discussion.Turn) -> some View {
         // Words where they fit, symbols where they don't.
         ViewThatFits(in: .horizontal) {
-            turnButtons(t, small: false).labelStyle(.titleAndIcon)
+            if anywhere == nil { turnButtons(t, small: false).labelStyle(.titleAndIcon) }
             turnButtons(t, small: true).labelStyle(.iconOnly)
         }
     }
@@ -393,10 +421,30 @@ struct DiscussionView: View {
             if let quote { QuoteBar(quote: quote, send: { send($0) }, drop: { self.quote = nil }) }
             typeBar
         }
-        .background(Theme.surface)
+        .background(anywhere == nil || beside ? Theme.surface : Theme.ground)
     }
 
-    private var typeBar: some View {
+    @ViewBuilder private var typeBar: some View { if let anywhere { askBar(anywhere) } else { plainBar } }
+
+    /// The same bar as on every page, with the page's name in it (0.31).
+    private func askBar(_ a: AskAbout) -> some View {
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return HStack(spacing: 10) {
+            Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18)
+            TextField(busy ? "You can ask the next one" : quote != nil ? "Ask about this" : a.isEverything ? "Ask anything" : "Ask about \(a.title)", text: $draft, axis: .vertical)
+                .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...4).focused($typing).submitLabel(.send).onSubmit { send(draft) }.padding(.vertical, 14)
+            if empty, !busy { TalkButton(voice: voice, terms: heardTerms, send: spoke, plain: true) } else {
+                SendOrStop(busy: busy, empty: empty, label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop).scaleEffect(0.86).padding(.trailing, 2)
+            }
+        }
+        .frame(minHeight: 54)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.bar, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.bar, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 22)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var plainBar: some View {
         HStack(spacing: 8) {
             TextField(discussion.turns.isEmpty ? "Ask a question" : busy ? "You can ask the next one" : quote != nil ? "Ask about this" : "Ask a follow-up", text: $draft, axis: .vertical)
                 .lineLimit(1...4)

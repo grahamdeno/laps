@@ -49,6 +49,10 @@ struct AskAbout: Equatable {
         }
     }
 
+    static func isFull(_ r: DeskRoute) -> Bool {
+        switch r { case .share, .jiraReview, .jiraSend, .settle: return true; default: return false }
+    }
+
     /// Where words selected on it were read.
     @MainActor func source(_ store: MeetingStore) -> String? {
         if case .meeting(let id) = scope, let m = store.meeting(id) { return "\(m.title), \(m.startedAt.formatted(.dateTime.month(.abbreviated).day()))" }
@@ -84,7 +88,13 @@ final class AskAnywhere: ObservableObject {
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
 
-    func arrived(_ about: AskAbout?) { if here != about { here = about } }
+    /// A page with one job and its own button at the bottom: on iPhone the bars make room for it, as drawn (0.31).
+    @Published private(set) var full = false
+
+    func arrived(_ about: AskAbout?, full: Bool = false) {
+        if here != about { here = about }
+        if self.full != full { self.full = full }
+    }
 
     /// Picks up the conversation that was put down, else starts one about the page.
     func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil) {
@@ -139,6 +149,9 @@ final class AskAnywhere: ObservableObject {
 struct AskSpot: ViewModifier {
     let about: AskAbout?
     let phone: Bool
+    var full = false
+    /// The page has the bar in its own top row.
+    var own = false
     /// The first pages open the page that finds things too.
     var find: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
@@ -147,7 +160,7 @@ struct AskSpot: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaInset(edge: .top, spacing: 0) {
-                if !phone, let about, !ask.open {
+                if !phone, !own, let about, !ask.open {
                     HStack {
                         Spacer(minLength: 0)
                         Group {
@@ -162,8 +175,8 @@ struct AskSpot: ViewModifier {
                 }
             }
             .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
-            .onAppear { ask.arrived(about) }
-            .onChange(of: about) { _, now in ask.arrived(now) }
+            .onAppear { ask.arrived(about, full: full) }
+            .onChange(of: about) { _, now in ask.arrived(now, full: full) }
     }
 }
 

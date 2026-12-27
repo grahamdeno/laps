@@ -22,20 +22,6 @@ enum MakeKind: String, CaseIterable, Hashable {
     }
 }
 
-/// On a project's page.
-struct MakeRows: View {
-    let project: String
-    let push: (DeskRoute) -> Void
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("MAKE SOMETHING FROM IT").sectionLabel()
-            ForEach(MakeKind.allCases, id: \.self) { k in
-                Button { push(.make(k, project)) } label: { PlaceRow(title: k.title, detail: k.detail, symbol: k.symbol) }.buttonStyle(.plain)
-            }
-        }
-    }
-}
-
 struct MakePage: View {
     let kind: MakeKind
     let project: String
@@ -212,7 +198,7 @@ struct SlidesPage: View {
         }
         .screenBackground()
         .deskPageTitle("Make slides")
-        .onAppear { if let deck { audience = deck.audience; count = deck.slides.count <= 1 ? 1 : deck.slides.count <= 5 ? 4 : 8 } }
+        .onAppear { audience = ShareWords.Reader(rawValue: UserDefaults.standard.string(forKey: "shareFor") ?? "")?.audience ?? .leaders; if let deck { audience = deck.audience; count = deck.slides.count <= 1 ? 1 : deck.slides.count <= 5 ? 4 : 8 } }
         .onDisappear { voice.cancel() }
         .task(id: deck?.changedAt) { file = deck.flatMap { write($0, dates) } }
         .sheet(item: $opened) { o in

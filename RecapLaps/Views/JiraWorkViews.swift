@@ -1,0 +1,303 @@
+import SwiftUI
+
+// Jira in Work, from the approved picture (0.31): the plan as bars, how many there are to decide, then one card at a time, one email and the proof.
+// Everything else about Jira is behind "More in Jira".
+
+/// The plan at a glance: a row per project over four months. Jira's export has no start dates, so a bar is the weeks before something is due.
+struct JiraBars: View {
+    var wide = false
+    let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    struct Bar: Identifiable { var id: String; var from: Double; var to: Double; var check: Bool; var mark: JiraPlan.Mark }
+    struct Row: Identifiable { var id: String; var name: String; var bars: [Bar] }
+
+    static func rows(_ book: JiraBook, name: (String) -> String, order: [String], heard: [String: Date], now: Date = Date(), calendar: Calendar = .current) -> [Row] {
+        let start = calendar.date(from: calendar.dateComponents([.year, .month], from: now)) ?? now
+        let end = calendar.date(byAdding: .month, value: 4, to: start) ?? now
+        let span = end.timeIntervalSince(start)
+        let rows: [Row] = Dictionary(grouping: book.items, by: \.project).compactMap { key, mine in
+            let dated = JiraMilestones.dated(mine).filter { i in !i.isDone && (i.targetEnd.map { $0 < end } ?? false) }
+            guard !dated.isEmpty else { return nil }
+            var bars: [Bar] = [], last = 0.0
+            for m in JiraPlan.marks(dated, all: mine, heard: heard, apart: span * 0.14, now: now, calendar: calendar) {
+                let due = m.items.last?.targetEnd ?? m.date
+                let to = min(1, max(last + 0.09, due.timeIntervalSince(start) / span))
+                let from = max(last == 0 ? 0 : last + 0.06, min(to - 0.09, m.date.timeIntervalSince(start) / span - (m.check || m.late ? 0.16 : 0.22)))
+                guard from < to else { continue }
+                bars.append(Bar(id: m.id, from: max(0, from), to: to, check: m.check || m.late, mark: m))
+                last = to
+            }
+            return Row(id: key, name: name(key), bars: bars)
+        }
+        func place(_ r: Row) -> Int { order.firstIndex(of: MeetingLibrary.key(r.name)) ?? order.count }
+        return rows.sorted { place($0) != place($1) ? place($0) < place($1) : $0.name < $1.name }
+    }
+
+    var body: some View {
+        let order = store.products.sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name < b.name }.map { MeetingLibrary.key($0.name) }
+        let rows = Self.rows(store.jira, name: { k in store.pageName(forJira: k) ?? store.jira.items.first { $0.project == k }?.projectName ?? k }, order: order, heard: store.jiraHeardDates())
+        let names: CGFloat = rows.allSatisfy { $0.name.count < 7 } ? 58 : 100
+        VStack(spacing: 14) {
+            if rows.isEmpty { Text("Nothing in Jira has a date in the next four months.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading) }
+            ForEach(rows.prefix(8)) { r in
+                HStack(spacing: 0) {
+                    Button { push(.jiraProject(r.id)) } label: { Text(r.name).font(Theme.Pic.button).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7).frame(width: names, height: 34, alignment: .leading).contentShape(Rectangle().inset(by: -5)) }
+                        .buttonStyle(.plain).accessibilityHint("Opens its roadmap")
+                    GeometryReader { g in
+                        let w = g.size.width
+                        ForEach(1..<5) { m in Rectangle().fill(Theme.hairline).frame(width: 1, height: 34).offset(x: w * CGFloat(m) / 4 - 1) }
+                        ForEach(r.bars) { b in
+                            let shape = RoundedRectangle(cornerRadius: Theme.Radius.box, style: .continuous)
+                            Button { if b.mark.items.count == 1, let i = b.mark.items.first { push(.jiraItem(i.key)) } else { push(.jiraProject(r.id)) } } label: {
+                                Group { if b.check { shape.fill(Theme.surface).overlay(shape.strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))) } else { shape.fill(Theme.accent).platinumRail(cornerRadius: Theme.Radius.box) } }
+                                    .frame(width: w * (b.to - b.from), height: 26).contentShape(Rectangle().inset(by: -9))
+                            }
+                            .buttonStyle(.plain).offset(x: w * b.from, y: 4)
+                            .help(b.mark.items.map(\.summary).joined(separator: "\n"))
+                            .accessibilityLabel("\(r.name), \(b.mark.title()), due \(b.mark.date.formatted(.dateTime.month(.wide).day()))" + (b.check ? ", needs a look" : ""))
+                        }
+                    }
+                    .frame(height: 34)
+                }
+            }
+            if rows.count > 8 { Text("\(rows.count - 8) more in the roadmap").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .leading) }
+        }
+        .padding(wide ? 22 : 16)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+    }
+}
+
+/// Work's Jira page.
+struct JiraWork: View {
+    var wide = false
+    let push: (DeskRoute) -> Void
+    let head: AnyView
+    @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var ask = AskAnywhere.shared
+    /// The export whose proof was read.
+    @AppStorage("jiraProofSeen") private var seen = 0.0
+
+    private var proofIsNew: Bool { store.jira.lastDiff?.proof != nil && seen != (store.jira.importedAt?.timeIntervalSince1970 ?? 1) }
+
+    var body: some View {
+        if store.jira.isEmpty {
+            VStack(spacing: 0) { head.padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 22 : 12); JiraPlanView(wide: wide, push: push) }
+        } else {
+            HStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+                        if proofIsNew { JiraProofPage(push: push) { seen = store.jira.importedAt?.timeIntervalSince1970 ?? 1 } } else {
+                            head
+                            JiraBars(wide: wide, push: push)
+                            if !wide || ask.open { JiraReviewRow(push: push) }
+                            if wide { said }
+                            Button { push(.jiraMore) } label: { Text("More in Jira").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                                .buttonStyle(.plain).accessibilityHint("The roadmap, every item, triage, your PI plan, and importing an export")
+                        }
+                    }
+                    .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 22 : 12).padding(.bottom, 14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if wide, !ask.open {
+                    Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
+                    JiraReviewView(beside: true, push: push).frame(width: 356)
+                }
+            }
+            .screenBackground()
+        }
+    }
+
+    /// Dates said out loud that Jira doesn't have.
+    @ViewBuilder private var said: some View {
+        let list = store.jiraSaid()
+        if !list.isEmpty {
+            DeskCard {
+                PicLabel("MEETINGS SAID")
+                VStack(spacing: 9) {
+                    ForEach(Array(list.prefix(6).enumerated()), id: \.element.id) { n, s in
+                        Button { push(.jiraItem(s.id)) } label: { PicRow(s.title, s.detail, first: n == 0).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens the Jira item")
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// "19 of 21 are in Jira": what the newest export says about what was emailed, once, on its own.
+struct JiraProofPage: View {
+    let push: (DeskRoute) -> Void
+    let done: () -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        if let p = store.jira.lastDiff?.proof {
+            let left = store.jira.changes.filter { p.missing.contains($0.id) }
+            VStack(spacing: 16) {
+                PicTick()
+                Text("\(p.sent - left.count) of \(p.sent) are in Jira").font(Theme.Pic.big).tracking(-0.47).foregroundStyle(Theme.ink).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
+                Text(left.isEmpty ? "All of them took" : left.count == 1 ? "1 didn\u{2019}t take" : "\(left.count) didn\u{2019}t take").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            }
+            .padding(.top, 22).frame(maxWidth: .infinity)
+            if !left.isEmpty {
+                DeskCard {
+                    VStack(spacing: 9) {
+                        ForEach(Array(left.prefix(8).enumerated()), id: \.element.id) { n, c in
+                            PicRow(title: c.key, detail: c.kind == .create ? "New item" : c.field == JiraBook.targetEnd ? "Date" : c.field == "Assignee" ? "Owner" : c.field, first: n == 0) { EmptyView() } end: {
+                                Button("Try again") { push(.jiraSend) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Try \(c.key) again")
+                            }
+                        }
+                    }
+                    if left.count > 8 { Text("and \(left.count - 8) more").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                }
+            }
+            Button(action: done) { Text("Back to Jira").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+        }
+    }
+}
+
+/// The end of the review: how many, one question, one button.
+struct JiraDone: View {
+    var beside = false
+    let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @AppStorage("jiraAdmin") private var admin = ""
+
+    var body: some View {
+        let n = store.jira.changes.count, skipped = store.jira.skipped
+        VStack(alignment: .leading, spacing: 14) {
+            PicTick()
+            BigTitle(n == 0 ? "Nothing to change" : "\(n) to change" + (skipped > 0 ? ", \(skipped) skipped" : ""))
+            if n == 0 {
+                Text(skipped > 0 ? "\(skipped) skipped. They come back with your next export." : "New suggestions come with your next export or meeting.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            } else {
+                DeskCard {
+                    Text("Are you a Jira administrator?").font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    FlowButtons {
+                        ForEach([("yes", "Yes"), ("no", "No"), ("unsure", "Not sure")], id: \.0) { v, t in
+                            Button(t) { admin = v }.buttonStyle(SmallButtonStyle(primary: admin == v)).accessibilityAddTraits(admin == v ? .isSelected : [])
+                        }
+                    }
+                    if admin.isEmpty { Text("It decides which steps you get.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// What the email holds: the files, the steps in a line each, and Send, which opens Mail.
+struct JiraEmailPage: View {
+    var wide = false
+    let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @AppStorage("jiraAdmin") private var admin = ""
+    @State private var mail: OutgoingMail?
+    @State private var notice: String?
+    @State private var askingEmail = false
+    @State private var typed = ""
+    @State private var reading = false
+
+    private var isAdmin: Bool { admin == "yes" }
+
+    var body: some View {
+        let files = JiraMail.files(store.jira, admin: isAdmin), names = files.names, steps = JiraMail.short(store.jira, admin: isAdmin)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if store.jira.changes.isEmpty { Text("Nothing to send yet.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else {
+                    PicRow("To me", "Your Jira changes")
+                    if admin.isEmpty { JiraDone(push: push) }
+                    ForEach(names, id: \.self) { n in
+                        HStack(spacing: 10) { Pic(.clip, 20); Text(n).font(Theme.Pic.text).foregroundStyle(Theme.ink); Spacer(minLength: 0) }
+                            .padding(13)
+                            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                            .accessibilityElement(children: .combine).accessibilityLabel("File: \(n)")
+                    }
+                    VStack(alignment: .leading, spacing: 11) {
+                        Text("\(files.updates == nil && files.new == nil ? "Change them" : "Load them"), \(steps.count) steps").font(Theme.Pic.text)
+                        ForEach(Array(steps.enumerated()), id: \.offset) { i, s in HStack(alignment: .firstTextBaseline, spacing: 5) { Text("\(i + 1).").monospacedDigit(); Text(s) }.font(Theme.Pic.plain).padding(.leading, 7).accessibilityElement(children: .combine) }
+                    }
+                    .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    if let at = store.jira.importedAt, Date().timeIntervalSince(at) > 3 * 86_400, isAdmin {
+                        Label("Your export is from \(JiraReview.day(at)). Export and import it again first, so the files don't carry old values.", systemImage: "exclamationmark.triangle").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                    }
+                    if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                    VStack(spacing: 0) {
+                        word("Read the whole email") { reading = true }
+                        word("See every change") { push(.jiraChanges) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+            }
+            .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 14)
+            .frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if !store.jira.changes.isEmpty {
+                Button { send() } label: { Text("Send").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(admin.isEmpty)
+                    .accessibilityHint("Opens Mail with the files attached. You press Send there.")
+                    .frame(maxWidth: 620).padding(.horizontal, wide ? 28 : 18).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: wide ? .leading : .center).background(Theme.ground)
+            }
+        }
+        .screenBackground().deskPageTitle("Email")
+        .sheet(isPresented: $reading) {
+            NavigationStack {
+                ScrollView { ReadingText(JiraMail.body(store.jira, admin: isAdmin)).frame(maxWidth: .infinity, alignment: .leading).padding(20) }
+                    .screenBackground().navigationTitle("The email").inlineTitle()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { reading = false } } }
+            }
+            #if os(macOS)
+            .frame(minWidth: 520, minHeight: 520)
+            #endif
+            .environmentObject(store).sheetStyle()
+        }
+        .mailing($mail, notice: { notice = $0; store.jiraSent() }, outcome: { said in
+            if said == "Not sent" || said.hasPrefix("Mail couldn't") { notice = said + "."; return }
+            store.jiraSent()
+            notice = "\(said). After you load them, export from Jira again and open it here: Jonas tells you which took."
+        })
+        .alert("Your work email", isPresented: $askingEmail) {
+            TextField("you@work.com", text: $typed).emailContent()
+            Button("Continue") {
+                let e = typed.trimmingCharacters(in: .whitespaces)
+                guard e.contains("@") else { notice = "That doesn't look like an email address."; return }
+                AppSettings.workEmail = e
+                send()
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("The files and steps go here. It's kept on this \(Platform.deviceWord) only.") }
+        .onDisappear { JiraFiles.clear() }
+    }
+
+    private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
+    }
+
+    private func send() {
+        guard !AppSettings.workEmail.isEmpty else { askingEmail = true; return }
+        let n = store.jira.changes.count
+        mail = OutgoingMail(to: [AppSettings.workEmail], subject: "Your Jira changes, \(n)", body: JiraMail.body(store.jira, admin: isAdmin), files: JiraFiles.write(store.jira, admin: isAdmin))
+    }
+}
+
+extension MeetingStore {
+    struct JiraSaid: Identifiable { var id: String; var title: String; var detail: String; var due: Date }
+
+    /// Dates meetings gave for Jira items that Jira has differently, soonest first.
+    func jiraSaid() -> [JiraSaid] {
+        var out: [JiraSaid] = []
+        for page in projects {
+            let cands = JiraMilestones.dated(jiraItems(forPage: page.name))
+            guard !cands.isEmpty else { continue }
+            for r in MilestoneOrder.rows(page.open(.milestone)) {
+                guard let due = r.due, r.item.reportUses != "jira", let l = JiraMilestones.link(r.item, among: cands), let end = l.item.targetEnd, abs(due.timeIntervalSince(end)) > 2 * 86_400,
+                      !out.contains(where: { $0.id == l.item.key }) else { continue }
+                let who = r.item.roamOwner.map { MeetingBrief.first($0) }, at = r.item.sources.last?.meetingTitle
+                out.append(JiraSaid(id: l.item.key, title: "\(ProjectLine.title(r.item.text)), \(due.formatted(.dateTime.month(.wide).day()))", detail: [who, at].compactMap { $0 }.joined(separator: ", "), due: due))
+            }
+        }
+        return out.sorted { $0.due < $1.due }
+    }
+}

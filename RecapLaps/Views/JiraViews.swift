@@ -460,7 +460,7 @@ struct JiraSendView: View {
                     Text("Send to Jira").font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                     Text("Nothing reaches Jira until you load it or change it there.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
-                JiraEmailCard()
+                Button("Email it to me") { push(.jiraSend) }.buttonStyle(SmallButtonStyle(primary: true)).disabled(b.changes.isEmpty)
                 DeskColumns(rightWidth: 380) {
                     DeskCard(title: "NEW ITEMS · \(creates.count) · IMPORT FILE") {
                         if creates.isEmpty { Text("None yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }

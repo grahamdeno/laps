@@ -3,6 +3,13 @@ import SwiftUI
 /// "When to tap you": the speak-up cue, the quiet nudge and automatic briefs. From 0.5.
 struct CueSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack { CueSettingsForm().toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } } }
+    }
+}
+
+/// The same, as a page in Settings (0.31).
+struct CueSettingsForm: View {
     @State private var onName = SpeakUpCue.onName
     @State private var words = SpeakUpCue.extraWords
     @State private var nudgeOn = SpeakUpCue.nudgeMinutes > 0
@@ -13,7 +20,6 @@ struct CueSettingsSheet: View {
     private var name: String { AppSettings.userName.split(separator: " ").first.map(String.init) ?? "" }
 
     var body: some View {
-        NavigationStack {
             Form {
                 Section {
                     Text("All listening for cues happens on this \(Platform.deviceWord), in the words already heard. Nothing extra goes to Claude.")
@@ -23,7 +29,7 @@ struct CueSettingsSheet: View {
                     Toggle("My name or role is said", isOn: $onName)
                     TextField("Other words, like PM", text: $words)
                 } footer: {
-                    Text(name.isEmpty ? "Add your name in Settings, Briefs, to listen for it too." : "Listening for \(name) and the words above.")
+                    Text(name.isEmpty ? "Add your name in Settings, What Jonas writes, to listen for it too." : "Listening for \(name) and the words above.")
                 }
                 Section {
                     Toggle("Quiet nudge", isOn: $nudgeOn)
@@ -39,9 +45,8 @@ struct CueSettingsSheet: View {
             .tint(Theme.switchOn)
             .navigationTitle("When to tap you")
             .inlineTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { save(); dismiss() } } }
+            .scrollContentBackground(.hidden).screenBackground()
             .onDisappear(perform: save)
-        }
     }
 
     private func save() {

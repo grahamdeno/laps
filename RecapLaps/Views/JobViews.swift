@@ -366,61 +366,9 @@ private struct JobSources: View {
     }
 }
 
-// MARK: New features
+// MARK: Without asking
 
-/// "Keep it?", once for each feature after two weeks.
-struct KeepQuestion: View {
-    @EnvironmentObject private var store: MeetingStore
-    var body: some View {
-        if let f = store.featureToAsk {
-            DeskCard(title: "TWO WEEKS IN") {
-                Text("Keep \u{201C}\(f.title)\u{201D}?").font(Theme.heading()).foregroundStyle(Theme.ink)
-                Text(store.featureLine(f) + ".").font(Theme.callout).foregroundStyle(Theme.ink)
-                FlowButtons {
-                    Button("Keep it") { store.keepFeature(f) }.buttonStyle(SmallButtonStyle(primary: true))
-                    Button("Turn it off") { store.setFeature(f, false) }.buttonStyle(SmallButtonStyle(primary: false))
-                    Button("Ask me later") { store.keepFeature(f, later: true) }.buttonStyle(SmallButtonStyle(primary: false))
-                }
-            }
-        }
-    }
-}
-
-/// Settings, New features: a switch for each, how it's doing, and everything Jonas does by itself.
-struct NewFeaturesView: View {
-    @EnvironmentObject private var store: MeetingStore
-    // Follow-ups and drums keep their switches on the device, so the page is drawn again after a tap.
-    @State private var tick = 0
-
-    var body: some View {
-        Form {
-            Section {
-                ForEach(Feature.allCases) { f in
-                    NavigationLink { FeatureView(feature: f).environmentObject(store) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(f.title)
-                                let line = store.featureLine(f)
-                                if !line.isEmpty { Text(line).font(Theme.subheadline).foregroundStyle(Theme.inkSecondary) }
-                            }
-                            Spacer(minLength: 8)
-                            Toggle(f.title, isOn: Binding(get: { store.isOn(f) }, set: { store.setFeature(f, $0); tick += 1 })).labelsHidden()
-                        }
-                    }
-                }
-            } footer: { Text("Everything added since version 0.18. Turning one off hides it and stops its AI calls. What it made is kept.") }
-            Section {
-                Toggle("Pause everything Jonas does by itself", isOn: Binding(get: { store.work.paused }, set: { store.setSwitch("pause", $0, label: $0 ? "Paused" : "No longer paused") }))
-            } footer: { Text("Follow-ups, the first line of a meeting's brief, automatic briefs while recording, and Without asking.") }
-            Section { Button("Turn all of these off") { store.turnAllOff(); tick += 1 }.foregroundStyle(Theme.accentText) }
-        }
-        .background { Text("\(tick)").hidden().accessibilityHidden(true) }
-        .tint(Theme.switchOn)
-        .scrollContentBackground(.hidden).screenBackground().font(Theme.body)
-        .navigationTitle("New features").inlineTitle()
-    }
-}
-
+/// One feature's page. Only Without asking has one from 0.31; the rest are always on.
 struct FeatureView: View {
     let feature: Feature
     @EnvironmentObject private var store: MeetingStore
