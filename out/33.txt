@@ -1,0 +1,17 @@
+ok
+button | Settings | 31x36 at 0.91 0.10
+button | New project | 70x44 at 0.57 0.18
+button | Write an update | 115x44 at 0.82 0.18
+button | Yes, name it | 92x44 at 0.19 0.35
+button | VEGA reports is part of another project | 77x44 at 0.42 0.35
+button | No, VEGA reports isn't a project | 40x44 at 0.59 0.35
+button | ORION, At risk, 2 open risks nobody is handling yet, Next: Jan 6, Sprint 14 demo, 4 change | 370x124 at 0.50 0.50
+button | BEACON, On track, Search is being tuned, 2 changes to check | 370x100 at 0.50 0.64
+button | Who is on what, Your teams across every project | 370x62 at 0.50 0.76
+button | Jira, Import your plan from Jira | 370x62 at 0.50 0.85
+button | Ask | 99x52 at 0.84 0.78
+button | Find or ask | 234x52 at 0.33 0.87
+button | Record | 126x52 at 0.80 0.87
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
