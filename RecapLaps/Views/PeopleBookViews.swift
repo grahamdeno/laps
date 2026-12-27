@@ -44,7 +44,7 @@ extension MeetingStore {
         }
     }
 
-    func editPerson(_ e: PersonEntry, name: String, role: String, emails: [String]) {
+    func editPerson(_ e: PersonEntry, name: String, role: String, emails: [String], teams: [String]? = nil) {
         let new = name.trimmingCharacters(in: .whitespacesAndNewlines), addresses = emails.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !new.isEmpty else { return }
         UndoCenter.shared.together("Changed \(e.name)") {
@@ -53,6 +53,26 @@ extension MeetingStore {
             if let i = list.firstIndex(where: { PersonName.key($0.name) == PersonName.key(new) }) { list[i].role = role } else { list.append(Person(name: new, role: role)) }
             if list != people { changePeople("Changed \(new)", list) }
             if !addresses.isEmpty, addresses != knowHow.addresses(for: new) { setAddresses(addresses, for: new) }
+            if let teams { setTeams(teams, for: new) }
+        }
+    }
+
+    /// Puts someone in exactly these teams, making any that aren't on the list yet (0.27). One Undo.
+    func setTeams(_ names: [String], for person: String) {
+        let k = PersonName.key(person), want = Set(names.map(Subject.key))
+        let had = Set(knowHow.areas.filter { $0.everyone.contains { PersonName.key($0) == k } }.map(\.id))
+        guard !k.isEmpty, want != had else { return }
+        UndoCenter.shared.together(want.isEmpty ? "\(person) is in no team" : "\(person) is in \(names.joined(separator: ", "))") {
+            for n in names where knowHow.area(named: n) == nil { addArea(n) }
+            for a in knowHow.areas {
+                if want.contains(a.id), !had.contains(a.id) { changeArea(a.id, label: "\(person) is in \(a.name)") { $0.members.append(person) } }
+                if !want.contains(a.id), had.contains(a.id) {
+                    changeArea(a.id, label: "\(person) left \(a.name)") { x in
+                        x.members.removeAll { PersonName.key($0) == k }
+                        if let l = x.lead, PersonName.key(l) == k { x.lead = nil }
+                    }
+                }
+            }
         }
     }
 }
@@ -85,7 +105,7 @@ struct PersonRow: View {
         .accessibilityAddTraits(on == true ? .isSelected : [])
     }
 
-    private var line: String? { why ?? (entry.detail.isEmpty ? nil : entry.detail) }
+    private var line: String? { why ?? [entry.detail.isEmpty ? nil : entry.detail, entry.teamWords].compactMap { $0 }.joined(separator: " · ").nonEmpty }
     private var address: String {
         switch entry.emails.count {
         case 0: return "No address yet"
@@ -373,6 +393,7 @@ struct PersonEditSheet: View {
     @State private var name = ""
     @State private var role = ""
     @State private var emails: [String] = [""]
+    @State private var teams: [String] = []
 
     var body: some View {
         let fine = emails.map { $0.trimmingCharacters(in: .whitespaces) }.allSatisfy { $0.isEmpty || PersonField.isAddress($0) }
@@ -381,13 +402,14 @@ struct PersonEditSheet: View {
                 VStack(alignment: .leading, spacing: 14) {
                     DeskCard {
                         PersonField("Name", text: $name).nameContent()
-                        PersonField("Role or team", text: $role)
+                        PersonField("Role", text: $role)
                         ForEach(emails.indices, id: \.self) { i in PersonField(i == 0 ? "name@work.com" : "Another address", text: $emails[i]).emailContent() }
                         if emails.count < Contact.most, !(emails.last ?? "").isEmpty {
                             Button { emails.append("") } label: { Label("Add another address", systemImage: "plus") }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
                         }
                         if emails.count > 1 { Text("The first is the main one: Jonas writes to it.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                     }
+                    DeskCard { TeamPicks(teams: $teams) }
                     if name.trimmingCharacters(in: .whitespaces) != entry.name {
                         Text("Their new name goes on every action, team and risk that has the old one.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
@@ -404,11 +426,107 @@ struct PersonEditSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), emails: emails); dismiss() }
+                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), emails: emails, teams: teams); dismiss() }
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !fine)
                 }
             }
-            .onAppear { name = entry.name; role = entry.detail; emails = entry.email == nil ? [""] : Array(entry.emails.prefix(Contact.most)) }
+            .onAppear { name = entry.name; role = entry.detail; teams = entry.teams ?? store.peopleBook().person(entry.name)?.teams ?? []; emails = entry.email == nil ? [""] : Array(entry.emails.prefix(Contact.most)) }
         }
     }
+}
+
+// MARK: Teams (0.27)
+
+extension PersonEntry {
+    /// "Operations", or "No team".
+    var teamWords: String? { teams.map { $0.isEmpty ? "No team" : $0.joined(separator: ", ") } }
+}
+
+private extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}
+
+/// Which teams someone is in: tick them, or make a new one.
+struct TeamPicks: View {
+    @Binding var teams: [String]
+    @EnvironmentObject private var store: MeetingStore
+    @State private var naming = false
+    @State private var typed = ""
+
+    var body: some View {
+        let known = store.knowHow.areas.map(\.name)
+        HStack {
+            Text(teams.count > 1 ? "Teams" : "Team").font(Theme.callout).foregroundStyle(Theme.ink)
+            Spacer(minLength: 12)
+            Menu {
+                ForEach(known + teams.filter { store.knowHow.area(named: $0) == nil }, id: \.self) { t in
+                    Toggle(t, isOn: Binding(get: { has(t) }, set: { on in
+                        if on { if !has(t) { teams.append(t) } } else { teams.removeAll { Subject.key($0) == Subject.key(t) } }
+                    }))
+                }
+                Divider()
+                Button { typed = ""; naming = true } label: { Label("New team\u{2026}", systemImage: "plus") }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(teams.isEmpty ? "No team" : teams.joined(separator: ", ")).multilineTextAlignment(.trailing)
+                    Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true)
+                }
+                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+            }
+            .accessibilityLabel("Team: \(teams.isEmpty ? "none" : teams.joined(separator: ", "))")
+        }
+        .alert("New team", isPresented: $naming) {
+            TextField("Name", text: $typed)
+            Button("Add") {
+                let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !t.isEmpty, !has(t) { teams.append(store.knowHow.area(named: t)?.name ?? t) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func has(_ t: String) -> Bool { teams.contains { Subject.key($0) == Subject.key(t) } }
+}
+
+/// Everyone in Settings, People, to tick for a team. Find by name, role or address.
+struct PeopleChecklist: View {
+    @Binding var chosen: [String]
+    @EnvironmentObject private var store: MeetingStore
+    @State private var find = ""
+
+    var body: some View {
+        let book = store.peopleBook()
+        let q = find.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let found = Set(book.list(find).map(\.id))
+        let names = store.everyone.filter { q.isEmpty || found.contains(PersonName.key($0)) || $0.lowercased().contains(q) }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                PersonField("Find by name, role or address", text: $find).padding(.bottom, 10)
+                if names.isEmpty { Text("Nobody by that name.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                ForEach(names, id: \.self) { n in
+                    let on = has(n), about = [book.person(n)?.detail, book.person(n)?.teamWords].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                    Button { if on { chosen.removeAll { PersonName.key($0) == PersonName.key(n) } } else { chosen.append(n) } } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: on ? "checkmark.circle.fill" : "circle").font(Theme.iconLarge).foregroundStyle(on ? Theme.accentText : Theme.inkSecondary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(n).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                                if !about.isEmpty { Text(about).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+                            }
+                            .multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .frame(minHeight: 52).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    Rectangle().fill(Theme.hairline).frame(height: 0.5)
+                }
+            }
+            .padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .screenBackground()
+        .navigationTitle(chosen.count == 1 ? "1 person" : "\(chosen.count) people")
+        .inlineTitle()
+    }
+
+    private func has(_ n: String) -> Bool { chosen.contains { PersonName.key($0) == PersonName.key(n) } }
 }

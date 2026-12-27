@@ -136,10 +136,10 @@ enum AppLookup {
     static func everyone(people: [Person], knowHow: KnowHow, reader: String) -> String {
         var list = people
         for a in knowHow.areas {
-            for n in a.everyone where !list.contains(where: { KnowHow.plain($0.name) == KnowHow.plain(n) }) { list.append(Person(name: n, role: "")) }
+            for n in a.everyone where !list.contains(where: { PersonName.key($0.name) == PersonName.key(n) }) { list.append(Person(name: n, role: "")) }
         }
         return list.map { p -> String in
-            let teams = knowHow.area(of: p.name).map(\.name)
+            let teams = knowHow.areas.filter { a in a.everyone.contains { PersonName.key($0) == PersonName.key(p.name) } }.map(\.name)
             let me = !reader.isEmpty && KnowHow.plain(p.name) == KnowHow.plain(reader)
             return "- \(TeamName.short(p.name))\(me ? " (the reader)" : ""): \(p.role.isEmpty ? "no role saved" : p.role) · \(teams.isEmpty ? "no team" : teams.joined(separator: ", "))"
         }.joined(separator: "\n")
@@ -222,7 +222,9 @@ enum AppLookup {
                 "\(d.title) (\(f.string(from: d.createdAt))):\n" + d.turns.suffix(4).map { "Q: \($0.question)\nA: \($0.answer ?? "")" }.joined(separator: "\n")
             }.joined(separator: "\n\n").ifBlank("No discussions match."))
         case "list_people":
-            return cap(everyone(people: store.people, knowHow: store.knowHow, reader: AppSettings.userName)).ifBlank("Nobody is on the list yet.")
+            // People only met on invites follow the invite switch, as everywhere else.
+            let met = AppSettings.sendInvitees ? store.everyone.filter { n in !store.people.contains { PersonName.key($0.name) == PersonName.key(n) } }.map { Person(name: $0, role: "") } : []
+            return cap(everyone(people: store.people + met, knowHow: store.knowHow, reader: AppSettings.userName)).ifBlank("Nobody is on the list yet.")
         case "how_we_work":
             let q = s("query")
             let k = store.knowHow

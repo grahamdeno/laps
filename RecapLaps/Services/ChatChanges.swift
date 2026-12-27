@@ -236,7 +236,7 @@ enum ChatChanges {
 extension MeetingStore {
     /// What proposals in a chat are matched against.
     func chatRecords(this action: UUID? = nil, addTo meeting: UUID? = nil, excluding live: UUID? = nil) -> ChatProposal.Records {
-        ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people,
+        ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people, known: everyone,
                              readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, terms: glossary)
     }
 

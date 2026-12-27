@@ -79,4 +79,28 @@ final class AskingTests: XCTestCase {
         XCTAssertTrue(r.changes.allSatisfy(\.isNewTeam))
         XCTAssertFalse(r.text.contains("CHANGE"))
     }
+
+    func testThereIsOneListOfPeople() {
+        let s = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
+        s.setPeople([Person(name: "Priya Shah", role: "Leads Testing")])
+        var m = Meeting.new(startedAt: Date())
+        m.attendees = ["Vega, Luis CTR ORG (USA)", "Shah, Priya CTR ORG (USA)"]
+        s.save(m)
+        s.addArea("Security")
+        s.setTeams(["Security"], for: "Owen Clark")
+        XCTAssertTrue(Set(["Luis Vega", "Owen Clark", "Priya Shah"]).isSubset(of: Set(s.everyone)), "listed, met and in a team, once each")
+        XCTAssertEqual(s.everyone.filter { $0.contains("Priya") }.count, 1)
+    }
+
+    func testSomeoneIsPutInTeamsAndTakenOut() {
+        let s = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
+        s.setPeople([Person(name: "Luis Vega", role: "Infrastructure lead")])
+        s.setTeams(["Infrastructure", "Security"], for: "Luis Vega")
+        XCTAssertEqual(Set(s.peopleBook().person("Luis Vega")?.teams ?? []), ["Infrastructure", "Security"])
+        s.setTeams(["Security"], for: "Luis Vega")
+        XCTAssertEqual(s.peopleBook().person("Luis Vega")?.teamWords, "Security")
+        XCTAssertEqual(s.knowHow.area(named: "Infrastructure")?.everyone, [])
+        s.setTeams([], for: "Luis Vega")
+        XCTAssertEqual(s.peopleBook().person("Luis Vega")?.teamWords, "No team")
+    }
 }

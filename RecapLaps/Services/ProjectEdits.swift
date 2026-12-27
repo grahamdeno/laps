@@ -183,10 +183,12 @@ extension MeetingStore {
         }
     }
 
-    /// Everyone the user listed, by name: people and whoever is in a functional area.
+    /// The one list of people (0.27): the same names as Settings, People, and the user. Every place that picks someone reads it.
     var everyone: [String] {
-        var out: [String] = []
-        for n in people.map(\.name) + knowHow.areas.flatMap(\.everyone) where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
+        var out = peopleBook().list().map(\.name)
+        let me = AppSettings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let mine = MeetingFocus.matchPerson(me, people: people)?.name ?? me
+        if !mine.isEmpty, !out.contains(where: { PersonName.key($0) == PersonName.key(mine) }) { out.append(mine) }
         return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 

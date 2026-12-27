@@ -359,6 +359,8 @@ enum ChatProposal {
         var meetings: [Meeting]
         var projects: [ProjectStatus]
         var people: [Person] = []
+        /// Everyone the user can pick by name (0.27).
+        var known: [String] = []
         var readerName = ""
         /// The action a chat is about: "this".
         var thisAction: UUID? = nil
@@ -654,7 +656,7 @@ enum ChatProposal {
             return .change(c)
         case .personName, .team:
             guard let n = raw["name"], let value else { return .problem("Say who, and what to change.") }
-            let known = r.people.map(\.name) + r.teams.flatMap(\.everyone)
+            let known = r.people.map(\.name) + r.teams.flatMap(\.everyone) + r.known
             let person = known.first { PersonName.key($0) == PersonName.key(n) || TeamName.short($0) == n } ?? MeetingFocus.matchPerson(n, people: r.people)?.name ?? n
             var c = ChatChange(kind: kind.rawValue, item: person)
             if kind == .team {

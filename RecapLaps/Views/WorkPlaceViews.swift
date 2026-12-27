@@ -265,7 +265,7 @@ struct NewActionView: View {
 
     private var names: [String] {
         var out: [String] = []
-        let all = store.people.map(\.name) + store.knowHow.areas.flatMap(\.everyone) + (owner.isEmpty ? [] : [owner])
+        let all = store.everyone + (owner.isEmpty ? [] : [owner])
         for n in all where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
         return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }

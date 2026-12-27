@@ -277,7 +277,7 @@ struct RiskCard: View {
                         Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.setRiskOwner(it.id, p.name, in: s.name) }
                     }
                     if !ask.isEmpty { Divider() }
-                    ForEach(store.people.map(\.name), id: \.self) { n in
+                    ForEach(store.everyone, id: \.self) { n in
                         Button(n) { store.setRiskOwner(it.id, n, in: s.name) }
                     }
                     if it.roamOwner != nil { Button("No owner") { store.setRiskOwner(it.id, nil, in: s.name) } }

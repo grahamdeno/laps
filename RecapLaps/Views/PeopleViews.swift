@@ -170,10 +170,7 @@ struct AreaEditSheet: View {
                         TextField("Add a name", text: $adding).nameContent()
                         Button("Add") { add(adding) }.buttonStyle(.borderless).disabled(adding.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    let others = store.people.map(\.name).filter { n in !everyone.contains { KnowHow.plain($0) == KnowHow.plain(n) } }
-                    if !others.isEmpty {
-                        Menu("From your people list") { ForEach(others, id: \.self) { n in Button(n) { add(n) } } }.frame(minHeight: 44)
-                    }
+                    NavigationLink("Choose from your people") { PeopleChecklist(chosen: Binding(get: { everyone }, set: { pick($0) })).environmentObject(store) }.frame(minHeight: 44)
                 }
                 Section("Lead") {
                     Picker("Who leads it", selection: $lead) {
@@ -205,6 +202,11 @@ struct AreaEditSheet: View {
                 members = area.everyone
             }
         }
+    }
+
+    private func pick(_ names: [String]) {
+        members = names
+        if !lead.isEmpty, !names.contains(lead) { lead = "" }
     }
 
     private func add(_ raw: String) {
@@ -242,8 +244,10 @@ struct OrgView: View {
                         .pickerStyle(.segmented).labelsHidden()
                     }
                     if everyone || areas.isEmpty {
-                        ForEach(store.people) { p in
-                            row(p.name, p.role.isEmpty ? "No role yet" : p.role, nil, on: false) { openPerson(p.name) }
+                        let book = store.peopleBook()
+                        ForEach(store.everyone, id: \.self) { n in
+                            let role = store.people.first { PersonName.key($0.name) == PersonName.key(n) }?.role ?? ""
+                            row(n, role.isEmpty ? "No role yet" : role, areas.isEmpty ? nil : book.person(n)?.teamWords, on: false) { openPerson(n) }
                         }
                     } else {
                         ForEach(areas) { a in areaRow(a) }
@@ -454,6 +458,7 @@ struct PersonView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 deskTitle(name, about(areas))
+                DeskCard { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
                 DeskCard(title: "COVERS") {
                     ForEach(covers, id: \.key) { c in
                         HStack {
@@ -570,7 +575,7 @@ struct WhoToAskCard: View {
                     }
                     Menu {
                         Menu("Give it to") {
-                            ForEach(store.people.map(\.name), id: \.self) { n in Button(n) { store.give(item, meetingID: meetingID, to: n) } }
+                            ForEach(store.everyone, id: \.self) { n in Button(n) { store.give(item, meetingID: meetingID, to: n) } }
                         }
                         Menu("Whose work is it?") {
                             ForEach(areas) { a in
