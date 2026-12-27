@@ -1,0 +1,13 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Jira | 44x44 at 0.25 0.06
+button | Talk it through | 40x36 at 0.97 0.06
+field | Move to the new site | 263x33 at 0.41 0.20
+field | No description. | 109x20 at 0.35 0.28
+button |  LYRA-10, Firewall rules, 0 items | 744x44 at 0.61 0.40
+button |  LYRA-11, Cutover, 5 items | 744x44 at 0.61 0.46
+button | Suggest missing epics in Talk it through | 252x44 at 0.40 0.52
+button | Ask | 99x52 at 0.95 0.93
