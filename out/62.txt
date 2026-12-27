@@ -1,0 +1,9 @@
+ok
+button | Cancel | 78x36 at 0.15 0.13
+button | Issue, It already happened. Make it an action | 370x58 at 0.50 0.38
+button | Question, Something we need to find out | 370x58 at 0.50 0.46
+button | Dependency, We're waiting on something | 370x58 at 0.50 0.54
+button | Action, Someone just needs to do it | 370x58 at 0.50 0.63
+button | Just a worry, Drop it, and don't raise it again | 370x58 at 0.50 0.71
+button | Owner: Nobody yet | 102x44 at 0.80 0.88
+field | Jan 5, or Friday | 180x22 at 0.70 0.94
