@@ -1,0 +1,16 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Projects | 44x44 at 0.25 0.06
+button | 3 are late and not started, None has an owner. | 874x48 at 0.61 0.07
+button | 1 epic is under no initiative, Jonas can suggest one for it. | 874x48 at 0.61 0.15
+button | Make the fix list | 902x52 at 0.61 0.24
+button | Add to my questions | 142x44 at 0.33 0.45
+button | Not now | 72x44 at 0.43 0.45
+button | Open LYRA-10 | 104x44 at 0.32 0.62
+button | Not now | 72x44 at 0.40 0.62
+button | Add to my questions | 142x44 at 0.33 0.77
+button | Not now | 72x44 at 0.43 0.77
+button | Ask | 99x52 at 0.95 0.93
