@@ -1,0 +1,10 @@
+ok
+button | Done | 65x36 at 0.87 0.13
+button | Answered | 81x44 at 0.25 0.26
+button | Ask it | 57x44 at 0.44 0.26
+button | Answered | 81x44 at 0.25 0.38
+button | Ask it | 57x44 at 0.44 0.38
+button | Answered | 81x44 at 0.25 0.51
+button | Ask it | 57x44 at 0.44 0.51
+button | Answered | 81x44 at 0.25 0.63
+button | Answered | 81x44 at 0.25 0.75
