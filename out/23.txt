@@ -1,0 +1,4 @@
+ok
+button | Not right | 250x42 at 0.61 0.49
+button | What was said | 250x42 at 0.61 0.54
+button | Move to another project | 250x64 at 0.61 0.60
