@@ -1,0 +1,18 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | Morning | 72x32 at 0.14 0.23
+button | Evening | 72x32 at 0.32 0.23
+button | Weekly | 72x32 at 0.50 0.23
+button | Leaders | 72x32 at 0.68 0.23
+button | One line | 73x32 at 0.86 0.23
+button | By project | 120x32 at 0.20 0.28
+button | By team | 121x32 at 0.50 0.28
+button | By person | 121x32 at 0.80 0.28
+button | Projects: every project | 148x44 at 0.23 0.34
+button | Team: every team | 132x44 at 0.60 0.34
+button | Change words | 106x44 at 0.18 0.86
+button | Share | 43x44 at 0.66 0.86
+button | Copy | 86x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
