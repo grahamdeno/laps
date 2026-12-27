@@ -1,0 +1,19 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Projects | 44x44 at 0.25 0.06
+button | Talk it through | 107x44 at 0.89 0.16
+button | More for Jira | 44x44 at 0.96 0.16
+button | Triage, New and older items, each with a suggested priority | 902x63 at 0.61 0.24
+button | Your PI plan, What the teams committed to, from a picture or words | 902x63 at 0.61 0.34
+button | Roadmap | 153x32 at 0.30 0.46
+button | To fix, 3 | 153x32 at 0.42 0.46
+button | All items | 154x32 at 0.55 0.46
+button | Move to the new site, 3 of 6 done | 874x49 at 0.61 0.57
+button | Release and adoption, 0 of 20 done | 874x49 at 0.61 0.64
+button |  LYRA-3 | 82x44 at 0.28 0.73
+button |  LYRA-4 | 83x44 at 0.36 0.73
+button |  LYRA-16 | 85x44 at 0.28 0.81
+button | Ask | 99x52 at 0.95 0.93
