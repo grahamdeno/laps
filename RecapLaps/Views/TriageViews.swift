@@ -104,7 +104,7 @@ struct TriagePage: View {
             .frame(height: 12).accessibilityHidden(true)
             Text("High \(h) · Medium \(m) · Low \(l)" + (s.unset > 0 ? " · Not set \(s.unset)" : "")).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             if s.tooManyHigh {
-                Text("Room for about \(s.room) High. With \(h), High stops meaning anything.").font(Theme.callout).foregroundStyle(Theme.ink)
+                Text("Room for about \(s.room) High. With \(h), High stops meaning anything.").font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 Button("Sort out the \(h)") { sorting = true }.buttonStyle(SmallButtonStyle(primary: true))
             }
         }
