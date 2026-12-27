@@ -15,7 +15,7 @@ struct RecapLapsApp: App {
     }
     #endif
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var store = Demo.isOn ? Demo.fresh() : MeetingStore()
+    @StateObject private var store = AppStart.store
     @AppStorage("appearance") private var appearance = "dark"
 
     var body: some Scene {
@@ -33,22 +33,7 @@ struct RecapLapsApp: App {
                 .font(Theme.body)
                 .preferredColorScheme(appearance == "light" ? .light : appearance == "system" ? nil : .dark)
                 .task {
-                    if Demo.isOn { return }   // screenshot run: no iCloud, no calendar, no Claude
-                    #if os(iOS)
-                    // Onyx and champagne was removed in 0.2.1: put the main icon back on devices that switched.
-                    if UIApplication.shared.alternateIconName != nil {
-                        try? await UIApplication.shared.setAlternateIconName(nil)
-                    }
-                    UserDefaults.standard.removeObject(forKey: "palette")
-                    #endif
-                    Keychain.shareAPIKeyIfNeeded()   // a key saved before 0.9.5 joins iCloud Keychain
-                    await CloudSync.shared.start(store: store)
-                    SummaryQueue.resume(store: store)   // summaries cut off when the app closed
-                    GoogleDrive.shared.keepCurrent(store)   // project, open now and team documents (0.9.9)
-                    await store.refreshAddresses()   // names and addresses on the last year's invites (0.10)
-                    store.noteFeatures()
-                    store.finishScheduled()
-                    store.doAlone()
+                    await AppStart.run(store)
                 }
         }
         .onChange(of: scenePhase) { _, phase in
@@ -59,5 +44,42 @@ struct RecapLapsApp: App {
                 SummaryQueue.resume(store: store)
             }
         }
+    }
+}
+
+/// The one store, and what's done once when the app starts, whether from its own window or the car's screen (0.29).
+@MainActor
+enum AppStart {
+    static let store: MeetingStore = Demo.isOn ? Demo.fresh() : MeetingStore()
+    /// The meetings are where they should be: read from this device, or from iCloud.
+    private(set) static var isReady = false
+    private static var started: Task<Void, Never>?
+
+    static func run(_ store: MeetingStore) async {
+        if let started { return await started.value }
+        let t = Task { await start(store) }
+        started = t
+        await t.value
+    }
+
+    private static func start(_ store: MeetingStore) async {
+        defer { isReady = true }
+        if Demo.isOn { return }   // screenshot run: no iCloud, no calendar, no Claude
+        #if os(iOS)
+        // Onyx and champagne was removed in 0.2.1: put the main icon back on devices that switched.
+        if UIApplication.shared.alternateIconName != nil {
+            try? await UIApplication.shared.setAlternateIconName(nil)
+        }
+        UserDefaults.standard.removeObject(forKey: "palette")
+        #endif
+        Keychain.shareAPIKeyIfNeeded()   // a key saved before 0.9.5 joins iCloud Keychain
+        await CloudSync.shared.start(store: store)
+        isReady = true
+        SummaryQueue.resume(store: store)   // summaries cut off when the app closed
+        GoogleDrive.shared.keepCurrent(store)   // project, open now and team documents (0.9.9)
+        await store.refreshAddresses()   // names and addresses on the last year's invites (0.10)
+        store.noteFeatures()
+        store.finishScheduled()
+        store.doAlone()
     }
 }

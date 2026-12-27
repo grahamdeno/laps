@@ -95,7 +95,7 @@ enum JiraAdvisor {
                     actions: [("Add to the export", .proposeInitiative(project: project, over: keys, name: "[Team to name] \(project) \(comp.isEmpty ? "work" : comp)"))]))
             } else {
                 out.append(JiraAdvice(id: "ask-\(g)", weight: 80, title: "\(team) has \(keys.count) epic\(keys.count == 1 ? "" : "s") in \(project) with no Initiative",
-                    reasons: ["\(list(keys)).", "Ask the \(team) lead whether they need an Initiative of their own, or which one they belong under."],
+                    reasons: ["\(list(keys)).", "Ask the \(comp.isEmpty ? "team" : comp) lead whether they need an Initiative of their own, or which one they belong under."],
                     actions: [("Add to my questions", .question("Do \(list(keys, max: 3)) need an Initiative, or which one do they belong under?", project: project))]))
             }
         }

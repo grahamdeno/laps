@@ -362,8 +362,21 @@ struct TrackLayout: Equatable {
     var now = 0
     var count = 0
 
-    static func make(_ steps: [WorkStep], waits: [Wait]) -> TrackLayout {
+    /// What's ahead stands in the column of its week, so a new date moves its box (0.29). Long empty stretches close up to `most` columns.
+    static let most = 2
+
+    static func make(_ steps: [WorkStep], waits: [Wait], today: Date = Date(), calendar: Calendar = .current) -> TrackLayout {
         var out = TrackLayout()
+        func week(_ d: Date) -> Int {
+            let a = calendar.dateInterval(of: .weekOfYear, for: today)?.start ?? today
+            return max(0, Int((calendar.startOfDay(for: d).timeIntervalSince(a) / (7 * 86_400)).rounded(.down)))
+        }
+        var place: [Int: Int] = [:], column = 0, before: Int?
+        for w in Set(steps.filter { $0.state == .ahead }.compactMap { $0.date.map(week) }).sorted() {
+            column += before.map { min(w - $0, most) } ?? min(w, 1)
+            place[w] = column
+            before = w
+        }
         var last: [String: Int] = [:]
         var floor = 0
         func put(_ s: WorkStep, from start: Int) {
@@ -377,7 +390,7 @@ struct TrackLayout: Equatable {
         let all = steps.sorted(by: ProductWork.inOrder)
         for s in all where s.state != .ahead { put(s, from: 0) }
         out.now = (out.column.values.max() ?? -1) + 1
-        for s in all where s.state == .ahead { put(s, from: out.now) }
+        for s in all where s.state == .ahead { put(s, from: out.now + (s.date.flatMap { place[week($0)] } ?? 0)) }
         out.count = (out.column.values.max() ?? -1) + 1
         return out
     }

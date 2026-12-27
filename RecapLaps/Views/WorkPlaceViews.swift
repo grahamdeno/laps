@@ -24,7 +24,7 @@ struct WorkPlace: View {
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut("n", modifiers: .command)
-                .accessibilityLabel("New action")
+                .accessibilityLabel(partRaw == Part.risks.rawValue ? "New risk" : partRaw == Part.questions.rawValue ? "New question" : "New action")
             }
             .frame(maxWidth: wide ? 520 : .infinity)
             .frame(maxWidth: .infinity)
@@ -45,7 +45,58 @@ struct WorkPlace: View {
         }
         .screenBackground()
         .task(id: store.quietStamp) { await follow.find(store) }
-        .sheet(isPresented: $adding) { NewActionView().environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $adding) {
+            Group {
+                switch Part(rawValue: partRaw) ?? .actions {
+                case .actions: NewActionView()
+                case .risks: NewLineView(risk: true)
+                case .questions: NewLineView(risk: false)
+                }
+            }
+            .environmentObject(store).sheetStyle()
+        }
+    }
+}
+
+/// A new risk or question, from the + beside them (0.29).
+struct NewLineView: View {
+    let risk: Bool
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+    @State private var project = ""
+    @FocusState private var typing: Bool
+
+    private var clean: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(risk ? "What might go wrong" : "What you need to know") {
+                    TextField(risk ? "The vendor may miss the date" : "Who approves the budget?", text: $text, axis: .vertical).lineLimit(2...5).focused($typing)
+                }
+                Section {
+                    Picker("Project", selection: $project) {
+                        if project.isEmpty { Text("Choose one").tag("") }
+                        ForEach(store.projects.map(\.name).sorted(), id: \.self) { Text($0).tag($0) }
+                    }
+                }
+                if store.projects.isEmpty { Text("Add a project first.").font(Theme.callout).foregroundStyle(Theme.warning) }
+            }
+            .scrollContentBackground(.hidden).screenBackground()
+            .navigationTitle(risk ? "New risk" : "New question").inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Add") {
+                        if risk { store.addRisk(clean, to: project, meetings: []) } else { store.addQuestion(clean, toProject: project) }
+                        dismiss()
+                    }
+                    .disabled(clean.isEmpty || project.isEmpty)
+                }
+            }
+        }
+        .onAppear { if store.projects.count == 1 { project = store.projects[0].name }; typing = true }
     }
 }
 
@@ -172,6 +223,8 @@ struct NewActionView: View {
     /// What to start with, who it's for, and what to do once it's added: handing over a risk (0.13).
     var start = ""
     var person: String?
+    /// It's being handed to someone, so who is asked, never taken to be the user (0.29).
+    var handing = false
     var added: ((String) -> Void)?
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
@@ -191,6 +244,7 @@ struct NewActionView: View {
     @FocusState private var typing: Bool
 
     private var clean: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private static let nobody = "?"
     private var mine: Bool { owner.isEmpty }
     /// Where it's kept: the newest meeting about the project, else the newest one.
     private var home: Meeting? { (chosen.isEmpty ? nil : store.projectMeetings(chosen).first) ?? store.keptMeetings.max { $0.startedAt < $1.startedAt } }
@@ -203,6 +257,7 @@ struct NewActionView: View {
                 }
                 Section {
                     Picker("Who", selection: Binding(get: { owner }, set: { owner = $0; touched.insert("who"); refresh() })) {
+                        if owner == Self.nobody { Text("Choose someone").tag(Self.nobody) }
                         Text("Me").tag("")
                         ForEach(names, id: \.self) { Text($0).tag($0) }
                     }
@@ -249,12 +304,12 @@ struct NewActionView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(way == .keep ? "Add" : way == .meeting ? "Next" : way == .email ? "Open Mail" : "Open Teams") { go() }
-                        .disabled(clean.isEmpty || home == nil)
+                        .disabled(clean.isEmpty || home == nil || owner == Self.nobody)
                 }
             }
         }
         .onAppear { if let project { chosen = project; touched.insert("project") }
-            if let person { owner = person; touched.insert("who") }
+            if let person { owner = person; touched.insert("who") } else if handing { owner = Self.nobody; touched.insert("who") }
             if text.isEmpty, !start.isEmpty { text = start }
             typing = start.isEmpty
         }
@@ -265,7 +320,7 @@ struct NewActionView: View {
 
     private var names: [String] {
         var out: [String] = []
-        let all = store.everyone + (owner.isEmpty ? [] : [owner])
+        let all = store.everyone + (owner.isEmpty || owner == Self.nobody ? [] : [owner])
         for n in all where !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
         return out.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
@@ -287,7 +342,7 @@ struct NewActionView: View {
 
     private func refresh() {
         guard !messageEdited else { return }
-        message = NewActionDraft.message(clean, to: owner.isEmpty ? nil : owner, due: due.isEmpty ? nil : due)
+        message = NewActionDraft.message(clean, to: owner.isEmpty || owner == Self.nobody ? nil : owner, due: due.isEmpty ? nil : due)
     }
 
     private func go() {

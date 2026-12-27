@@ -215,7 +215,7 @@ final class LiveTranscriber: ObservableObject {
         settled = ""
         settledPieces = []
         #if os(iOS)
-        if !forVoice || !Self.meetingOwnsAudio {
+        if !forVoice || (!Self.meetingOwnsAudio && !VoiceTalk.holdsSound) {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
         #else

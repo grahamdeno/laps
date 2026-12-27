@@ -514,8 +514,8 @@ struct JiraSendView: View {
     /// The two files, written fresh to a temporary folder for sharing.
     private func write() {
         let dir = FileManager.default.temporaryDirectory
-        let c = dir.appendingPathComponent("laps-jira-import.csv")
-        let k = dir.appendingPathComponent("laps-jira-changes.csv")
+        let c = dir.appendingPathComponent("jonas-jira-new-items.csv")
+        let k = dir.appendingPathComponent("jonas-jira-changes.csv")
         try? Data(JiraExport.createCSV(store.jira).utf8).write(to: c, options: [.atomic, .completeFileProtection])
         try? Data(JiraExport.changeCSV(store.jira).utf8).write(to: k, options: [.atomic, .completeFileProtection])
         createURL = c
