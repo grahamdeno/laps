@@ -18,6 +18,8 @@ struct MeetingBrief: Equatable {
         var mine = false
         /// "Due today", "Was due Dec 9".
         var when = ""
+        /// The meeting an unasked question came from (0.31).
+        var from: UUID?
     }
 
     var title: String
@@ -70,7 +72,7 @@ struct MeetingBrief: Equatable {
             let page = pages.first { MeetingLibrary.key($0.name) == MeetingLibrary.key(a.project ?? "") }
             let who = answers(a.text, page).first { isHere($0, attendees) }
             let detail = [who.map { "For \(first($0))." }, a.why + "."].compactMap { $0 }.joined(separator: " ")
-            let line = Line(id: "ask-" + MeetingLibrary.key(a.text), text: a.text, detail: detail, who: who.map(first))
+            let line = Line(id: "ask-" + MeetingLibrary.key(a.text), text: a.text, detail: detail, who: who.map(first), from: a.meetingID)
             if who == nil { others.append(line) } else { forSomeone.append(line) }
         }
         b.asks = mine + (forSomeone + others).prefix(max(3 - mine.count, 0))

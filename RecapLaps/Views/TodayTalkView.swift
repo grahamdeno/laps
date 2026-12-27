@@ -98,6 +98,7 @@ struct TodayTalkView: View {
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var log = TodayLog.shared
     @ObservedObject private var follow = FollowUps.shared
+    @ObservedObject private var askedHere = AskedHere.shared
     @StateObject private var voice = VoiceTalk()
     @State private var draft = ""
     @State private var answering: String?
@@ -373,7 +374,7 @@ struct TodayTalkView: View {
     private func meetingCard(_ list: [UpcomingMeeting], _ now: Date) -> some View {
         let m = list[0]
         let b = store.meetingBrief(m, now: now)
-        let ask = b.asks.first, owed = b.between.first(where: \.mine) ?? b.between.first
+        let ask = b.asks.first { !store.wasAsked($0, b) }, owed = b.between.first(where: \.mine) ?? b.between.first
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
                 when(m, now)
@@ -382,7 +383,7 @@ struct TodayTalkView: View {
             .frame(minHeight: 46)
             if let ask {
                 PicRow(title: ask.text, detail: ask.who.map { "\($0) can answer" } ?? ask.detail, first: false) {
-                    tickBox("Asked: \(ask.text)") { if let p = gapPage(ask.text, b) { asked(ask.text, p) } }
+                    tickBox("Asked: \(ask.text)") { if let g = store.gap(for: ask.text, b) { asked(g.text, g.page.name) } else { store.setAsked(ask, b, true) } }
                 } end: { EmptyView() }
             }
             if let owed {
@@ -403,9 +404,6 @@ struct TodayTalkView: View {
 
     private func tickBox(_ label: String, _ act: @escaping () -> Void) -> some View {
         Button(action: act) { PicBox().padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10).accessibilityLabel(label)
-    }
-    private func gapPage(_ q: String, _ b: MeetingBrief) -> String? {
-        store.projects.first { p in b.projects.contains { MeetingLibrary.key($0) == MeetingLibrary.key(p.name) } && p.openGaps.contains(q) }?.name
     }
     private func finish(_ l: MeetingBrief.Line) {
         guard let id = UUID(uuidString: String(l.id.dropFirst(4))), let m = store.keptMeetings.first(where: { $0.actions?.contains { $0.id == id } == true }) else { return }

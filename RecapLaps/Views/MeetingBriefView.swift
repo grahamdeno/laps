@@ -70,6 +70,31 @@ extension MeetingStore {
     }
 }
 
+extension MeetingStore {
+    /// The page that keeps this question, one of the meeting's own first, and the question in that page's words.
+    func gap(for q: String, _ b: MeetingBrief) -> (page: ProjectStatus, text: String)? {
+        let mine = projects.filter { p in b.projects.contains { MeetingLibrary.key($0) == MeetingLibrary.key(p.name) } }
+        for p in mine + projects { if let g = p.openGaps.first(where: { GapMatch.similar($0, q) }) { return (p, g) } }
+        return nil
+    }
+
+    /// Whether it was ticked for this meeting. A question asked on an earlier day and still open is unticked again.
+    func wasAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief) -> Bool {
+        if AskedHere.shared.has(l.text, b.id) { return true }
+        guard let g = gap(for: l.text, b), let st = g.page.gapState(g.text) else { return false }
+        return st.state == .asked && Calendar.current.isDateInToday(st.at)
+    }
+
+    /// Ticks a question, or takes the tick off. Every kind answers the tap, with Undo.
+    func setAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief, _ on: Bool) {
+        if let g = gap(for: l.text, b) { setGap(g.text, on ? .asked : nil, in: g.page.name); if on { return } }
+        else if on, let m = l.from { markAsked(l.text, inMeeting: m); return }
+        guard on || AskedHere.shared.has(l.text, b.id) else { return }
+        AskedHere.shared.set(l.text, b.id, on)
+        if on { UndoCenter.shared.record("Marked asked") { AskedHere.shared.set(l.text, b.id, false) } }
+    }
+}
+
 /// Getting ready for one meeting (0.31), in Meetings.
 struct ReadyPage: View {
     let id: String
@@ -104,6 +129,7 @@ struct MeetingBriefView: View {
     @ObservedObject var voice: VoiceTalk
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var leads = LeadLines.shared
+    @ObservedObject private var askedHere = AskedHere.shared
     @State private var chosen: String?
     @AppStorage("briefEverything") private var everything = false
 
@@ -141,7 +167,9 @@ struct MeetingBriefView: View {
         if b.asks.isEmpty { Text("Nothing is open to ask.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
         ForEach(Array(b.asks.enumerated()), id: \.element.id) { n, l in
             PicRow(title: l.text, detail: l.who.map { "\($0) can answer" } ?? l.detail, first: n == 0) {
-                Button { asked(l, b) } label: { PicBox().padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10).accessibilityLabel("Asked: \(l.text)")
+                let on = store.wasAsked(l, b)
+                Button { store.setAsked(l, b, !on) } label: { PicBox(done: on).padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10)
+                    .accessibilityLabel("Asked: \(l.text)").accessibilityAddTraits(on ? .isSelected : [])
             } end: { EmptyView() }
         }
     }
@@ -150,7 +178,7 @@ struct MeetingBriefView: View {
         if b.between.isEmpty, b.missing.isEmpty { Text("Nothing is owed either way.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
         ForEach(Array(b.between.enumerated()), id: \.element.id) { n, l in
             let who = l.who ?? ""
-            PicRow(title: l.mine ? "You owe \(who)" : "\(who) owes you", detail: Tell.thing(l.text) + (l.late ? ", late" : ""), warn: l.late && !l.mine, first: n == 0) { EmptyView() } end: {
+            PicRow(title: l.mine ? "You owe \(who)" : "\(who) owes you", detail: Tell.thing(l.text) + (l.late ? ", late" : l.when.isEmpty ? "" : ", " + l.when.prefix(1).lowercased() + l.when.dropFirst()), warn: l.late && !l.mine, first: n == 0) { EmptyView() } end: {
                 if wide { PicFace(name: b.room.first { MeetingBrief.first($0) == who } ?? who) }
             }
         }
@@ -166,11 +194,6 @@ struct MeetingBriefView: View {
 
     private func practice(_ project: String) -> some View {
         Button { push(.make(.practice, project)) } label: { Text("Practice the hard question").frame(maxWidth: .infinity) }
-    }
-
-    private func asked(_ l: MeetingBrief.Line, _ b: MeetingBrief) {
-        guard let p = store.projects.first(where: { p in b.projects.contains { MeetingLibrary.key($0) == MeetingLibrary.key(p.name) } && p.openGaps.contains(l.text) }) else { return }
-        store.setGap(l.text, .asked, in: p.name)
     }
 
     private var which: some View {
@@ -218,10 +241,10 @@ struct MeetingBriefView: View {
         }
     }
 
-    /// "In 5 minutes", or "At 9:00 AM" when it's further off. `start` is false in the middle of a line.
+    /// "In 5 minutes", or "At 9:00" when it's further off. `start` is false in the middle of a line.
     static func when(_ start: Date, now: Date, start capital: Bool = true) -> String {
         let mins = Int((start.timeIntervalSince(now) / 60).rounded(.up))
-        let at = start.formatted(date: .omitted, time: .shortened)
+        let at = start.clock
         let s = mins <= 0 ? "started at \(at)" : mins <= 90 ? "in \(mins) minute\(mins == 1 ? "" : "s")" : "at \(at)"
         return capital ? s.prefix(1).uppercased() + s.dropFirst() : s
     }

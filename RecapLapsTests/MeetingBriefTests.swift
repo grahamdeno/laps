@@ -36,6 +36,25 @@ final class MeetingBriefTests: XCTestCase {
         ActionItem(id: UUID(), text: text, done: false, owner: owner, due: due, mine: mine)
     }
 
+    @MainActor func testEveryTickedQuestionAnswersTheTapAndCanBeTakenBack() {
+        let store = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        store.saveProject(page())
+        var b = MeetingBrief(title: "Orion sync", start: Date().addingTimeInterval(600), projects: ["Orion"], room: room)
+        let onPage = MeetingBrief.Line(id: "1", text: "When does legal finish the form?", detail: ""), loose = MeetingBrief.Line(id: "2", text: "Is the room booked for the demo?", detail: "")
+        b.asks = [onPage, loose]
+        for l in b.asks {
+            XCTAssertFalse(store.wasAsked(l, b))
+            store.setAsked(l, b, true)
+            XCTAssertTrue(store.wasAsked(l, b), l.text)
+            UndoCenter.shared.undoLatest()
+            XCTAssertFalse(store.wasAsked(l, b), "Undo takes the tick off")
+            store.setAsked(l, b, true)
+            store.setAsked(l, b, false)
+            XCTAssertFalse(store.wasAsked(l, b), "so does a second tap")
+        }
+        XCTAssertEqual(store.project(named: "Orion")?.gapState("When does legal finish the form?"), nil)
+    }
+
     func testItHoldsOnlyWhatFitsTheMeeting() {
         let b = brief([item("Send Priya the vendor list", due: "Dec 28", mine: true), item("Get the form approved", owner: "Dana R.", due: "Dec 24"),
                        item("Book a room", mine: true), item("Tune the search", owner: "Ravi Patel")])

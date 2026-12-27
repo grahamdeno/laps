@@ -96,6 +96,24 @@ enum AskFirst {
 }
 
 /// Questions the user said they'd ask in a meeting: first in that meeting's brief. This device only, gone after a day.
+/// Questions ticked as asked in one meeting that no project page or past meeting keeps (0.31): on this device, for a day.
+@MainActor
+final class AskedHere: ObservableObject {
+    static let shared = AskedHere()
+    private static let key = "askedHere"
+    @Published private var all: [String: [String]] = (UserDefaults.standard.dictionary(forKey: AskedHere.key) as? [String: [String]]) ?? [:]
+
+    func has(_ question: String, _ meeting: String) -> Bool { all[meeting]?.contains(question) == true }
+    func set(_ question: String, _ meeting: String, _ on: Bool, now: Date = Date()) {
+        var kept = all.filter { id, _ in (id.split(separator: "|").last.flatMap { Double($0) } ?? 0) > now.timeIntervalSince1970 - 86_400 }
+        var list = (kept[meeting] ?? []).filter { $0 != question }
+        if on { list.append(question) }
+        kept[meeting] = list.isEmpty ? nil : list
+        all = kept
+        UserDefaults.standard.set(kept, forKey: Self.key)
+    }
+}
+
 enum AskAt {
     private static let key = "askAtMeeting"
 
