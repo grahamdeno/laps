@@ -1,0 +1,14 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | Today | 44x44 at 0.25 0.06
+button | Meeting, Dec 26: BEACON standup | 340x52 at 0.47 0.24
+button | Today | 340x52 at 0.75 0.24
+button | Yes, on track | 98x44 at 0.38 0.51
+button | Something else | 113x44 at 0.47 0.51
+button | Change: Vendor demo may move again | 44x44 at 0.86 0.61
+button | That's right, next | 680x52 at 0.61 0.87
+button | Later | 40x21 at 0.34 0.94
+button | Close | 44x21 at 0.87 0.94
