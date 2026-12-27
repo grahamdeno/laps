@@ -1,0 +1,7 @@
+ok
+button | Status report | 250x42 at 0.65 0.19
+button | On one screen | 250x42 at 0.65 0.23
+button | Rename | 250x42 at 0.65 0.31
+button | This is a team, not a project | 250x64 at 0.65 0.37
+button | Merge into another project | 250x64 at 0.65 0.44
+button | Delete | 250x42 at 0.65 0.53
