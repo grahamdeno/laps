@@ -23,7 +23,7 @@ enum LiveAnswer {
         }
         text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // Bold that has only just begun, so its stars never show.
-        if text.components(separatedBy: "**").count % 2 == 0 { text = text.hasSuffix("**") ? String(text.dropLast(2)) : text + "**" }
+        if text.components(separatedBy: "**").count % 2 == 0 { text = text.hasSuffix("**") ? String(text.dropLast(2)).trimmingCharacters(in: .whitespaces) : text + "**" }
         return text
     }
 
