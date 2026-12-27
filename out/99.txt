@@ -1,0 +1,8 @@
+NOT ON SCREEN: Back to where
+button | Done | 65x36 at 0.70 0.14
+switch | Someone or something waits on it | 540x52 at 0.50 0.26
+button | It's due within 14 days, Decrement | 47x32 at 0.65 0.33
+button | It's due within 14 days, Increment | 47x32 at 0.69 0.33
+switch | It's a fault in something you committed to | 540x52 at 0.50 0.39
+button | At most 1 in 5 should be High, Decrement | 47x32 at 0.65 0.79
+button | At most 1 in 5 should be High, Increment | 47x32 at 0.69 0.79
