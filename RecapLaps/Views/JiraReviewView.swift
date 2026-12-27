@@ -297,7 +297,7 @@ extension MeetingStore {
     func jiraDates(_ dates: [String: Date]) {
         guard !dates.isEmpty else { return }
         changeJira(dates.count == 1 ? "New date for \(dates.first!.key)" : "\(dates.count) new dates for Jira") { b in
-            for (k, d) in dates { Self.jiraSet(&b, k, [JiraBook.targetEnd: JiraBook.dayText(d)], why: "Decided in your review") }
+            for (k, d) in dates.sorted(by: { $0.key < $1.key }) { Self.jiraSet(&b, k, [JiraBook.targetEnd: JiraBook.dayText(d)], why: "Decided in your review") }
         }
     }
 
