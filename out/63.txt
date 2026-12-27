@@ -1,0 +1,12 @@
+ok
+button | Done | 65x36 at 0.87 0.11
+field | Vendor demo may move again | 308x67 at 0.42 0.24
+button | Change the wording | 177x21 at 0.26 0.32
+button | Who has it: Nobody | 73x44 at 0.83 0.40
+button | How it's handled: Not ROAMed | 112x44 at 0.79 0.46
+button | Team: Not set | 70x44 at 0.84 0.52
+button | Likelihood: Not set | 70x44 at 0.84 0.58
+button | Impact: Not set | 70x44 at 0.84 0.64
+button | Hand it to someone | 156x44 at 0.23 0.71
+button | Not a risk | 79x44 at 0.55 0.71
+button | Move to another project | 214x21 at 0.33 0.77
