@@ -1,0 +1,9 @@
+ok
+button | Close | 68x36 at 0.13 0.13
+button | What are they talking about right now? | 370x46 at 0.50 0.27
+button | What should I ask right now? | 370x46 at 0.50 0.34
+button | Who owns this? | 370x46 at 0.50 0.40
+button | What has been decided so far? | 370x46 at 0.50 0.46
+switch | Include past meetings on these topics, CAB weekly, Sprint review · ORION | 370x38 at 0.50 0.53
+field | Or type a question | 286x23 at 0.43 0.92
+button | Ask | 48x48 at 0.90 0.92
