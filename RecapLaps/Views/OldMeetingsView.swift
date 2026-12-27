@@ -118,7 +118,9 @@ struct OldMeetingsView: View {
 
     static func length(_ s: Double) -> String {
         let m = Int((s / 60).rounded())
-        return m < 60 ? "\(m) min" : "\(m / 60) h" + (m % 60 == 0 ? "" : " \(m % 60) min")
+        let hours: Int = m / 60, left: Int = m % 60
+        if hours == 0 { return "\(m) min" }
+        return left == 0 ? "\(hours) h" : "\(hours) h \(left) min"
     }
 
     private func months(_ list: [OldPlan]) -> [(name: String, ids: [String])] {
@@ -187,8 +189,11 @@ struct OldSplitView: View {
             ZStack(alignment: .leading) {
                 ForEach(Array(plan.parts.enumerated()), id: \.element.id) { i, p in
                     RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.accentText.opacity(!p.on ? 0.08 : i % 2 == 0 ? 0.3 : 0.48))
-                        .frame(width: max(6, g.size.width * (p.to - p.from) / all - 6), height: 44).offset(x: g.size.width * p.from / all + 3)
-                    if i > 0 { Capsule().fill(Theme.accentText).frame(width: 3, height: 62).offset(x: g.size.width * (plan.parts[i - 1].to + p.from) / 2 / all) }
+                        .frame(width: max(6, CGFloat((p.to - p.from) / all) * g.size.width - 6), height: 44).offset(x: CGFloat(p.from / all) * g.size.width + 3)
+                    if i > 0 {
+                        let middle: Double = (plan.parts[i - 1].to + p.from) / 2
+                        Capsule().fill(Theme.accentText).frame(width: 3, height: 62).offset(x: CGFloat(middle / all) * g.size.width)
+                    }
                 }
             }
         }
