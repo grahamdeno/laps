@@ -1,0 +1,47 @@
+/Users/runner/Library/Logs/DiagnosticReports/RecapLaps-2026-12-27-125143.ips
+total 96
+drwxrwx---   4 runner  _analyticsusers    128 Dec 27 12:51 .
+drwx------+ 14 runner  staff              448 Dec 27 12:37 ..
+-rw-------@  1 runner  _analyticsusers  46435 Dec 27 12:51 RecapLaps-2026-12-27-125143.ips
+drwxrwx---   2 runner  _analyticsusers     64 Dec 15 04:49 Retired
+{'codes': '0x0000000000000000, 0x0000000000000000', 'rawCodes': [0, 0], 'type': 'EXC_CRASH', 'signal': 'SIGABRT'} {'flags': 0, 'code': 6, 'namespace': 'SIGNAL', 'indicator': 'Abort trap: 6', 'byProc': 'RecapLaps', 'byPid': 19206} None
+EX
+  CoreFoundation __exceptionPreprocess None None
+  libobjc.A.dylib objc_exception_throw None None
+  CoreFoundation -[NSException initWithCoder:] None None
+  AVFAudio AUGraphNodeBaseV3::CreateRecordingTap(unsigned long, unsigned int, AVAudioFormat*, void (AVAudioPCMBuffer*, AVAudioTime*) block_pointer) None None
+  AVFAudio AVAudioEngineImpl::InstallTapOnNode(AVAudioNode*, unsigned long, unsigned int, AVAudioFormat*, void (AVAudioPCMBuffer*, AVAudioTime*) block_pointer) None None
+  AVFAudio -[AVAudioNode installTapOnBus:bufferSize:format:block:] None None
+  RecapLaps.debug.dylib LegacyTranscriber.startEngine() LegacyTranscriber.swift 115
+  RecapLaps.debug.dylib LegacyTranscriber.start() LegacyTranscriber.swift 74
+  RecapLaps.debug.dylib LiveTranscriber.open() LiveTranscriber.swift 160
+  RecapLaps.debug.dylib LiveTranscriber.start(forVoice:) LiveTranscriber.swift 89
+  RecapLaps.debug.dylib closure #3 in VoiceTalk.begin(terms:) VoiceTalk.swift 146
+  RecapLaps.debug.dylib partial apply for closure #3 in VoiceTalk.begin(terms:) /<compiler-generated> None
+  RecapLaps.debug.dylib thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A) /<compiler-generated> None
+  RecapLaps.debug.dylib partial apply for thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A) /<compiler-generated> None
+  libswift_Concurrency.dylib completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*) None None
+TH com.apple.main-thread None
+  libsystem_kernel.dylib __pthread_kill None None
+  libsystem_pthread.dylib pthread_kill None None
+  libsystem_c.dylib abort None None
+  libc++abi.dylib __abort_message None None
+  libc++abi.dylib demangling_terminate_handler() None None
+  libobjc.A.dylib _objc_terminate() None None
+  libc++abi.dylib std::__terminate(void (*)()) None None
+  libc++abi.dylib __cxxabiv1::failed_throw(__cxxabiv1::__cxa_exception*) None None
+  libc++abi.dylib __cxa_throw None None
+  libobjc.A.dylib objc_exception_throw None None
+  CoreFoundation +[NSException raise:format:] None None
+  AVFAudio AUGraphNodeBaseV3::CreateRecordingTap(unsigned long, unsigned int, AVAudioFormat*, void (AVAudioPCMBuffer*, AVAudioTime*) block_pointer) None None
+  AVFAudio AVAudioEngineImpl::InstallTapOnNode(AVAudioNode*, unsigned long, unsigned int, AVAudioFormat*, void (AVAudioPCMBuffer*, AVAudioTime*) block_pointer) None None
+  AVFAudio -[AVAudioNode installTapOnBus:bufferSize:format:block:] None None
+  RecapLaps.debug.dylib LegacyTranscriber.startEngine() LegacyTranscriber.swift 115
+  RecapLaps.debug.dylib LegacyTranscriber.start() LegacyTranscriber.swift 74
+  RecapLaps.debug.dylib LiveTranscriber.open() LiveTranscriber.swift 160
+  RecapLaps.debug.dylib LiveTranscriber.start(forVoice:) LiveTranscriber.swift 89
+  RecapLaps.debug.dylib closure #3 in VoiceTalk.begin(terms:) VoiceTalk.swift 146
+  RecapLaps.debug.dylib partial apply for closure #3 in VoiceTalk.begin(terms:) /<compiler-generated> None
+  RecapLaps.debug.dylib thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A) /<compiler-generated> None
+  RecapLaps.debug.dylib partial apply for thunk for @escaping @isolated(any) @callee_guaranteed @async () -> (@out A) /<compiler-generated> None
+  libswift_Concurrency.dylib completeTaskWithClosure(swift::AsyncContext*, swift::SwiftError*) None None
