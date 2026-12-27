@@ -1,0 +1,20 @@
+NOT ON SCREEN: Database cutover. Database. Due Jan 9
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | More for ORION | 44x44 at 0.96 0.16
+button | Check 4 changes, From your meetings. One tap confirms them together. | 902x63 at 0.61 0.24
+button | Change | 68x44 at 0.57 0.34
+field | The cutover slipped a week after the copy test failed. CAB approval for the new date is th | 391x41 at 0.41 0.40
+button | Give it to Owen | 111x44 at 0.67 0.43
+button | Someone else | 105x44 at 0.77 0.43
+button | All risks | 46x16 at 0.57 0.50
+button | One DBA for cutover week, Nobody owns it | 418x44 at 0.42 0.56
+button | Give One DBA for cutover week to someone | 131x44 at 0.30 0.63
+button | One DBA for cutover week isn't a risk | 79x44 at 0.39 0.63
+button | Copy test failed; cause not found yet, Nobody owns it | 418x44 at 0.42 0.69
+button | Give Copy test failed; cause not found yet to someone | 131x44 at 0.30 0.75
+button | Copy test failed; cause not found yet isn't a risk | 79x44 at 0.39 0.75
+button | Security. Owen Clark. 1 open action | 172x44 at 0.32 0.94
+button | Ask | 99x52 at 0.95 0.93
