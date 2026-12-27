@@ -1,0 +1,19 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+field | Find or ask | 311x24 at 0.54 0.18
+button | Talk with Jonas, Ask, think out loud, or say what changed | 370x62 at 0.50 0.26
+button | Where does ORION stand?, ORION | 370x62 at 0.50 0.38
+button | Meetings, By series, date or project | 370x62 at 0.50 0.50
+button | People, Who covers what, and how to reach them | 370x62 at 0.50 0.58
+button | Maps, Your organization, and how work runs | 370x62 at 0.50 0.67
+button | To check, Everything your meetings produced that has no place yet | 370x78 at 0.50 0.76
+button | Updates, Morning, evening, weekly or for leaders | 370x62 at 0.50 0.85
+button | Follow a meeting, One being recorded on another device | 370x62 at 0.50 0.93
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
+button | shift | 51x54 at 0.08 0.83
+button | go | 99x54 at 0.87 0.89
+button | Emoji | 68x68 at 0.11 0.96
+button | Dictate | 68x68 at 0.89 0.96
+button | Dictate | 68x68 at 0.89 0.96
