@@ -568,6 +568,7 @@ As a program manager, I say what should change and confirm it, so my records sta
 
 - Short original drum sounds with a thump on every hit, for eight moments. Felt but never heard while recording. Sound and feel have their own switches.
 - 0.30: the sounds are out; the haptics stay, with one switch.
+- 0.31: every screen as in the approved picture, checked side by side with the product owner before the test build. Later: a longer explanation in Brief me (to consider 2027-01-03).
 
 ## 0.20: Follow-ups and Gone quiet (approved 2026-12-26)
 

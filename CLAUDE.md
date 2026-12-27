@@ -530,6 +530,14 @@ Merging anything else to `main` uploads and deploys nothing.
   takes them all out. They're read into project pages only for the projects the user picks (`OldMeetingReader`: a new summary and one status call each, oldest first). Old actions are marked `past`, off
   every list, and old changes don't wait to be confirmed. **Never put a real file of meetings in this repo.**
 - **Up to three addresses for a person (0.27, asked for 2026-12-26):** `KnowHow.setAddresses`, the main one first; Jonas writes to the main one and recognizes someone by any of them. Data: optional `Contact.main` in knowhow.json (older files load; an older version that saves it asks which one again). Addresses still never go to the AI or Drive.
+- **Every screen as in the approved picture (0.31, product owner 2026-12-27):** the "Jonas, the whole app" picture is the measure for every screen; where another note here says otherwise about looks or
+  places, the picture wins. Four places: Today, Meetings, Projects, Work, with Ask or find on every page and Record. Shared pieces: `Views/Picture.swift` (`Theme.Pic` sizes). Today is one card at a time
+  (`TodayCard`); the brief before a meeting is `ReadyPage`; the live screen is always dark and keeps Brief me's rule (it explains the topic; asked of you first); after a meeting, `SettleView`; telling
+  someone about a change, `TellPanel` (Mail or Teams, the user presses Send); Share, `ShareView` with `ShareWords` (words written on the device; the customer's leave out status, risks, people and why).
+  Jira's bars (`JiraBars`) are the weeks before a due date, since exports have no start dates; everything else about Jira is behind More in Jira. An answer may carry one exact quote on lines starting
+  with "> " (`AnswerLines.quote`). **Settings** (`SettingsHome.swift`): what's wrong first, five groups with their switches, a search; a sheet on iPhone, a page on iPad and Mac; opened from Ask or find and
+  the sidebar's menu. The New features page and "Keep it?" are gone: what was tried since 0.18 is always on, except Without asking, follow-ups and haptics, and Pause stays. If something should look
+  different from an approved picture, show a new picture first. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
