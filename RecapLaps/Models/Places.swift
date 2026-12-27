@@ -193,6 +193,8 @@ enum DailyUpdate {
             let serious = s.open(.risk).filter { ($0.likelihood ?? 0) * ($0.impact ?? 0) >= ChangeLines.serious && RiskBoard.Column(stored: $0.roam) != .accepted }
             more += serious.prefix(2).map { Row(head: .blocked, text: $0.text, confirmed: $0.isFirm, note: $0.roamOwner ?? "nobody owns it") }
             rows += more
+            // On track for the first time is quiet news, but it isn't "nothing heard".
+            if rows.isEmpty, team == nil, page.level == .onTrack, let at = page.levelChangedAt, at >= from, at <= now { rows = [Row(head: .done, text: "Now on track")] }
             return Part(name: page.name, rows: rows, under: page.level == .unknown ? "" : page.level.words)
         }
         .filter { team == nil || !$0.rows.isEmpty }
