@@ -1,0 +1,17 @@
+ok
+button | Jira | 44x44 at 0.03 0.06
+button | New items, Made in the last 14 days, never triaged, 0 | 781x63 at 0.34 0.37
+button | Older items, 10 at a time, worst first, 5 | 781x63 at 0.34 0.46
+button | Sample story 5, LYRA-44, Low | 781x50 at 0.34 0.55
+button | Sample story 6, LYRA-45, Low | 781x50 at 0.34 0.61
+button | Sample story 7, LYRA-46, Low | 781x50 at 0.34 0.67
+button | Sample story 8, LYRA-47, Low | 781x50 at 0.34 0.73
+button | Sample story 4, LYRA-43, Low | 781x50 at 0.34 0.79
+button | Your PI plan, Add it, and triage knows what you committed to | 781x63 at 0.34 0.87
+button | What High means, Someone waits, a date is close, or a commitment is at stake | 781x63 at 0.34 0.97
+button | Ask | 99x52 at 0.63 0.93
+button | New | 50x44 at 0.97 0.08
+button | What should I fix first? | 154x44 at 0.76 0.84
+button | Which epics need an Initiative? | 201x44 at 0.91 0.84
+field | Ask, or say what to change | 284x23 at 0.82 0.91
+button | Send | 44x44 at 0.97 0.91
