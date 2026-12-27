@@ -1,0 +1,29 @@
+iPhone 17 Pro Max – CarPlay, iPhone 17 Pro Max – iOS 26.5, 392, 60, 363, 31, 454, 318, 297, 682
+(lldb) process attach --pid 27660
+Process 27660 stopped
+* thread #1, stop reason = signal SIGSTOP
+    frame #0: 0x00000001003dc9c0 dyld`_dyld_start
+dyld`_dyld_start:
+->  0x1003dc9c0 <+0>:  mov    x0, sp
+    0x1003dc9c4 <+4>:  and    sp, x0, #0xfffffffffffffff0
+    0x1003dc9c8 <+8>:  mov    x29, #0x0                 ; =0 
+    0x1003dc9cc <+12>: mov    x30, #0x0                 ; =0 
+Target 0: (RecapLaps) stopped.
+Executable binary set to "/Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FAA9604A-DE69-4DC0-B085-B67E771EBD6F/RecapLaps.app/RecapLaps".
+Architecture set to: arm64-apple-ios-simulator.
+(lldb) continue
+27660	0	UIKitApplication:com.grahamdeno.recaplaps[e774][rb-legacy]
+action AXRaise of window iPhone 17 Pro Max – CarPlay of application process Simulator
+(lldb) process attach --pid 27660
+Process 27660 stopped
+* thread #1, stop reason = signal SIGSTOP
+    frame #0: 0x00000001003dc9c0 dyld`_dyld_start
+dyld`_dyld_start:
+->  0x1003dc9c0 <+0>:  mov    x0, sp
+    0x1003dc9c4 <+4>:  and    sp, x0, #0xfffffffffffffff0
+    0x1003dc9c8 <+8>:  mov    x29, #0x0                 ; =0 
+    0x1003dc9cc <+12>: mov    x30, #0x0                 ; =0 
+Target 0: (RecapLaps) stopped.
+Executable binary set to "/Users/runner/Library/Developer/CoreSimulator/Devices/5BE88E82-DDE6-4997-8300-42700B0FD914/data/Containers/Bundle/Application/FAA9604A-DE69-4DC0-B085-B67E771EBD6F/RecapLaps.app/RecapLaps".
+Architecture set to: arm64-apple-ios-simulator.
+(lldb) continue
