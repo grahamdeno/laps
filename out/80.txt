@@ -1,0 +1,17 @@
+ok
+button | Back | 44x44 at 0.09 0.10
+button | More for ORION | 44x44 at 0.91 0.18
+button | Check 4 changes, From your meetings. One tap confirms them together. | 370x78 at 0.50 0.26
+button | Change | 68x44 at 0.85 0.37
+field | The cutover slipped a week after the copy test failed. CAB approval for the new date is th | 343x62 at 0.50 0.46
+button | Give it to Owen | 111x44 at 0.21 0.68
+button | Someone else | 105x44 at 0.50 0.68
+button | Add a milestone | 42x15 at 0.87 0.78
+button | Mark Sprint 14 demo done | 44x44 at 0.13 0.84
+button | Sprint 14 demo, Jan 6 | 294x44 at 0.56 0.84
+button | Mark Database cutover done | 44x44 at 0.13 0.90
+button | Database cutover, Jan 9 | 294x44 at 0.56 0.90
+button | Ask | 99x52 at 0.84 0.86
+button | Today | 94x54 at 0.29 0.94
+button | Work | 94x54 at 0.50 0.94
+button | Projects | 94x54 at 0.71 0.94
