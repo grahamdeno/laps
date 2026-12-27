@@ -1,0 +1,12 @@
+ok
+button | Settings | 51x36 at 0.14 0.06
+button | Hide sidebar | 54x36 at 0.19 0.06
+button | Record | 226x48 at 0.11 0.87
+button | Follow iPhone | 226x44 at 0.11 0.94
+button | ORION | 44x44 at 0.25 0.06
+button | Database cutover, Due Jan 16 | 692x44 at 0.61 0.28
+button | Ravi S., Leads Database | 692x44 at 0.61 0.42
+button | Not done | 18x18 at 0.34 0.53
+button | More for this item | 44x44 at 0.88 0.55
+button | Database on every project, Its people, how you do it, and all its open work | 720x63 at 0.61 0.68
+button | Ask | 99x52 at 0.95 0.93
