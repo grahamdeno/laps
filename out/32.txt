@@ -1,0 +1,6 @@
+ok
+button | Done | 65x36 at 0.70 0.14
+button | Try again | 71x22 at 0.52 0.29
+field | Say what to change, or ask | 408x23 at 0.45 0.84
+button | Talk to Jonas | 48x48 at 0.66 0.84
+button | Send | 48x48 at 0.71 0.84
