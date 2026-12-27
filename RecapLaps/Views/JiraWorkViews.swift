@@ -3,13 +3,14 @@ import SwiftUI
 // Jira in Work, from the approved picture (0.31): the plan as bars, how many there are to decide, then one card at a time, one email and the proof.
 // Everything else about Jira is behind "More in Jira".
 
-/// The plan at a glance: a row per project over four months. Jira's export has no start dates, so a bar is the weeks before something is due.
+/// The plan at a glance: a row per project over four months, each bar from its start to its end. Many start dates are blank in
+/// Jira: then the bar is the weeks before it's due, and its beginning fades.
 struct JiraBars: View {
     var wide = false
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
 
-    struct Bar: Identifiable { var id: String; var from: Double; var to: Double; var check: Bool; var mark: JiraPlan.Mark }
+    struct Bar: Identifiable { var id: String; var from: Double; var to: Double; var check: Bool; var knowsStart: Bool; var mark: JiraPlan.Mark }
     struct Row: Identifiable { var id: String; var name: String; var bars: [Bar] }
 
     static func rows(_ book: JiraBook, name: (String) -> String, order: [String], heard: [String: Date], now: Date = Date(), calendar: Calendar = .current) -> [Row] {
@@ -25,10 +26,13 @@ struct JiraBars: View {
                 let look = m.check || m.late
                 let ends: Double = due.timeIntervalSince(start) / span, begins: Double = m.date.timeIntervalSince(start) / span
                 let to: Double = min(1, max(last + 0.09, ends))
-                let lead: Double = look ? 0.16 : 0.22, room: Double = last == 0 ? 0 : last + 0.06
-                let from: Double = max(room, min(to - 0.09, begins - lead))
+                let lead: Double = look ? 0.16 : 0.22
+                let planned: Date? = m.items.compactMap(\.targetStart).filter { $0 < due }.min()
+                let starts: Double = planned.map { $0.timeIntervalSince(start) / span } ?? (begins - lead)
+                let room: Double = last == 0 ? 0 : last + (planned == nil ? 0.06 : 0.02)
+                let from: Double = max(room, min(to - 0.05, starts))
                 guard from < to else { continue }
-                bars.append(Bar(id: m.id, from: max(0, from), to: to, check: look, mark: m))
+                bars.append(Bar(id: m.id, from: max(0, from), to: to, check: look, knowsStart: planned != nil, mark: m))
                 last = to
             }
             return Row(id: key, name: name(key), bars: bars)
@@ -53,12 +57,13 @@ struct JiraBars: View {
                         ForEach(r.bars) { b in
                             let shape = RoundedRectangle(cornerRadius: Theme.Radius.box, style: .continuous)
                             Button { if b.mark.items.count == 1, let i = b.mark.items.first { push(.jiraItem(i.key)) } else { push(.jiraProject(r.id)) } } label: {
-                                Group { if b.check { shape.fill(Theme.surface).overlay(shape.strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))) } else { shape.fill(Theme.accent).platinumRail(cornerRadius: Theme.Radius.box) } }
+                                Group { if b.check { shape.fill(Theme.surface).overlay(shape.strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [5, 3]))) } else if b.knowsStart { shape.fill(Theme.accent).platinumRail(cornerRadius: Theme.Radius.box) }
+                                    else { shape.fill(LinearGradient(colors: [Theme.accent.opacity(0.15), Theme.accent, Theme.accent], startPoint: .leading, endPoint: .trailing)) } }
                                     .frame(width: w * (b.to - b.from), height: 26).contentShape(Rectangle().inset(by: -9))
                             }
                             .buttonStyle(.plain).offset(x: w * b.from, y: 4)
                             .help(b.mark.items.map(\.summary).joined(separator: "\n"))
-                            .accessibilityLabel("\(r.name), \(b.mark.title()), due \(b.mark.date.formatted(.dateTime.month(.wide).day()))" + (b.check ? ", needs a look" : ""))
+                            .accessibilityLabel("\(r.name), \(b.mark.title()), due \(b.mark.date.formatted(.dateTime.month(.wide).day()))" + (b.knowsStart ? "" : ", no start date") + (b.check ? ", needs a look" : ""))
                         }
                     }
                     .frame(height: 34)

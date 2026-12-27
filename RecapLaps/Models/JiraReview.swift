@@ -112,8 +112,10 @@ enum JiraMail {
         for c in changes where !keys.contains(c.key) && book.item(c.key) != nil { keys.append(c.key) }
         if let only { keys = keys.filter(only.contains) }
         guard !keys.isEmpty else { return nil }
-        let extra = columns.filter { f in !["Summary", "Priority", "Component/s"].contains(f) && changes.contains { $0.field == f } }
+        var extra = columns.filter { f in !["Summary", "Priority", "Component/s"].contains(f) && changes.contains { $0.field == f } }
         let rows = keys.compactMap(book.item)
+        // A new end goes with the start it has, so the start isn't lost.
+        if let i = extra.firstIndex(of: JiraBook.targetEnd), rows.contains(where: { $0.targetStart != nil }) { extra.insert(JiraBook.targetStart, at: i) }
         let parts = max(1, rows.map(\.components.count).max() ?? 1)
         let head = ["Issue Key", "Project Key", "Project Name", "Summary", "Issue Type", "Status", "Priority"] + Array(repeating: "Component/s", count: parts) + extra
         var out = [head.map(JiraExport.q).joined(separator: ",")]
@@ -125,6 +127,7 @@ enum JiraMail {
             r += extra.map { f in
                 switch f {
                 case "Description": return i.description
+                case JiraBook.targetStart: return JiraBook.dayText(i.targetStart)
                 case JiraBook.targetEnd: return JiraBook.dayText(i.targetEnd)
                 case "Epic Link": return i.isEpic || i.isInitiative ? "" : i.parent ?? ""
                 case "Parent Link": return i.isEpic || i.isInitiative ? i.parent ?? "" : ""

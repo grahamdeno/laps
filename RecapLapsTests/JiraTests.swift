@@ -31,6 +31,7 @@ final class JiraImportTests: XCTestCase {
     <tr><td><b>Component/s:</b></td><td><a title="Watering" href="x">Watering</a>, <a title="Soil" href="y">Soil</a></td></tr>
     <tr><td><b>Parent Link:</b></td><td><a href="https://jira.example.test/browse/ACME-1">ACME-1 Grow the garden</a></td></tr>
     <tr><td><b>Target end:</b></td><td>15/Jan/27</td></tr>
+    <tr><td><b>Target start:</b></td><td>04/Jan/27</td></tr>
     <tr><td id="descriptionArea">Line one<br/>Line two</td></tr>
     </table>
     <table class="tableBorder"><tr><td><h3 class="formtitle">[ACME-3] <a href="https://jira.example.test/browse/ACME-3">Water the beds</a></h3></td></tr>
@@ -52,6 +53,7 @@ final class JiraImportTests: XCTestCase {
         XCTAssertEqual(epic.components, ["Watering", "Soil"])
         XCTAssertEqual(epic.parent, "ACME-1")
         XCTAssertNotNil(epic.targetEnd)
+        XCTAssertEqual(JiraBook.dayText(epic.targetStart), "2027-01-04")
         XCTAssertEqual(epic.description, "Line one\nLine two")
         XCTAssertNil(items[0].assignee, "Unassigned reads as no owner")
         let story = items[2]
@@ -89,6 +91,23 @@ final class JiraImportTests: XCTestCase {
         XCTAssertEqual(it.labels, ["Fencing", "Gate"])
         XCTAssertNotNil(it.targetEnd)
         XCTAssertEqual(it.links, [JiraLink(relation: "parent of", key: "ZED-6"), JiraLink(relation: "is depended on by", key: "ZED-7")])
+    }
+
+    /// A date in an export is the same day everywhere: shown, and written back.
+    func testADayStaysThatDayWestOfGreenwich() throws {
+        let was = NSTimeZone.default
+        defer { NSTimeZone.default = was }
+        for zone in ["America/New_York", "America/Anchorage", "Asia/Tokyo", "UTC"] {
+            NSTimeZone.default = try XCTUnwrap(TimeZone(identifier: zone))
+            let it = try XCTUnwrap(JiraImport.parse(Data("Summary,Issue key,Issue Type,Status,Custom field (Target end)\nGate,ZED-5,Epic,To Do,15/Jan/27".utf8)).first)
+            XCTAssertEqual(JiraBook.dayText(it.targetEnd), "2027-01-15", zone)
+            // One stored by an earlier version, and read again after that.
+            var old = it
+            old.targetEnd = Date(timeIntervalSince1970: 1_800_000_000 - 1_800_000_000.truncatingRemainder(dividingBy: 86_400))
+            let once = try JSONDecoder().decode(JiraItem.self, from: JSONEncoder().encode(old)), twice = try JSONDecoder().decode(JiraItem.self, from: JSONEncoder().encode(once))
+            XCTAssertEqual(JiraBook.dayText(once.targetEnd), "2027-01-15", zone)
+            XCTAssertEqual(once, twice, zone)
+        }
     }
 
     func testNotAnExport() {

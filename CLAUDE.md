@@ -534,10 +534,10 @@ Merging anything else to `main` uploads and deploys nothing.
   places, the picture wins. Four places: Today, Meetings, Projects, Work, with Ask or find on every page and Record. Shared pieces: `Views/Picture.swift` (`Theme.Pic` sizes). Today is one card at a time
   (`TodayCard`); the brief before a meeting is `ReadyPage`; the live screen is always dark and keeps Brief me's rule (it explains the topic; asked of you first); after a meeting, `SettleView`; telling
   someone about a change, `TellPanel` (Mail or Teams, the user presses Send); Share, `ShareView` with `ShareWords` (words written on the device; the customer's leave out status, risks, people and why).
-  Jira's bars (`JiraBars`) are the weeks before a due date, since exports have no start dates; everything else about Jira is behind More in Jira. An answer may carry one exact quote on lines starting
+  Jira's bars (`JiraBars`) run from an item's start to its end (`JiraItem.targetStart`, optional in jira.json, read from Target start or Start date; asked for by the product owner 2026-12-27); a blank start is drawn as the weeks before it's due, fading in; everything else about Jira is behind More in Jira. An answer may carry one exact quote on lines starting
   with "> " (`AnswerLines.quote`). **Settings** (`SettingsHome.swift`): what's wrong first, five groups with their switches, a search; a sheet on iPhone, a page on iPad and Mac; opened from Ask or find and
   the sidebar's menu. The New features page and "Keep it?" are gone: what was tried since 0.18 is always on, except Without asking, follow-ups and haptics, and Pause stays. If something should look
-  different from an approved picture, show a new picture first. No stored data changed.
+  different from an approved picture, show a new picture first.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

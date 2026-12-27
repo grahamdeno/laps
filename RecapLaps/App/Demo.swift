@@ -214,22 +214,22 @@ enum Demo {
         let month = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? now
         func at(_ part: Double) -> Date { cal.startOfDay(for: month.addingTimeInterval(part * 121 * day)) }
         func short(_ d: Date) -> String { "\(cal.component(.day, from: d)) \(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][cal.component(.month, from: d) - 1])" }
-        func item(_ key: String, _ name: String, _ text: String, _ due: Date?, status: String = "In Progress") -> JiraItem {
+        func item(_ key: String, _ name: String, _ text: String, _ due: Date?, from: Double? = nil, status: String = "In Progress") -> JiraItem {
             var i = JiraItem(key: key, summary: text, type: "Epic", status: status)
-            i.projectName = name; i.targetEnd = due; i.assignee = "Ravi Shah"; i.parent = key.prefix(3) + "-1"
+            i.projectName = name; i.targetEnd = due; i.targetStart = from.map(at); i.assignee = "Ravi Shah"; i.parent = key.prefix(3) + "-1"
             return i
         }
         var items: [JiraItem] = [("ORI", "Orion"), ("LYR", "Lyra"), ("VEG", "Vega")].map { k, n in var i = item(k + "-1", n, "\(n) work", nil); i.type = "Initiative"; i.parent = nil; return i }
-        items.append(item("ORI-10", "Orion", "Vendor list agreed", at(0.27)))
+        items.append(item("ORI-10", "Orion", "Vendor list agreed", at(0.26), from: 0.04))
         let work = ["Copy test", "Training", "Login rule", "Help desk guide", "Rollback plan", "Old reports", "Data owners", "Backups", "Alerts", "Test users", "Access list", "Help pages", "Support hours", "Final check", "Sign-off"]
         for (n, w) in work.enumerated() {
             let real = at(0.52).addingTimeInterval(Double(6 + n) * day)
-            items.append(item("ORI-\(37 + n)", "Orion", n < 9 ? "\(w), \(short(real.addingTimeInterval(-7 * day))) - \(short(real))" : w, at(0.52)))
+            items.append(item("ORI-\(37 + n)", "Orion", n < 9 ? "\(w), \(short(real.addingTimeInterval(-7 * day))) - \(short(real))" : w, at(0.52), from: 0.34))
         }
-        items.append(item("ORI-60", "Orion", "Close out", at(0.84)))
-        items.append(item("LYR-10", "Lyra", "First demo", at(0.38))); items.append(item("LYR-11", "Lyra", "Second demo", at(0.68)))
+        items.append(item("ORI-60", "Orion", "Close out", at(0.84), from: 0.6))
+        items.append(item("LYR-10", "Lyra", "First demo", at(0.38), from: 0.12)); items.append(item("LYR-11", "Lyra", "Second demo", at(0.68), from: 0.48))
         for n in 0..<22 { items.append(item("VEG-\(20 + n)", "Vega", "Pilot step \(n + 1)", now.addingTimeInterval(-Double(3 + n % 5) * day), status: "To Do")) }
-        items.append(item("VEG-60", "Vega", "Pilot", at(0.6)))
+        items.append(item("VEG-60", "Vega", "Pilot", at(0.6), from: 0.3))
         store.changeJira("Sample") { b in
             b.items = items
             b.importedAt = now.addingTimeInterval(-3600)

@@ -41,6 +41,8 @@ struct JiraItem: Codable, Identifiable, Equatable, Hashable {
     /// As Jira has it, and when it was made (0.23, for triage).
     var priority: String? = nil
     var created: Date? = nil
+    /// When it's planned to begin (0.31). Often blank in an export.
+    var targetStart: Date? = nil
 
     var id: String { key }
     var project: String { projectKey ?? String(key.split(separator: "-").first ?? Substring(key)) }
@@ -74,6 +76,13 @@ struct JiraItem: Codable, Identifiable, Equatable, Hashable {
 }
 
 extension JiraItem {
+    /// Until 0.30 an export's dates were read as midnight UTC, which is the evening before in the Americas, so a date showed, and went back to Jira, a
+    /// day early. One stored that way is put on its own day here.
+    static func localDay(_ d: Date?) -> Date? {
+        guard let d, d.timeIntervalSince1970.truncatingRemainder(dividingBy: 86_400) == 0 else { return d }
+        return d.addingTimeInterval(-Double(NSTimeZone.default.secondsFromGMT(for: d)))
+    }
+
     /// Reads what's there and defaults the rest, so a file from an earlier version (or with a field added later) loads.
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -88,7 +97,7 @@ extension JiraItem {
         sprint = try? c.decodeIfPresent(String.self, forKey: .sprint)
         pi = try? c.decodeIfPresent(String.self, forKey: .pi)
         commitment = try? c.decodeIfPresent(String.self, forKey: .commitment)
-        targetEnd = try? c.decodeIfPresent(Date.self, forKey: .targetEnd)
+        targetEnd = JiraItem.localDay(try? c.decodeIfPresent(Date.self, forKey: .targetEnd))
         epicName = try? c.decodeIfPresent(String.self, forKey: .epicName)
         epicLinkRaw = try? c.decodeIfPresent(String.self, forKey: .epicLinkRaw)
         parentLinkRaw = try? c.decodeIfPresent(String.self, forKey: .parentLinkRaw)
@@ -101,6 +110,7 @@ extension JiraItem {
         projectKey = try? c.decodeIfPresent(String.self, forKey: .projectKey)
         priority = try? c.decodeIfPresent(String.self, forKey: .priority)
         created = try? c.decodeIfPresent(Date.self, forKey: .created)
+        targetStart = try? c.decodeIfPresent(Date.self, forKey: .targetStart)
     }
 }
 
@@ -300,6 +310,9 @@ struct JiraBook: Codable, Equatable {
     var skipped: Int { snoozed.filter { $0.hasPrefix(Self.skip) }.count }
 
     static let targetEnd = "Target end"
+    static let targetStart = "Target start"
+    /// What a start date is called in an export, the planning one first.
+    static let startNames = ["target start", "start date", "planned start", "planned start date", "start"]
     private static var days: DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -413,6 +426,7 @@ enum JiraImport {
             it.pi = nonEmpty(fields["PI"])
             it.commitment = nonEmpty(fields["PI Commitment"])
             it.targetEnd = date(fields["Target end"])
+            it.targetStart = JiraBook.startNames.lazy.compactMap { n in date(fields.first { $0.key.lowercased() == n }?.value) }.first
             it.priority = nonEmpty(fields["Priority"])
             // In a row of its own, or beside the title.
             it.created = date(fields["Created"]) ?? date(firstMatch(clean(String(b.prefix(4000))), "Created: *([0-9]{1,2}/[A-Za-z]{3}/[0-9]{2,4})"))
@@ -458,6 +472,7 @@ enum JiraImport {
             it.pi = one("pi", in: row)
             it.commitment = one("pi commitment", in: row)
             it.targetEnd = date(one("target end", in: row))
+            it.targetStart = JiraBook.startNames.lazy.compactMap { date(one($0, in: row)) }.first
             it.priority = one("priority", in: row)
             it.created = date(one("created", in: row))
             it.epicName = one("epic name", in: row)
@@ -575,7 +590,7 @@ enum JiraImport {
         guard let s = nonEmpty(s) else { return nil }
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = TimeZone(identifier: "UTC")
+        // A day in an export is a day here, not midnight somewhere else.
         for fmt in ["dd/MMM/yy h:mm a", "dd/MMM/yy", "d/MMM/yy", "yyyy-MM-dd HH:mm", "yyyy-MM-dd", "dd/MMM/yyyy",
                     "M/d/yyyy H:mm", "M/d/yyyy", "MM/dd/yyyy", "dd/MMM/yyyy h:mm a", "yyyy-MM-dd HH:mm:ss", "M/d/yy H:mm", "M/d/yy"] {
             f.dateFormat = fmt
