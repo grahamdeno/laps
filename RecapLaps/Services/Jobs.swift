@@ -139,7 +139,7 @@ extension MeetingStore {
     func isOn(_ f: Feature) -> Bool {
         switch f {
         case .followups: return FollowUps.isOn
-        case .drums: return TubeDrums.soundOn || TubeDrums.feelOn
+        case .drums: return TubeDrums.feelOn
         default: return work.isOn("feature:" + f.rawValue, usually: f.usually)
         }
     }
@@ -148,11 +148,10 @@ extension MeetingStore {
 
     func setFeature(_ f: Feature, _ on: Bool) {
         guard isOn(f) != on else { return }
-        let sound = TubeDrums.soundOn, feel = TubeDrums.feelOn
         func put(_ v: Bool, back: Bool) {
             switch f {
             case .followups: FollowUps.isOn = v
-            case .drums: TubeDrums.soundOn = back ? sound : v; TubeDrums.feelOn = back ? feel : v
+            case .drums: TubeDrums.feelOn = v
             default: break
             }
             // Turned on again, its two weeks start over.

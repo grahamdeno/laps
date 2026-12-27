@@ -423,7 +423,7 @@ final class MeetingSession: ObservableObject {
             return false
         }
         transcriber.contextualStrings = store.glossary.map(\.term)
-        await TubeDrums.beforeRecording()
+        TubeDrums.beforeRecording()
         do {
             try await transcriber.start()
         } catch {

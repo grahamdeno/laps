@@ -31,7 +31,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.18): quick checks, at most three a day | none | Today; a project's page |
 | New (0.18): what a date, owner or decision was before | none | A project's page, Everything on the page |
 | New (0.18): What Jonas has learned | none | Settings; Today, Quick checks |
-| New (0.19): tube drums, heard and felt | none | Done, Looks right, Undo, Merge, Inbox empty, Start, End, your name; Settings, Drums |
+| New (0.19): haptics in drum rhythms (their sounds were removed in 0.30) | none | Done, Looks right, Undo, Merge, Inbox empty, Start, End, your name; Settings, Haptics |
 | New (0.20): follow-ups already written (off until turned on) | none | Today; Settings, Follow-ups |
 | New (0.20): Gone quiet | none | Work, Actions; Today |
 | New (0.27): Ask from any page, without leaving it | none | The Ask button on every page; ⌘J |

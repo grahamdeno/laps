@@ -567,6 +567,7 @@ As a program manager, I say what should change and confirm it, so my records sta
 ## 0.19: Tube drums (approved 2026-12-26)
 
 - Short original drum sounds with a thump on every hit, for eight moments. Felt but never heard while recording. Sound and feel have their own switches.
+- 0.30: the sounds are out; the haptics stay, with one switch.
 
 ## 0.20: Follow-ups and Gone quiet (approved 2026-12-26)
 
