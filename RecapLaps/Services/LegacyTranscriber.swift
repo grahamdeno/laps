@@ -111,7 +111,7 @@ final class LegacyTranscriber: ObservableObject {
         #endif
         let input = engine.inputNode
         input.removeTap(onBus: 0)
-        let format = input.outputFormat(forBus: 0)
+        let format = try Microphone.format(input)
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.makeTap(box))
         engine.prepare()
         try engine.start()

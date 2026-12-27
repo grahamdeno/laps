@@ -244,3 +244,22 @@ final class LiveTranscriber: ObservableObject {
         }
     }
 }
+
+/// A microphone that isn't there, or isn't ready (a car or headphones connecting), has no format, and asking Apple's engine to listen to it then
+/// quits the app. So it's checked first (0.29).
+enum Microphone {
+    static func format(_ input: AVAudioInputNode) throws -> AVAudioFormat {
+        let f = input.outputFormat(forBus: 0)
+        #if os(iOS)
+        let there = AVAudioSession.sharedInstance().isInputAvailable && isUsable(input.inputFormat(forBus: 0))
+        #else
+        let there = true
+        #endif
+        guard there, isUsable(f) else {
+            throw NSError(domain: "RecapLaps", code: 2, userInfo: [NSLocalizedDescriptionKey: "The microphone isn't ready. Try again in a moment."])
+        }
+        return f
+    }
+
+    static func isUsable(_ f: AVAudioFormat) -> Bool { f.sampleRate > 0 && f.channelCount > 0 }
+}

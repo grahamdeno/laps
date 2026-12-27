@@ -54,7 +54,7 @@ final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate {
         let title: String, buttons: [CPButton]
         let stop = button("Stop", "stop.fill") { $0.stop() }
         switch look {
-        case .ready: title = "Tap Talk to ask"; buttons = [button("Talk", "mic.fill") { $0.ask() }, button("Morning update", "sun.max.fill") { $0.morning() }]
+        case .ready: title = "Tap to talk"; buttons = [button("Talk", "mic.fill") { $0.ask() }, button("Morning update", "sun.max.fill") { $0.morning() }]
         case .listening: title = "Listening"; buttons = [button("Morning update", "sun.max.fill") { $0.morning() }, button("Next meeting", "calendar") { $0.meeting() }]
         case .thinking: title = "One moment"; buttons = [stop]
         case .speaking: title = "Speaking"; buttons = [stop, button("Talk", "mic.fill") { $0.ask() }]
@@ -91,9 +91,9 @@ final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate {
             }
         }
         let grid = CPGridTemplate(title: "Jonas", gridButtons: [
-            item("Morning update", "sun.max") { $0.morning() },
+            item("Morning", "sun.max") { $0.morning() },
             item("Next meeting", "calendar") { $0.meeting() },
-            item("What went quiet", "moon.zzz") { $0.quiet() },
+            item("Gone quiet", "moon.zzz") { $0.quiet() },
             item("Practice", "questionmark.bubble") { $0.practice() }
         ])
         car?.pushTemplate(grid, animated: true) { _, _ in }
@@ -104,7 +104,7 @@ final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate {
 /// its own movement, run forward then back so the loop has no seam.
 @MainActor
 enum CarWave {
-    static let size = CGSize(width: 150, height: 96)
+    static let size = CGSize(width: 150, height: 58)
     static let frames = 16
     private static var made: [String: UIImage] = [:]
 
@@ -126,10 +126,10 @@ enum CarWave {
     static func frame(_ look: CarTalk.Look, _ at: Double) -> WaveFrame {
         let eased = (1 - cos(at * .pi)) / 2
         switch look {
-        case .ready, .busy: return WaveFrame(time: at * 2, height: 0.8)
+        case .ready, .busy: return WaveFrame(time: at * 2, height: 0.6)
         case .thinking: return WaveFrame(time: at * 1.6, height: 0.5, lit: WaveMotion.order[min(Int(at * Double(WaveMotion.order.count)), WaveMotion.order.count - 1)])
-        case .listening: return WaveFrame(time: at * 1.3, height: 0.55 + 0.25 * eased, ripple: 0.35)
-        case .speaking, .morning: return WaveFrame(time: at * 1.3, height: 0.6 + 0.35 * abs(sin(at * .pi * 2.5)), ripple: 0.8)
+        case .listening: return WaveFrame(time: at * 1.3, height: 0.45 + 0.2 * eased, ripple: 0.3)
+        case .speaking, .morning: return WaveFrame(time: at * 1.3, height: 0.42 + 0.26 * abs(sin(at * .pi * 2.5)), ripple: 0.6)
         }
     }
 
@@ -139,7 +139,7 @@ enum CarWave {
         let rose = UIColor(Theme.waveRose), edge = UIColor(Theme.waveEdge), point = UIColor(Theme.wavePoint)
         let shape = WaveShape(f, size: size), n = WaveShape.steps + 1
         let format = UIGraphicsImageRendererFormat()
-        format.scale = 2
+        format.scale = 3
         format.opaque = false
         return UIGraphicsImageRenderer(size: size, format: format).image { ctx in
             let c = ctx.cgContext
@@ -152,16 +152,16 @@ enum CarWave {
                 for i in 1..<n { body.addLine(to: at(bright, i)); line.addLine(to: at(bright, i)) }
                 for i in stride(from: n - 1, through: 0, by: -1) { body.addLine(to: at(soft, i)) }
                 body.closeSubpath()
-                c.addPath(body); c.setFillColor(color(rose, 0.42 * strength)); c.fillPath()
+                c.addPath(body); c.setFillColor(color(rose, 0.26 * strength)); c.fillPath()
                 c.saveGState()
                 if dark { c.setShadow(offset: .zero, blur: 9, color: color(rose, 0.8 * strength)) }
-                c.addPath(line); c.setStrokeColor(color(rose, 0.7 * strength)); c.setLineWidth(2.4); c.strokePath()
+                c.addPath(line); c.setStrokeColor(color(rose, 0.7 * strength)); c.setLineWidth(3); c.strokePath()
                 c.restoreGState()
-                c.addPath(line); c.setStrokeColor(color(edge, 0.95 * strength)); c.setLineWidth(ribbon == 0 ? 1.3 : 0.9); c.strokePath()
+                c.addPath(line); c.setStrokeColor(color(edge, 0.95 * strength)); c.setLineWidth(ribbon == 0 ? 1.8 : 1.2); c.strokePath()
             }
             for (i, p) in shape.points.enumerated() {
                 let on = f.lit == nil || f.lit == i
-                let r: CGFloat = (i == 2 ? 3.2 : i < 4 ? 2.4 : 1.9) * (f.lit == i ? 1.5 : 1)
+                let r: CGFloat = (i == 2 ? 4 : i < 4 ? 3 : 2.4) * (f.lit == i ? 1.5 : 1)
                 c.setFillColor(color(on ? point : rose, 1))
                 c.fillEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
             }

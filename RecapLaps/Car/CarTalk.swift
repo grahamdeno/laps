@@ -102,10 +102,16 @@ final class CarTalk {
     private func hear(patience: TimeInterval, thinking: Bool = false) async -> String? {
         guard !Task.isCancelled else { return nil }
         look = .thinking
-        await voice.begin(terms: store.spokenTerms)
+        // The first time, iOS asks for permission on the phone, where a driver can't answer: it doesn't wait for that.
+        let voice = self.voice, terms = store.spokenTerms
+        var answered = false
+        Task { await voice.begin(terms: terms); answered = true }
+        let asked = Date()
+        while !Task.isCancelled, !answered, Date().timeIntervalSince(asked) < 10 { await pause(80) }
+        if voice.phase != .listening { voice.cancel() }
         guard !Task.isCancelled else { return nil }
         guard voice.phase == .listening else {
-            if VoiceTalk.meetingIsRecording { look = .busy } else if voice.problem != nil { await say("I couldn't start listening. Your morning, your next meeting and what went quiet still work.") }
+            if VoiceTalk.meetingIsRecording { look = .busy } else { await say("I couldn't start listening. Your morning, your next meeting and what went quiet still work.") }
             return nil
         }
         look = .listening
