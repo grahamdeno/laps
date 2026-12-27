@@ -1,0 +1,7 @@
+ok
+button | Cancel | 78x36 at 0.30 0.14
+button | Issue, It already happened. Make it an action | 548x59 at 0.50 0.41
+button | Question, Something we need to find out | 548x59 at 0.50 0.49
+button | Dependency, We're waiting on something | 548x59 at 0.50 0.58
+button | Action, Someone just needs to do it | 548x59 at 0.50 0.67
+button | Just a worry, Drop it, and don't raise it again | 548x59 at 0.50 0.76
