@@ -48,7 +48,23 @@ struct PlacesView: View {
     private func open(_ r: DeskRoute, in place: Place = .today) { selection = place.rawValue; paths[place.rawValue] = NavigationPath([r]) }
 
     var body: some View {
-        Group { if phone { tabs } else { split } }
+        Group {
+            if phone { tabs } else {
+                #if os(iOS)
+                // Beside the whole split view: the system's inspector doesn't show on a page opened from another (0.28).
+                HStack(spacing: 0) {
+                    split
+                    if jira.visible || ask.open {
+                        Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
+                        sidePanel.frame(width: 380).transition(.move(edge: .trailing))
+                    }
+                }
+                .animation(.snappy(duration: 0.25), value: jira.visible || ask.open)
+                #else
+                split
+                #endif
+            }
+        }
             .environmentObject(jira)
             .onAppear {
                 jira.open = { key in push(.jiraItem(key)) }
@@ -137,6 +153,8 @@ struct PlacesView: View {
 
     // MARK: iPad and Mac
 
+    @ViewBuilder private var sidePanel: some View { if ask.open { AskPanel() } else { JiraChatPanel() } }
+
     private var split: some View {
         NavigationSplitView(columnVisibility: $columns) {
             sidebar.navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
@@ -146,9 +164,11 @@ struct PlacesView: View {
                     .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow))
             }
             .id(selection)
+            #if os(macOS)
             .inspector(isPresented: Binding(get: { jira.visible || ask.open }, set: { on in if !on { jira.visible = false; if ask.open { ask.putDown(store) } } })) {
-                Group { if ask.open { AskPanel() } else { JiraChatPanel() } }.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+                sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
             }
+            #endif
             .toolbar {
                 if columns == .detailOnly {
                     #if os(iOS)

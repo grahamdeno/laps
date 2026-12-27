@@ -26,6 +26,9 @@ final class UndoCenter: ObservableObject {
     /// Screens showing Undo in their own button bar; the app's bar stays away, so it never covers their buttons (0.12.1).
     @Published var ownBars = 0
 
+    /// The sample data is put together, not changed by anyone.
+    func startFresh() { recent = []; showing = nil }
+
     func record(_ label: String, undo: @escaping () -> Void) {
         let e = Entry(label: label, at: Date(), undo: undo)
         recent = Array(([e] + recent).prefix(30))

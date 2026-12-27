@@ -15,7 +15,7 @@ struct RecapLapsApp: App {
     }
     #endif
     @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var store = Demo.isOn ? Demo.store() : MeetingStore()
+    @StateObject private var store = Demo.isOn ? Demo.fresh() : MeetingStore()
     @AppStorage("appearance") private var appearance = "dark"
 
     var body: some Scene {
