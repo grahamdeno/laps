@@ -310,6 +310,8 @@ struct ProjectPlace: View {
     @State private var said: ProjectStatus.Item?
     @State private var allActions = false
     @State private var moving = false
+    @State private var step: WorkStep?
+    @State private var notRisk: ProjectStatus.Item?
     @State private var merging = false
     @State private var deleting = false
     @State private var renaming = false
@@ -341,17 +343,19 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if let p = page { StatusCard(status: p) } else {
-                    Text("No status yet. It builds after each meeting about \(name).").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    Button("Build it from past meetings") { push(.status(name)) }.buttonStyle(SmallButtonStyle(primary: true))
-                }
-                ProjectLineView(line: store.line(for: name), openMeeting: { push(.meeting($0)) }, openJira: { push(.jiraItem($0)) }).glassCard()
-                if page.map({ !store.knowHow.isTeam($0) }) ?? true { ProductAreas(name: title, wide: wide, push: push) }
-                if wide {
-                    DeskColumns { actions } right: { others }
-                } else {
-                    actions
-                    others
+                if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
+                    if let p = page { StatusCard(status: p) } else {
+                        Text("No status yet. It builds after each meeting about \(name).").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                        Button("Build it from past meetings") { push(.status(name)) }.buttonStyle(SmallButtonStyle(primary: true))
+                    }
+                    ProjectLineView(line: store.line(for: name), openMeeting: { push(.meeting($0)) }, openJira: { push(.jiraItem($0)) }).glassCard()
+                    if page.map({ !store.knowHow.isTeam($0) }) ?? true { ProductAreas(name: title, wide: wide, push: push) }
+                    if wide {
+                        DeskColumns { actions } right: { others }
+                    } else {
+                        actions
+                        others
+                    }
                 }
                 if let page, store.isOn(.make) { MakeRows(project: page.name, push: push) }
                 more(meetings)
@@ -387,6 +391,8 @@ struct ProjectPlace: View {
         .sheet(isPresented: $moving) { TeamMoveView(name: title) { push(.project($0)) }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $adding) { NewActionView(project: title).environmentObject(store).sheetStyle() }
         .sheet(item: $said) { HeardContextSheet(item: $0, project: title).environmentObject(store).sheetStyle() }
+        .sheet(item: $step) { StepSheet(stepID: $0.id, project: title, push: push).environmentObject(store).sheetStyle() }
+        .sheet(item: $notRisk) { NotRiskSheet(item: $0, project: title).environmentObject(store).sheetStyle() }
     }
 
     @ViewBuilder private var actions: some View {
@@ -406,6 +412,40 @@ struct ProjectPlace: View {
 
     @ViewBuilder private var others: some View {
         if let p = page {
+            if !riskBeside { inTheWay(p) }
+            others(p)
+        }
+    }
+
+    /// On a page to act on, risks sit beside what needs the user when there's room.
+    private var riskBeside: Bool { wide && store.isOn(.roadmap) && !(page.map { store.knowHow.isTeam($0) } ?? true) }
+
+    /// The page to act on (0.26): how it stands and what needs the user, the roadmap, how it got here, then the work.
+    @ViewBuilder private func actPage(_ p: ProjectStatus, _ meetings: [Meeting]) -> some View {
+        let w = store.work(for: title)
+        let needs = ProjectNeeds.build(p, signals: store.statusSignals(p), hasDate: { i in w.step(WorkStep.ref(i.id))?.date != nil })
+        let loose = NeedsYouCard.loose(store.rankedActions(for: title))
+        let card = NeedsYouCard(page: p, work: w, needs: needs, loose: loose, wide: wide)
+        let story = TurningPointsCard(page: p, points: TurningPoints.build(p, meetings: meetings), ahead: store.line(for: name).ahead, push: push)
+        if wide {
+            if NeedsYouCard.count(needs, loose) > 0 || needs.backOnTrack != nil {
+                DeskColumns(rightWidth: 440) { StatusCard(status: p); inTheWay(p) } right: { card }
+            } else { StatusCard(status: p); inTheWay(p) }
+            ProductAreas(name: title, wide: wide, act: true, push: push)
+            story
+            DeskColumns { actions; MilestonesCard(project: title, work: w) { step = $0 } } right: { others }
+        } else {
+            StatusCard(status: p)
+            card
+            MilestonesCard(project: title, work: w) { step = $0 }
+            ProductAreas(name: title, wide: wide, act: true, push: push)
+            story
+            actions
+            others
+        }
+    }
+
+    @ViewBuilder private func inTheWay(_ p: ProjectStatus) -> some View {
             let risks = p.open(.risk).filter { $0.outOfPlan != true }
                 .sorted { ($0.likelihood ?? 0) * ($0.impact ?? 0) > ($1.likelihood ?? 0) * ($1.impact ?? 0) }
             if !risks.isEmpty {
@@ -424,10 +464,19 @@ struct ProjectPlace: View {
                             .frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityHint("Shows what was said")
+                        .accessibilityHint("Opens it to change or hand over")
+                        if r.roamOwner == nil, store.isOn(.roadmap) {
+                            FlowButtons {
+                                Button("Give it to someone") { said = r }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("Give \(r.text) to someone")
+                                if store.isOn(.riskcheck) { Button("Not a risk") { notRisk = r }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("\(r.text) isn't a risk") }
+                            }
+                        }
                     }
                 }
             }
+    }
+
+    @ViewBuilder private func others(_ p: ProjectStatus) -> some View {
             if !p.openGaps.isEmpty {
                 DeskCard(title: "NOT KNOWN YET · \(p.openGaps.count)") {
                     ForEach(p.openGaps.prefix(3), id: \.self) { g in
@@ -456,7 +505,6 @@ struct ProjectPlace: View {
             let decided = p.items.filter { $0.kind == .decision && !$0.closed }.sorted { $0.updatedAt > $1.updatedAt }
             if !decided.isEmpty { DecisionList(items: Array(decided.prefix(12)), project: p.name) }
             PositionCard(status: p)
-        }
     }
 
     /// What's done to the project itself, and ways to send it; what's in it stays on the page.

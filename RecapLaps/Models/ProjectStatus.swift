@@ -394,6 +394,8 @@ enum StatusBook {
                 guard !text.isEmpty, let kind = c.kind else { continue }
                 // The user said this risk belongs to another project.
                 if kind == .risk, s.movedAway.contains(where: { sameRisk($0.text, text) }) { continue }
+                // Finished or taken off the plan by the user (0.26).
+                if kind == .milestone, MilestoneEdit.isSettled(text, on: s, now: date) { continue }
                 // Already there in the same words: count it as heard again instead.
                 if let i = s.items.firstIndex(where: { !$0.closed && ProjectStatus.key($0.text) == ProjectStatus.key(text) }) {
                     if let r = c.ref { added[r.lowercased()] = s.items[i].id }

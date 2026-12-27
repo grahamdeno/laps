@@ -154,7 +154,7 @@ struct ProductWork {
             steps.append(WorkStep(id: WorkStep.ref(it.id), refs: refs, title: ProjectLine.title(it.text), date: day,
                                   state: it.closed ? .done : (day.map { calendar.startOfDay(for: $0) < today } ?? false) ? .late : .ahead,
                                   area: areaName(it.text, tagged: it.area, components: link.flatMap { comps[$0.key] } ?? [], knowHow: knowHow),
-                                  who: link?.assignee.map(full), itemID: it.id, key: link?.key))
+                                  who: it.roamOwner.map(full) ?? link?.assignee.map(full), itemID: it.id, key: link?.key))
         }
         for j in jira where (j.isEpic || j.isMilestone) && !j.proposed && !taken.contains(j.key) {
             guard let end = j.targetEnd, !j.isDone || end >= recent else { continue }

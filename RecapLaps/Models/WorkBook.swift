@@ -212,10 +212,11 @@ struct WorkBook: Codable, Equatable {
 
 /// Everything added after 0.18, each with its own switch.
 enum Feature: String, CaseIterable, Hashable, Identifiable {
-    case riskcheck, aloud, triage, piplan, jobs, record, alone, thread, make, followups, quiet, drums
+    case roadmap, riskcheck, aloud, triage, piplan, jobs, record, alone, thread, make, followups, quiet, drums
     var id: String { rawValue }
     var title: String {
         switch self {
+        case .roadmap: return "A project page to act on"
         case .riskcheck: return "Not a risk"
         case .aloud: return "Your morning, out loud"
         case .triage: return "Jira triage"
@@ -232,6 +233,7 @@ enum Feature: String, CaseIterable, Hashable, Identifiable {
     }
     var about: String {
         switch self {
+        case .roadmap: return "What needs you comes first, the roadmap can be changed, and the timeline shows what turned. Off, the page looks as it did before; milestones can still be marked done."
         case .riskcheck: return "Say what a risk really is, clean up the ones you have, and check new ones before they're added."
         case .aloud: return "Two voices talk you through what changed, what's stuck and your meetings today. Made when you open it."
         case .triage: return "New and older Jira items, one at a time, each with a suggested priority. Your answers go on the change list; Jonas never changes Jira."

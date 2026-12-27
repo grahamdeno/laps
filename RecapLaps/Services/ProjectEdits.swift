@@ -59,6 +59,49 @@ extension MeetingStore {
         return jira.items.filter { $0.project == p }
     }
 
+    // MARK: Milestones by hand (0.26)
+
+    func finishMilestone(_ id: UUID, _ done: Bool, in project: String) {
+        guard let it = self.project(named: project)?.items.first(where: { $0.id == id }) else { return }
+        editProject(project, label: "\(ProjectLine.title(it.text)): \(done ? "done" : "not done")") { $0 = MilestoneEdit.finish(id, done, in: $0) }
+        if done { used(Feature.roadmap.rawValue) }
+        Platform.announce(done ? "Marked done" : "Marked not done")
+    }
+
+    func setMilestoneDate(_ id: UUID, _ date: Date?, in project: String) {
+        editProject(project, label: date.map { "Moved to \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "No date") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            let new = MilestoneEdit.dated(p.items[i].text, date)
+            guard new != p.items[i].text else { return }
+            p.items[i].previousText = p.items[i].text
+            p.items[i].text = new
+            p.items[i].confirmed = true
+            // The user's date, not Jira's.
+            p.items[i].reportUses = "meeting"
+            p.items[i].updatedAt = Date()
+            p.proposals.removeAll { $0.itemID == id }
+        }
+        used(Feature.roadmap.rawValue)
+    }
+
+    func setMilestoneOwner(_ id: UUID, _ owner: String?, in project: String) {
+        editProject(project, label: owner.map { "\($0) has it" } ?? "Nobody has it") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            p.items[i].roamOwner = owner
+            p.items[i].roamSuggested = false
+            p.items[i].updatedAt = Date()
+        }
+    }
+
+    func dropMilestone(_ id: UUID, in project: String) {
+        editProject(project, label: "Taken off the plan") { $0 = MilestoneEdit.drop(id, from: $0) }
+    }
+
+    func addMilestone(_ text: String, date: Date?, owner: String?, in project: String) {
+        editProject(project, label: "Added a milestone") { $0 = MilestoneEdit.add(text, date: date, owner: owner, to: $0) }
+        used(Feature.roadmap.rawValue)
+    }
+
     /// The user sets the status; it stays until they change it or say yes to the AI's suggestion.
     func setStatus(_ level: ProjectStatus.Level?, reason: String, in project: String) {
         let r = reason.trimmingCharacters(in: .whitespacesAndNewlines)
