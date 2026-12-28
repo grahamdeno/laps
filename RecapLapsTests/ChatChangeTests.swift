@@ -285,4 +285,27 @@ final class ChatChangeTests: XCTestCase {
             XCTAssertEqual(ChatProposal.read(t, in: records()).text, t)
         }
     }
+
+    @MainActor
+    func testAnActionTakesThePlaceItIsGiven() {
+        let s = store(), a = UUID(), b = UUID()
+        var m = meeting(); m.id = UUID()
+        m.actions = [ActionItem(id: a, text: "Draft the agenda", done: false), ActionItem(id: b, text: "Call the vendor", done: false)]
+        s.save(m)
+        s.placeAction(b, "first")
+        XCTAssertEqual(s.ranking.list.first, b)
+        let r = ChatProposal.read("CHANGE {\"do\": \"action_order\", \"id\": \"\(a.uuidString)\", \"value\": \"above\", \"other\": \"\(b.uuidString)\"}", in: s.chatRecords())
+        XCTAssertEqual(r.changes.first?.detail, "→ Above \u{201C}Call the vendor\u{201D}")
+        var end = ""
+        for c in r.changes { ChatChanges.apply(c, store: s) { end = $0.state } }
+        XCTAssertEqual(end, "done")
+        XCTAssertEqual(Array(s.ranking.list.prefix(2)), [a, b])
+        // A new date lets that one action find its place again; the others stay as they were put.
+        let others = s.ranking.list.filter { $0 != a }
+        s.updateAction(meetingID: m.id, actionID: a, label: "Changed when it's due") { $0.due = "Jan 30" }
+        XCTAssertEqual(s.ranking.list, others)
+        XCTAssertEqual(RankedActions(store: s, mineOnly: false).fullList.filter { $0 != a }, others)
+        UndoCenter.shared.undo(UndoCenter.shared.recent[0].id)
+        XCTAssertEqual(Array(s.ranking.list.prefix(2)), [a, b])
+    }
 }

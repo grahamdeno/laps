@@ -33,7 +33,7 @@ enum ChatChanges {
         switch kind {
         case .person, .personName, .mergePeople, .term: saved = true
         case .team, .note: saved = !store.knowHowWaiting
-        case .projectOrder: saved = store.rankingSaved
+        case .projectOrder, .actionOrder: saved = store.rankingSaved
         default: if let m = c.meetingID { saved = store.isSaved(m) } else { saved = store.projectsSaved }
         }
         guard saved else {
@@ -157,6 +157,7 @@ enum ChatChanges {
                     if x.originalText == nil { x.originalText = x.text }
                     x.text = value
                 }
+            case .actionOrder: store.placeAction(a, value, by: c.with?.first)
             case .move: store.updateAction(meetingID: m, actionID: a, label: "Moved to \(value)") { $0.project = value }
             case .mergeActions: store.mergeActions(a, in: m, with: c.with ?? [], text: value, owner: c.owner, due: c.was)
             default: break

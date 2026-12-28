@@ -648,6 +648,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Return and Shift-Return (0.43):** in every box that sends, Return sends and Shift-Return starts a new line (`ReturnSends.swift`; the only way to do it, never a bare onSubmit on a box with several lines).
 - **A chat does what it says (0.43):** a chat can propose a new project (`new_project`, done before anything moved into it in the same reply), move any line on a page (`risk_move`) and move a question (`question_move`).
   A reply that says it made a change with no card and no receipt gets "Nothing has changed yet" under it (`ChatProposal.claimsChange`).
+- **An action's place (0.43):** a new due date takes that one action out of the user's stored order, so it lands where it now belongs; the rest stays. A chat can move one first, last, above or below another (`action_order`).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

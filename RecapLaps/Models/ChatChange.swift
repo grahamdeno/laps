@@ -19,6 +19,8 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case person, team, term, note
         // A project the user asks for, and a question on the wrong one (0.43).
         case newProject = "new_project", questionMove = "question_move"
+        /// An action's place in the user's list (0.43).
+        case actionOrder = "action_order"
         case mergePeople = "merge_people"
         case personName = "person_name", meetingName = "meeting_name", meetingProject = "meeting_project"
     }
@@ -80,7 +82,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .questionNotNeeded: return "Not needed?"
         case .renameProject: return "Rename the project?"
         case .mergeProjects: return "Merge the projects?"
-        case .projectOrder: return "Change the order?"
+        case .projectOrder, .actionOrder: return "Change the order?"
         case .person: return "Save this person?"
         case .personName: return "Change their name?"
         case .mergePeople: return "The same person?"
@@ -108,7 +110,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .close: return "Close it"
         case .lineWording, .questionWording: return "Change wording"
         case .riskOwner: return "Change owner"
-        case .riskBoard, .riskMove, .questionMove, .projectOrder: return "Move it"
+        case .riskBoard, .riskMove, .questionMove, .projectOrder, .actionOrder: return "Move it"
         case .newProject: return "Make the project"
         case .riskScore: return "Change score"
         case .mergeLines, .mergeActions, .mergeQuestions, .mergeProjects, .mergePeople: return "Merge them"
@@ -147,7 +149,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .addQuestion: return "Added to the questions"
         case .lineWording, .questionWording: return "Wording changed"
         case .riskOwner: return "Owner changed"
-        case .riskBoard, .riskMove, .questionMove, .projectOrder: return "Moved"
+        case .riskBoard, .riskMove, .questionMove, .projectOrder, .actionOrder: return "Moved"
         case .newProject: return "Project made"
         case .riskScore: return "Score changed"
         case .mergeLines, .mergeActions, .mergeQuestions: return "Merged \(1 + (also?.count ?? 0)) into 1"
@@ -169,6 +171,9 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .due: return "\(was ?? "No date") → \(value)"
         case .wording, .move, .lineWording, .questionWording, .riskMove, .questionMove, .renameProject, .personName, .meetingName, .meetingProject, .team: return "→ \(value)"
         case .mergeProjects: return "Goes into \(value)"
+        case .actionOrder:
+            guard let other = also?.first else { return value == "first" ? "→ First in your list" : "→ Last in your list" }
+            return "→ \(value == "above" ? "Above" : "Below") \u{201C}\(other)\u{201D}"
         case .mergePeople: return "Becomes \(value), everywhere"
         case .projectOrder: return "\(was.map { "#\($0)" } ?? "No order yet") → #\(value)"
         case .riskOwner: return "\(was ?? "Nobody") → \(value)"
@@ -208,6 +213,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
     var forTheAI: String {
         var what = "\(button): \u{201C}\(item)\u{201D}"
         if isMerge { what = "Merge \u{201C}\(([item] + (also ?? [])).joined(separator: "\u{201D}, \u{201C}"))\u{201D} into \u{201C}\(value ?? "")\u{201D}" }
+        else if known == .actionOrder { what += " \(value ?? "")\(also?.first.map { " \u{201C}\($0)\u{201D}" } ?? "") in the list" }
         else if let value, known != .addAction, known != .addQuestion, known != .position {
             what += " to \(known == .owner || known == .riskOwner ? TeamName.owner(value) : value)"
         }
@@ -308,6 +314,7 @@ enum ChatProposal {
     done, reopen, not_action: "id"
     owner, due, wording: "id" and "value" (a name or "you"; when, in words like "Friday" or "Jan 5"; the new wording)
     move: "id" and "value" (a project's name)
+    action_order: where an action sits in the reader's list: "id" and "value" (first, last, above or below), and "other" (the id of the action it goes above or below)
     answer: "project", "question" (copied exactly from what isn't known yet) and "value" (the answer)
     status: "project", "value" (on_track, at_risk or off_track) and "reason"
     position: "project" and "value" (the reader's own decision, in their words)
@@ -433,6 +440,23 @@ enum ChatProposal {
                 }
                 if a.project.map(p.matches) == true { return .problem("\u{201C}\(a.text)\u{201D} is already on \(p.name).") }
                 c.value = p.name
+            }
+            return .change(c)
+
+        case .actionOrder:
+            func open(_ s: String?) -> (Meeting, ActionItem)? {
+                guard let id = s.flatMap({ $0.lowercased() == "this" ? r.thisAction : UUID(uuidString: $0) }) else { return nil }
+                for m in r.meetings { if let a = m.actions?.first(where: { $0.id == id }) { return a.done || a.isDismissed || a.isMaybe ? nil : (m, a) } }
+                return nil
+            }
+            guard let (m, a) = open(raw["id"]) else { return .problem(notFound) }
+            guard let to = value?.lowercased(), ["first", "last", "above", "below"].contains(to) else { return .problem("Say where it goes: first, last, or above or below another one.") }
+            var c = ChatChange(kind: kind.rawValue, meetingID: m.id, actionID: a.id, item: a.text, from: place(m))
+            c.value = to
+            if to == "above" || to == "below" {
+                guard let (_, other) = open(raw["other"]), other.id != a.id else { return .problem("Say which action it goes \(to).") }
+                c.with = [other.id]
+                c.also = [other.text]
             }
             return .change(c)
 
