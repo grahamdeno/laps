@@ -412,9 +412,7 @@ struct LiveMeetingView: View {
 
     private func openWho(_ i: MeetingFocus.OpenItem) -> String {
         if i.kind == .action { return "Waiting on \(i.who.map(MeetingBrief.first) ?? "someone")" }
-        let page = session.focusProject.flatMap { store.project(named: $0) }
-        let who = store.knowHow.area(for: i.text, tagged: page?.gapAreas[MeetingLibrary.key(i.text)]).flatMap { store.knowHow.whoToAsk($0, projects: page.map { [$0.name] } ?? []).first?.name }
-        return who.map { "\(MeetingBrief.first($0)) can answer" } ?? i.since.map { "Since \(ShelfView.day($0))" } ?? ""
+        return session.canAnswer(i).map { "\(MeetingBrief.first($0)) can answer" } ?? i.since.map { "Since \(ShelfView.day($0))" } ?? ""
     }
 
     // MARK: Brief
@@ -547,7 +545,7 @@ struct LiveMeetingView: View {
         guard transcriber.isRunning else { return started ? "Stopped" : "Getting ready" }
         switch h {
         case .clear: return "Hearing"
-        case .quiet: return "Too quiet. Move the phone closer."
+        case .quiet: return "Too quiet. Move the \(Platform.deviceWord) closer."
         case .soundNoWords: return "Hearing sound, not words"
         }
     }

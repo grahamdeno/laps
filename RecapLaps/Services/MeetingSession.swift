@@ -984,6 +984,13 @@ final class MeetingSession: ObservableObject {
     /// Still open on the meeting's project, with those answered in this meeting last.
     var stillOpen: [MeetingFocus.OpenItem] { focusComputed().open }
 
+    /// Who could answer something still open: whoever covers its area on the meeting's project.
+    func canAnswer(_ item: MeetingFocus.OpenItem) -> String? {
+        let page = focusPage
+        guard let area = store.knowHow.area(for: item.text, tagged: page?.gapAreas[MeetingLibrary.key(item.text)]) else { return nil }
+        return store.knowHow.whoToAsk(area, projects: page.map { [$0.name] } ?? []).first?.name
+    }
+
     func isAnswered(_ item: MeetingFocus.OpenItem) -> Bool {
         (meeting.answeredOpen ?? []).contains { MeetingLibrary.key($0) == MeetingLibrary.key(item.text) }
     }

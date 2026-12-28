@@ -293,7 +293,7 @@ final class DeviceLink: NSObject, ObservableObject {
         st.contextLine = s.contextLine
         st.suggested = s.suggestedProject
         st.choices = MeetingFocus.choices(projects: s.store.projects, meetings: s.store.keptMeetings)
-        st.open = s.stillOpen.map { LinkOpen(text: $0.text, kind: $0.kind.rawValue, since: $0.since, who: $0.who, answered: s.isAnswered($0)) }
+        st.open = s.stillOpen.map { LinkOpen(text: $0.text, kind: $0.kind.rawValue, since: $0.since, who: $0.kind == .action ? $0.who : s.canAnswer($0), answered: s.isAnswered($0)) }
         st.speakers = s.speakerChoices
         st.saved = s.meeting.savedForLater
         st.talking = s.pendingSpeakers
