@@ -91,7 +91,11 @@ struct PicLineView: View {
                     // On a phone the second meeting's date would run into Today, and the old date into the new one.
                     if !(w < 400 && (p.kind == .was || (p.kind == .past && i == 1))) {
                         let wordRoom = Self.room(i, at, line.points, w)
-                        VStack(spacing: 1) {
+                        // A long name under a date near an end of the line starts, or stops, at the date instead of running off the card (0.34.1).
+                        let wide = max(wordRoom, 72), named = p.kind == .next || p.kind == .late
+                        let atStart = named && x - wide / 2 < 0, atEnd = named && !atStart && x + wide / 2 > w
+                        let side: HorizontalAlignment = atStart ? .leading : atEnd ? .trailing : .center
+                        VStack(alignment: side, spacing: 1) {
                             Text(Self.words(p)).font(Theme.Pic.lineDate).strikethrough(p.kind == .was)
                                 .foregroundStyle(p.kind == .late ? Theme.warning : Theme.ink).opacity(p.kind == .was ? 0.7 : 1)
                             if (p.kind == .next || p.kind == .late), i == line.points.count - 1, line.points.filter({ $0.kind == .next || $0.kind == .late }).count > 1 {
@@ -105,8 +109,8 @@ struct PicLineView: View {
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         // Every date starts at the same height, with a name under it or not.
-                        .frame(width: max(wordRoom, 72), height: 34, alignment: .top)
-                        .position(x: min(max(x, 26), w - 30), y: y + 38)
+                        .frame(width: wide, height: 34, alignment: Alignment(horizontal: side, vertical: .top))
+                        .position(x: atStart ? max(x - 26, 0) + wide / 2 : atEnd ? min(x + 26, w) - wide / 2 : min(max(x, 26), w - 30), y: y + 38)
                         .accessibilityHidden(true)
                     }
                     if p.kind != .now {

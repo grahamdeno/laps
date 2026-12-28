@@ -157,6 +157,26 @@ final class VoiceTests: XCTestCase {
         XCTAssertEqual((done.content.last?["input"] as? [String: Any])?["name"] as? String, "ORION")
     }
 
+    /// The AI's thinking comes with no words and a signature. It goes back as it came; one without a signature is left out (0.34.1).
+    func testThinkingGoesBackWithItsSignature() throws {
+        var r = StreamedReply()
+        for line in [#"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}"#,
+                     #"data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"Eos"}}"#,
+                     #"data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"nCk"}}"#,
+                     #"data: {"type":"content_block_start","index":1,"content_block":{"type":"thinking","thinking":""}}"#,
+                     #"data: {"type":"content_block_delta","index":1,"delta":{"type":"thinking_delta","thinking":"Look it up."}}"#,
+                     #"data: {"type":"content_block_start","index":2,"content_block":{"type":"redacted_thinking","data":"abc"}}"#,
+                     #"data: {"type":"content_block_start","index":3,"content_block":{"type":"tool_use","id":"t1","name":"list_projects","input":{}}}"#,
+                     #"data: {"type":"message_delta","delta":{"stop_reason":"tool_use"}}"#] {
+            XCTAssertNil(try r.take(line), "thinking is never shown or spoken")
+        }
+        let done = try r.finished()
+        XCTAssertEqual(done.content.map { $0["type"] as? String }, ["thinking", "redacted_thinking", "tool_use"])
+        XCTAssertEqual(done.content[0]["signature"] as? String, "EosnCk")
+        XCTAssertEqual(done.content[0]["thinking"] as? String, "")
+        XCTAssertEqual(done.content[1]["data"] as? String, "abc")
+    }
+
     func testAReplyThatStopsPartwayIsAnError() throws {
         var r = StreamedReply()
         _ = try r.take(#"data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Half"}}"#)

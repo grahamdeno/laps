@@ -63,7 +63,8 @@ enum MilestoneEdit {
     /// Whether a milestone a meeting adds is one the user finished lately or dropped.
     static func isSettled(_ text: String, on page: ProjectStatus, now: Date = Date()) -> Bool {
         let t = ProjectLine.title(text)
-        if page.movedAway.contains(where: { $0.became == dropped && StatusBook.sameRisk(ProjectLine.title($0.text), t) }) { return true }
+        // Taken off the plan, or moved to another project (0.34.1).
+        if page.movedAway.contains(where: { ($0.became == dropped || $0.became == nil) && StatusBook.sameRisk(ProjectLine.title($0.text), t) }) { return true }
         return page.items.contains { $0.kind == .milestone && $0.closed && $0.confirmed && now.timeIntervalSince($0.updatedAt) < 45 * 86_400 && ProjectStatus.key(ProjectLine.title($0.text)) == ProjectStatus.key(t) }
     }
 

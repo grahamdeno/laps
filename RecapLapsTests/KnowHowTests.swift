@@ -303,6 +303,20 @@ final class KnowHowTests: XCTestCase {
         XCTAssertTrue(ProjectStatus.merge(mine: r.from, theirs: a, base: nil).items.isEmpty)
     }
 
+    /// A milestone heard on the wrong project moves the same way (0.34.1).
+    func testAMovedMilestoneStaysMoved() {
+        let b = ProjectStatus(name: "LYRA", updatedAt: now)
+        let a = StatusBook.apply(.init(changes: [.init(action: .add, kind: .milestone, text: "New printers arrive at the warehouse; March 3", owner: "Ravi Patel")], gaps: []),
+                                 to: ProjectStatus(name: "ORION", updatedAt: now), meetingID: UUID(), meetingTitle: "Sync", date: now)
+        let r = StatusBook.move([a.items[0].id], from: a, to: b, at: now)
+        XCTAssertTrue(r.from.items.isEmpty)
+        XCTAssertEqual(r.to.items, [{ var i = a.items[0]; i.confirmed = true; i.previousText = nil; return i }()])
+        let again = StatusBook.apply(.init(changes: [.init(action: .add, kind: .milestone, text: "New printers arrive at the warehouse; March 10")], gaps: []),
+                                     to: r.from, meetingID: UUID(), meetingTitle: "Sync 2", date: now.addingTimeInterval(60))
+        XCTAssertTrue(again.items.isEmpty)
+        XCTAssertTrue(StatusBook.move([a.items[0].id], from: r.to, to: r.from, at: now).to.movedAway.isEmpty)
+    }
+
     @MainActor func testMovingARiskIsOneUndo() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)

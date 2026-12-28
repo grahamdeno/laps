@@ -231,6 +231,10 @@ struct StreamedReply {
                 return t
             }
             if let j = delta["partial_json"] as? String { input[i, default: ""] += j }
+            // The AI's own thinking goes back exactly as it came, signature and all, or the next request is refused (0.34.1).
+            for k in ["thinking", "signature"] {
+                if let t = delta[k] as? String { blocks[i, default: ["type": "thinking", "thinking": ""]][k] = (blocks[i]?[k] as? String ?? "") + t }
+            }
         case "message_delta":
             if let s = (event["delta"] as? [String: Any])?["stop_reason"] as? String { stop = s }
         case "error":
@@ -253,6 +257,8 @@ struct StreamedReply {
             }
             // An empty text block can't be sent back.
             if b["type"] as? String == "text", (b["text"] as? String ?? "").isEmpty { continue }
+            // Without its signature it means nothing to the AI, and it isn't accepted.
+            if b["type"] as? String == "thinking", (b["signature"] as? String ?? "").isEmpty { continue }
             out.append(b)
         }
         return (out, stop)
