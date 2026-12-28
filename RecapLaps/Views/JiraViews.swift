@@ -146,14 +146,20 @@ struct JiraAdviceCard: View {
 /// A 44 pt button for cards.
 struct SmallButtonStyle: ButtonStyle {
     var primary: Bool
+    /// At the end of a row, a little smaller.
+    var compact = false
+    /// Three in a row on iPhone.
+    var tight = false
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(Theme.caption.weight(.semibold))
-            .foregroundStyle(primary ? Theme.onAccent : Theme.ink)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(primary ? Theme.accent : Theme.surfaceRaised))
+            .font(compact ? Theme.Pic.subStrong : Theme.Pic.button)
+            .foregroundStyle(primary ? Theme.onButton : Theme.ink)
+            .padding(.horizontal, tight ? 11 : compact ? 14 : 17)
+            .frame(minHeight: compact ? 41 : 49)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(primary ? Theme.button : Color.clear))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(primary ? Theme.button : Theme.outline, lineWidth: 1.5))
+            .contentShape(Rectangle().inset(by: compact ? -4 : 0))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
@@ -456,7 +462,7 @@ struct JiraSendView: View {
                     Text("Send to Jira").font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                     Text("Nothing reaches Jira until you load it or change it there.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
-                JiraEmailCard()
+                Button("Email it to me") { push(.jiraSend) }.buttonStyle(SmallButtonStyle(primary: true)).disabled(b.changes.isEmpty)
                 DeskColumns(rightWidth: 380) {
                     DeskCard(title: "NEW ITEMS · \(creates.count) · IMPORT FILE") {
                         if creates.isEmpty { Text("None yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }

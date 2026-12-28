@@ -291,47 +291,68 @@ struct PhotoButton: View {
 
 /// Add during a meeting (0.9.2): take a photo, choose a photo, or choose a file (PDF, picture or plain text).
 /// Recording carries on. On iPad and Mac a file can also be dropped on the meeting (see `fileDrop`).
+enum AddKind { case camera, photo, file }
+
+/// Take a photo, choose one, or choose a file: in the Add button and in the live screen's menu (0.31).
+struct AddChoices: View {
+    @Binding var adding: AddKind?
+    var body: some View {
+        if PhotoButton.hasCamera { Button { adding = .camera } label: { Label("Take photo", systemImage: "camera") } }
+        Button { adding = .photo } label: { Label("Choose photo", systemImage: "photo") }
+        Button { adding = .file } label: { Label("Choose file", systemImage: "doc") }
+    }
+}
+
+extension View {
+    func adding(_ kind: Binding<AddKind?>, photo: @escaping (Data) -> Bool, file: @escaping (String, String, Data) -> Bool) -> some View {
+        modifier(AddPickers(kind: kind, addPhoto: photo, addFile: file))
+    }
+}
+
+private struct AddPickers: ViewModifier {
+    @Binding var kind: AddKind?
+    let addPhoto: (Data) -> Bool
+    let addFile: (String, String, Data) -> Bool
+    @State private var item: PhotosPickerItem?
+    @State private var failed = false
+
+    private func on(_ k: AddKind) -> Binding<Bool> { Binding(get: { kind == k }, set: { if !$0, kind == k { kind = nil } }) }
+
+    func body(content: Content) -> some View {
+        content
+            #if os(iOS)
+            .fullScreenCover(isPresented: on(.camera)) { CameraPicker { data in if !addPhoto(data) { failed = true } }.ignoresSafeArea() }
+            #endif
+            .photosPicker(isPresented: on(.photo), selection: $item, matching: .images)
+            .onChange(of: item) { _, new in
+                guard let new else { return }
+                Task {
+                    if let data = try? await new.loadTransferable(type: Data.self) { failed = !addPhoto(data) }
+                    item = nil
+                }
+            }
+            .fileImporter(isPresented: on(.file), allowedContentTypes: [.pdf, .image, .plainText, .text]) { result in
+                guard case .success(let url) = result else { return }
+                failed = !AddButton.read(url, into: addFile)
+            }
+            .alert("That couldn't be added. PDFs, pictures and plain text work; save Word or PowerPoint as PDF.", isPresented: $failed) { Button("OK", role: .cancel) {} }
+    }
+}
+
 struct AddButton: View {
     let addPhoto: (Data) -> Bool
     let addFile: (String, String, Data) -> Bool
     let waiting: Int
     /// Shown as an ordinary button with these words instead of the meeting's tile (0.10, the org chart).
     var words: String? = nil
-    @State private var showCamera = false
-    @State private var showPhotos = false
-    @State private var showFiles = false
-    @State private var item: PhotosPickerItem?
-    @State private var failed = false
+    @State private var adding: AddKind?
 
     var body: some View {
-        Menu {
-            if PhotoButton.hasCamera { Button { showCamera = true } label: { Label("Take photo", systemImage: "camera") } }
-            Button { showPhotos = true } label: { Label("Choose photo", systemImage: "photo") }
-            Button { showFiles = true } label: { Label("Choose file", systemImage: "doc") }
-        } label: { if let words { Text(words).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) } else { face } }
-        .accessibilityLabel(words ?? "Add a photo or file")
-        .accessibilityValue(waiting == 0 ? "" : "\(waiting) waiting for the next brief")
-        .accessibilityHint(words == nil ? "Claude sees it with the next brief. Recording carries on." : "")
-        #if os(iOS)
-        .fullScreenCover(isPresented: $showCamera) {
-            CameraPicker { data in if !addPhoto(data) { failed = true } }.ignoresSafeArea()
-        }
-        #endif
-        .photosPicker(isPresented: $showPhotos, selection: $item, matching: .images)
-        .onChange(of: item) { _, new in
-            guard let new else { return }
-            Task {
-                if let data = try? await new.loadTransferable(type: Data.self) { failed = !addPhoto(data) }
-                item = nil
-            }
-        }
-        .fileImporter(isPresented: $showFiles, allowedContentTypes: [.pdf, .image, .plainText, .text]) { result in
-            guard case .success(let url) = result else { return }
-            failed = !Self.read(url, into: addFile)
-        }
-        .alert("That couldn't be added. PDFs, pictures and plain text work; save Word or PowerPoint as PDF.", isPresented: $failed) {
-            Button("OK", role: .cancel) {}
-        }
+        Menu { AddChoices(adding: $adding) } label: { if let words { Text(words).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) } else { face } }
+            .accessibilityLabel(words ?? "Add a photo or file")
+            .accessibilityValue(waiting == 0 ? "" : "\(waiting) waiting for the next brief")
+            .accessibilityHint(words == nil ? "Claude sees it with the next brief. Recording carries on." : "")
+            .adding($adding, photo: addPhoto, file: addFile)
     }
 
     /// Reads a chosen or dropped file and hands it on.

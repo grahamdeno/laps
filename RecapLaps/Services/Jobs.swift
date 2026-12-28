@@ -140,7 +140,9 @@ extension MeetingStore {
         switch f {
         case .followups: return FollowUps.isOn
         case .drums: return TubeDrums.feelOn
-        default: return work.isOn("feature:" + f.rawValue, usually: f.usually)
+        case .alone: return work.isOn("feature:" + f.rawValue, usually: f.usually)
+        // Tried since 0.18 and kept: no switch from 0.31 (approved 2026-12-27).
+        default: return true
         }
     }
     func isOn(_ k: JobKind) -> Bool { isOn(.jobs) && work.isOn(k.key) }

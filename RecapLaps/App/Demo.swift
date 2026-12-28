@@ -12,6 +12,18 @@ enum Demo {
 
     /// One made-up meeting: 25 minutes away for the brief's picture, otherwise later in the day.
     static func today(_ now: Date) -> [UpcomingMeeting] {
+        if screen.hasPrefix("p-") {
+            guard screen != "p-ended", screen != "p-none" else { return [] }
+            let cal = Calendar.current
+            if screen.hasPrefix("p-day") {
+                // A full day: eight left, or the first one just started.
+                let first = screen == "p-day-end" ? now.addingTimeInterval(-240) : cal.date(bySettingHour: 9, minute: 0, second: 0, of: now.addingTimeInterval(86_400)) ?? now
+                let day: [(Double, String)] = [(0, "Orion sync"), (30, "Lyra standup"), (60, "Vega planning"), (90, "Design review"), (120, "Security check-in"), (240, "Orion data review"), (270, "Lyra demo prep"), (360, "Weekly leads")]
+                return day.map { UpcomingMeeting(title: $0.1, start: first.addingTimeInterval($0.0 * 60), end: nil, people: 3, attendees: ["Ravi Shah", "Priya Shah", "Marcus Lee"]) }
+            }
+            let nine = cal.date(bySettingHour: 9, minute: 0, second: 0, of: now) ?? now
+            return [UpcomingMeeting(title: "Orion sync", start: nine > now ? nine : nine.addingTimeInterval(86_400), end: nil, people: 3, attendees: screen == "p-ready" ? ["Ravi Shah", "Priya Shah"] : ["Ravi Shah", "Priya Shah", "Marcus Lee"])]
+        }
         let soon = UserDefaults.standard.bool(forKey: "demoSoon") || screen == "brief"
         return [UpcomingMeeting(title: "Sprint review · ORION", start: now.addingTimeInterval(soon ? 25 * 60 : 3 * 3600), end: nil, people: 3,
                                 attendees: ["Ravi S.", "Priya Shah", "Marcus Lee"])]
@@ -26,6 +38,15 @@ enum Demo {
     static func fresh() -> MeetingStore {
         let s = store()
         UndoCenter.shared.startFresh()
+        if screen.hasPrefix("p-day") {
+            for (t, aside) in [("Done: send the agenda", false), ("Done: book the training room", false), ("For Monday: ask legal for a date", true)] {
+                TodayLog.shared.did(t, leaving: aside ? ("demo", Date()) : nil) { UndoCenter.shared.record(t) {} }
+            }
+            UndoCenter.shared.hide()
+        }
+        if ["p-day", "p-day-open", "p-none"].contains(screen) {
+            TellLater.shared.add(TellAfter.people([.moved(title: "Cutover", from: nil, to: Date().addingTimeInterval(20 * 86_400), who: ["Ravi Shah", "Dana Reyes", "Priya Shah"], project: "Orion")], isMe: { _ in false }))
+        }
         return s
     }
 
@@ -35,6 +56,7 @@ enum Demo {
         let dir = directory()
         try? FileManager.default.removeItem(at: dir)
         let store = MeetingStore(directory: dir)
+        if screen.hasPrefix("p-") { seedPicture(store); return store }
         for m in pastMeetings() { store.save(m) }
         store.addTerms([
             GlossaryTerm(term: "SSO", meaning: "Single sign-on, one login for every work app", checked: true),
@@ -95,6 +117,189 @@ enum Demo {
                                       answer: "**At risk.** The copy test failed, so the cutover moved to Jan 9.\n\nThe new date still needs CAB approval.")]
         store.saveDiscussion(talk)
         return store
+    }
+
+    /// The approved picture's own sample data (0.31), so a screen can be laid beside its drawing: Orion in trouble, Lyra and Vega fine. All made up.
+    @MainActor
+    static func seedPicture(_ store: MeetingStore) {
+        let day: TimeInterval = 86_400, now = Date(), cal = Calendar.current
+        if screen == "p-first" {
+            var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
+            m.title = "Your meeting"
+            m.endedAt = now.addingTimeInterval(-1800)
+            m.summary = "- The date is still open"
+            store.save(m)
+            return
+        }
+        let short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        func back(_ weekday: Int) -> Date { cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: weekday), matchingPolicy: .nextTime, direction: .backward) ?? now }
+        store.setPeople([Person(name: "Ravi Shah", role: "Leads Database"), Person(name: "Kim Park", role: "Database"), Person(name: "Marcus Lee", role: "Leads Security"),
+                         Person(name: "Owen Clark", role: "Security"), Person(name: "Priya Shah", role: "Leads Testing"), Person(name: "Dana Reyes", role: ""), Person(name: "Sam Ortiz", role: "")])
+        store.saveOrg(OrgDraft(areas: [FunctionalArea(name: "Database", lead: "Ravi Shah", members: ["Kim Park"]), FunctionalArea(name: "Security", lead: "Marcus Lee", members: ["Owen Clark"]),
+                                       FunctionalArea(name: "Testing", lead: "Priya Shah", members: [])]))
+        for (n, e) in [("Ravi Shah", "ravi@example.com"), ("Priya Shah", "priya@example.com")] { _ = store.setAddress(e, for: n) }
+        func page(_ name: String, _ level: ProjectStatus.Level, _ note: String, _ changes: [StatusBook.Update.Change], gaps: [String] = []) {
+            var s = StatusBook.apply(StatusBook.Update(level: level, note: note, changes: changes, gaps: gaps), to: ProjectStatus(name: name, updatedAt: now),
+                                     meetingID: UUID(), meetingTitle: "\(name) sync", date: now.addingTimeInterval(-3 * day))
+            for p in s.proposals { s = StatusBook.confirm(p.id, in: s) }
+            s.proposals.removeAll()
+            for i in s.items.indices where s.items[i].kind == .milestone && !s.items[i].text.hasPrefix("Train") { s.items[i].roamOwner = "Ravi Shah" }
+            // The cutover moved a week, except where the picture shows it before that.
+            if !["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
+            if screen == "p-share", name == "Orion", let i = s.items.firstIndex(where: { $0.text.hasPrefix("Train") }) {
+                s.items[i].confirmed = false
+                s.note = "The copy test failed, so the cutover moves one week, to \(now.addingTimeInterval(20 * day).formatted(.dateTime.month(.wide).day()))."
+                s.items.append(.init(id: UUID(), kind: .ask, text: "approval for the new date by Friday", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now))
+            }
+            for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") || g.contains("approves") ? "Security" : "Database") }
+            store.saveProject(s)
+        }
+        func milestone(_ t: String, _ days: Double) -> StatusBook.Update.Change {
+            .init(action: .add, ref: nil, kind: .milestone, text: "\(t) \(now.addingTimeInterval(days * day).formatted(short))", heard: nil)
+        }
+        let ended = screen == "p-ended" || screen == "p-day-end"
+        defer { pictureChanges(store, now) }
+        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
+                                                                                                milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
+             gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
+        if screen == "p-ask" {
+            var d = Discussion(scope: .project("Orion"))
+            d.turns = [Discussion.Turn(id: UUID(), askedAt: now, question: "Why did this move?",
+                                       answer: "**The copy test failed.** Ravi asked for a week to rerun it.\n\n> \u{201C}We need one more week to be safe.\u{201D}\n> Ravi, Orion sync, 9:09")]
+            store.saveDiscussion(d)
+        }
+        page("Lyra", .onTrack, "Demo on Friday.", [milestone("Demo", 5)])
+        page("Vega", .onTrack, "Nothing in the way.", [milestone("Pilot", 24)])
+        for (n, name) in ["Orion", "Lyra", "Vega"].enumerated() {
+            for (k, ago) in [18.0, 11.0].enumerated() {
+                var m = Meeting.new(startedAt: now.addingTimeInterval(-(ago + Double(n) * 0.1) * day))
+                m.title = "\(name) sync"
+                m.endedAt = m.startedAt.addingTimeInterval(1800)
+                m.summary = "- \(name) moved along"
+                m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
+                if ["p-work", "p-action", "p-person", "p-people", "p-projects"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                else if n == 0, k == 0, !ended {
+                    m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
+                                 ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]
+                }
+                store.save(m)
+            }
+        }
+    }
+
+    /// The list the picture shows in Work, and what Ravi has.
+    private static func pictureWork(_ project: String, _ now: Date) -> [ActionItem]? {
+        let cal = Calendar.current, short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        let today = now.formatted(short)
+        let thursday = (cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: 5), matchingPolicy: .nextTime) ?? now).formatted(short)
+        func a(_ text: String, _ owner: String?, _ due: String?, mine: Bool? = nil) -> ActionItem { ActionItem(id: UUID(), text: text, done: false, owner: owner, due: due, mine: mine) }
+        if ["p-person", "p-people", "p-projects"].contains(screen) {
+            return project == "Orion" ? [a("Rerun the copy test", "Ravi Shah", nil), a("Write the rollback plan", "Ravi Shah", thursday)] : project == "Lyra" ? [a("Run the load test", "Ravi Shah", thursday)] : nil
+        }
+        return project != "Orion" ? nil : [a("Send Priya the vendor list", nil, today, mine: true), a("Book the training room", nil, thursday, mine: true), a("Write the rollback plan", "Ravi Shah", thursday),
+                                            a("Ask legal for a date", "Dana Reyes", nil), a("Check the login rule", nil, nil)]
+    }
+
+    @MainActor private static var settledID: UUID?
+    @MainActor static func settling(_ store: MeetingStore) -> Settle.Source { settledID.map { .meeting($0) } ?? .all }
+    /// The user moves the cutover a week, so the yellow bar offers to tell Ravi.
+    @MainActor static func moveCutover(_ store: MeetingStore) {
+        guard let i = store.project(named: "Orion")?.items.first(where: { $0.text.hasPrefix("Cutover") }) else { return }
+        store.setMilestoneDate(i.id, Date().addingTimeInterval(20 * 86_400), in: "Orion")
+    }
+
+    /// What a meeting an hour ago changed, for "after the meeting"; and the picture's risks.
+    @MainActor private static func pictureChanges(_ store: MeetingStore, _ now: Date) {
+        let day: TimeInterval = 86_400, short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        guard var p = store.project(named: "Orion") else { return }
+        if screen.hasPrefix("p-settle") {
+            var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
+            m.title = "Orion sync"
+            m.endedAt = now.addingTimeInterval(-1800)
+            m.summary = "- The cutover moves a week"
+            m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"])
+            m.actions = [ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: now.addingTimeInterval(4 * day).formatted(short))]
+            if screen == "p-settle-tell" {
+                m.actions?.append(ActionItem(id: UUID(), text: "Get the legal date", done: false, owner: "Dana Reyes"))
+                m.actions?.append(ActionItem(id: UUID(), text: "Update the test script", done: false, owner: "Priya Shah"))
+            }
+            store.save(m)
+            p.level = .onTrack
+            var refs: [String: UUID] = [:]
+            if let i = p.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) {
+                p.items[i].text = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))"
+                p.items[i].previousText = nil
+                refs["m1"] = p.items[i].id
+            }
+            p = StatusBook.apply(StatusBook.Update(level: .atRisk, note: p.note, changes: [
+                .init(action: .update, ref: "m1", kind: .milestone, text: "Cutover \(now.addingTimeInterval(20 * day).formatted(short))", heard: "we need one more week"),
+                .init(action: .add, ref: nil, kind: .decision, text: "Two hours of downtime is fine", heard: "two hours is fine")], gaps: []), to: p, meetingID: m.id, meetingTitle: m.title, date: m.startedAt, sentRefs: refs)
+            store.saveProject(p)
+            settledID = m.id
+        } else if screen == "p-ready" {
+            p.items.append(.init(id: UUID(), kind: .risk, text: "The login rule may block the copy", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: "owned", roamOwner: "Owen Clark", likelihood: 3, impact: 3, area: "Security"))
+            store.saveProject(p)
+        } else if screen.hasPrefix("p-jira") {
+            seedPictureJira(store, now)
+        } else if screen == "p-risks" {
+            func risk(_ t: String, _ page: String, _ owner: String?, _ roam: String?) {
+                guard var s = store.project(named: page) else { return }
+                s.items.append(.init(id: UUID(), kind: .risk, text: t, heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: roam, roamOwner: owner))
+                store.saveProject(s)
+            }
+            risk("Access may slip", "Lyra", nil, nil)
+            risk("Legal is slow", "Orion", "Dana Reyes", "owned")
+            risk("Copy fails on big tables", "Orion", "Ravi Shah", "mitigated")
+            risk("Demo without live data", "Vega", "you", "mitigated")
+        }
+    }
+
+    /// Three small projects in Jira: one with a placeholder date on 15 items, one fine, one with late ones.
+    @MainActor private static func seedPictureJira(_ store: MeetingStore, _ now: Date) {
+        let cal = Calendar.current, day: TimeInterval = 86_400
+        let month = cal.date(from: cal.dateComponents([.year, .month], from: now)) ?? now
+        func at(_ part: Double) -> Date { cal.startOfDay(for: month.addingTimeInterval(part * 121 * day)) }
+        func short(_ d: Date) -> String { "\(cal.component(.day, from: d)) \(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][cal.component(.month, from: d) - 1])" }
+        func item(_ key: String, _ name: String, _ text: String, _ due: Date?, from: Double? = nil, status: String = "In Progress") -> JiraItem {
+            var i = JiraItem(key: key, summary: text, type: "Epic", status: status)
+            i.projectName = name; i.targetEnd = due; i.targetStart = from.map(at); i.assignee = "Ravi Shah"; i.parent = key.prefix(3) + "-1"
+            return i
+        }
+        var items: [JiraItem] = [("ORI", "Orion"), ("LYR", "Lyra"), ("VEG", "Vega")].map { k, n in var i = item(k + "-1", n, "\(n) work", nil); i.type = "Initiative"; i.parent = nil; return i }
+        items.append(item("ORI-10", "Orion", "Vendor list agreed", at(0.26), from: 0.04))
+        let work = ["Copy test", "Training", "Login rule", "Help desk guide", "Rollback plan", "Old reports", "Data owners", "Backups", "Alerts", "Test users", "Access list", "Help pages", "Support hours", "Final check", "Sign-off"]
+        for (n, w) in work.enumerated() {
+            let real = at(0.52).addingTimeInterval(Double(6 + n) * day)
+            items.append(item("ORI-\(37 + n)", "Orion", n < 9 ? "\(w), \(short(real.addingTimeInterval(-7 * day))) - \(short(real))" : w, at(0.52), from: 0.34))
+        }
+        items.append(item("ORI-60", "Orion", "Close out", at(0.84), from: 0.6))
+        items.append(item("LYR-10", "Lyra", "First demo", at(0.38), from: 0.12)); items.append(item("LYR-11", "Lyra", "Second demo", at(0.68), from: 0.48))
+        for n in 0..<17 { items.append(item("VEG-\(20 + n)", "Vega", "Pilot step \(n + 1)", now.addingTimeInterval(-Double(3 + n) * day), status: "To Do")) }
+        items.append(item("VEG-60", "Vega", "Pilot", at(0.6), from: 0.3))
+        if var o = store.project(named: "Orion") {
+            for (text, who, at) in [("Copy test \(now.addingTimeInterval(16 * day).formatted(.dateTime.month(.abbreviated).day()))", "Ravi Shah", "Orion sync"), ("Training \(now.addingTimeInterval(24 * day).formatted(.dateTime.month(.abbreviated).day()))", "Priya Shah", "Lyra standup")] {
+                o.items.append(.init(id: UUID(), kind: .milestone, text: text, heardCount: 1, confirmed: true, closed: false, sources: [.init(meetingID: UUID(), meetingTitle: at, date: now, heard: nil)], updatedAt: now, roamOwner: who))
+            }
+            store.saveProject(o)
+        }
+        store.changeJira("Sample") { b in
+            b.items = items
+            b.importedAt = now.addingTimeInterval(-3600)
+            if ["p-jira", "p-jiraone"].contains(screen) {
+                for n in 0..<3 { b.changes.append(JiraChange(kind: .update, key: "VEG-\(30 + n)", field: JiraBook.targetEnd, to: JiraBook.dayText(at(0.8)), why: "Decided in your review")) }
+                UserDefaults.standard.set("\(Int(now.addingTimeInterval(-3600).timeIntervalSince1970))|3", forKey: "jiraReviewed")
+            }
+            if ["p-jiradone", "p-jiramail", "p-jiraproof"].contains(screen) {
+                let sent: Date? = screen == "p-jiraproof" ? now.addingTimeInterval(-day) : nil
+                for n in 0..<21 {
+                    let made = n == 20
+                    b.changes.append(JiraChange(kind: made ? .create : .update, key: made ? "NEW-1" : items[n + 4].key, field: n == 1 ? "Assignee" : JiraBook.targetEnd, to: JiraBook.dayText(at(0.6)), why: "Decided in your review", sentAt: sent))
+                }
+                var new = item("NEW-1", "Orion", "Extra training day", at(0.7)); new.proposed = true; new.projectKey = "ORI"; b.items.append(new)
+                if screen == "p-jiraproof" { b.changes = [b.changes[4], b.changes[1]]; b.lastDiff = JiraDiff(proof: JiraProof(sent: 21, missing: b.changes.map(\.id))) }
+                else { let cards = JiraReview.cards(b, now: now).map(\.id); b.snoozed = cards + cards.prefix(2).map { JiraBook.skip + $0 } }
+            }
+        }
     }
 
     /// Old recordings from another recorder, all made up (0.30).
@@ -551,6 +756,7 @@ enum Demo {
 
     /// The meeting being recorded in the demo: two briefs and one question asked.
     static func liveMeeting() -> Meeting {
+        if screen.hasPrefix("p-") { return pictureLive() }
         let start = Date().addingTimeInterval(-25 * 60)
         var m = Meeting.new(startedAt: start)
         m.title = "Sprint planning · ORION"
@@ -586,6 +792,30 @@ enum Demo {
                            topics: ["Database cutover", "CAB"], questions: [],
                            headline: "Friday is unlikely.", backTo: "Database cutover")
         m.liveAsks = [ask]
+        return m
+    }
+
+    /// The approved Brief me picture's meeting: 12 minutes in, on the third brief. "p-away": the user missed a stretch. "p-asked": someone asked them for something.
+    static func pictureLive() -> Meeting {
+        let start = Date().addingTimeInterval(-12 * 60)
+        var m = Meeting.new(startedAt: start)
+        m.title = "Orion sync"
+        m.project = "Orion"
+        m.attendees = ["Ravi Shah", "Priya Shah", "Marcus Lee"]
+        func lap(_ n: Int, _ from: Double, _ to: Double, _ b: BriefData, _ notes: [String]? = nil) -> Lap {
+            var l = Lap(id: UUID(), number: n, startedAt: start.addingTimeInterval(from * 60), endedAt: start.addingTimeInterval(to * 60), transcript: b.headline)
+            l.briefData = b
+            l.notes = notes
+            return l
+        }
+        let short = { (h: String) in brief(h + ".", stands: "", value: [], topics: [], questions: [], terms: [], headline: h) }
+        var last = brief("A cutover is the night everyone moves from the old database to the new one. First they copy all the data and check that every record arrived. If that copy test fails, moving would lose records, so the date waits for a clean copy.",
+                         stands: "The copy test failed last night. They want January 16 instead of January 9.",
+                         value: ["Does January 16 work for security?", "What has to be true before we try the copy again?"], topics: ["Cutover"], questions: [],
+                         terms: [("Rollback", "going back to the old database if the night goes wrong."), ("Downtime", "how long nobody can log in.")], headline: "Copy test failed")
+        if screen == "p-away" { last.away = "Legal still has the contract." }
+        if screen == "p-asked" { last.askedOfYou = "Ravi asked if you can get security to agree to the new date by Friday." }
+        m.laps = [lap(1, 0, 3, short("Downtime is fine")), lap(2, 3, 6, short("Legal is waiting"), ["Ravi prefers nights"]), lap(3, 6, 11, last)]
         return m
     }
 }

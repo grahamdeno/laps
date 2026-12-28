@@ -479,6 +479,9 @@ extension BriefPrompt {
     - This is a discussion. EARLIER IN THIS DISCUSSION, when present, holds the reader's earlier questions and \
     your answers. Use it to understand what a follow-up means ("so should I email him?"), but answer from the \
     records, and say so when the records changed what you said before.
+    - When one person's own words in a transcript are the best proof, copy them exactly, at most 25 words, on a line of \
+    their own starting with "> " and in quotation marks. On the next line write "> " and who said it, the meeting and \
+    the time when known. At most one, and never words that aren't in the records.
     - After the answer, write a line "FOLLOW-UPS:" and up to three short questions the reader might ask next, one \
     per line starting with "- ", each one the records could answer.
     - Then, only when the answer shows something the reader should do, a line "ACTION: " and that one thing, \

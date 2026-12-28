@@ -483,3 +483,18 @@ final class StatusRulesAndJiraMilestoneTests: XCTestCase {
         XCTAssertEqual(StatusSignals.suggested(ProjectStatus(name: "Calm", updatedAt: Date()), jira: []), nil)
     }
 }
+
+/// 0.31: the whole meeting screen on the other device.
+final class LinkMessageTests: XCTestCase {
+    func testNewMessagesTravelAndANoteKnowsItsAction() {
+        let id = UUID()
+        for m in [LinkMessage.briefFrom("last"), .thumb(id, true), .thumb(id, nil), .retry(id), .end, .ended(id), .ended(nil)] {
+            XCTAssertEqual(LinkMessage.decode(LinkMessage.encode(m)!), m)
+        }
+        XCTAssertFalse(DeviceLink.keepsWhileApart(.end), "a late End must never stop another meeting")
+        XCTAssertEqual(DeviceLink.unsent([.note("Call Dana"), .answered("Roof?", true), .file(LinkFile(name: "Plan.pdf", type: "com.adobe.pdf", data: Data()))]),
+                       ["Call Dana", "Not added: Plan.pdf"])
+        XCTAssertEqual(MeetingSession.noteWords("9:14 \u{00B7} Ask Dana"), "Ask Dana")
+        XCTAssertFalse(DeviceLink.serviceType.contains("lap") || DeviceLink.serviceType.contains("jonas"))
+    }
+}

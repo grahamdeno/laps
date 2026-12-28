@@ -250,70 +250,67 @@ struct RiskCard: View {
     @State private var notRisk = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if showProject { Text(s.name.uppercased()).sectionLabel() }
+        let nobody = (it.roamOwner ?? "").isEmpty
+        VStack(alignment: .leading, spacing: 10) {
             Button(action: said) {
-                Text(it.text).font(Theme.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(it.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(([showProject ? s.name : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), RiskBoard.Column(stored: it.roam) == .accepted ? "Accepted" : nil].compactMap { $0 }.joined(separator: ". ")))
+                        .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens it to change or hand over")
-            Text(cardLine(it))
-                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            if it.roamSuggested == true {
-                Button("Claude suggested this · Looks right") {
-                    store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in }
-                }
-                .buttonStyle(SmallButtonStyle(primary: false))
-            }
-            Menu {
-                ForEach(RiskBoard.Column.allCases) { c in
-                    if c != (it.closed ? .resolved : RiskBoard.Column(stored: it.roam)) {
-                        Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
-                    }
-                }
-                Menu("Owner") {
-                    let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
-                    ForEach(ask) { p in
-                        Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.setRiskOwner(it.id, p.name, in: s.name) }
-                    }
-                    if !ask.isEmpty { Divider() }
-                    ForEach(store.everyone, id: \.self) { n in
-                        Button(n) { store.setRiskOwner(it.id, n, in: s.name) }
-                    }
-                    if it.roamOwner != nil { Button("No owner") { store.setRiskOwner(it.id, nil, in: s.name) } }
-                }
-                Menu("Likelihood") {
-                    ForEach([(3, "Likely"), (2, "Possible"), (1, "Unlikely")], id: \.0) { v in
-                        Button(v.1) { store.editRisk(it.id, in: s.name, label: "Likelihood: \(v.1)") { $0.likelihood = v.0 } }
-                    }
-                }
-                Menu("Impact") {
-                    ForEach([(3, "High"), (2, "Medium"), (1, "Low")], id: \.0) { v in
-                        Button(v.1) { store.editRisk(it.id, in: s.name, label: "Impact: \(v.1)") { $0.impact = v.0 } }
-                    }
-                }
-                Button("Open: change, hand over, what was said", action: said)
-                if let askSelected { Button("Ask about this") { askSelected("The risk: \(it.text)") } }
-                if store.isOn(.riskcheck) { Button("Not a risk\u{2026}") { notRisk = true } }
-                MergeRiskMenu(item: it, project: s.name)
-                MoveRiskMenu(ids: [it.id], project: s.name)
-                Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
-            } label: {
-                Text("More").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-            }
+            if nobody { Button("Give it to someone", action: said).buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
+            else if it.roamSuggested == true { Button("Is this right? Yes") { store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+        .glassCard()
+        .contentShape(Rectangle())
+        .contextMenu { Section(cardLine(it)) { menu } }
         .draggable(it.id.uuidString)
         .sheet(isPresented: $notRisk) { NotRiskSheet(item: it, project: s.name).environmentObject(store).sheetStyle() }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityActions {
             ForEach(RiskBoard.Column.allCases) { c in
                 Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
             }
         }
+    }
+
+    @ViewBuilder private var menu: some View {
+        ForEach(RiskBoard.Column.allCases) { c in
+            if c != (it.closed ? .resolved : RiskBoard.Column(stored: it.roam)) {
+                Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
+            }
+        }
+        Menu("Owner") {
+            let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
+            ForEach(ask) { p in
+                Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.setRiskOwner(it.id, p.name, in: s.name) }
+            }
+            if !ask.isEmpty { Divider() }
+            ForEach(store.everyone, id: \.self) { n in
+                Button(n) { store.setRiskOwner(it.id, n, in: s.name) }
+            }
+            if it.roamOwner != nil { Button("No owner") { store.setRiskOwner(it.id, nil, in: s.name) } }
+        }
+        Menu("Likelihood") {
+            ForEach([(3, "Likely"), (2, "Possible"), (1, "Unlikely")], id: \.0) { v in
+                Button(v.1) { store.editRisk(it.id, in: s.name, label: "Likelihood: \(v.1)") { $0.likelihood = v.0 } }
+            }
+        }
+        Menu("Impact") {
+            ForEach([(3, "High"), (2, "Medium"), (1, "Low")], id: \.0) { v in
+                Button(v.1) { store.editRisk(it.id, in: s.name, label: "Impact: \(v.1)") { $0.impact = v.0 } }
+            }
+        }
+        Button("Open: change, hand over, what was said", action: said)
+        if let askSelected { Button("Ask about this") { askSelected("The risk: \(it.text)") } }
+        if store.isOn(.riskcheck) { Button("Not a risk\u{2026}") { notRisk = true } }
+        MergeRiskMenu(item: it, project: s.name)
+        MoveRiskMenu(ids: [it.id], project: s.name)
+        Button("Outside our plan") { store.editRisk(it.id, in: s.name, label: "Outside your plan: \(it.text)") { $0.outOfPlan = true } }
     }
 
     private func cardLine(_ it: ProjectStatus.Item) -> String {

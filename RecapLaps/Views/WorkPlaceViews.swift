@@ -13,38 +13,26 @@ struct WorkPlace: View {
     @State private var adding = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var follow = FollowUps.shared
+    @ObservedObject private var ask = AskAnywhere.shared
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Picker("Work", selection: $partRaw) { ForEach(Part.allCases) { Text($0.rawValue).tag($0.rawValue) } }
-                    .pickerStyle(.segmented)
-                if partRaw != Part.jira.rawValue { Button { adding = true } label: {
-                    Image(systemName: "plus").font(Theme.iconLarge).foregroundStyle(Theme.accentText).frame(width: 44, height: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .keyboardShortcut("n", modifiers: .command)
-                .accessibilityLabel(partRaw == Part.risks.rawValue ? "New risk" : partRaw == Part.questions.rawValue ? "New question" : "New action")
-                }
-            }
-            .frame(maxWidth: wide ? 520 : .infinity)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 16).padding(.top, 6)
-            if partRaw == Part.actions.rawValue, store.isOn(.quiet), !follow.items.isEmpty {
-                Button { push(.quiet) } label: { PlaceRow(title: "Gone quiet", symbol: "moon.zzz", count: follow.items.count) }.buttonStyle(.plain)
-                    .padding(.horizontal, 16).padding(.top, 10)
-            }
             switch Part(rawValue: partRaw) ?? .actions {
-            case .actions: ActionItemsView()
+            case .actions: ActionItemsView(top: { filter in AnyView(head(filter)) }, add: { adding = true }, quiet: (follow.items.count, { push(.quiet) }))
             case .questions:
-                QuestionsHome(beside: wide, discuss: { q in
-                    let scope: DiscussionScope = q.projects.first.map { .project($0) } ?? q.meetingID.map { .meeting($0) } ?? .all
-                    push(.newDiscussion(q.text, scope.raw))
-                })
-            case .risks: RisksPlace(wide: wide, push: push)
-            case .jira: JiraPlanView(wide: wide, push: push)
+                VStack(spacing: 0) {
+                    head(AnyView(newButton("New question"))).padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12)
+                    QuestionsHome(beside: wide, bare: true, discuss: { q in
+                        let scope: DiscussionScope = q.projects.first.map { .project($0) } ?? q.meetingID.map { .meeting($0) } ?? .all
+                        push(.newDiscussion(q.text, scope.raw))
+                    })
+                }
+            case .risks: RisksPlace(wide: wide, push: push, top: { AnyView(head($0)) }, add: { adding = true })
+            case .jira:
+                JiraWork(wide: wide, push: push, head: AnyView(head(wide && !store.jira.isEmpty && !ask.open ? AnyView(askField) : AnyView(EmptyView()))))
             }
         }
+        .background { Button("") { adding = true }.keyboardShortcut("n", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true).disabled(partRaw == Part.jira.rawValue) }
         .screenBackground()
         .task(id: store.quietStamp) { await follow.find(store) }
         .sheet(isPresented: $adding) {
@@ -61,7 +49,27 @@ struct WorkPlace: View {
     }
 }
 
-/// A new risk or question, from the + beside them (0.29).
+extension WorkPlace {
+    private func newButton(_ t: String) -> some View { Button("New") { adding = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel(t) }
+
+    /// Beside "Work" on the Jira page, where the review takes the top right corner.
+    private var askField: some View {
+        Group {
+            if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { push(.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } }
+        }
+        .frame(maxWidth: 230)
+    }
+
+    /// "Work", what narrows the list, and the four kinds of it.
+    private func head(_ end: AnyView) -> some View {
+        VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+            HStack(alignment: .top, spacing: 12) { BigTitle("Work", wide: wide); end }
+            PicSegments(choices: Part.allCases.map(\.rawValue), picked: $partRaw, wide: wide)
+        }
+    }
+}
+
+/// A new risk or question, from the button beside them (0.29).
 struct NewLineView: View {
     let risk: Bool
     @EnvironmentObject private var store: MeetingStore
@@ -107,6 +115,8 @@ struct NewLineView: View {
 struct RisksPlace: View {
     var wide = false
     let push: (DeskRoute) -> Void
+    var top: ((AnyView) -> AnyView)? = nil
+    var add: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @State private var only: String?
     /// iPad and Mac: the conversation beside the risks (0.17).
@@ -116,7 +126,7 @@ struct RisksPlace: View {
     struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
     private struct Card: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let page: ProjectStatus }
 
-    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody owns it"), (.owned, "Owned"), (.mitigated, "Mitigated"), (.accepted, "Accepted")]
+    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody owns it"), (.owned, "Owned"), (.mitigated, "Handled")]
 
     private func cards(_ col: RiskBoard.Column) -> [Card] {
         store.projects.filter { only == nil || $0.name == only }.flatMap { p in (RiskBoard.cards(p)[col] ?? []).map { Card(item: $0, page: p) } }
@@ -143,65 +153,56 @@ struct RisksPlace: View {
     private var scope: DiscussionScope { only.map { .project($0) } ?? .all }
 
     private func board(stacked: Bool) -> some View {
-        let sets = Self.columns.map { (col: $0.0, words: $0.1, cards: cards($0.0)) }
+        // Handled: made smaller, or accepted as it is. The card says which.
+        let sets = Self.columns.map { (col: $0.0, words: $0.1, cards: $0.0 == .mitigated ? cards(.mitigated) + cards(.accepted) : cards($0.0)) }
         return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if store.projects.contains(where: { !$0.open(.risk).isEmpty }) {
-                    FlowButtons {
-                        projectMenu
-                        Button {
-                            if wide { withAnimation(.easeOut(duration: 0.2)) { talking.toggle() } } else { push(.changeRisks(scope.raw)) }
-                        } label: { Label(wide && talking ? "Close the conversation" : "Change by talking", systemImage: "bubble.left.and.text.bubble.right") }
-                            .buttonStyle(SmallButtonStyle(primary: false))
-                            .accessibilityHint("Merge, assign or change risks by saying so")
-                        if store.isOn(.riskcheck) {
-                            Button { push(.cleanRisks) } label: { Label("Clean up", systemImage: "checklist") }.buttonStyle(SmallButtonStyle(primary: false))
-                                .accessibilityHint("Finds the ones that aren't risks")
-                        }
-                    }
-                } else {
-                    Text("No open risks. New ones show up here after your next meeting.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+                if let top { top(AnyView(filterMenu)) }
+                if !store.projects.contains(where: { !$0.open(.risk).isEmpty }) {
+                    Text("No open risks. New ones show up here after your next meeting.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 if stacked {
                     ForEach(sets.filter { !$0.cards.isEmpty }, id: \.words) { s in column(s.col, s.words, s.cards) }
                 } else {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(alignment: .top, spacing: 12) {
-                            ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards).frame(width: 235) }
-                        }
-                    }
+                    HStack(alignment: .top, spacing: 16) { ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards) } }
                 }
+                VStack(spacing: 0) {
+                    if !(wide && talking) || !stacked { word("Change them by talking") { if wide { withAnimation(.easeOut(duration: 0.2)) { talking = true } } else { push(.changeRisks(scope.raw)) } } }
+                    if store.isOn(.riskcheck) { word("Find the ones that aren\u{2019}t risks") { push(.cleanRisks) } }
+                    if let add { word("New risk", add) }
+                }
+                .frame(maxWidth: .infinity)
             }
-            .padding(wide ? 24 : 16)
+            .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var projectMenu: some View {
+    private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
+    }
+
+    private var filterMenu: some View {
         Menu {
-            Button("Every project") { only = nil }
-            Divider()
-            ForEach(store.projects.filter { !$0.open(.risk).isEmpty }.map(\.name).sorted(), id: \.self) { n in Button(n) { only = n } }
-        } label: {
-            HStack(spacing: 4) { Text(only ?? "Every project"); Image(systemName: "chevron.down").font(Theme.caption2).accessibilityHidden(true) }
-                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
-        }
-        .accessibilityLabel("Project: \(only ?? "every project")")
+            Toggle("Every project", isOn: Binding(get: { only == nil }, set: { _ in only = nil }))
+            ForEach(store.projects.filter { !$0.open(.risk).isEmpty }.map(\.name).sorted(), id: \.self) { n in Toggle(n, isOn: Binding(get: { only == n }, set: { only = $0 ? n : nil })) }
+            if wide, talking { Button("Close the conversation") { withAnimation { talking = false } } }
+        } label: { Text(only ?? "Filter") }
+        .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+        .accessibilityLabel("Filter: \(only ?? "every project")")
     }
 
     private func column(_ col: RiskBoard.Column, _ words: String, _ list: [Card]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Circle().fill(col.color).frame(width: 10, height: 10).accessibilityHidden(true)
-                Text("\(words.uppercased()) · \(list.count)").sectionLabel()
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
+                Rectangle().fill(col.color).frame(height: 5).accessibilityHidden(true)
+                Text(words).font(Theme.Pic.buttonWide.weight(.bold)).foregroundStyle(Theme.ink).accessibilityLabel("\(words), \(list.count)")
             }
             ForEach(list) { c in RiskCard(it: c.item, s: c.page, showProject: true) { said = Said(item: c.item, project: c.page.name) } }
-            if list.isEmpty { Text("None").font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, minHeight: 60) }
+            if list.isEmpty { Text("None").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
         }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(col.color.opacity(0.12)))
+        .frame(maxWidth: .infinity, minHeight: 120, alignment: .topLeading)
+        .contentShape(Rectangle())
         .dropDestination(for: String.self) { ids, _ in
             for id in ids.compactMap(UUID.init(uuidString:)) {
                 if let p = store.projects.first(where: { $0.items.contains { $0.id == id } }) { store.moveRisk(id, to: col, in: p.name) }

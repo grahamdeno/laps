@@ -41,6 +41,8 @@ struct JiraItem: Codable, Identifiable, Equatable, Hashable {
     /// As Jira has it, and when it was made (0.23, for triage).
     var priority: String? = nil
     var created: Date? = nil
+    /// When it's planned to begin (0.31). Often blank in an export.
+    var targetStart: Date? = nil
 
     var id: String { key }
     var project: String { projectKey ?? String(key.split(separator: "-").first ?? Substring(key)) }
@@ -108,6 +110,7 @@ extension JiraItem {
         projectKey = try? c.decodeIfPresent(String.self, forKey: .projectKey)
         priority = try? c.decodeIfPresent(String.self, forKey: .priority)
         created = try? c.decodeIfPresent(Date.self, forKey: .created)
+        targetStart = try? c.decodeIfPresent(Date.self, forKey: .targetStart)
     }
 }
 
@@ -307,6 +310,9 @@ struct JiraBook: Codable, Equatable {
     var skipped: Int { snoozed.filter { $0.hasPrefix(Self.skip) }.count }
 
     static let targetEnd = "Target end"
+    static let targetStart = "Target start"
+    /// What a start date is called in an export, the planning one first.
+    static let startNames = ["target start", "start date", "planned start", "planned start date", "start"]
     private static var days: DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
@@ -420,6 +426,7 @@ enum JiraImport {
             it.pi = nonEmpty(fields["PI"])
             it.commitment = nonEmpty(fields["PI Commitment"])
             it.targetEnd = date(fields["Target end"])
+            it.targetStart = JiraBook.startNames.lazy.compactMap { n in date(fields.first { $0.key.lowercased() == n }?.value) }.first
             it.priority = nonEmpty(fields["Priority"])
             // In a row of its own, or beside the title.
             it.created = date(fields["Created"]) ?? date(firstMatch(clean(String(b.prefix(4000))), "Created: *([0-9]{1,2}/[A-Za-z]{3}/[0-9]{2,4})"))
@@ -465,6 +472,7 @@ enum JiraImport {
             it.pi = one("pi", in: row)
             it.commitment = one("pi commitment", in: row)
             it.targetEnd = date(one("target end", in: row))
+            it.targetStart = JiraBook.startNames.lazy.compactMap { date(one($0, in: row)) }.first
             it.priority = one("priority", in: row)
             it.created = date(one("created", in: row))
             it.epicName = one("epic name", in: row)

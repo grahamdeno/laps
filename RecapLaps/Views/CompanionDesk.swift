@@ -1,44 +1,50 @@
 import SwiftUI
 
-/// The iPad (or Mac) as the meeting desk while another device records (0.9.2): every brief so
-/// far, the project and what's still open on it, notes, saving ideas for later, asking, adding photos and files, and
-/// who's talking. Everything done here goes over the direct link to the recording device and lands in its meeting.
+/// The meeting on the user's other device (0.31): the same screen as the one that's recording, as approved. Everything done here goes over the direct link and
+/// lands in that meeting: Brief me, Ask, notes, actions, thumbs, photos and files, who's talking, and ending it.
 struct CompanionDesk: View {
     let state: LinkState
     @ObservedObject var link: DeviceLink
-    @AppStorage("briefMode") private var modeRaw = BriefMode.understand.rawValue
+    let leave: () -> Void
     @State private var selected: UUID?
+    @State private var lastSeen: UUID?
     @State private var asking = false
     @State private var question = ""
     @State private var askProject = true
-    @State private var lastSeen: UUID?
     @State private var showNotes = false
     @State private var showOpen = false
+    @State private var showTools = false
+    @State private var showHeard = false
+    @State private var confirmEnd = false
+    @State private var ending = false
+    @State private var moreBelow = false
     @State private var screenWidth: CGFloat = 0
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var wide: Bool { sizeClass == .regular }
     #else
-    private var wide: Bool { true }
+    private var wide: Bool { screenWidth >= 760 }
     #endif
 
     private var entries: [LinkEntry] { state.entries ?? [] }
     private var shown: LinkEntry? { entries.first { $0.id == selected } ?? entries.last }
-    /// Room for the timeline column beside the brief and the right column (Fable 0.9.2 #5).
+    /// Room for the briefs so far beside the brief and the right column (Fable 0.9.2 #5).
     private var roomy: Bool { wide && screenWidth >= 1100 }
     /// A newer entry arrived since the reader went back to an earlier one.
     private var newWaiting: Bool { selected != nil && entries.last?.id != lastSeen }
+    private var other: String { link.connectedNames.first ?? "other device" }
+    private var linked: Bool { link.role == .joined }
+    private var toSay: [String] { (shown?.data ?? state.brief)?.toSay ?? [] }
 
     private func pick(_ id: UUID?) {
-        selected = id
+        selected = id == entries.last?.id ? nil : id
         lastSeen = entries.last?.id
     }
 
     private var rows: [TimelineRow] {
         let briefs = entries.map { e in
             TimelineRow(id: e.id, kind: e.question != nil ? .asked : .brief, at: e.at,
-                        headline: e.question.map { "You asked: \($0)" } ?? (e.data?.headline ?? ""),
-                        topics: e.data?.topics ?? [])
+                        headline: e.question.map { "You asked: \($0)" } ?? (e.data?.headline ?? e.error ?? ""), topics: e.data?.topics ?? [])
         }
         let notes = entries.flatMap { e in
             (e.notes ?? []).enumerated().map { i, n in TimelineRow(id: TimelineRow.noteID(e.id, i), kind: .note, at: e.at, headline: n) }
@@ -47,218 +53,281 @@ struct CompanionDesk: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            if roomy {
-                BriefTimeline(rows: rows, selected: shown?.id, newWaiting: newWaiting,
-                              select: { pick($0) }, latest: { pick(nil) })
-                    .frame(width: 250)
-            }
-            center
-            if wide { right.frame(width: 320) }
+        HStack(alignment: .top, spacing: 34) {
+            if roomy { SoFar(rows: rows, selected: shown?.id, newWaiting: newWaiting, select: { pick($0) }, latest: { pick(nil) }).frame(width: 230) }
+            middle.frame(maxWidth: 640)
+            if wide { right.frame(width: roomy ? 250 : 280) }
         }
-        .padding(16)
+        .padding(.horizontal, wide ? 44 : 18).padding(.top, wide ? 32 : 12).padding(.bottom, wide ? 24 : 8)
+        .frame(maxWidth: wide ? 1300 : 640, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
-        .sheet(isPresented: $showNotes) {
-            NavigationStack {
-                NotesPanel(notes: state.notes, add: { link.addNote($0) }, makeAction: { link.makeAction($0) })
-                    .padding(16)
-                    .screenBackground()
-                    .navigationTitle("Notes")
-                    .inlineTitle()
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showNotes = false } } }
-            }
-        }
-        .sheet(isPresented: $showOpen) {
-            NavigationStack {
-                ScrollView { stillOpenCard }
-                    .padding(16)
-                    .screenBackground()
-                    .navigationTitle("Still open")
-                    .inlineTitle()
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showOpen = false } } }
-            }
-        }
+        .screenBackground()
+        .environment(\.colorScheme, .dark)
         .fileDrop { name, type, data in link.addFile(name: name, type: type, data: data) }
+        .sheet(isPresented: $showNotes) { page("Notes", $showNotes) { notes.padding(16) } }
+        .sheet(isPresented: $showOpen) { page("Still open", $showOpen) { ScrollView { VStack(alignment: .leading, spacing: 12) { openRows(all: true) }.padding(18) } } }
+        .sheet(isPresented: $showTools) { page("In this meeting", $showTools) { tools } }
+        .sheet(isPresented: $showHeard) {
+            page("What it's hearing", $showHeard) {
+                ScrollView { ReadingText(state.hearing.isEmpty ? "Nothing heard since the last brief." : state.hearing, .body).padding().frame(maxWidth: .infinity, alignment: .leading) }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(isPresented: $asking) { askSheet.sheetStyle() }
+        .confirmationDialog("End this meeting?", isPresented: $confirmEnd, titleVisibility: .visible) {
+            Button("End meeting", role: .destructive) { ending = true; link.endMeeting() }
+            Button("Keep listening", role: .cancel) {}
+        } message: {
+            Text("Your \(other) stops recording. The AI then writes a summary, and what changed shows here.")
+        }
+        .sensoryFeedback(.success, trigger: entries.count)
+    }
+
+    private func page<C: View>(_ title: String, _ open: Binding<Bool>, @ViewBuilder _ content: () -> C) -> some View {
+        NavigationStack {
+            content().screenBackground().navigationTitle(title).inlineTitle()
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { open.wrappedValue = false } } }
+        }
+        .sheetStyle()
     }
 
     // MARK: Middle
 
-    private var center: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            if link.role != .joined {
-                Label(link.problem ?? "Reconnecting to the recording device…", systemImage: "arrow.triangle.2.circlepath")
-                    .font(Theme.callout).foregroundStyle(Theme.warning)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.updatesFrequently)
-                if link.waitingCount > 0 {
-                    Text("\(link.waitingCount) waiting to send when it's back.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                }
-            }
-            if let n = state.notice {
-                Text(n).font(Theme.callout).foregroundStyle(Theme.warning)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if link.role == .joined, let p = link.problem {
-                Text(p).font(Theme.callout).foregroundStyle(Theme.warning)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            projectLine
-            if !roomy, entries.count > 1 {
-                BriefDots(count: entries.count, index: entries.firstIndex { $0.id == shown?.id } ?? entries.count - 1,
-                          newWaiting: newWaiting,
-                          label: { i in entries.indices.contains(i) ? (entries[i].question ?? entries[i].data?.headline ?? "") : "" },
-                          pick: { i in pick(entries.indices.contains(i) && i < entries.count - 1 ? entries[i].id : nil) },
-                          latest: { pick(nil) }, list: { })
-            }
-            if !wide {
-                HStack(spacing: 8) {
-                    Button("Notes · \(state.notes.count)") { showNotes = true }.buttonStyle(SmallButtonStyle(primary: false))
-                    if state.project != nil || !(state.open ?? []).isEmpty {
-                        Button("Still open · \((state.open ?? []).filter { !$0.answered }.count)") { showOpen = true }
-                            .buttonStyle(SmallButtonStyle(primary: false))
-                    }
-                    Spacer()
-                }
-            }
-            HStack {
-                Text(shown.map { $0.question != nil ? "You asked" : $0.at.formatted(date: .omitted, time: .shortened) } ?? state.label)
-                    .font(Theme.heading()).foregroundStyle(Theme.ink)
-                Spacer()
-                Picker("Brief style", selection: $modeRaw) {
-                    Text("Understand").tag(BriefMode.understand.rawValue)
-                    Text("Catch up").tag(BriefMode.catchUp.rawValue)
-                }
-                .pickerStyle(.segmented)
-                .fixedSize()
-            }
-            ScrollView {
-                if let e = shown, let b = e.data {
-                    if let q = e.question { Text(q).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
-                    BriefView(data: b, mode: e.question == nil ? (BriefMode(rawValue: modeRaw) ?? .understand) : .understand,
-                              leadLabel: e.question == nil ? "What this is" : "Answer",
-                              onSave: { link.save($0) }, saved: state.saved ?? [])
-                } else if let b = state.brief {
-                    BriefView(data: b, mode: BriefMode(rawValue: modeRaw) ?? .understand, onSave: { link.save($0) }, saved: state.saved ?? [])
-                } else {
-                    Text("Tap Brief me when you want to understand what's being said.")
-                        .font(Theme.body).foregroundStyle(Theme.inkSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .padding(16)
-            .frame(maxHeight: .infinity)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-            .opacity(state.working ? 0.5 : 1)
-            if state.readsAloud == true {
-                Text(ReadAloudNote.companion).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Label(state.listening ? "Hearing on the other device" : "Recording stopped",
-                      systemImage: state.listening ? "dot.radiowaves.left.and.right" : "stop.circle")
-                    .font(Theme.caption.weight(.semibold))
-                    .foregroundStyle(state.listening ? Theme.live : Theme.warning)
-                Text(state.hearing.isEmpty ? "…" : state.hearing).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(2)
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-            SpeakerRow(names: state.speakers ?? [], selected: state.talking ?? []) { link.speaker($0) }
-            HStack(spacing: 8) {
-                AddButton(addPhoto: { link.addFile(name: "Photo.jpg", type: "public.jpeg", data: $0) },
-                          addFile: { link.addFile(name: $0, type: $1, data: $2) },
-                          waiting: 0)
-                    .frame(height: 64)
-                Button { question = ""; asking = true } label: {
-                    Label("Ask", systemImage: "bubble.left.and.text.bubble.right")
-                        .font(Theme.body.weight(.semibold)).foregroundStyle(Theme.accentText)
-                        .frame(width: 96, height: 64)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surfaceRaised))
-                }
-                .buttonStyle(.plain)
-                Button { pick(nil); link.briefMe() } label: {
-                    Text(state.working ? "Writing…" : "Brief me")
-                        .font(Theme.lapButton)
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
-                        .platinumRail(cornerRadius: Theme.Radius.card)
-                }
-                .buttonStyle(.plain)
-                .disabled(!state.listening || link.role != .joined)
-                .accessibilityHint("Asks the recording device for a brief.")
-            }
+    private var middle: some View {
+        VStack(alignment: .leading, spacing: wide ? 15 : 13) {
+            topRow
+            trouble
+            wave
+            briefArea.layoutPriority(1)
+            bar
         }
     }
 
-    @ViewBuilder private var projectLine: some View {
-        if let s = state.suggested {
-            HStack(spacing: 8) {
-                Text("About \(s)?").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                Spacer()
-                Button("Use this") { link.setProject(s) }.buttonStyle(SmallButtonStyle(primary: true))
-                Menu("Change") { ForEach(state.choices ?? [], id: \.self) { c in Button(c) { link.setProject(c) } } }
-                    .frame(minHeight: 44)
+    private func under(_ now: Date) -> String {
+        if ending { return "Ending" }
+        if state.working { return "Writing a brief" }
+        let from = "On your \(other)"
+        guard let at = state.startedAt else { return from }
+        let m = Int(now.timeIntervalSince(at) / 60)
+        return "\(m < 1 ? "Just started" : m == 1 ? "1 minute" : "\(m) minutes"). \(from)"
+    }
+
+    private var topRow: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(state.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
+                TimelineView(.periodic(from: .now, by: 20)) { ctx in Text(under(ctx.date)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
             }
-        } else if state.project == nil {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("WHAT'S THIS ABOUT?").sectionLabel()
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(state.choices ?? [], id: \.self) { c in
-                            Button(c) { link.setProject(c) }.buttonStyle(SmallButtonStyle(primary: false))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            if selected != nil { Button(newWaiting ? "New brief" : "Latest") { pick(nil) }.buttonStyle(SmallButtonStyle(primary: newWaiting, compact: true)).fixedSize() }
+            menu
+            Button(ending ? "Ending" : "End") { confirmEnd = true }
+                .buttonStyle(SmallButtonStyle(primary: false, compact: true)).disabled(!state.listening || !linked || ending)
+                .accessibilityLabel("End meeting").accessibilityHint("Asks before ending. Your \(other) stops recording.")
+        }
+    }
+
+    private var menu: some View {
+        Menu {
+            Section {
+                if !wide { Button { showNotes = true } label: { Label("Notes", systemImage: "pencil") } }
+                Button { showTools = true } label: { Label("Add a photo or file", systemImage: "paperclip") }
+                if !(state.speakers ?? []).isEmpty {
+                    Menu {
+                        ForEach(state.speakers ?? [], id: \.self) { n in
+                            Button { link.speaker(n) } label: { if state.talking?.contains(n) == true { Label(n, systemImage: "checkmark") } else { Text(n) } }
                         }
-                    }
+                    } label: { Label("Who's talking", systemImage: "person.wave.2") }
+                }
+                Button { showTools = true } label: { Label(state.suggested.map { "Is this about \($0)?" } ?? state.project.map { "About \($0)" } ?? "What this is about", systemImage: "folder") }
+                if !wide { Button { showOpen = true } label: { Label("Still open", systemImage: "circle.dashed") } }
+                if !toSay.isEmpty {
+                    Menu {
+                        ForEach(toSay, id: \.self) { v in Button { link.save(v) } label: { if state.saved?.contains(v) == true { Label(v, systemImage: "checkmark") } else { Text(v) } } }
+                    } label: { Label("Save something to say later", systemImage: "bookmark") }
                 }
             }
-        } else {
-            Menu {
-                ForEach(state.choices ?? [], id: \.self) { c in Button(c) { link.setProject(c) } }
-                Button("No project") { link.setProject(nil) }
-            } label: {
-                Text("\(state.project ?? "") · \((state.contextLine ?? "").isEmpty ? "Recent meetings go with briefs" : state.contextLine ?? "")")
-                    .font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(2)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            Section {
+                if !stops.isEmpty { Menu { ForEach(stops) { s in Button(s.title) { brief(from: s) } } } label: { Label("Brief a longer stretch", systemImage: "clock.arrow.circlepath") } }
+                if !roomy, entries.count > 1 {
+                    Menu {
+                        ForEach(entries.reversed()) { e in
+                            let words = "\(e.at.clock): \(e.question ?? e.data?.headline ?? "Brief")"
+                            Button { pick(e.id) } label: { if e.id == shown?.id { Label(words, systemImage: "checkmark") } else { Text(words) } }
+                        }
+                    } label: { Label("Earlier briefs, \(entries.count - 1)", systemImage: "rectangle.stack") }
+                }
+                Button { showHeard = true } label: { Label("What it's hearing", systemImage: "waveform") }
+            }
+            Section { Button(action: leave) { Label("Close here, keep recording", systemImage: "xmark") } }
+        } label: {
+            Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+                .overlay(alignment: .topTrailing) { if state.suggested != nil { Circle().fill(Theme.pink).frame(width: 12, height: 12).offset(x: 3, y: -3) } }
+                .contentShape(Rectangle().inset(by: -3))
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(state.suggested != nil ? "More. Something here has a question for you" : "More")
+    }
+
+    /// Anything that isn't as it should be: the link, or what the recording device hears.
+    @ViewBuilder private var trouble: some View {
+        let words: String? = !linked ? (link.problem ?? "Reconnecting to the recording device\u{2026}") + (link.waitingCount > 0 ? " \(link.waitingCount) waiting to send." : "")
+            : link.problem ?? state.notice ?? (state.listening || ending ? state.trouble : "Recording stopped")
+        if let words {
+            Label(words, systemImage: linked ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning)
+                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.updatesFrequently)
+        }
+    }
+
+    @ViewBuilder private var wave: some View {
+        if let away = shown?.data?.away, let e = shown {
+            AwayLine(text: away, from: entries.last { $0.at < e.at }?.at ?? state.startedAt ?? e.at)
+        }
+        if wide || shown?.data?.away == nil {
+            Button { showHeard = true } label: {
+                PicWave(paused: !state.listening || !linked).frame(height: shown == nil ? 130 : wide ? 60 : 54).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel(state.listening ? "Hearing on your \(other)" : "Recording stopped").accessibilityHint("Shows what it's hearing.")
+        }
+    }
+
+    private var briefArea: some View {
+        Group {
+            if let e = shown {
+                ScrollView { brief(e).fixedSize(horizontal: false, vertical: true) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onScrollGeometryChange(for: Bool.self) { g in g.contentSize.height - g.contentOffset.y - g.containerSize.height > 8 } action: { _, more in moreBelow = more }
+                    .overlay(alignment: .bottom) {
+                        if moreBelow { LinearGradient(colors: [Theme.ground.opacity(0), Theme.ground], startPoint: .top, endPoint: .bottom).frame(height: 28).allowsHitTesting(false) }
+                    }
+            } else {
+                Text(state.working ? "Writing your first brief\u{2026}" : "Tap Brief me when you want to understand what's being said.")
+                    .font(Theme.Pic.question).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .opacity(state.working && selected == nil ? 0.5 : 1)
+    }
+
+    @ViewBuilder private func brief(_ e: LinkEntry) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let q = e.question {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("YOU ASKED").sectionLabel()
+                    Text(q).font(Theme.body.weight(.semibold)).foregroundStyle(Theme.ink)
+                }
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
+                .accessibilityElement(children: .combine)
+            }
+            if let d = e.data {
+                BriefView(data: d, wide: wide, leadLabel: e.question == nil ? "What this is" : "Answer", thumbs: QuickThumbs(up: e.up) { link.thumb(e.id, $0) })
+                if let b = d.backTo { Text("Back to \(b)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                if let p = d.photos, !p.isEmpty { PhotoLines(notes: p) }
+            }
+            if let c = e.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { link.keepChange($0) }) }
+            if let error = e.error {
+                Label(error, systemImage: "exclamationmark.triangle").font(Theme.callout).foregroundStyle(Theme.warning)
+                Button("Try again") { link.retry(e.id) }.buttonStyle(SmallButtonStyle(primary: false))
+            }
+            if state.readsAloud == true { Text(ReadAloudNote.companion).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+        }
+    }
+
+    // MARK: Brief me and Ask
+
+    private var stops: [LinkStop] { state.stops ?? [] }
+    private func brief(from s: LinkStop) { pick(nil); link.brief(from: s.id) }
+
+    /// Tap for now; hold to choose how far back.
+    private var bar: some View {
+        HStack(spacing: 10) {
+            Menu {
+                Section("Brief me from") { ForEach(stops) { s in Button("\(s.id == "whole" ? "The start" : s.at.clock)  \(s.title)") { brief(from: s) } } }
+            } label: {
+                Text("Brief me").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.onButton).frame(maxWidth: .infinity, minHeight: 58)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.button)).contentShape(Rectangle())
+            } primaryAction: { pick(nil); link.briefMe() }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuOrder(.fixed)
+            .accessibilityHint("Briefs what's being said now. Hold to reach further back.")
+            Button { question = ""; asking = true } label: {
+                Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, 24).frame(minHeight: 58)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).fixedSize().accessibilityLabel("Ask about this meeting")
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .disabled(!state.listening || !linked || ending)
+        .opacity(state.listening && linked && !ending ? 1 : 0.5)
     }
 
     // MARK: Right
 
     private var right: some View {
-        VStack(spacing: 12) {
-            if !(state.open ?? []).isEmpty || state.project != nil {
-                ScrollView { stillOpenCard }
-                .frame(maxHeight: 320)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-            }
-            NotesPanel(notes: state.notes, add: { link.addNote($0) }, makeAction: { link.makeAction($0) })
+        VStack(alignment: .leading, spacing: 12) {
+            PicLabel("STILL OPEN")
+            openRows(all: false)
+            PicLabel("YOUR NOTES")
+            notes
         }
     }
 
-    private var stillOpenCard: some View {
-        let open = state.open ?? []
-        return Group {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("STILL OPEN\(state.project.map { " · \($0.uppercased())" } ?? "")").sectionLabel()
-                        if open.isEmpty {
-                            Text("Nothing open from earlier meetings.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                        }
-                        ForEach(open.filter { !$0.answered } + open.filter(\.answered)) { o in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(o.text).font(Theme.callout).foregroundStyle(o.answered ? Theme.inkSecondary : Theme.ink)
-                                    .strikethrough(o.answered, color: Theme.accentText)
-                                FlowButtons {
-                                    Button(o.answered ? "Not answered" : "Answered") { link.setAnswered(o.text, !o.answered) }
-                                        .buttonStyle(SmallButtonStyle(primary: false))
-                                    if !o.answered, o.kind != "action" {
-                                        Button("Ask it") { link.addNote("Ask: " + o.text) }.buttonStyle(SmallButtonStyle(primary: false))
-                                    }
-                                }
-                            }
-                        }
+    private var notes: some View {
+        NotesPanel(notes: state.notes, add: { link.addNote($0) }, makeAction: { link.makeAction($0) }, made: state.made ?? [], titled: false)
+    }
+
+    @ViewBuilder private func openRows(all: Bool) -> some View {
+        let open = (state.open ?? []).filter { !$0.answered }
+        if open.isEmpty {
+            Text(state.project == nil ? "Choose what this is about in the menu." : "Nothing from earlier meetings.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+        }
+        ForEach(all ? open : Array(open.prefix(4))) { o in
+            PicRow(title: o.text, detail: o.kind == "action" ? "Waiting on \(o.who.map(MeetingBrief.first) ?? "someone")" : o.who.map { "\(MeetingBrief.first($0)) can answer" } ?? o.since.map { "Since \(ShelfView.day($0))" } ?? "") {
+                Button { link.setAnswered(o.text, true) } label: { PicBox().padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10).accessibilityLabel("Answered: \(o.text)")
+            } end: { EmptyView() }
+            .contextMenu { if o.kind != "action" { Button("Add it to your notes") { link.addNote("Ask: " + o.text) } } }
+        }
+        if !all, open.count > 4 { Button("\(open.count - 4) more") { showOpen = true }.font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
+        let done = (state.open ?? []).filter(\.answered)
+        if all, !done.isEmpty {
+            PicLabel("ANSWERED")
+            ForEach(done) { o in
+                HStack { Text(o.text).font(Theme.Pic.sub).strikethrough().foregroundStyle(Theme.inkSecondary); Spacer(); Button("Not answered") { link.setAnswered(o.text, false) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
+            }
+        }
+    }
+
+    // MARK: What it's about, who's talking, photos and files
+
+    private var tools: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
+                    PicLabel("WHAT THIS IS ABOUT")
+                    if let s = state.suggested { Button("Use \(s)") { link.setProject(s) }.buttonStyle(SmallButtonStyle(primary: true)) }
+                    if let p = state.project {
+                        Text("\(p)\((state.contextLine ?? "").isEmpty ? "" : ". \(state.contextLine ?? "")")").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
-                    .padding(14)
+                    FlowButtons {
+                        ForEach((state.choices ?? []).filter { $0 != state.project }, id: \.self) { c in Button(c) { link.setProject(c) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                        if state.project != nil { Button("No project") { link.setProject(nil) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                    }
+                }
+                .glassCard()
+                if !(state.speakers ?? []).isEmpty {
+                    VStack(alignment: .leading, spacing: 10) { PicLabel("WHO IS TALKING"); SpeakerRow(names: state.speakers ?? [], selected: state.talking ?? []) { link.speaker($0) } }.glassCard()
+                }
+                VStack(alignment: .leading, spacing: 10) {
+                    PicLabel("PHOTOS AND FILES")
+                    Text("They go with the next brief.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    AddButton(addPhoto: { link.addFile(name: "Photo.jpg", type: "public.jpeg", data: $0) }, addFile: { link.addFile(name: $0, type: $1, data: $2) }, waiting: 0, words: "Add a photo or file")
+                }
+                .glassCard()
+            }
+            .padding(18)
         }
     }
 
@@ -271,7 +340,7 @@ struct CompanionDesk: View {
                     TextField("Ask about this meeting", text: $question, axis: .vertical).lineLimit(2...6)
                     if state.project != nil { Toggle("Include \(state.project ?? "the project")'s earlier meetings", isOn: $askProject) }
                 } footer: {
-                    Text("Answered on the recording device without stopping it; the answer shows here as You asked.")
+                    Text("Your \(other) answers without stopping the recording. The answer shows here.")
                 }
             }
             .scrollContentBackground(.hidden)

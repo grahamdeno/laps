@@ -1,15 +1,19 @@
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
-/// The app's frame (0.12; the only one from 0.15): Today, Work and Projects, the same three on every device. On iPhone they're tabs, with Find or ask
-/// and Record above them; on iPad and Mac a sidebar holds them with the projects by name. Every other screen opens from one of these
+/// The app's frame (0.12): Today, Meetings, Projects and Work, the same four on every device (0.31). On iPhone they're along the bottom of every page, with Ask
+/// or find and Record above them; on iPad and Mac a sidebar holds them with the projects by name and People, and Ask or find is at the top. Every other screen opens from one of these
 /// (docs/feature-map.md).
 enum Place: String, CaseIterable, Identifiable {
-    case today, work, projects
+    case today, meetings, projects, work
     var id: String { rawValue }
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
     var symbol: String {
-        switch self { case .today: return "sun.max"; case .work: return "checklist"; case .projects: return "square.grid.2x2" }
+        switch self { case .today: return "sun.max"; case .meetings: return "waveform"; case .work: return "checklist"; case .projects: return "square.grid.2x2" }
     }
+    var pic: PicIcon { switch self { case .today: return .sun; case .meetings: return .wave; case .projects: return .line; case .work: return .work } }
 }
 
 struct PlacesView: View {
@@ -18,27 +22,43 @@ struct PlacesView: View {
     let record: () -> Void
     let follow: () -> Void
     let settings: () -> Void
+    /// Settings was open: the key may be new.
+    var settled: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var startRequest = StartRequest.shared
     @StateObject private var jira = JiraChat()
     @ObservedObject private var ask = AskAnywhere.shared
+    @ObservedObject private var undo = UndoCenter.shared
     /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
     @State private var columns: NavigationSplitViewVisibility = .automatic
     @State private var isWide = true
     @State private var putAway = false
+    @State private var typing = false
+    @State private var settling = false
+    @AppStorage("workPart") private var workPart = WorkPlace.Part.actions.rawValue
 
     private static let find = "find"
     private static let projectPrefix = "project:"
     private static let across = "across"
+    private static let people = "people"
+    private static let settingsPage = "settings"
 
+    /// Something is beside the page, with its own way to ask or close.
+    private var panelOpen: Bool { !phone && (jira.visible || ask.open || undo.telling != nil) }
     private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) || selection == Self.across ? Place.projects.rawValue : Place.today.rawValue) : selection }
     private func path(_ key: String) -> Binding<NavigationPath> {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
     }
     private var here: String { phone ? tab : selection }
-    private func push(_ r: DeskRoute) { paths[here, default: NavigationPath()].append(r) }
+    private func push(_ r: DeskRoute) {
+        #if os(iOS)
+        // After a meeting there's nothing beside it, as drawn (0.31).
+        if r == .settle { settling = true; return }
+        #endif
+        paths[here, default: NavigationPath()].append(r)
+    }
     /// Goes to a place's first page; the one you're in goes back to it.
     private func select(_ v: String) {
         paths[v] = NavigationPath()
@@ -54,18 +74,26 @@ struct PlacesView: View {
                 // Beside the whole split view: the system's inspector doesn't show on a page opened from another (0.28).
                 HStack(spacing: 0) {
                     split
-                    if jira.visible || ask.open {
+                    if jira.visible || ask.open || undo.telling != nil {
                         Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
-                        sidePanel.frame(width: 380).transition(.move(edge: .trailing))
+                        sidePanel.frame(width: 356).transition(.move(edge: .trailing))
                     }
                 }
-                .animation(.snappy(duration: 0.25), value: jira.visible || ask.open)
+                .animation(.snappy(duration: 0.25), value: jira.visible || ask.open || undo.telling != nil)
+                // By the whole window: a panel beside the page doesn't put the sidebar away.
+                .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { wide in
+                    isWide = wide
+                    columns = wide && !putAway ? .all : .detailOnly
+                }
                 #else
                 split
                 #endif
             }
         }
             .environmentObject(jira)
+            #if os(iOS)
+            .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
+            #endif
             .onAppear {
                 jira.open = { key in push(.jiraItem(key)) }
                 openDemo()
@@ -77,122 +105,170 @@ struct PlacesView: View {
             .sheet(isPresented: Binding(get: { phone && ask.open }, set: { if !$0 { ask.putDown(store) } })) {
                 AskPanel().environmentObject(store).presentationDetents([.fraction(0.6), .large]).presentationDragIndicator(.visible).sheetStyle()
             }
+            .sheet(item: Binding(get: { phone ? undo.telling : nil }, set: { if $0 == nil { undo.telling = nil } })) { t in
+                TellPanel(tell: t) { undo.telling = nil }.environmentObject(store).presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).sheetStyle()
+            }
             .onChange(of: Inbox.needYou(store.inbox)) { was, now in if was > 0, now == 0 { TubeDrums.inboxEmptied() } }
             .onChange(of: startRequest.today, initial: true) { _, open in
                 guard open else { return }
                 startRequest.today = false
-                select(Place.today.rawValue)
+                // The notice before a meeting opens that meeting's brief.
+                let now = Date()
+                if let m = MeetingBrief.focus(CalendarReminders.shared.todaysMeetings(now: now), now: now) { self.open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
+                else { select(Place.today.rawValue) }
             }
     }
+
+    /// A sheet on iPhone, a page on iPad and Mac.
+    private func openSettings() { if phone { settings() } else { select(Self.settingsPage) } }
 
     // MARK: iPhone
 
     private var tabs: some View {
-        TabView(selection: Binding(get: { tab }, set: { v in
-            // A tap on the tab you're in goes back to its first page.
-            if v == tab { paths[v] = NavigationPath() }
-            selection = v
-        })) {
-            ForEach(Place.allCases) { p in
-                NavigationStack(path: path(p.rawValue)) {
-                    root(p)
-                        .modifier(AskSpot(about: AskAbout(), phone: true))
-                        .safeAreaInset(edge: .bottom, spacing: 0) { phoneBar }
-                        .navigationTitle("").inlineTitle()
-                        .toolbar {
-                            ToolbarItem(placement: .primaryAction) {
-                                Button(action: settings) { Image(systemName: "gearshape") }.accessibilityLabel("Settings")
-                            }
-                        }
-                        .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow))
+        VStack(spacing: 0) {
+            TabView(selection: Binding(get: { tab }, set: { selection = $0 })) {
+                ForEach(Place.allCases) { p in
+                    NavigationStack(path: path(p.rawValue)) {
+                        root(p)
+                            // A scrolled page never shows through behind the clock.
+                            .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
+                            .modifier(AskSpot(about: AskAbout(), phone: true))
+                            .navigationTitle("").inlineTitle()
+                            #if os(iOS)
+                            .toolbar(.hidden, for: .navigationBar)
+                            #endif
+                            .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: openSettings))
+                    }
+                    #if os(iOS)
+                    .toolbar(.hidden, for: .tabBar)
+                    #endif
+                    .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
+                    .tag(p.rawValue)
                 }
-                .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
-                .tabItem { Label(p.title, systemImage: p.symbol) }
-                .badge(p == .today ? Inbox.needYou(store.inbox) : 0)
-                .tag(p.rawValue)
             }
+            if !typing { bottom }
         }
+        .background(Theme.ground.ignoresSafeArea())
+        #if os(iOS)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+        #endif
     }
+
+    /// Under every page on iPhone: what was just changed, Ask or find with Record, and the four places.
+    private var bottom: some View {
+        VStack(spacing: 0) {
+            PutAsideUndo().padding(.horizontal, 14).padding(.bottom, 4)
+            InlineUndo().padding(.horizontal, 14)
+            if let about = ask.here, !ask.full {
+                HStack(spacing: 10) {
+                    if let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
+                        AskField(text: about.field) { if about.isEverything { push(.find) } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
+                    }
+                    Button(action: record) { RecordRound() }.buttonStyle(.plain)
+                        .accessibilityLabel("Record").accessibilityHint("Starts listening at once. A meeting on your calendar now gives it its name.")
+                }
+                .padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            if !ask.full { HStack(spacing: 0) {
+                ForEach(Place.allCases) { p in
+                    let on = p.rawValue == tab
+                    // A tap on the place you're in goes back to its first page.
+                    Button { if on { paths[p.rawValue] = NavigationPath() }; selection = p.rawValue } label: {
+                        VStack(spacing: 2) {
+                            Pic(p.pic, 25, color: on ? Theme.link : Theme.inkSecondary)
+                            Text(p.title).font(Theme.Pic.tab).foregroundStyle(on ? Theme.link : Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 45).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(p.title)
+                    .accessibilityValue(p == .today && waiting > 0 ? "\(waiting) waiting" : "")
+                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    .accessibilityShowsLargeContentViewer { Text(p.title) }
+                }
+            }
+            // Four names share one row: past this size they'd be cut off, and holding one shows it large, as Apple's own tab bar does.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .padding(.horizontal, 14).padding(.top, 6) }
+        }
+        .animation(.easeOut(duration: 0.2), value: store.recentlyPutAside)
+    }
+
+    /// How many cards wait on Today: the same number the page counts.
+    private var waiting: Int { store.todayStack(now: Date(), hasKey: hasKey, triage: 0).count }
 
     /// Talk it through opens over the tab that asked for it, not over all three.
     private func chat(for key: String) -> Binding<Bool> {
         Binding(get: { jira.visible && here == key }, set: { if here == key { jira.visible = $0 } })
     }
 
-    private var phoneBar: some View {
-        VStack(spacing: 8) {
-            PutAsideUndo()
-            HStack(spacing: 10) {
-                Button { push(.find) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").accessibilityHidden(true)
-                        Text("Find or ask").lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    .padding(.horizontal, 14).frame(maxWidth: .infinity, minHeight: 52)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surfaceRaised))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                Button(action: record) {
-                    Label("Record", systemImage: "record.circle").font(Theme.heading()).foregroundStyle(Theme.onAccent).lineLimit(1)
-                        .padding(.horizontal, 20).frame(minHeight: 52)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
-                        .platinumRail(cornerRadius: Theme.Radius.card)
-                }
-                .buttonStyle(.plain)
-                .layoutPriority(1)
-                .accessibilityHint("Starts listening at once. A meeting on your calendar now gives it its name.")
-            }
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(Theme.ground)
-        .animation(.easeOut(duration: 0.2), value: store.recentlyPutAside)
-    }
-
     // MARK: iPad and Mac
 
-    @ViewBuilder private var sidePanel: some View { if ask.open { AskPanel() } else { JiraChatPanel() } }
+    @ViewBuilder private var sidePanel: some View { if let t = undo.telling { TellPanel(tell: t, beside: true) { undo.telling = nil }.id(t.id) } else if ask.open { AskPanel() } else { JiraChatPanel() } }
 
+    /// The sidebar and the page. On iPad the sidebar is ours, flush with the edge as drawn (0.31; Apple's floats over the page); when there isn't room beside
+    /// the page it slides over it.
+    #if os(iOS)
+    private var split: some View {
+        HStack(spacing: 0) {
+            if isWide, columns != .detailOnly {
+                sidebar.frame(width: 216)
+                Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
+            }
+            VStack(spacing: 0) { pages; InlineUndo().padding(.horizontal, 28).padding(.bottom, undo.showing == nil ? 0 : 16) }
+        }
+        .overlay(alignment: .leading) {
+            if !isWide, columns != .detailOnly {
+                ZStack(alignment: .leading) {
+                    Theme.scrim.ignoresSafeArea().onTapGesture { withAnimation { columns = .detailOnly } }.accessibilityLabel("Close the sidebar").accessibilityAddTraits(.isButton)
+                    sidebar.frame(width: 240)
+                }
+                .transition(.opacity)
+            }
+        }
+        .onChange(of: columns) { _, now in if isWide { putAway = now == .detailOnly } }
+        .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
+        .background { keys }
+    }
+    #else
     private var split: some View {
         NavigationSplitView(columnVisibility: $columns) {
-            sidebar.navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
-        } detail: {
-            NavigationStack(path: path(selection)) {
-                detail.modifier(AskSpot(about: detailAbout, phone: false))
-                    .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow))
-            }
-            .id(selection)
-            #if os(macOS)
-            .inspector(isPresented: Binding(get: { jira.visible || ask.open }, set: { on in if !on { jira.visible = false; if ask.open { ask.putDown(store) } } })) {
-                sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
-            }
-            #endif
-            .toolbar {
-                if columns == .detailOnly {
-                    #if os(iOS)
-                    ToolbarItem(placement: Self.leading) {
-                        Button { withAnimation { columns = .all } } label: { Label("Show sidebar", systemImage: "sidebar.leading") }
-                    }
-                    #endif
-                    ToolbarItem(placement: Self.leading) { placeMenu }
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button { select(Self.find) } label: { Label("Find or ask", systemImage: "magnifyingglass") }
-                        Button(action: record) { Label("Record", systemImage: "record.circle") }.accessibilityHint("Starts listening at once")
-                    }
+            sidebar.navigationSplitViewColumnWidth(min: 216, ideal: 216, max: 300)
+        } detail: { pages }
+        .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
+        .background { keys }
+    }
+    #endif
+
+    private var pages: some View {
+        NavigationStack(path: path(selection)) {
+            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Self.people || selection == Place.work.rawValue && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+                #if os(iOS)
+                .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
+                #endif
+                .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: openSettings))
+        }
+        .id(selection)
+        #if os(macOS)
+        .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
+            sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+        }
+        #endif
+        .toolbar {
+            if columns == .detailOnly {
+                #if os(iOS)
+                ToolbarItem(placement: Self.leading) {
+                    Button { withAnimation { columns = .all } } label: { Label("Show sidebar", systemImage: "sidebar.leading") }
+                }
+                #endif
+                ToolbarItem(placement: Self.leading) { placeMenu }
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button(action: record) { Label("Record", systemImage: "record.circle") }.accessibilityHint("Starts listening at once")
                 }
             }
         }
-        #if os(iOS)
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 1100 } action: { wide in
-            isWide = wide
-            columns = wide && !putAway ? .all : .detailOnly
-        }
-        .onChange(of: columns) { _, now in if isWide { putAway = now == .detailOnly } }
-        #endif
-        .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
-        .background { keys }
     }
 
     private static var leading: ToolbarItemPlacement {
@@ -220,7 +296,7 @@ struct PlacesView: View {
                 key("f") { select(Self.find) }
                 key("j") { if ask.open { ask.putDown(store) } else { ask.start(store) } }
                 key("r", [.command, .shift]) { record() }
-                key(",") { settings() }
+                key(",") { openSettings() }
             }
         }
     }
@@ -229,17 +305,20 @@ struct PlacesView: View {
         Button("", action: go).keyboardShortcut(KeyEquivalent(k), modifiers: m).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
     }
 
-    private var projects: [ProjectStatus] { store.products }
+    /// The ones that need a look first.
+    private var projects: [ProjectStatus] {
+        store.products.sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
+    }
 
     private var placeMenu: some View {
-        let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Find or ask" : selection == Self.across ? "Across projects" : String(selection.dropFirst(Self.projectPrefix.count)))
+        let name = Place(rawValue: selection)?.title ?? (selection == Self.find ? "Ask or find" : selection == Self.settingsPage ? "Settings" : selection == Self.people ? "People" : selection == Self.across ? "Across projects" : String(selection.dropFirst(Self.projectPrefix.count)))
         return Menu {
             ForEach(Place.allCases) { p in Button { select(p.rawValue) } label: { Label(p.title, systemImage: p.symbol) } }
             if !projects.isEmpty { Menu("Projects by name") { ForEach(projects) { p in Button(p.name) { select(Self.projectPrefix + p.name) } } } }
             if store.hasSharedMeetings { Button("Across projects") { select(Self.across) } }
             Divider()
-            Button(action: follow) { Label("Follow iPhone", systemImage: "ipad.and.iphone") }
-            Button(action: settings) { Label("Settings", systemImage: "gearshape") }
+            Button(action: follow) { Label("Follow a meeting", systemImage: "ipad.and.iphone") }
+            Button(action: openSettings) { Label("Settings", systemImage: "gearshape") }
         } label: {
             HStack(spacing: 4) {
                 Text(name).font(Theme.callout.weight(.semibold)).lineLimit(1)
@@ -252,66 +331,74 @@ struct PlacesView: View {
     }
 
     private var sidebar: some View {
-        List(selection: Binding<String?>(get: { selection }, set: { v in
-            if let v, v != selection { select(v) }
-            if v != nil, !isWide { columns = .detailOnly }
-        })) {
-            Section { Label("Find or ask", systemImage: "magnifyingglass").tag(Self.find) }
-            Section {
-                ForEach(Place.allCases) { p in
-                    Label(p.title, systemImage: p.symbol).badge(p == .today ? Inbox.needYou(store.inbox) : 0).tag(p.rawValue)
-                }
-            }
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(Place.allCases) { p in side(p.title, p.rawValue, count: p == .today ? waiting : 0) { Pic(p.pic, 22) } }
             if !projects.isEmpty {
-                Section {
-                    ForEach(projects) { p in
-                        Label { Text(p.name) } icon: { Image(systemName: p.level.symbol).foregroundStyle(DeskStyle.color(p.level)) }
-                            .tag(Self.projectPrefix + p.name)
-                            .accessibilityLabel("\(p.name), \(p.level.words)")
+                sideLine
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(projects) { p in
+                            let bad = p.level == .atRisk || p.level == .offTrack
+                            side(p.name, Self.projectPrefix + p.name, spoken: "\(p.name), \(p.level.words)") {
+                                Pic(bad ? .warn : .check, 20, color: bad ? Theme.warning : p.level == .onTrack ? Theme.live : Theme.inkFaint)
+                            }
+                        }
+                        if store.hasSharedMeetings { side("Across projects", Self.across) { Image(systemName: "arrow.triangle.branch").font(Theme.icon).foregroundStyle(Theme.ink).frame(width: 20) } }
                     }
-                    if store.hasSharedMeetings { Label("Across projects", systemImage: "arrow.triangle.branch").tag(Self.across) }
-                } header: { Text("PROJECTS").sectionLabel() }
-            }
-        }
-        // No app name on the screen: whoever opened it knows (0.12.2).
-        .navigationTitle("").inlineTitle()
-        .scrollContentBackground(.hidden)
-        .background(Theme.surface)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 8) {
-                Button(action: record) {
-                    Label("Record", systemImage: "record.circle").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
-                        .platinumRail(cornerRadius: Theme.Radius.control)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Starts listening at once")
-                Button(action: follow) {
-                    Label("Follow iPhone", systemImage: "ipad.and.iphone").font(Theme.callout).foregroundStyle(Theme.ink)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(maxHeight: CGFloat(projects.count + (store.hasSharedMeetings ? 1 : 0)) * 49)
+            }
+            sideLine
+            side("People", Self.people) { Pic(.people, 22) }
+            Spacer(minLength: 12)
+            Button(action: record) {
+                HStack(spacing: 10) {
+                    ZStack { Circle().strokeBorder(Theme.onAccent, lineWidth: 3); Circle().fill(Theme.onAccent).padding(5) }.frame(width: 20, height: 20)
+                    Text("Record").font(Theme.Pic.text)
                 }
-                .buttonStyle(.plain)
+                .foregroundStyle(Theme.onAccent).frame(maxWidth: .infinity, minHeight: 53)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
+                .platinumRail(cornerRadius: Theme.Radius.control)
             }
-            .padding(12)
-            .background(Theme.surface)
-        }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) { Button(action: settings) { Image(systemName: "gearshape") }.accessibilityLabel("Settings") }
-            #if os(iOS)
-            // Apple's own button came out black on the dark sidebar, so this is ours, in the same colour as Settings (0.15).
-            ToolbarItem(placement: .primaryAction) {
-                Button { withAnimation { columns = .detailOnly } } label: { Image(systemName: "sidebar.leading") }
-                    .accessibilityLabel("Hide sidebar")
+            .buttonStyle(.plain)
+            .accessibilityHint("Starts listening at once")
+            Button(action: follow) {
+                Text("Follow a meeting").font(Theme.Pic.button).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 48)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Rectangle())
             }
-            #endif
+            .buttonStyle(.plain).padding(.top, 5)
+            .accessibilityHint("Work on a meeting your other device is recording, with the code it shows")
         }
-        #if os(iOS)
-        .toolbar(removing: .sidebarToggle)
-        .toolbarBackground(Theme.surface, for: .navigationBar)
-        .toolbarBackground(.visible, for: .navigationBar)
-        #endif
+        // A fixed width: names stay whole, and holding one shows it large.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.horizontal, 12).padding(.top, 26).padding(.bottom, 18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.surface.ignoresSafeArea())
+        .contextMenu { if isWide { Button("Hide the sidebar") { withAnimation { columns = .detailOnly } } } }
+    }
+
+    private var sideLine: some View { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 13).padding(.vertical, 8) }
+
+    private func side<Icon: View>(_ title: String, _ to: String, count: Int = 0, spoken: String? = nil, @ViewBuilder _ icon: () -> Icon) -> some View {
+        Button {
+            select(to)
+            if !isWide { columns = .detailOnly }
+        } label: {
+            HStack(spacing: 12) {
+                icon()
+                Text(title).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
+                Spacer(minLength: 0)
+                if count > 0 { Text("\(count)").font(Theme.Pic.text).foregroundStyle(Theme.inkSecondary) }
+            }
+            .padding(.horizontal, 13).frame(minHeight: 45)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(selection == to ? Theme.selected : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel((spoken ?? title) + (count > 0 ? ", \(count) waiting" : ""))
+        .accessibilityAddTraits(selection == to ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Text(title) }
     }
 
     /// What the first page of a place is about.
@@ -320,13 +407,21 @@ struct PlacesView: View {
         return selection == Self.find ? nil : AskAbout()
     }
 
+    private var topBar: some View {
+        Group { if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } } }.frame(maxWidth: 230)
+    }
+
     @ViewBuilder private var detail: some View {
         if selection.hasPrefix(Self.projectPrefix) {
             ProjectPlace(name: String(selection.dropFirst(Self.projectPrefix.count)), wide: true, push: push)
         } else if selection == Self.across {
             AcrossProjectsView(wide: true, push: push)
         } else if selection == Self.find {
-            FindPlace(wide: true, push: push, follow: follow)
+            FindPlace(wide: true, push: push, follow: follow, settings: openSettings)
+        } else if selection == Self.settingsPage {
+            SettingsView(wide: true).onDisappear(perform: settled)
+        } else if selection == Self.people {
+            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) }, bar: panelOpen ? nil : AnyView(topBar))
         } else {
             let p = Place(rawValue: selection) ?? .today
             root(p).deskPageTitle(p.title)
@@ -336,8 +431,8 @@ struct PlacesView: View {
     @ViewBuilder private func root(_ p: Place) -> some View {
         switch p {
         case .today:
-            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) }, push: push,
-                          extra: AnyView(TodayMore(hasKey: hasKey, push: push, settings: settings)))
+            TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: hasKey, settings: openSettings)
+        case .meetings: AllMeetingsView(wide: !phone, place: true, push: push, follow: follow)
         case .work: WorkPlace(wide: !phone, push: push)
         case .projects: ProjectsPlace(wide: !phone, push: push)
         }
@@ -348,8 +443,24 @@ struct PlacesView: View {
     private func openDemo() {
         guard Demo.isOn, paths.isEmpty else { return }
         switch Demo.screen {
+        case "p-ready", "brief": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
+        case "p-projects": selection = "projects"
+        case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
+        case "p-people": if phone { open(.people) } else { selection = Self.people }
+        case "p-work", "p-action": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
+        case "p-jiraone", "p-jiradone", "p-jiramail":
+            UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set("yes", forKey: "jiraAdmin")
+            if phone { open(Demo.screen == "p-jiramail" ? .jiraSend : .jiraReview, in: .work) } else { selection = "work" }
+        case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
+        case "p-share": if phone { open(.share("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion"; paths[selection] = NavigationPath([DeskRoute.share("Orion")]) }
+        case "p-settle", "p-settle-tell": settling = true
+        case "p-project", "p-ask", "p-tell":
+            if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
+            if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "work": selection = "work"
         case "projects": selection = "projects"
+        case "meetings": selection = "meetings"
         case "project", "status", "snapshot", "history": if phone { open(.project("ORION"), in: .projects) } else { selection = Self.projectPrefix + "ORION" }
         case "meeting": open(.meeting(Demo.pastID))
         case "report": open(.update("Weekly"))
@@ -377,7 +488,7 @@ struct PlacesView: View {
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
         case "checks": open(.checks)
         case "learned": open(.learned)
-        case "drums", "followset": settings()
+        case "drums", "followset": openSettings()
         case "quiet": open(.quiet)
         case "triage", "triagenoplan": open(.triage, in: .projects)
         case "morning": open(.morning)
@@ -390,7 +501,7 @@ struct PlacesView: View {
         case "job-premortem", "job-agenda", "job-themes", "job-audiences", "job-retro":
             if let r = store.work.runs.first(where: { "job-" + $0.kind.rawValue == Demo.screen }) { open(.job(r.id)) }
         case "thread": open(.thread("ORION"), in: .projects)
-        case "features": settings()
+        case "p-settings", "features": openSettings()
         case "slides": open(.make(.slides, "ORION"), in: .projects)
         case "onepage": open(.make(.page, "ORION"), in: .projects)
         case "story": open(.make(.story, "ORION"), in: .projects)
@@ -407,18 +518,23 @@ private struct PlaceRoutes: ViewModifier {
     let push: (DeskRoute) -> Void
     let record: () -> Void
     let follow: () -> Void
+    let settings: () -> Void
     @EnvironmentObject private var store: MeetingStore
 
     func body(content: Content) -> some View {
+        let person: @MainActor (String) -> Void = { push(.person($0)) }
         content
-            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone)) }
+            .environment(\.openPerson, person)
+            .navigationDestination(for: DeskRoute.self) { r in page(r).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: HomeView.Route.self) { route in
-                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone)) }
+                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
             }
     }
 
     @ViewBuilder private func page(_ route: DeskRoute) -> some View {
         switch route {
+        case .tellLater: TellLaterPage(wide: !phone)
+        case .ready(let id): ReadyPage(id: id, wide: !phone, push: push)
         case .meeting(let id): MeetingDetailView(meetingID: id)
         case .status(let name): ProjectStatusView(name: name)
         case .project(let name): ProjectPlace(name: name, wide: !phone, push: push)
@@ -428,8 +544,8 @@ private struct PlaceRoutes: ViewModifier {
         case .maps: MapsView(wide: !phone, push: push)
         case .map(let id): MapPage(id: id, wide: !phone)
         case .area(let id): AreaView(id: id) { push(.person($0)) }
-        case .person(let name): PersonView(name: name)
-        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) })
+        case .person(let name): PersonView(name: name, sort: { push(.across) })
+        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) })
         case .questions:
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }
@@ -439,6 +555,8 @@ private struct PlaceRoutes: ViewModifier {
         case .learned: LearnedView(wide: !phone)
         case .quiet: QuietPage(wide: !phone, push: push)
         case .make(let k, let p): MakePage(kind: k, project: p, wide: !phone)
+        case .share(let p): ShareView(project: p, wide: !phone, push: push)
+        case .jiraMore: JiraPlanView(wide: !phone, push: push)
         case .jobs: JobsPage(wide: !phone, push: push)
         case .jobStart(let k, let p): JobStart(kind: k, project: p, push: push)
         case .job(let id): JobPage(id: id, wide: !phone, push: push)
@@ -460,15 +578,16 @@ private struct PlaceRoutes: ViewModifier {
                       status: { push(.project($0)) })
         case .askAbout(let q): AskView(initialQuestion: q)
         case .prep: DeskMeetingsView(push: push, record: record)
-        case .find: FindPlace(wide: !phone, push: push, follow: follow)
+        case .find: FindPlace(wide: !phone, push: push, follow: follow, settings: settings)
         case .archived: MeetingListView(kind: .archived)
         case .deleted: MeetingListView(kind: .deleted)
         case .jira: JiraPlanView(wide: !phone, push: push)
         case .jiraItem(let key): JiraItemView(key: key, push: push)
         case .jiraProject(let p): JiraPlanView(wide: !phone, push: push, initialProject: p)
-        case .jiraSend: JiraSendView(push: push)
+        case .jiraSend: JiraEmailPage(wide: !phone, push: push)
+        case .jiraChanges: JiraSendView(push: push)
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
-        case .jiraReview: JiraReviewView(wide: !phone, push: push)
+        case .jiraReview: JiraReviewView(push: push)
         }
     }
 }
@@ -477,64 +596,4 @@ private struct PlaceRoutes: ViewModifier {
 private struct SettlePage: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View { SettleView(source: .all) { dismiss() }.deskPageTitle("What changed") }
-}
-
-/// Under Today's conversation: what waits to be checked, and the updates to send (0.12).
-private struct TodayMore: View {
-    let hasKey: Bool
-    let push: (DeskRoute) -> Void
-    let settings: () -> Void
-    @ObservedObject private var follow = FollowUps.shared
-    @EnvironmentObject private var store: MeetingStore
-
-    var body: some View {
-        let inbox = store.inbox
-        let steps = store.settleSteps(.all)
-        let checks = store.checksToday
-        let rest = inbox.filter { $0.kind != .yours && $0.kind != .projects }.reduce(0) { $0 + $1.entries.count }
-        VStack(alignment: .leading, spacing: 12) {
-            if !hasKey {
-                Button(action: settings) { PlaceRow(title: "Add your Claude key", detail: "For briefs, summaries and answers. Transcription works without it.", symbol: "key") }.buttonStyle(.plain)
-            }
-            InboxPrompts()
-            NewProjectNames()
-            if !checks.isEmpty {
-                Button { push(.checks) } label: {
-                    PlaceRow(title: checks.count == 1 ? "One quick check" : "\(checks.count) quick checks", detail: "So what Jonas knows stays true", symbol: "lightbulb")
-                }
-                .buttonStyle(.plain)
-            }
-            if !steps.isEmpty {
-                Button { push(.settle) } label: {
-                    PlaceRow(title: "What changed", detail: NextStep.list(steps.map { $0.project ?? "Your actions" }.prefix(4).map { $0 }), symbol: "checkmark.circle", count: Inbox.needYou(inbox))
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Goes through them one project at a time")
-            }
-            KeepQuestion()
-            if store.isOn(.aloud), !store.projects.isEmpty, Calendar.current.component(.hour, from: Date()) < 13 || store.morningShow() != nil {
-                Button { push(.morning) } label: { PlaceRow(title: "Your morning, out loud", detail: "Two voices, a few minutes. For the car or a walk", symbol: "headphones") }.buttonStyle(.plain)
-            }
-            if store.isOn(.triage), !store.jira.isEmpty { TriageRow(push: push) }
-            if store.isOn(.jobs) {
-                let ready = store.work.runs.max { $0.madeAt < $1.madeAt }
-                Button { push(.jobs) } label: { PlaceRow(title: "Give Jonas a job", detail: ready.map { "Last: \($0.title)" } ?? "A pre-mortem, an agenda, or anything you need done", symbol: "sparkles") }.buttonStyle(.plain)
-            }
-            if store.isOn(.quiet), !follow.items.isEmpty {
-                Button { push(.quiet) } label: { PlaceRow(title: "Gone quiet", detail: "What nobody has mentioned for a while", symbol: "moon.zzz", count: follow.items.count) }.buttonStyle(.plain)
-            }
-            if rest > 0 {
-                Button { push(.inbox) } label: { PlaceRow(title: "To check when you have time", detail: "Ideas, other people's actions and dates", symbol: "tray.and.arrow.down", count: rest) }.buttonStyle(.plain)
-            }
-            if !store.projects.isEmpty {
-                let morning = Calendar.current.component(.hour, from: Date()) < 13
-                Button { push(.update(morning ? "Morning" : "Evening")) } label: {
-                    PlaceRow(title: morning ? "Morning update" : "Evening update", detail: "Written and ready to change or copy", symbol: "doc.plaintext")
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .asksWhoCovers(store)
-        .task { store.finishScheduled() }
-    }
 }

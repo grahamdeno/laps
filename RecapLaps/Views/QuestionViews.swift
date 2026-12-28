@@ -77,6 +77,8 @@ extension MeetingStore {
 /// opens beside them; on iPhone it's pushed.
 struct QuestionsHome: View {
     var beside = false
+    /// Under Work's own title (0.31).
+    var bare = false
     let discuss: (OpenQuestion) -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var chosen: String?
@@ -102,9 +104,9 @@ struct QuestionsHome: View {
         HStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    deskTitle("Questions", words(all.count, first.count))
+                    if bare { Text(words(all.count, first.count)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else { deskTitle("Questions", words(all.count, first.count)) }
                     if !first.isEmpty {
-                        Text("ASK THESE FIRST").sectionLabel().padding(.top, 8)
+                        PicLabel("ASK THESE FIRST").padding(.top, 8)
                         ForEach(first) { p in firstRow(p, on: beside && current(list)?.id == p.id) }
                         if first.count > 1 {
                             Button("Go through these \(first.count)") { run = first.map(\.id); chosen = run.first; going = !beside }
@@ -112,7 +114,7 @@ struct QuestionsHome: View {
                         }
                     }
                     if !folds.isEmpty {
-                        if !first.isEmpty { Text("THE REST").sectionLabel().padding(.top, 8) }
+                        if !first.isEmpty { PicLabel("THE REST").padding(.top, 8) }
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(folds) { f in
                                 if f.id != folds.first?.id { Rectangle().fill(Theme.hairline).frame(height: 0.5) }
@@ -133,11 +135,11 @@ struct QuestionsHome: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(beside ? 16 : 20)
+                .padding(.horizontal, beside ? 28 : bare ? 18 : 20).padding(.vertical, bare ? 14 : 20)
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .frame(width: beside && !all.isEmpty ? 360 : nil)
+            .frame(width: beside && !all.isEmpty ? 400 : nil)
             if beside, let q = current(list) {
                 Rectangle().fill(Theme.hairline).frame(width: 0.5)
                 ScrollView {
@@ -218,20 +220,22 @@ struct QuestionsHome: View {
     private func choose(_ q: OpenQuestion) { run = []; chosen = q.id; if !beside { going = true } }
 
     private func firstRow(_ p: AskFirst.Pick, on: Bool) -> some View {
-        Button { choose(p.question) } label: {
+        Group {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(p.question.text).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                    Text(p.reasons.first ?? "").font(Theme.caption.weight(.medium)).foregroundStyle(p.urgent ? Theme.warning : Theme.inkSecondary)
+                    Text(p.question.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(p.reasons.first ?? "").font(p.urgent ? Theme.Pic.subStrong : Theme.Pic.sub).foregroundStyle(p.urgent ? Theme.warning : Theme.inkSecondary)
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if let who = p.who { Face(worker: ProductWork.Worker(name: who, helping: false)) }
+                if let who = p.who { PersonFace(name: who) }
             }
             .glassCard()
             .overlay { if on { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 2) } }
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture { choose(p.question) }
+        .accessibilityAction(named: "Open the question") { choose(p.question) }
         .accessibilityHint(p.who.map { "\($0) could answer it" } ?? "")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -239,9 +243,9 @@ struct QuestionsHome: View {
     @ViewBuilder private func fold(_ f: Fold, open: Bool, on: String?) -> some View {
         Button { if opened.contains(f.id) { opened.remove(f.id) } else { opened.insert(f.id) } } label: {
             HStack(spacing: 10) {
-                Text(f.id).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Text(f.id).font(Theme.Pic.text).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                Text("\(f.questions.count)").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                Text("\(f.questions.count)").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary)
                 Image(systemName: open ? "chevron.up" : "chevron.down").font(Theme.caption2.weight(.semibold)).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
             }
             .frame(minHeight: 44).contentShape(Rectangle())
@@ -262,7 +266,7 @@ struct QuestionsHome: View {
 
     private func restRow(_ q: OpenQuestion, on: Bool) -> some View {
         Button { choose(q) } label: {
-            Text(q.text).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+            Text(q.text).font(Theme.Pic.plain).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                 .padding(.vertical, 10).padding(.horizontal, 8)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(on ? Theme.surfaceRaised : Color.clear))
@@ -282,8 +286,6 @@ struct QuestionPage: View {
     let discuss: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var answer = ""
-    @State private var mail: OutgoingMail?
-    @State private var notice: String?
     @State private var asking: Bool?
 
     var body: some View {
@@ -294,7 +296,7 @@ struct QuestionPage: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text((q.projects.isEmpty ? meeting?.title ?? "A meeting" : q.projects.joined(separator: " and ")).uppercased()).sectionLabel()
-                Text(q.text).font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(q.text).font(Theme.Pic.question).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
                 Text(q.unasked ? "It was suggested in the meeting and nobody asked it." : "Your \(q.projects.joined(separator: " and ")) report can't say this yet.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 ForEach(pick?.reasons ?? [], id: \.self) { why in
@@ -323,13 +325,12 @@ struct QuestionPage: View {
                     }
                     FlowButtons {
                         if let at = pick?.meeting { askAt(at, pick?.who) }
-                        Button("Email \(NextStep.names([first]))") { write(to: first, meeting) }.buttonStyle(SmallButtonStyle(primary: false))
+                        Button("Ask \(MeetingBrief.first(first.name))") { ask(first) }.buttonStyle(SmallButtonStyle(primary: false))
                     }
                 }
             } else if let area {
                 Text("This is \(area.name), and no one is listed for it.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             }
-            if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
             if q.unasked, let meeting {
                 Text("Came up in \(meeting.title), \(meeting.startedAt.formatted(.dateTime.month(.abbreviated).day()))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
@@ -344,10 +345,6 @@ struct QuestionPage: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .mailing($mail, notice: { notice = $0 }) { said in
-            notice = said
-            if said == "Sent" || said == "Opened in Mail" { store.answerQuestion(q, .asked) }
-        }
     }
 
     private func finish(_ s: ProjectStatus.GapState.State, _ a: String? = nil) {
@@ -370,12 +367,11 @@ struct QuestionPage: View {
         .accessibilityHint(on ? "Takes it out of the brief for \(m.title)" : "Puts it first in the brief for \(m.title)")
     }
 
-    /// Filled in from the question itself; nothing goes to the AI.
-    private func write(to p: KnowHow.Ask, _ meeting: Meeting?) {
-        let first = p.name.split(separator: " ").first.map(String.init) ?? p.name
-        let about = q.projects.first ?? store.answerPage(q)
-        mail = OutgoingMail(to: [store.knowHow.address(for: p.name)].compactMap { $0 }, subject: about.map { "Question on \($0)" } ?? "A question",
-                            body: "Hi \(first),\n\n\(q.text)\n\nI'm missing this for \(about.map { "\($0)'s" } ?? "our") status. If it isn't yours to answer, could you point me to who would know?\n\nThank you")
+    /// Teams or Mail, with the words filled in from the question itself; nothing goes to the AI.
+    private func ask(_ p: KnowHow.Ask) {
+        var t = Tell.question(q.text, who: p.name, project: q.projects.first ?? store.answerPage(q))
+        t.done = { [store, q] in store.answerQuestion(q, .asked) }
+        UndoCenter.shared.telling = t
     }
 }
 

@@ -31,6 +31,7 @@ final class JiraImportTests: XCTestCase {
     <tr><td><b>Component/s:</b></td><td><a title="Watering" href="x">Watering</a>, <a title="Soil" href="y">Soil</a></td></tr>
     <tr><td><b>Parent Link:</b></td><td><a href="https://jira.example.test/browse/ACME-1">ACME-1 Grow the garden</a></td></tr>
     <tr><td><b>Target end:</b></td><td>15/Jan/27</td></tr>
+    <tr><td><b>Target start:</b></td><td>04/Jan/27</td></tr>
     <tr><td id="descriptionArea">Line one<br/>Line two</td></tr>
     </table>
     <table class="tableBorder"><tr><td><h3 class="formtitle">[ACME-3] <a href="https://jira.example.test/browse/ACME-3">Water the beds</a></h3></td></tr>
@@ -52,6 +53,7 @@ final class JiraImportTests: XCTestCase {
         XCTAssertEqual(epic.components, ["Watering", "Soil"])
         XCTAssertEqual(epic.parent, "ACME-1")
         XCTAssertNotNil(epic.targetEnd)
+        XCTAssertEqual(JiraBook.dayText(epic.targetStart), "2027-01-04")
         XCTAssertEqual(epic.description, "Line one\nLine two")
         XCTAssertNil(items[0].assignee, "Unassigned reads as no owner")
         let story = items[2]

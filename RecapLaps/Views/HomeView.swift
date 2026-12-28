@@ -9,7 +9,11 @@ struct HomeView: View {
     @State private var hasKey = Keychain.readAPIKey() != nil
     @AppStorage("setupDone") private var setupDone = false
     @State private var showSetup = false
+    @State private var startAfterSetup = false
     @State private var showJoin = false
+    @State private var joined = false
+    /// The meeting another device is recording.
+    @State private var showDesk = false
     @State private var sample = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -23,7 +27,14 @@ struct HomeView: View {
         #endif
     }
     /// Sample screens shown over the places; the others are opened there.
-    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer"]
+    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-key", "p-away", "p-asked"]
+
+    private func finishSetup() {
+        setupDone = true
+        Starters.begin()
+        hasKey = Keychain.readAPIKey() != nil
+        showSetup = false
+    }
 
     enum Route: Hashable { case meeting(UUID) }
 
@@ -36,10 +47,10 @@ struct HomeView: View {
 
     var body: some View {
         PlacesView(phone: isPhone, hasKey: hasKey, record: { session = MeetingSession(store: store) }, follow: { showJoin = true },
-                   settings: { showSettings = true })
+                   settings: { showSettings = true }, settled: { hasKey = Keychain.readAPIKey() != nil })
             .onChange(of: session != nil) { _, on in if on { AskAnywhere.shared.open = false } }
             // No keys while something is shown over it (Fable, 0.8.5).
-            .disabled(session != nil || showSettings || showJoin || showSetup)
+            .disabled(session != nil || showSettings || showJoin || showDesk || showSetup)
         .tint(Theme.accentText)
         .sheet(isPresented: $showSettings, onDismiss: { hasKey = Keychain.readAPIKey() != nil }) {
             SettingsView().environmentObject(store).sheetStyle()
@@ -49,14 +60,26 @@ struct HomeView: View {
             startRequest.title = nil
             session = MeetingSession(store: store, title: title)
         }
-        .sheet(isPresented: $sample) { samples.environmentObject(store).sheetStyle() }
-        .coverOrSheet(isPresented: $showJoin) { CompanionView() }
-        .coverOrSheet(isPresented: $showSetup) {
-            SetupView {
-                setupDone = true
-                hasKey = Keychain.readAPIKey() != nil
-                showSetup = false
+        .onChange(of: showSetup) { _, on in
+            // Once the first screen has gone, so one cover doesn't fight the other.
+            guard !on, startAfterSetup else { return }
+            startAfterSetup = false
+            Task {
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                if session == nil { session = MeetingSession(store: store) }
             }
+        }
+        .onChange(of: session != nil) { _, on in if !on { hasKey = Keychain.readAPIKey() != nil } }
+        .sheet(isPresented: $sample) { samples.environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $showJoin, onDismiss: { if joined { joined = false; showDesk = true } }) {
+            JoinSheet { joined = true; showJoin = false }.sheetStyle().presentationDetents([.medium, .large])
+                #if os(macOS)
+                .frame(width: 480, height: 440)
+                #endif
+        }
+        .coverOrSheet(isPresented: $showDesk) { CompanionView().environmentObject(store) }
+        .coverOrSheet(isPresented: $showSetup) {
+            SetupView(record: { finishSetup(); startAfterSetup = true }, look: finishSetup)
             .environmentObject(store)
         }
         .onAppear {
@@ -64,6 +87,17 @@ struct HomeView: View {
                 switch Demo.screen {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
+                case "p-join": showJoin = true
+                case "p-desk", "p-left":
+                    // As if the user's iPhone were recording.
+                    Task {
+                        let s = MeetingSession(store: store)
+                        _ = await s.start()
+                        s.addNote("Ask Dana about the form")
+                        s.makeAction(fromNote: "Ask Dana about the form")
+                        DeviceLink.shared.pretend(s, left: Demo.screen == "p-left")
+                        showDesk = true
+                    }
                 case "schedule", "peoplebook", "addpeople": sample = true
                 case let s where Self.overHome.contains(s): session = MeetingSession(store: store)
                 default: break
@@ -75,6 +109,7 @@ struct HomeView: View {
                 guard session == nil, !showSetup else { return }
                 showSettings = false
                 showJoin = false
+                showDesk = false
                 store.used(Feature.record.rawValue)
                 if store.isOn(.record) { session = MeetingSession(store: store) }
             }
@@ -188,13 +223,13 @@ struct MeetingRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(when).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
-            Text(meeting.title).font(Theme.heading()).foregroundStyle(Theme.ink)
+            Text(when).font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary)
+            Text(meeting.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             if let summary = meeting.summary {
-                Text(NextMeetingCard.firstSentences(summary, count: 1))
-                    .font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(2)
+                Text(NextMeetingCard.firstSentences(summary, count: 1).replacingOccurrences(of: #"(?m)^\s*[-•]\s*"#, with: "", options: .regularExpression))
+                    .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2)
             }
-            Text(actions).font(Theme.caption).foregroundStyle(open > 0 ? Theme.accentText : Theme.inkSecondary)
+            Text(actions).font(Theme.Pic.sub).foregroundStyle(open > 0 ? Theme.accentText : Theme.inkSecondary)
         }
         .accessibilityElement(children: .combine)
     }

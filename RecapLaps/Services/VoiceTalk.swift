@@ -431,7 +431,7 @@ struct SpokenStream {
     static func clean(_ s: String) -> String {
         var t = s
         for (find, put) in [(#"CHANGE\W{0,4}\{.*"#, ""), (#"[\[(]id:? [0-9A-Fa-f-]{36}[\])]"#, ""), (#"\[([^\]]+)\]\([^)]*\)"#, "$1"), (#"https?://\S+"#, ""),
-                            (#"^\s*([-•]|#+)\s+"#, ""), (#"[*`#_]"#, "")] {
+                            (#"^\s*([-•>]|#+)\s+"#, ""), (#"[*`#_]"#, "")] {
             t = t.replacingOccurrences(of: find, with: put, options: .regularExpression)
         }
         t = t.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -18,6 +18,8 @@ One set of choices, in `RecapLaps/Views/Theme.swift` and the `Smoke*` colorsets.
 
 Screen titles, segmented switches and search fields get Geist through `Platform.applyTypeface()`. Every size follows Dynamic Type.
 
+From 0.31 the approved picture sets the sizes: `Theme.Pic.*` (big 31 and 36, question 24, say and answer 19, mail 18, text 17, sub 15, button 16, label 13). Use these on every new screen.
+
 ## Colour: named only
 
 **Never red against green (2026-12-25).** About 1 in 12 men can't easily tell them apart. Good is blue, trouble is orange or red, and the difference also shows without colour: on
@@ -27,12 +29,12 @@ Ground, surface, surface raised, hairline; ink, ink secondary, ink faint; accent
 on-accent; line (plum in light, platinum in dark) for thin lines, progress, badges, switches; rail (platinum edge on
 plum buttons in dark); live (blue: good, done, listening), warning (orange). Tints are a named colour at a set opacity: 0.08 to 0.16.
 
-## Corners: three sizes
-`Theme.Radius.small` 10 (chips, small buttons), `.control` 14 (rows, boxes, fields, banners), `.card` 18 (cards,
+## Corners
+`Theme.Radius.small` 10 (chips, small buttons), `.control` 14 (rows, boxes, fields, banners), `.box` 7 (a box to tick, a bar), `.notice` 18 (the yellow bar), `.bar` 27 (the ask bar), `.card` 20 (cards,
 the button bar, main buttons). Capsules and circles are fine.
 
 ## Buttons
-Main action: plum fill, light text, `Theme.Radius.card`, platinum rail. Secondary: surface raised with a hairline.
+Main action: filled (`Theme.button`), one on a card. The others: an outline. `SmallButtonStyle(primary:compact:)`; a page's one button is `PrimaryButtonStyle` across the bottom.
 Every target at least 44 points.
 
 ## The wave (0.9.7)

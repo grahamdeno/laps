@@ -15,6 +15,8 @@ final class MeetingSession: ObservableObject {
     @Published var notice: String?
     private var saidHeadphones = false
     @Published private(set) var isListening = false
+    /// The user ended it on their other device (0.31).
+    @Published private(set) var endedElsewhere = false
 
     let transcriber = LiveTranscriber()
     let store: MeetingStore
@@ -112,13 +114,45 @@ final class MeetingSession: ObservableObject {
 
     /// Makes a note the user's own action, at once, so it shows in Actions during the meeting (0.9.2).
     func makeAction(fromNote note: String) {
-        let text = note.replacingOccurrences(of: "^\\d{1,2}:\\d{2}\\s*·\\s*", with: "", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = Self.noteWords(note)
         guard !text.isEmpty, !(meeting.actions ?? []).contains(where: { MeetingFocus.sameText($0.text, text) }) else { return }
         let owner = AppSettings.userName.isEmpty ? "You" : AppSettings.userName
         meeting.actions = (meeting.actions ?? []) + [ActionItem(id: UUID(), text: text, done: false, owner: owner, mine: true, kind: "action")]
         persist()
         Platform.announce("Added to your actions")
+    }
+
+    /// A note without the time in front of it.
+    nonisolated static func noteWords(_ note: String) -> String {
+        note.replacingOccurrences(of: "^\\d{1,2}:\\d{2}\\s*·\\s*", with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Notes already made into actions.
+    func madeActions(_ notes: [String]) -> [String] {
+        let have = (meeting.actions ?? []).map(\.text)
+        return notes.filter { n in have.contains { MeetingFocus.sameText($0, Self.noteWords(n)) } }
+    }
+
+    // MARK: From the user's other device (0.31)
+
+    /// A thumb on a brief or an answer. Nil takes it back.
+    func rate(_ id: UUID, _ up: Bool?) {
+        let ask = (meeting.liveAsks ?? []).first { $0.id == id }
+        guard let data = ask?.answer ?? meeting.laps.first(where: { $0.id == id })?.briefData ?? meeting.rebriefs.first(where: { $0.id == id })?.briefData else { return }
+        store.setThumb(up, kind: ask == nil ? "brief" : "answer", target: id.uuidString, text: data.plainText, project: meeting.project, meetingID: meeting.id, quiet: true)
+    }
+
+    /// A brief or an answer that failed, tried again.
+    func tryAgain(_ id: UUID) {
+        if meeting.laps.contains(where: { $0.id == id }) { brief(lapID: id) }
+        else if meeting.rebriefs.contains(where: { $0.id == id }) { runRebrief(id: id) }
+        else { runAsk(id: id) }
+    }
+
+    /// Ended on the other device, which goes through what changed; this one goes back to Today.
+    func endFromAfar() async {
+        await end()
+        endedElsewhere = true
     }
 
     func addNote(_ text: String) {
@@ -726,6 +760,7 @@ final class MeetingSession: ObservableObject {
         pendingPhotos = []
         _ = await stopListening()
         store.delete(meeting.id)
+        DeviceLink.shared.finish(self, kept: nil)
     }
 
     /// Stops listening, keeps what was heard as a last lap, and writes the summary.
@@ -740,14 +775,17 @@ final class MeetingSession: ObservableObject {
         persist()
         if meeting.laps.isEmpty && !Self.hasBriefs(meeting) {
             store.delete(meeting.id) // nothing was heard or added; don't keep an empty meeting
+            DeviceLink.shared.finish(self, kept: nil)
             return
         }
         if Self.isTiny(meeting) {
             // Most likely a mistaken start: no summary, nothing sent. Home shows Undo for a few seconds.
             store.softDelete(meeting.id)
             store.recentlyPutAside = meeting.id
+            DeviceLink.shared.finish(self, kept: nil)
             return
         }
+        DeviceLink.shared.finish(self, kept: meeting.id)
         SummaryQueue.add(meeting.id)
         SummaryQueue.resume(store: store)
     }
@@ -945,6 +983,13 @@ final class MeetingSession: ObservableObject {
 
     /// Still open on the meeting's project, with those answered in this meeting last.
     var stillOpen: [MeetingFocus.OpenItem] { focusComputed().open }
+
+    /// Who could answer something still open: whoever covers its area on the meeting's project.
+    func canAnswer(_ item: MeetingFocus.OpenItem) -> String? {
+        let page = focusPage
+        guard let area = store.knowHow.area(for: item.text, tagged: page?.gapAreas[MeetingLibrary.key(item.text)]) else { return nil }
+        return store.knowHow.whoToAsk(area, projects: page.map { [$0.name] } ?? []).first?.name
+    }
 
     func isAnswered(_ item: MeetingFocus.OpenItem) -> Bool {
         (meeting.answeredOpen ?? []).contains { MeetingLibrary.key($0) == MeetingLibrary.key(item.text) }

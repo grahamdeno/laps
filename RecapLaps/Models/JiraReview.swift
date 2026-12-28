@@ -46,12 +46,14 @@ enum JiraReview {
         for (d, same) in Dictionary(grouping: dated, by: { calendar.startOfDay(for: $0.targetEnd!) }).filter({ $0.value.count >= 4 }).sorted(by: { ($1.value.count, $0.key) < ($0.value.count, $1.key) }) {
             let keys = same.map(\.key).sorted { ($0.count, $0) < ($1.count, $1) }
             used.formUnion(keys)
-            let others = same.compactMap { i in better(i).map { (i.key, $0.0) } }
+            let said = same.compactMap { i in better(i).map { (key: i.key, date: $0.0, by: $0.1) } }
+            let others = said.map { ($0.key, $0.date) }
+            let by = said.allSatisfy { $0.by == "A meeting said" } ? "Meetings" : said.allSatisfy { $0.by == "Its title says" } ? "Titles" : "Meetings and titles"
             var choices: [JiraCard.Choice] = []
             if !others.isEmpty { choices.append(.init(label: others.count == 1 ? "Use that date" : "Use those dates", answer: .dates(Dictionary(others, uniquingKeysWith: { a, _ in a })))) }
             choices.append(.init(label: others.isEmpty ? "Set dates" : "Change", answer: .pick(keys)))
             out.append(JiraCard(id: "same-\(Int(d.timeIntervalSince1970))", from: keys.prefix(3).joined(separator: ", ") + (keys.count > 3 ? " and \(keys.count - 3) more" : ""), title: "\(keys.count) items are due the same day",
-                                detail: "\(d.formatted(.dateTime.month(.wide).day())). " + (others.isEmpty ? "Often a placeholder, not a real date." : "Meetings or titles gave \(others.count) of them \(others.count == 1 ? "another date" : "other dates")."), choices: choices))
+                                detail: "\(d.formatted(.dateTime.month(.wide).day())). " + (others.isEmpty ? "Often a placeholder, not a real date." : "\(by) gave \(others.count) of them \(others.count == 1 ? "another date" : "other dates")."), choices: choices))
         }
         for i in dated.filter({ !used.contains($0.key) }).sorted(by: { $0.targetEnd! < $1.targetEnd! }) {
             let end = i.targetEnd!
@@ -110,8 +112,10 @@ enum JiraMail {
         for c in changes where !keys.contains(c.key) && book.item(c.key) != nil { keys.append(c.key) }
         if let only { keys = keys.filter(only.contains) }
         guard !keys.isEmpty else { return nil }
-        let extra = columns.filter { f in !["Summary", "Priority", "Component/s"].contains(f) && changes.contains { $0.field == f } }
+        var extra = columns.filter { f in !["Summary", "Priority", "Component/s"].contains(f) && changes.contains { $0.field == f } }
         let rows = keys.compactMap(book.item)
+        // A new end goes with the start it has, so the start isn't lost.
+        if let i = extra.firstIndex(of: JiraBook.targetEnd), rows.contains(where: { $0.targetStart != nil }) { extra.insert(JiraBook.targetStart, at: i) }
         let parts = max(1, rows.map(\.components.count).max() ?? 1)
         let head = ["Issue Key", "Project Key", "Project Name", "Summary", "Issue Type", "Status", "Priority"] + Array(repeating: "Component/s", count: parts) + extra
         var out = [head.map(JiraExport.q).joined(separator: ",")]
@@ -123,6 +127,7 @@ enum JiraMail {
             r += extra.map { f in
                 switch f {
                 case "Description": return i.description
+                case JiraBook.targetStart: return JiraBook.dayText(i.targetStart)
                 case JiraBook.targetEnd: return JiraBook.dayText(i.targetEnd)
                 case "Epic Link": return i.isEpic || i.isInitiative ? "" : i.parent ?? ""
                 case "Parent Link": return i.isEpic || i.isInitiative ? i.parent ?? "" : ""
@@ -159,7 +164,10 @@ enum JiraMail {
         return out
     }
 
-    struct Files: Equatable { var trial: String?; var updates: String?; var new: String?; var checklist: String? }
+    struct Files: Equatable {
+        var trial: String?; var updates: String?; var new: String?; var checklist: String?
+        var names: [String] { [(Name.trial, trial), (Name.updates, updates), (Name.new, new), (Name.checklist, checklist)].compactMap { $0.1 == nil ? nil : $0.0 } }
+    }
 
     static func files(_ book: JiraBook, admin: Bool) -> Files {
         var f = Files()
@@ -172,7 +180,20 @@ enum JiraMail {
         return f
     }
 
-    enum Name { static let trial = "1-try-two-first.csv", updates = "2-all-changes.csv", new = "3-new-items.csv", checklist = "checklist.csv" }
+    enum Name { static let trial = "jira-try-2-first.csv", updates = "jira-changes.csv", new = "jira-new-items.csv", checklist = "jira-by-hand.csv" }
+
+    /// The steps in a line each, for the screen (0.31). The email has them in full.
+    static func short(_ book: JiraBook, admin: Bool) -> [String] {
+        let f = files(book, admin: admin)
+        if f.updates != nil || (admin && f.new != nil) {
+            return ["Open Jira, System, External System Import", "Choose \(f.trial != nil ? Name.trial : f.updates != nil ? Name.updates : Name.new)", f.updates != nil ? "Match \u{201C}Issue Key\u{201D}" : "Match each column to its field"]
+                + (f.trial != nil ? ["If those 2 are right, do it again with \(Name.updates)"] : f.updates != nil && f.new != nil ? ["Then the same with \(Name.new)"] : ["Export again and open it in Jonas"])
+        }
+        var out: [String] = []
+        if f.new != nil { out += ["Open Jira, Issues, Import issues from CSV", "Choose \(Name.new)"] }
+        if f.checklist != nil { out += ["Paste a line\u{2019}s search into Jira", "Choose Tools, Bulk Change"] }
+        return out + ["Export again and open it in Jonas"]
+    }
 
     static func body(_ book: JiraBook, admin: Bool) -> String {
         let f = files(book, admin: admin), n = book.changes.count

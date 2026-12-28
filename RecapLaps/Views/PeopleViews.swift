@@ -220,60 +220,88 @@ struct AreaEditSheet: View {
 
 /// Functional areas, or everyone. On the desk the chosen area opens beside the list; on iPhone it's pushed.
 struct OrgView: View {
+    @State private var names = false
     var beside = false
     let openArea: (String) -> Void
     let openPerson: (String) -> Void
     /// Opens the maps (0.15).
     let openMaps: () -> Void
+    var openAcross: (() -> Void)? = nil
+    /// Ask or find, in this page's own top row.
+    var bar: AnyView? = nil
     @EnvironmentObject private var store: MeetingStore
-    @State private var everyone = false
+    /// iPad and Mac: whose page is beside the list.
     @State private var chosen: String?
     @State private var setup = false
 
-    var body: some View {
+    /// Each team's people, then everyone who isn't in one.
+    private var groups: [(id: String, title: String, people: [(name: String, role: String)])] {
         let areas = store.knowHow.areas
+        var out: [(id: String, title: String, people: [(name: String, role: String)])] = areas.map { a in
+            (a.id, a.name, a.everyone.map { n in (n, a.lead.map(KnowHow.plain) == KnowHow.plain(n) ? "Leads" : "") })
+        }
+        let placed = Set(areas.flatMap(\.everyone).map(KnowHow.plain))
+        let loose = store.everyone.filter { !placed.contains(KnowHow.plain($0)) }
+        if !loose.isEmpty {
+            out.append(("", areas.isEmpty ? "Everyone" : "No team yet", loose.map { n in (n, store.people.first { PersonName.key($0.name) == PersonName.key(n) }?.role ?? "") }))
+        }
+        return out
+    }
+
+    var body: some View {
+        let list = groups
         HStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    deskTitle("People")
-                    if areas.isEmpty { intro } else {
-                        Picker("Show", selection: $everyone) {
-                            Text("Teams").tag(false)
-                            Text("Everyone").tag(true)
-                        }
-                        .pickerStyle(.segmented).labelsHidden()
+                VStack(alignment: .leading, spacing: beside ? 16 : 14) {
+                    HStack(alignment: .top, spacing: 12) {
+                        BigTitle("People", wide: beside)
+                        if beside, let bar { bar }
+                        Button("Add") { setup = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Add or update people")
                     }
-                    if everyone || areas.isEmpty {
-                        let book = store.peopleBook()
-                        ForEach(store.everyone, id: \.self) { n in
-                            let role = store.people.first { PersonName.key($0.name) == PersonName.key(n) }?.role ?? ""
-                            row(n, role.isEmpty ? "No role yet" : role, areas.isEmpty ? nil : book.person(n)?.teamWords, on: false) { openPerson(n) }
+                    if store.knowHow.areas.isEmpty { intro }
+                    if beside {
+                        HStack(alignment: .top, spacing: 18) {
+                            VStack(spacing: 18) { ForEach(Array(list.enumerated()).filter { $0.offset % 2 == 0 }.map(\.element), id: \.id) { card($0) } }.frame(maxWidth: .infinity)
+                            VStack(spacing: 18) { ForEach(Array(list.enumerated()).filter { $0.offset % 2 == 1 }.map(\.element), id: \.id) { card($0) } }.frame(maxWidth: .infinity)
                         }
-                    } else {
-                        ForEach(areas) { a in areaRow(a) }
-                        if !beside { NoticedCards() }
-                    }
+                    } else { ForEach(list, id: \.id) { card($0) } }
+                    NoticedCards()
                     ComponentsAsAreas()
-                    Button(action: openMaps) { PlaceRow(title: "Maps", detail: "Your organization, and how work runs, drawn by talking it through", symbol: "point.3.connected.trianglepath.dotted") }.buttonStyle(.plain)
-                    if !areas.isEmpty { Button("Add or update people") { setup = true }.buttonStyle(SecondaryButtonStyle()) }
-                    NavigationLink("Names, roles and addresses") { PeopleView().environmentObject(store) }
-                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    Menu {
+                        Button("Maps", systemImage: "point.3.connected.trianglepath.dotted", action: openMaps)
+                        Button("Names, roles and addresses", systemImage: "person.text.rectangle") { names = true }
+                    } label: { Text("Maps, names and addresses").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
                 }
-                .padding(beside ? 16 : 20)
-                .frame(maxWidth: 760, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, beside ? 28 : 18).padding(.top, beside ? 22 : 12).padding(.bottom, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(width: beside && !areas.isEmpty ? 320 : nil)
-            if beside, let a = areas.first(where: { $0.id == chosen }) ?? areas.first {
-                Rectangle().fill(Theme.hairline).frame(width: 0.5)
-                AreaView(id: a.id, openPerson: openPerson).id(a.id)
+            if beside, let n = chosen ?? list.first?.people.first?.name {
+                Rectangle().fill(Theme.hairline).frame(width: 1)
+                PersonView(name: n, beside: true, sort: openAcross).id(n).frame(width: 356).background(Theme.surface.ignoresSafeArea())
             }
         }
         .screenBackground()
-        .navigationTitle("People")
-        .inlineTitle()
+        .navigationTitle(beside ? "People" : "").inlineTitle()
+        .navigationDestination(isPresented: $names) { PeopleView().environmentObject(store) }
         .task { await store.refreshAddresses() }
         .sheet(isPresented: $setup) { OrgSetupView().environmentObject(store).sheetStyle() }
+    }
+
+    private func card(_ g: (id: String, title: String, people: [(name: String, role: String)])) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if g.id.isEmpty { PicLabel(g.title.uppercased()) } else {
+                Button { openArea(g.id) } label: { PicLabel(g.title.uppercased()).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle().inset(by: -12)) }.buttonStyle(.plain).accessibilityHint("Opens the team")
+            }
+            if g.people.isEmpty { Text("Nobody listed").font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
+            ForEach(Array(g.people.enumerated()), id: \.offset) { i, p in
+                Button { if beside { chosen = p.name } else { openPerson(p.name) } } label: {
+                    PicRow(title: p.name, detail: p.role, first: i == 0) { EmptyView() } end: { PicFace(name: p.name) }.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(beside && chosen == p.name ? .isSelected : [])
+            }
+        }
+        .glassCard()
     }
 
     private var intro: some View {
@@ -282,31 +310,6 @@ struct OrgView: View {
             Text("Then it can say who to ask when nobody took something, by your own teams.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             Button("Set it up") { setup = true }.buttonStyle(SmallButtonStyle(primary: true))
         }
-    }
-
-    private func areaRow(_ a: FunctionalArea) -> some View {
-        let open = store.openItems(in: a).count
-        let others = a.members.prefix(3).joined(separator: ", ") + (a.members.count > 3 ? " and \(a.members.count - 3) more" : "")
-        let line = [others.isEmpty ? nil : others, open == 0 ? nil : "\(open) open"].compactMap { $0 }.joined(separator: ". ")
-        return row(a.name, a.lead.map { "\($0) leads" } ?? (a.members.isEmpty ? "No one listed" : "No lead listed"), line.isEmpty ? nil : line,
-                   on: beside && (chosen ?? store.knowHow.areas.first?.id) == a.id) {
-            if beside { chosen = a.id } else { openArea(a.id) }
-        }
-    }
-
-    private func row(_ title: String, _ line: String, _ more: String?, on: Bool, _ tap: @escaping () -> Void) -> some View {
-        Button(action: tap) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.heading()).foregroundStyle(Theme.ink)
-                Text(line).font(Theme.callout).foregroundStyle(Theme.ink)
-                if let more { Text(more).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-            }
-            .multilineTextAlignment(.leading)
-            .glassCard()
-            .overlay { if on { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 2) } }
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -400,46 +403,16 @@ struct AreaView: View {
     }
 }
 
-/// What someone has open, by project, with the area each is and whether they're helping there (0.13).
-struct PersonWork: View {
-    let name: String
-    let open: [(meeting: Meeting, item: ActionItem)]
-    @EnvironmentObject private var store: MeetingStore
-
-    private struct Entry: Identifiable { var id: UUID { item.id }; let meeting: Meeting; let item: ActionItem; let area: String?; let project: String }
-
-    var body: some View {
-        let homes = store.knowHow.area(of: name)
-        let list = open.map { o -> Entry in
-            let area = ProductWork.areaName(o.item.text, tagged: o.item.area, components: [], knowHow: store.knowHow) ?? (homes.count == 1 ? homes[0].name : nil)
-            let project = o.item.projects(in: o.meeting).first { p in !(store.project(named: p).map(store.knowHow.isTeam) ?? false) }
-            return Entry(meeting: o.meeting, item: o.item, area: area, project: project ?? "")
-        }
-        let names = Array(Set(list.map(\.project))).sorted { a, b in a.isEmpty != b.isEmpty ? b.isEmpty : a < b }
-        let stretched = Stretched.find(list.compactMap { e in e.area.map { ($0, ActionDue.date(from: e.item.due, meetingDate: e.meeting.startedAt)) } })
-        if let s = stretched {
-            Label("\(s.areas.count) teams want \(name.split(separator: " ").first.map(String.init) ?? name) between \(s.from.formatted(.dateTime.month(.abbreviated).day())) and \(s.to.formatted(.dateTime.month(.abbreviated).day())): \(NextStep.list(s.areas)).",
-                  systemImage: "exclamationmark.triangle.fill")
-                .font(Theme.callout).foregroundStyle(Theme.warning)
-        }
-        ForEach(names, id: \.self) { p in
-            let rows = list.filter { $0.project == p }
-            DeskCard(title: "\(p.isEmpty ? "NOT ABOUT A PROJECT" : p.uppercased()) · \(rows.count)") {
-                ForEach(rows.prefix(15)) { e in
-                    VStack(alignment: .leading, spacing: 0) {
-                        ActionRow(item: e.item, meeting: e.meeting, showSource: true)
-                        if let a = e.area {
-                            Text(homes.isEmpty || homes.contains { $0.id == Subject.key(a) } ? a : "\(a), helping").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 struct PersonView: View {
     let name: String
+    /// In the panel beside People.
+    var beside = false
+    /// Opens who is wanted in two places.
+    var sort: (() -> Void)? = nil
+    @Environment(\.openURL) private var openURL
+    @State private var giving = false
+    @State private var all = false
+    @State private var opened: Opened?
     @EnvironmentObject private var store: MeetingStore
     @State private var addressing = false
     @State private var mail: OutgoingMail?
@@ -457,8 +430,9 @@ struct PersonView: View {
         let others = address == nil ? [] : store.knowHow.addresses(for: name).filter { $0 != address }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                deskTitle(name, about(areas))
-                DeskCard { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
+                if beside { who(areas, address); has(open) } else { who(areas, address).glassCard(); if !open.isEmpty { has(open).glassCard() } }
+                pulled
+                DeskCard(title: "TEAMS") { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
                 DeskCard(title: "COVERS") {
                     ForEach(covers, id: \.key) { c in
                         HStack {
@@ -502,21 +476,95 @@ struct PersonView: View {
                         .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                     if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
                 }
-                PersonWork(name: name, open: open)
             }
-            .padding(20)
+            .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14)
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .background { if beside { Theme.surface.ignoresSafeArea() } }
         .screenBackground()
-        .navigationTitle(name)
-        .inlineTitle()
+        .navigationTitle("").inlineTitle()
+        .sheet(item: $opened) { o in ActionPage(actionID: o.id, meetingID: o.meetingID, menu: AnyView(EmptyView()), hasMenu: false).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $giving) { NewActionView(person: name, handing: true).environmentObject(store).sheetStyle() }
         .task { await store.refreshAddresses() }
         .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
         .sheet(isPresented: $addressing) {
             AddressSheet(entry: store.peopleBook().person(name) ?? PersonEntry(name: name, detail: "", emails: store.knowHow.everyAddress(for: name), known: true)).environmentObject(store).sheetStyle()
         }
     }
+
+    private func who(_ areas: [FunctionalArea], _ address: String?) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                PicFace(name: name, large: true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(name).font(Theme.Pic.question).foregroundStyle(Theme.ink)
+                    Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            FlowButtons {
+                Button("Give \(MeetingBrief.first(name)) something") { giving = true }.buttonStyle(SmallButtonStyle(primary: true))
+                Button("Teams") {
+                    if let address, let u = TeamsLink.chat(to: address, message: "") { openURL(u) } else { notice = "Teams needs their work address. Add it below."; addressing = true }
+                }
+                .buttonStyle(SmallButtonStyle(primary: false))
+                Button("Mail") { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: false))
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func has(_ open: [(meeting: Meeting, item: ActionItem)]) -> some View {
+        let rows = open.map { o in (o: o, due: ActionDue.date(from: o.item.due, meetingDate: o.meeting.startedAt), project: o.item.projects(in: o.meeting).first) }
+            .sorted { ($0.due ?? .distantPast) < ($1.due ?? .distantPast) }
+        return VStack(alignment: .leading, spacing: 10) {
+            PicLabel("HAS NOW")
+            if rows.isEmpty { Text("Nothing open.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            ForEach(Array(rows.prefix(all ? 60 : 6).enumerated()), id: \.element.o.item.id) { i, r in
+                let late = ActionDue.bucket(r.due) == .overdue, day = r.due.map { TodayTalk.near($0, Date()) } ?? "no date"
+                Button { opened = Opened(id: r.o.item.id, meetingID: r.o.meeting.id) } label: {
+                    PicRow(title: r.o.item.text, detail: [r.project, late ? "Late, \(day)" : day.prefix(1).uppercased() + day.dropFirst()].compactMap { $0 }.joined(separator: ". "), warn: r.due == nil || late, first: i == 0) { EmptyView() } end: { EmptyView() }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            if rows.count > 6 { Button(all ? "Fewer" : "\(rows.count - 6) more") { all.toggle() }.font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
+        }
+    }
+
+    /// Two projects, or two teams, wanting them at once.
+    @ViewBuilder private var pulled: some View {
+        if let p = AcrossProjects.pulls(store.wanted()).first(where: { $0.id == KnowHow.plain(name) }) {
+            let first = MeetingBrief.first(name)
+            Button { sort?() } label: {
+                PicRow(title: "\(p.items.count == 2 ? "Two" : "\(p.items.count)") projects want \(first) \(TodayTalk.near(p.from, Date()))", detail: NextStep.list(p.items.map(\.project))) { Pic(.warn, 24, color: Theme.warning) } end: {
+                    Text("Sort it").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).padding(.horizontal, 14).frame(minHeight: 41)
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+                }
+                .glassCard()
+            }
+            .buttonStyle(.plain).disabled(sort == nil)
+        } else if let s = stretched {
+            let first = MeetingBrief.first(name)
+            PicRow(title: "\(s.areas.count) teams want \(first)", detail: "\(NextStep.list(s.areas)), \(ShelfView.day(s.from)) to \(ShelfView.day(s.to))") { Pic(.warn, 24, color: Theme.warning) } end: { EmptyView() }.glassCard()
+        }
+    }
+
+    /// Three or more teams wanting them within a few days (0.15).
+    private var stretched: Stretched? {
+        let homes = store.knowHow.area(of: name), plain = KnowHow.plain(name)
+        let open = store.keptMeetings.flatMap { m in
+            (m.actions ?? []).filter { a in !a.done && !a.isDismissed && !a.isMaybe && a.owner.map { KnowHow.plain(MeetingFocus.matchPerson($0, people: store.people)?.name ?? $0) == plain } == true }.map { (meeting: m, item: $0) }
+        }
+        return Stretched.find(open.compactMap { o in
+            let area = ProductWork.areaName(o.item.text, tagged: o.item.area, components: [], knowHow: store.knowHow) ?? (homes.count == 1 ? homes[0].name : nil)
+            return area.map { ($0, ActionDue.date(from: o.item.due, meetingDate: o.meeting.startedAt)) }
+        })
+    }
+
+    private struct Opened: Identifiable { let id: UUID; let meetingID: UUID }
 
     private func about(_ areas: [FunctionalArea]) -> String {
         guard let a = areas.first else {

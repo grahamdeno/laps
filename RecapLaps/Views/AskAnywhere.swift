@@ -12,6 +12,10 @@ struct AskAbout: Equatable {
     var viewing: String?
 
     var isEverything: Bool { title.isEmpty }
+    /// What the bar says on this page.
+    /// A person goes by their first name in the field.
+    var short: String? = nil
+    var field: String { isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
     @MainActor static func page(_ r: DeskRoute, _ store: MeetingStore) -> AskAbout? {
@@ -30,7 +34,10 @@ struct AskAbout: Equatable {
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
             return AskAbout(scope: .meeting(id), title: m.title)
-        case .person(let n): return AskAbout(title: n, viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for")
+        case .ready(let id):
+            let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
+            return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
+        case .person(let n): return AskAbout(title: n, viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for", short: MeetingBrief.first(n))
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: a.name, viewing: "the page about the \(a.name) team")
@@ -42,6 +49,10 @@ struct AskAbout: Equatable {
             return AskAbout(title: m.title, viewing: "the map \u{201C}\(m.title)\u{201D}")
         default: return AskAbout()
         }
+    }
+
+    static func isFull(_ r: DeskRoute) -> Bool {
+        switch r { case .share, .jiraReview, .jiraSend, .settle: return true; default: return false }
     }
 
     /// Where words selected on it were read.
@@ -74,14 +85,23 @@ final class AskAnywhere: ObservableObject {
     @Published private(set) var here: AskAbout?
     /// Words selected on a page, for the next question (0.28).
     @Published var quote: AskQuote?
+    /// A question to ask as soon as it opens (0.31: "Why?" on a project).
+    @Published var ready: String?
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
 
-    func arrived(_ about: AskAbout?) { if here != about { here = about } }
+    /// A page with one job and its own button at the bottom: on iPhone the bars make room for it, as drawn (0.31).
+    @Published private(set) var full = false
+
+    func arrived(_ about: AskAbout?, full: Bool = false) {
+        if here != about { here = about }
+        if self.full != full { self.full = full }
+    }
 
     /// Picks up the conversation that was put down, else starts one about the page.
-    func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false) {
+    func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil) {
         listening = listen
+        ready = asking
         if about != nil || talk == nil { begin(about ?? here ?? AskAbout(), store) }
         open = true
     }
@@ -127,62 +147,102 @@ final class AskAnywhere: ObservableObject {
     }
 }
 
-/// The button, or the bar of the conversation that was put down. On every page (`PlaceRoutes`).
+/// Ask or find on every page (0.31). On iPhone the bar is under the page, beside Record (`PlacesView.bottom`); on iPad and Mac it's at the top right.
 struct AskSpot: ViewModifier {
     let about: AskAbout?
     let phone: Bool
+    var full = false
+    /// The page has the bar in its own top row.
+    var own = false
+    /// On a page with a back button (iPad): in the same row.
+    var inBar = false
+    /// The first pages open the page that finds things too.
+    var find: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var ask = AskAnywhere.shared
 
     func body(content: Content) -> some View {
         content
-            // Room under the last line, so the button never covers it.
-            .contentMargins(.bottom, about == nil || ask.open ? 0 : 76, for: .scrollContent)
-            .overlay(alignment: .bottomTrailing) { if about != nil, !ask.open { spot.padding(.horizontal, 16).padding(.bottom, 12) } }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if !phone, !own, !inRow, let about, !ask.open, UndoCenter.shared.telling == nil {
+                    HStack {
+                        Spacer(minLength: 0)
+                        bar(about)
+                    }
+                    .padding(.horizontal, 28).padding(.top, 22)
+                    .background(Theme.ground)
+                }
+            }
+            .modifier(AskInBar(on: inRow && !phone && !ask.open, bar: about.map { AnyView(bar($0)) }))
             .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
-            .onAppear { ask.arrived(about) }
-            .onChange(of: about) { _, now in ask.arrived(now) }
+            .onAppear { ask.arrived(about, full: full) }
+            .onChange(of: about) { _, now in ask.arrived(now, full: full) }
+    }
+}
+
+extension AskSpot {
+    private var inRow: Bool {
+        #if os(iOS)
+        return inBar
+        #else
+        return false
+        #endif
     }
 
-    @ViewBuilder private var spot: some View {
-        if let t = ask.talk { bar(t).frame(maxWidth: phone ? .infinity : 380) } else { button }
+    private func bar(_ about: AskAbout) -> some View {
+        Group {
+            if let t = ask.talk { AskPutDown(talk: t) } else {
+                AskField(text: about.field, small: true) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
+            }
+        }
+        .frame(width: 290)
     }
+}
 
-    private var button: some View {
-        Label("Ask", systemImage: "sparkles").font(Theme.heading()).foregroundStyle(Theme.onAccent).lineLimit(1)
-            .padding(.horizontal, 20).frame(minHeight: 52)
-            .background(Capsule().fill(Theme.accent)).overlay(Capsule().strokeBorder(Theme.rail, lineWidth: 1))
-            .contentShape(Capsule())
-            .onTapGesture { ask.start(store, about: about) }
-            .onLongPressGesture(minimumDuration: 0.35) { ask.start(store, about: about, listen: true) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Ask").accessibilityAddTraits(.isButton)
-            .accessibilityHint(about.map { $0.isEverything ? "Opens a conversation" : "Opens a conversation about \($0.title)" } ?? "")
-            .accessibilityAction { ask.start(store, about: about) }
-            .accessibilityAction(named: "Talk") { ask.start(store, about: about, listen: true) }
+/// Ask or find beside the back button on iPad.
+private struct AskInBar: ViewModifier {
+    let on: Bool
+    let bar: AnyView?
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        content.toolbar {
+            if on, let bar {
+                if #available(iOS 26, *) { ToolbarItem(placement: .topBarTrailing) { bar }.sharedBackgroundVisibility(.hidden) } else { ToolbarItem(placement: .topBarTrailing) { bar } }
+            }
+        }
+        #else
+        content
+        #endif
     }
+}
 
-    private func bar(_ t: AskAnywhere.Talk) -> some View {
+/// The conversation that was put down, where the bar would be: tap to go on, or end it.
+struct AskPutDown: View {
+    let talk: AskAnywhere.Talk
+    @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var ask = AskAnywhere.shared
+
+    var body: some View {
         let n = ask.answers(store)
-        return HStack(spacing: 10) {
+        HStack(spacing: 0) {
             Button { ask.start(store) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "sparkles").foregroundStyle(Theme.accentText).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(t.about.isEverything ? "Your conversation" : "About \(t.about.title)").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(n == 0 ? "Tap to go on" : "\(n) \(n == 1 ? "answer" : "answers"). Tap to go on").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    Pic(.find, 20, color: Theme.link)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(talk.about.isEverything ? "Your conversation" : "About \(talk.about.title)").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1)
+                        Text(n == 0 ? "Tap to go on" : "\(n) \(n == 1 ? "answer" : "answers"). Tap to go on").font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
-                .frame(minHeight: 44).contentShape(Rectangle())
+                .padding(.leading, 18).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Button("End") { ask.end() }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44)
+            Button("End") { ask.end() }.font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(width: 56).frame(maxHeight: .infinity)
                 .accessibilityHint("It stays in Discussions")
         }
-        .padding(.horizontal, 14).padding(.vertical, 4)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 1))
+        .frame(height: 54)
+        .background(Capsule().fill(Theme.surface))
+        .overlay(Capsule().strokeBorder(Theme.link, lineWidth: 1.5))
     }
 }
 

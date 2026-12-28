@@ -14,7 +14,7 @@ extension MeetingStore {
     // MARK: Thumbs
 
     /// Saves a thumb, or takes it off (`up` nil).
-    func setThumb(_ up: Bool?, kind: String, target: String, text: String, project: String?, meetingID: UUID?, reasons: [String] = [], note: String? = nil) {
+    func setThumb(_ up: Bool?, kind: String, target: String, text: String, project: String?, meetingID: UUID?, reasons: [String] = [], note: String? = nil, quiet: Bool = false) {
         let was = learned.thumb(kind, target)
         let n = note?.trimmingCharacters(in: .whitespacesAndNewlines)
         changeLearned { b in
@@ -24,7 +24,7 @@ extension MeetingStore {
                                       text: String(text.prefix(900)), project: project, meetingID: meetingID))
             }
         }
-        guard up == nil, let was else { return }
+        guard up == nil, !quiet, let was else { return }
         UndoCenter.shared.record("Took back a rating") { [weak self] in
             self?.changeLearned { b in if b.thumb(kind, target) == nil { b.thumbs.append(was) } }
         }

@@ -180,7 +180,7 @@ struct VoiceNamesView: View {
                     })) { Text(v.label == VoiceLabel.you ? "Your own voice" : v.label).font(Theme.callout).foregroundStyle(Theme.ink) }
                     .tint(Theme.switchOn).frame(minHeight: 44)
                 }
-                Text("Ask them first. It stays on your own devices, and you can turn it off here or in Settings, Voices.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                Text("Ask them first. It stays on your own devices, and you can turn it off here or in Settings, Meetings.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
         }
         Button { importing = true } label: { PlaceRow(title: "Have the Teams transcript?", detail: "It has everyone's name already", symbol: "doc.text") }.buttonStyle(.plain)

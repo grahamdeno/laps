@@ -5,11 +5,11 @@ import SwiftUI
 struct LiveMeetingView: View {
     @ObservedObject var session: MeetingSession
     @ObservedObject var transcriber: LiveTranscriber
+    @ObservedObject private var link = DeviceLink.shared
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @AppStorage("briefMode") private var modeRaw = BriefMode.understand.rawValue
     @State private var started = false
     @State private var confirmEnd = false
     /// The time End's Discard label was last worked out (0.8.1).
@@ -23,10 +23,10 @@ struct LiveMeetingView: View {
     @State private var showAsk = false
     @State private var askQuote: AskQuote?
     @State private var showCueSettings = false
-    /// Where More goes: most of a screen further down. In a box, so scrolling doesn't draw the screen again.
-    private final class NextPage { var y: CGFloat = 0 }
-    @State private var nextPage = NextPage()
-    @State private var briefAt = ScrollPosition(edge: .top)
+    /// What the brief uses, who's talking, photos and files, and what's still open (0.31).
+    @State private var showTools = false
+    @State private var adding: AddKind?
+    @State private var needsKey: KeyFor?
     @State private var moreBelow = false
     /// While holding Brief me and sliding up: which stop is chosen (0 = the newest), nil when not sliding (0.6).
     @State private var slideIndex: Int?
@@ -70,8 +70,6 @@ struct LiveMeetingView: View {
     @State private var screenWidth: CGFloat = 0
     private var roomy: Bool { wide && screenWidth >= 1100 }
     @State private var drag: CGFloat = 0
-
-    private var mode: BriefMode { BriefMode(rawValue: modeRaw) ?? .understand }
 
     /// One brief on screen: a lap's own brief or a scoped one.
     struct Entry: Identifiable {
@@ -139,65 +137,31 @@ struct LiveMeetingView: View {
     }
 
     private var liveBody: some View {
-        HStack(alignment: .top, spacing: 16) {
-            if roomy {
-                BriefTimeline(rows: timelineRows, selected: shown?.id, newWaiting: newWaiting, select: select, latest: showLatest)
-                    .frame(width: 260)
-                    .padding(.top, 8)
-            }
-            VStack(spacing: 12) {
+        HStack(alignment: .top, spacing: 34) {
+            if roomy { SoFar(rows: timelineRows, selected: shown?.id, newWaiting: newWaiting, select: select, latest: showLatest).frame(width: 230) }
+            VStack(alignment: .leading, spacing: wide ? 15 : 13) {
                 topRow
-                FocusBar(session: session, showsStillOpen: !wide)
-                spanBar
-                if let cue { cueBanner(cue) }
-                if !roomy, finished.count > 1 {
-                    BriefDots(count: finished.count, index: finished.count - 1 - back, newWaiting: newWaiting,
-                              label: { i in finished.indices.contains(i) ? (finished[i].question ?? finished[i].data?.headline ?? "") : "" },
-                              pick: { i in back = finished.count - 1 - i; scheduleSnapBack() },
-                              latest: showLatest, list: { showThread = true })
-                }
-                briefArea
-                    .layoutPriority(1)   // the brief takes every bit of spare height
-                HStack(alignment: .top, spacing: 8) {
-                    hearingBox
-                    AddButton(addPhoto: { session.addPhoto($0) }, addFile: { session.addFile(name: $0, type: $1, data: $2) },
-                              waiting: session.pendingPhotos.count + (session.meeting.files ?? []).filter { $0.seen != true }.count)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                // Voices told apart by the device take the place of tapping who's talking, once there are any (0.14).
-                if (session.meeting.voices ?? []).isEmpty {
-                    SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers) { session.tagSpeaker($0) }
-                } else if !wide {
-                    TalkingPanel(session: session, transcriber: transcriber)
-                }
+                waveOrAway
+                briefArea.layoutPriority(1)   // the brief takes every bit of spare height
                 undoBar
                 controlBar
             }
             .frame(maxWidth: 640)
             if wide {
-                VStack(spacing: 12) {
-                    if !(session.meeting.voices ?? []).isEmpty { TalkingPanel(session: session, transcriber: transcriber, wide: true) }
-                    // Still open on the project stays in view beside the meeting (0.9.2).
-                    if session.focusProject != nil {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text("STILL OPEN · \((session.focusProject ?? "").uppercased())").sectionLabel()
-                                StillOpenList(session: session)
-                            }
-                            .padding(14)
-                        }
-                        .frame(maxHeight: 300)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-                    }
-                    NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) })
+                VStack(alignment: .leading, spacing: 12) {
+                    PicLabel("STILL OPEN")
+                    openRows
+                    PicLabel("YOUR NOTES")
+                    NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
                 }
-                .frame(width: 320)
-                .padding(.top, 8)
+                .frame(width: roomy ? 250 : 280)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
+        .overlay(alignment: .top) { if let cue { cueBanner(cue).frame(maxWidth: 640).transition(.move(edge: .top).combined(with: .opacity)) } }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: cue)
+        .padding(.horizontal, wide ? 44 : 18)
+        .padding(.top, wide ? 32 : 12)
+        .padding(.bottom, wide ? 24 : 8)
         .frame(maxWidth: wide ? 1300 : 640)
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
@@ -207,14 +171,21 @@ struct LiveMeetingView: View {
         .overlay(alignment: .bottom) { slideList.allowsHitTesting(false) }
         .animation(.easeOut(duration: 0.15), value: slideIndex == nil)
         .screenBackground()
+        // Always dark: a quiet screen in a meeting, as drawn (0.31).
+        .environment(\.colorScheme, .dark)
         .fileDrop { session.addFile(name: $0, type: $1, data: $2) }
         .sensoryFeedback(.success, trigger: finished.count)
 
+        .sheet(isPresented: $showTools) { MeetingTools(session: session, transcriber: transcriber).environmentObject(store).sheetStyle() }
+        .adding($adding, photo: { session.addPhoto($0) }, file: { session.addFile(name: $0, type: $1, data: $2) })
+        .sheet(item: $needsKey) { k in KeySheet(then: k.id == "ask" ? "ask" : "brief me") { keyAdded(k) }.sheetStyle() }
         .sheet(isPresented: $showNote) { noteSheet.sheetStyle() }
         .sheet(item: $openTerm) { t in TermSheet(term: t).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showLink) { ShowOnDeviceSheet().sheetStyle() }
         .sheet(isPresented: $showQuestions) { QuestionsView(session: session).sheetStyle() }
         .sheet(isPresented: $showCueSettings) { CueSettingsSheet().sheetStyle() }
+        // Ended on the user's other device: that one shows what changed, this one goes back to Today.
+        .onChange(of: session.endedElsewhere, initial: true) { _, on in if on { dismiss() } }
         .onChange(of: session.nameCue) { _, c in
             guard let c else { return }
             lastNameCue = c.at
@@ -236,7 +207,7 @@ struct LiveMeetingView: View {
         .sheet(isPresented: $showAsk) { AskSheet(session: session, quote: askQuote) { showLatest() }.sheetStyle() }
         .onChange(of: showAsk) { _, on in if !on { askQuote = nil } }
         // Words selected in a brief are asked about in this meeting's own Ask (0.28).
-        .environment(\.askSelected, { words in askQuote = AskQuote(words, from: "this meeting"); showAsk = true })
+        .environment(\.askSelected, { words in askQuote = AskQuote(words, from: "this meeting"); askNow() })
         .sheet(item: $openTopic) { t in TopicThreadView(meeting: session.meeting, topic: t.name).sheetStyle() }
         .alert("Meeting name", isPresented: $showRename) {
             TextField("Meeting name", text: $nameText)
@@ -275,65 +246,89 @@ struct LiveMeetingView: View {
 
     // MARK: Top row
 
-    private var stylePicker: some View {
-        Picker("Brief style", selection: $modeRaw) {
-            Text("Understand").tag(BriefMode.understand.rawValue)
-            Text("Catch up").tag(BriefMode.catchUp.rawValue)
-        }
+    /// Under the meeting's name: how long it's been, or which part an earlier brief covers.
+    private func under(_ now: Date) -> String {
+        if workingEntry != nil { return "Writing a brief" }
+        if back > 0, let e = shown { return "\(Self.clock(e.from)) to \(Self.clock(e.to))" }
+        let m = Int(now.timeIntervalSince(session.meeting.startedAt) / 60)
+        let long = m < 1 ? "Just started" : m == 1 ? "1 minute" : "\(m) minutes"
+        return link.role == .hosting && !link.connectedNames.isEmpty ? "\(long). On your \(NextStep.list(Array(Set(link.connectedNames)).sorted())) too" : long
     }
 
+    /// Something in the menu wants an answer: a voice with no name yet, or a guess at the project.
+    private var asking: Bool { session.unnamedVoice != nil || session.suggestedProject != nil }
+
+    /// Photos and files that go with the next brief.
+    private var waitingToGo: Int { session.pendingPhotos.count + (session.meeting.files ?? []).filter { $0.seen != true }.count }
+
     private var topRow: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(shown?.label ?? "Listening")
-                    .font(Theme.heading())
-                    .foregroundStyle(Theme.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                // What the brief covers, in the top row so the brief gets the line (0.4).
-                if workingEntry != nil {
-                    Text("Writing a new brief").font(Theme.caption2).foregroundStyle(Theme.inkSecondary).lineLimit(1)
-                } else if let entry = shown {
-                    Text("\(Self.clock(entry.from)) to \(Self.clock(entry.to))")
-                        .font(Theme.caption2).foregroundStyle(Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
-                }
+                Text(session.meeting.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
+                TimelineView(.periodic(from: .now, by: 20)) { ctx in Text(under(ctx.date)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            if back > 0 {
-                Button("Latest") { showLatest() }
-                    .font(Theme.caption.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-                    .frame(minHeight: 44)
-            }
-            Spacer(minLength: 4)
-            // The style is in the menu: End must never be pushed off the screen (0.12).
+            if back > 0 { Button(newWaiting ? "New brief" : "Latest") { showLatest() }.buttonStyle(SmallButtonStyle(primary: newWaiting, compact: true)).fixedSize() }
             Menu {
-                stylePicker
-                if !wide {
-                    Button { noteText = ""; showNote = true } label: { Label("Add a note", systemImage: "pencil") }
-                }
-                Button { DeviceLink.shared.host(session); showLink = true } label: {
-                    Label("Show on another device", systemImage: "ipad.and.iphone")
-                }
-                Button { nameText = session.meeting.title; showRename = true } label: {
-                    Label("Rename meeting", systemImage: "character.cursor.ibeam")
-                }
-                Menu {
-                    ForEach(session.stops) { stop in
-                        Button(stopTitle(stop)) { Task { await session.brief(from: stop) } }
+                Section {
+                    if !wide { Button { noteText = ""; showNote = true } label: { Label("Add a note", systemImage: "pencil") } }
+                    // One tap from here, as it was on the screen itself: a photo of a slide, or who's talking, can't wait.
+                    if PhotoButton.hasCamera { Button { adding = .camera } label: { Label("Take a photo", systemImage: "camera") } }
+                    Menu { AddChoices(adding: $adding) } label: { Label(waitingToGo == 0 ? "Add a photo or file" : "Add a photo or file, \(waitingToGo) waiting", systemImage: "paperclip") }
+                    if (session.meeting.voices ?? []).isEmpty, !session.speakerChoices.isEmpty {
+                        Menu {
+                            ForEach(session.speakerChoices, id: \.self) { n in
+                                Button { session.tagSpeaker(n) } label: { if session.pendingSpeakers.contains(n) { Label(n, systemImage: "checkmark") } else { Text(n) } }
+                            }
+                        } label: { Label("Who's talking", systemImage: "person.wave.2") }
+                    } else {
+                        Button { showTools = true } label: { Label(session.unnamedVoice == nil ? "Who's talking" : "Who is this talking?", systemImage: "person.wave.2") }
                     }
-                } label: { Label("Brief a longer stretch", systemImage: "clock.arrow.circlepath") }
-                Button { showQuestions = true } label: { Label("My questions", systemImage: "questionmark.bubble") }
-                Button { showCueSettings = true } label: { Label("When to tap you", systemImage: "bell.badge") }
-                Button { showThread = true } label: { Label("Read the full thread", systemImage: "text.bubble") }
+                    Button { showTools = true } label: { Label(session.suggestedProject.map { "Is this about \($0)?" } ?? session.focusProject.map { "About \($0)" } ?? "What this is about", systemImage: "folder") }
+                    Button { showQuestions = true } label: { Label("My questions", systemImage: "questionmark.bubble") }
+                    if !wide { Button { showTools = true } label: { Label("Still open", systemImage: "circle.dashed") } }
+                    if let say = shown?.data?.toSay, !say.isEmpty {
+                        Menu {
+                            ForEach(say, id: \.self) { v in
+                                Button { session.toggleSaved(v) } label: { if session.meeting.savedForLater?.contains(v) == true { Label(v, systemImage: "checkmark") } else { Text(v) } }
+                            }
+                        } label: { Label("Save something to say later", systemImage: "bookmark") }
+                    }
+                }
+                Section {
+                    Menu {
+                        ForEach(session.stops) { stop in Button(stopTitle(stop)) { briefMe(from: stop) } }
+                    } label: { Label("Brief a longer stretch", systemImage: "clock.arrow.circlepath") }
+                    if !roomy, finished.count > 1 {
+                        Menu {
+                            ForEach(finished.reversed()) { e in
+                                Button { select(e.id) } label: {
+                                    let words = "\(Self.clock(e.date)): \(e.question ?? e.data?.headline ?? "Brief")"
+                                    if e.id == shown?.id { Label(words, systemImage: "checkmark") } else { Text(words) }
+                                }
+                            }
+                        } label: { Label("Earlier briefs, \(finished.count - 1)", systemImage: "rectangle.stack") }
+                    }
+                    if let topics = shown?.data?.topics, !topics.isEmpty {
+                        Menu { ForEach(topics, id: \.self) { t in Button(t) { openTopic = TopicRef(name: t) } } } label: { Label("Topics", systemImage: "tag") }
+                    }
+                    Button { showHeard = true } label: { Label("What it's hearing", systemImage: "waveform") }
+                    Button { showThread = true } label: { Label("Read the full thread", systemImage: "text.bubble") }
+                }
+                Section {
+                    Button { showCueSettings = true } label: { Label("When to tap you", systemImage: "bell.badge") }
+                    Button { nameText = session.meeting.title; showRename = true } label: { Label("Rename meeting", systemImage: "character.cursor.ibeam") }
+                    Button { DeviceLink.shared.host(session); showLink = true } label: { Label("Show on another device", systemImage: "ipad.and.iphone") }
+                }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(Theme.heading())
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 36, height: 44)
-                    .contentShape(Rectangle())
+                Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+                    .overlay(alignment: .topTrailing) { if asking { Circle().fill(Theme.pink).frame(width: 12, height: 12).offset(x: 3, y: -3) } }
+                    .contentShape(Rectangle().inset(by: -3))
             }
-            .accessibilityLabel("More")
+            .menuOrder(.fixed)
+            .accessibilityLabel(asking ? "More. Something here has a question for you" : "More")
             // End sits in plain sight (0.7): quiet warning text, and it still asks first.
             // For the first 30 seconds it reads Discard instead: one tap, nothing kept (0.8.1, mistaken starts).
             // No once-a-second timer around End (Fable review #8): the label is redrawn when the session changes,
@@ -342,30 +337,19 @@ struct LiveMeetingView: View {
             Button {
                 if session.inDiscardWindow() {
                     Task {
-                        DeviceLink.shared.stop()
                         await session.discard()
                         dismiss()
                     }
                 } else if session.isListening { confirmEnd = true } else { dismiss() }
             } label: {
-                Text(discard ? "Discard" : session.isListening ? "End" : "Close")
-                    .font(Theme.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .fixedSize()
-                    .foregroundStyle(Theme.warning)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 32)
-                    .overlay(Capsule().strokeBorder(Theme.warning.opacity(0.5), lineWidth: 1))
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
+                Text(discard ? "Discard" : session.isListening ? "End" : "Close").lineLimit(1).fixedSize()
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SmallButtonStyle(primary: false, compact: true))
             // The question points at End itself, not the middle of the screen (0.8.1).
             .confirmationDialog("End this meeting?", isPresented: $confirmEnd, titleVisibility: .visible) {
                 Button("End meeting", role: .destructive) {
                     Task {
                         let id = session.meeting.id
-                        DeviceLink.shared.stop()
                         await session.end()
                         // Gone (nothing heard) or put aside (too short to be a meeting): back to Home.
                         if store.meeting(id)?.isDeleted ?? true { dismiss() } else { endedID = id }
@@ -373,11 +357,11 @@ struct LiveMeetingView: View {
                 }
                 Button("Keep listening", role: .cancel) {}
             } message: {
-                Text("Claude then writes a summary and action items that later meetings use as background.")
+                Text("The AI then writes a summary and action items that later meetings use as background.")
             }
             .accessibilityLabel(discard ? "Discard recording" : session.isListening ? "End meeting" : "Close")
             .accessibilityHint(discard ? "Throws this recording away. Nothing is kept or sent."
-                               : session.isListening ? "Asks before ending. Claude then writes the summary." : "")
+                               : session.isListening ? "Asks before ending. The AI then writes the summary." : "")
             .task(id: session.isListening) {
                 discardTick = Date()
                 let left = MeetingSession.discardWindow - Date().timeIntervalSince(session.meeting.startedAt)
@@ -387,32 +371,48 @@ struct LiveMeetingView: View {
         }
     }
 
-    // MARK: Span bar
+    // MARK: The wave
 
-    /// Shows which minutes of the meeting the brief covers, and a moving line while a brief is being written.
-    private var spanBar: some View {
-        TimelineView(.periodic(from: .now, by: 5)) { context in
-            let start = session.meeting.startedAt
-            let total = max(60, context.date.timeIntervalSince(start))
-            let entry = shown
-            let a = entry.map { max(0, $0.from.timeIntervalSince(start)) / total } ?? 0
-            let b = entry.map { min(1, max(0, $0.to.timeIntervalSince(start)) / total) } ?? 0
-            VStack(alignment: .leading, spacing: 4) {
-                GeometryReader { geo in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Theme.hairline)
-                        if entry != nil {
-                            Capsule().fill(Theme.line)
-                                .frame(width: max(6, geo.size.width * (b - a)))
-                                .offset(x: geo.size.width * a)
-                        }
-                        if workingEntry != nil { WorkingLine(reduceMotion: reduceMotion) }
-                    }
+    /// The voices, moving with what's heard: a sign it's listening, and a tap shows the words. When the brief says what the user missed, that takes its place on
+    /// iPhone, so the brief still fits the screen.
+    @ViewBuilder private var waveOrAway: some View {
+        if let away = shown?.data?.away, let e = shown { AwayLine(text: away, from: e.from) }
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let hearing = transcriber.hearing(at: ctx.date)
+            let fine = transcriber.isRunning && hearing == .clear && transcriber.problem == nil
+            let loud: (() -> Double)? = transcriber.levelNow == nil ? nil : { Double(transcriber.levelNow ?? 0) * 8 }
+            Button { showHeard = true } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    if wide || shown?.data?.away == nil { PicWave(loudness: loud, paused: !transcriber.isRunning && !Demo.isOn)
+                        .frame(height: shown == nil ? 130 : wide ? 60 : 54) }
+                    if !fine { Label(statusText(hearing), systemImage: started ? "exclamationmark.triangle" : "ellipsis").font(Theme.Pic.subStrong).foregroundStyle(started ? Theme.warning : Theme.inkSecondary) }
                 }
-                .frame(height: 4)
+                .contentShape(Rectangle())
             }
-            .accessibilityLabel(entry.map { "Covers \(Self.clock($0.from)) to \(Self.clock($0.to))" } ?? "No brief yet")
+            .buttonStyle(.plain)
+            .accessibilityLabel(statusText(hearing))
+            .accessibilityHint(Text("Shows everything heard since the last brief."))
         }
+    }
+
+    // MARK: Still open (iPad and Mac)
+
+    @ViewBuilder private var openRows: some View {
+        let open = session.stillOpen.filter { !session.isAnswered($0) }
+        if open.isEmpty {
+            Text(session.focusProject == nil ? "Choose what this is about in the menu." : "Nothing from earlier meetings.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+        }
+        ForEach(open.prefix(4)) { i in
+            PicRow(title: i.text, detail: openWho(i)) {
+                Button { session.setAnswered(i, true) } label: { PicBox().padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10).accessibilityLabel("Answered: \(i.text)")
+            } end: { EmptyView() }
+        }
+        if open.count > 4 { Button("\(open.count - 4) more") { showTools = true }.font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
+    }
+
+    private func openWho(_ i: MeetingFocus.OpenItem) -> String {
+        if i.kind == .action { return "Waiting on \(i.who.map(MeetingBrief.first) ?? "someone")" }
+        return session.canAnswer(i).map { "\(MeetingBrief.first($0)) can answer" } ?? i.since.map { "Since \(ShelfView.day($0))" } ?? ""
     }
 
     // MARK: Brief
@@ -420,56 +420,27 @@ struct LiveMeetingView: View {
     private var briefArea: some View {
         Group {
             if let entry = shown {
-                // Scrolls when the brief is longer than the card, with a fade and "More" so nothing is cut
-                // off without a sign (0.6.1).
-                ScrollView {
-                    briefContent(entry).fixedSize(horizontal: false, vertical: true)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollPosition($briefAt)
-                .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.y + g.containerSize.height * 0.8 } action: { _, y in nextPage.y = y }
-                .onScrollGeometryChange(for: Bool.self) { g in
-                    g.contentSize.height - g.contentOffset.y - g.containerSize.height > 8
-                } action: { _, more in moreBelow = more }
-                .overlay(alignment: .bottom) {
-                    if moreBelow {
-                        VStack(spacing: 0) {
-                            LinearGradient(colors: [Theme.surface.opacity(0), Theme.surface], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 36).allowsHitTesting(false)
-                            Button { withAnimation(reduceMotion ? nil : .snappy) { briefAt.scrollTo(y: nextPage.y) } } label: {
-                                Label("More", systemImage: "chevron.down")
-                                    .font(Theme.caption.weight(.semibold))
-                                    .foregroundStyle(Theme.accentText)
-                                    .frame(maxWidth: .infinity, minHeight: 32)
-                                    .background(Theme.surface)
-                                    .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .accessibilityHidden(true)
+                // Nothing hides behind a More: it's laid out to fit, and with larger text or a longer brief it scrolls, with a fade to say so.
+                ScrollView { briefContent(entry).fixedSize(horizontal: false, vertical: true) }
+                    .scrollBounceBehavior(.basedOnSize)
+                    .onScrollGeometryChange(for: Bool.self) { g in g.contentSize.height - g.contentOffset.y - g.containerSize.height > 8 } action: { _, more in moreBelow = more }
+                    .overlay(alignment: .bottom) {
+                        if moreBelow { LinearGradient(colors: [Theme.ground.opacity(0), Theme.ground], startPoint: .top, endPoint: .bottom).frame(height: 28).allowsHitTesting(false) }
                     }
-                }
             } else {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(workingEntry != nil ? "Writing your first brief…" : "Tap Brief me when you want to understand what's being said.")
-                        .font(Theme.body)
-                        .foregroundStyle(Theme.inkSecondary)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                Text(workingEntry != nil ? "Writing your first brief\u{2026}" : "Tap Brief me when you want to understand what's being said.")
+                    .font(Theme.Pic.question).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
+        .contentShape(Rectangle())
         .opacity(workingEntry != nil && back == 0 ? 0.5 : 1)
         .offset(x: drag)
-        .gesture(
+        .simultaneousGesture(
             DragGesture(minimumDistance: 24)
-                .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) { drag = v.translation.width / 3 } }
+                .onChanged { v in if abs(v.translation.width) > abs(v.translation.height) * 1.5 { drag = v.translation.width / 3 } }
                 .onEnded { v in
-                    if v.translation.width > 60 { showEarlier() } else if v.translation.width < -60 { showNewer() }
+                    if abs(v.translation.width) > abs(v.translation.height) * 1.5 { if v.translation.width > 60 { showEarlier() } else if v.translation.width < -60 { showNewer() } }
                     withAnimation(reduceMotion ? nil : .snappy) { drag = 0 }
                 }
         )
@@ -494,20 +465,11 @@ struct LiveMeetingView: View {
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                 .accessibilityElement(children: .combine)
             }
-            if let away = entry.data?.away {
-                AwayLine(text: away, from: entry.from)
-            }
             if let data = entry.data {
-                if let topics = data.topics, !topics.isEmpty {
-                    TopicChips(topics: topics, backTo: data.backTo) { openTopic = TopicRef(name: $0) }
-                }
-                BriefView(data: data, mode: entry.question == nil ? mode : .understand, onTerm: { openTerm = $0 },
-                          leadLabel: entry.question == nil ? "What this is" : "Answer",
-                          onSave: { session.toggleSaved($0) }, saved: session.meeting.savedForLater ?? [])
+                BriefView(data: data, wide: wide, onTerm: { openTerm = $0 }, leadLabel: entry.question == nil ? "What this is" : "Answer",
+                          thumbs: QuickThumbs(up: store.learned.thumb(entry.question == nil ? "brief" : "answer", entry.id.uuidString)?.up) { session.rate(entry.id, $0) })
+                if let b = data.backTo { Text("Back to \(b)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 if let photos = data.photos, !photos.isEmpty { PhotoLines(notes: photos) }
-                ThumbBar(kind: entry.question == nil ? "brief" : "answer", target: entry.id.uuidString, text: data.plainText, project: session.meeting.project,
-                         meetingID: session.meeting.id, onSheet: true)
-                    .id(entry.id)
             }
             if let c = entry.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: keepChange) }
             if let error = entry.error {
@@ -578,57 +540,14 @@ struct LiveMeetingView: View {
 
     // MARK: Hearing box
 
-    private var hearingBox: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let hearing = transcriber.hearing(at: context.date)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(dotColor(hearing))
-                        .frame(width: 8, height: 8)
-                    Text(statusText(hearing))
-                        .font(Theme.caption.weight(.semibold))
-                        .foregroundStyle(hearing == .clear ? Theme.inkSecondary : Theme.warning)
-                    Spacer()
-                }
-                latestWords
-                    .lineLimit(1)   // a sign the app is listening; the full text is one tap away (0.4)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
-            }
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
-            .contentShape(Rectangle())
-            .onTapGesture { showHeard = true }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint("Shows everything heard since the last brief.")
-        }
-    }
-
-    private func dotColor(_ h: LiveTranscriber.Hearing) -> Color {
-        guard transcriber.isRunning else { return Theme.inkFaint }
-        return h == .clear ? Theme.live : Theme.warning
-    }
-
     private func statusText(_ h: LiveTranscriber.Hearing) -> String {
         if let problem = transcriber.problem { return problem }
         guard transcriber.isRunning else { return started ? "Stopped" : "Getting ready" }
         switch h {
         case .clear: return "Hearing"
-        case .quiet: return "Too quiet. Move the phone closer."
+        case .quiet: return "Too quiet. Move the \(Platform.deviceWord) closer."
         case .soundNoWords: return "Hearing sound, not words"
         }
-    }
-
-    /// The last words heard: settled words in full ink, words still being worked out lighter.
-    private var latestWords: Text {
-        let settled = Self.tail(transcriber.settledPieces.joined(separator: " "), words: 40)
-        let draft = transcriber.draft
-        if settled.isEmpty && draft.isEmpty {
-            return Text(transcriber.isRunning ? "Listening…" : " ").font(Theme.callout).foregroundColor(Theme.inkSecondary)
-        }
-        return Text(settled).font(Theme.callout).foregroundColor(Theme.ink)
-            + Text(draft.isEmpty ? "" : (settled.isEmpty ? "" : " ") + draft).font(Theme.callout).foregroundColor(Theme.inkSecondary)
     }
 
     nonisolated static func tail(_ text: String, words: Int) -> String {
@@ -667,18 +586,7 @@ struct LiveMeetingView: View {
     @ViewBuilder
     private var undoBar: some View {
         if session.undoableLapID != nil {
-            HStack {
-                Text("Brief started").font(Theme.callout).foregroundStyle(Theme.ink)
-                Spacer()
-                Button("Undo") { session.undoLap() }
-                    .font(Theme.callout.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-                    .frame(minHeight: 44)
-            }
-            .padding(.horizontal, 12)
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-            .transition(.opacity)
-            .accessibilityElement(children: .contain)
+            UndoNotice(text: "Brief started") { session.undoLap() }.transition(.opacity)
         }
     }
 
@@ -689,7 +597,7 @@ struct LiveMeetingView: View {
         let minutes = Int(Date().timeIntervalSince(session.lastBriefAt) / 60)
         let auto = Features.paused ? 0 : SpeakUpCue.autoBriefMinutes
         if auto > 0, minutes >= auto, session.working.isEmpty, !session.closingLap {
-            Task { await session.lap() }
+            briefMe()
             return
         }
         let nudge = SpeakUpCue.nudgeMinutes
@@ -724,7 +632,7 @@ struct LiveMeetingView: View {
                 }
             }
             Spacer(minLength: 0)
-            Button { cue = nil; Task { await session.lap() } } label: {
+            Button { cue = nil; briefMe() } label: {
                 Text("Brief me").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).frame(minHeight: 36)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.accent))
@@ -740,9 +648,38 @@ struct LiveMeetingView: View {
             .accessibilityLabel("Dismiss")
         }
         .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(named ? Theme.warning.opacity(0.14) : Theme.surfaceRaised))
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(named ? Theme.warning.opacity(0.14) : Theme.surfaceRaised).background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.ground)))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(named ? Theme.warning.opacity(0.5) : Theme.hairline, lineWidth: 0.5))
         .accessibilityElement(children: .contain)
+    }
+
+    // MARK: The key, when it's first needed (0.31)
+
+    enum KeyFor: Identifiable {
+        case now, from(MeetingSession.Stop), ask
+        var id: String { switch self { case .now: return "now"; case .from: return "from"; case .ask: return "ask" } }
+    }
+
+    private var keyMissing: Bool { Demo.isOn ? Demo.screen == "p-key" : Keychain.readAPIKey() == nil }
+
+    private func briefMe(from stop: MeetingSession.Stop? = nil) {
+        if keyMissing { needsKey = stop.map(KeyFor.from) ?? .now; return }
+        Task { if let stop { await session.brief(from: stop) } else { await session.lap() } }
+    }
+
+    private func askNow() { if keyMissing { needsKey = .ask } else { showAsk = true } }
+
+    /// The key is in: what was tapped goes ahead.
+    private func keyAdded(_ k: KeyFor) {
+        Task {
+            // Once the sheet has gone.
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            switch k {
+            case .now: await session.lap()
+            case .from(let stop): await session.brief(from: stop)
+            case .ask: showAsk = true
+            }
+        }
     }
 
     // MARK: Brief me: tap for now, hold and slide up to reach back (0.6)
@@ -752,17 +689,14 @@ struct LiveMeetingView: View {
         let chosen = slideIndex.map { stops[min($0, stops.count - 1)] }
         return VStack(spacing: 1) {
             Text(chosen.map { "Brief from \(stopShort($0))" } ?? "Brief me")
-                .font(Theme.lapButton)
+                .font(Theme.Pic.buttonWide)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            Text(chosen.map(stopDetail) ?? (slideTipSeen ? "" : "hold and slide up to go back"))
-                .font(Theme.caption2)
-                .lineLimit(1)
-                .opacity(chosen == nil && slideTipSeen ? 0 : 0.85)
+            if let tip = chosen.map(stopDetail) ?? (slideTipSeen || Demo.isOn ? nil : "hold and slide up to go back") { Text(tip).font(Theme.caption2).lineLimit(1).opacity(0.85) }
         }
-        .foregroundStyle(Theme.onAccent)
-        .frame(maxWidth: .infinity, minHeight: 64)
-        .background(Theme.accent)
+        .foregroundStyle(Theme.onButton)
+        .frame(maxWidth: .infinity, minHeight: 58)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.button))
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
@@ -777,9 +711,9 @@ struct LiveMeetingView: View {
                         slideIndex = nil
                         slideTipSeen = true
                         let stop = stops[min(k, stops.count - 1)]
-                        Task { await session.brief(from: stop) }
+                        briefMe(from: stop)
                     } else if abs(g.translation.height) < 24 && abs(g.translation.width) < 40 {
-                        Task { await session.lap() }
+                        briefMe()
                     }
                 }
         )
@@ -788,10 +722,10 @@ struct LiveMeetingView: View {
         .accessibilityLabel("Brief me")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Briefs what's being said now. Use the actions to reach further back.")
-        .accessibilityAction { Task { await session.lap() } }
+        .accessibilityAction { briefMe() }
         .accessibilityActions {
             ForEach(stops) { stop in
-                Button("Brief \(stopTitle(stop).lowercased())") { Task { await session.brief(from: stop) } }
+                Button("Brief \(stopTitle(stop).lowercased())") { briefMe(from: stop) }
             }
         }
     }
@@ -834,13 +768,7 @@ struct LiveMeetingView: View {
         }
     }
 
-    private func stopTitle(_ s: MeetingSession.Stop) -> String {
-        switch s {
-        case .mark(let b): return "\u{201C}\(b.words)\u{201D}"
-        case .lastBrief: return "Since your last brief"
-        case .whole: return "The whole meeting"
-        }
-    }
+    private func stopTitle(_ s: MeetingSession.Stop) -> String { DeviceLink.stopTitle(s) }
 
     private func stopShort(_ s: MeetingSession.Stop) -> String {
         switch s {
@@ -857,27 +785,20 @@ struct LiveMeetingView: View {
 
     // MARK: Control bar
 
-    /// One joined bar: Brief me (now; hold and slide up to reach back) and Ask (0.6).
+    /// Brief me (now; hold and slide up to reach back) and Ask.
     private var controlBar: some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 10) {
             briefMeControl
-            Button { showAsk = true } label: {
-                Label("Ask", systemImage: "bubble.left")
-                    .font(Theme.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(Theme.ink)
-                    .frame(maxWidth: .infinity, minHeight: 64)
+            Button { askNow() } label: {
+                Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, 24).frame(minHeight: 58)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .frame(width: 84)   // fixed, so Brief me can't squeeze it (0.5.1)
+            .fixedSize()   // so Brief me can't squeeze it (0.5.1)
             .accessibilityLabel("Ask about this meeting")
         }
-        .fixedSize(horizontal: false, vertical: true)   // never taller than its buttons
-        .background(Theme.surfaceRaised)
-        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .platinumRail(cornerRadius: Theme.Radius.card)
+        .fixedSize(horizontal: false, vertical: true)
         .disabled(!started || session.closingLap)
         .opacity(started ? 1 : 0.5)
         .sensoryFeedback(.impact, trigger: session.meeting.laps.count)
@@ -926,26 +847,6 @@ struct LiveMeetingView: View {
         f.timeStyle = .short
         f.dateStyle = .none
         return f.string(from: d)
-    }
-}
-
-/// A short line sliding along the span bar while Claude writes. Still when Reduce Motion is on.
-private struct WorkingLine: View {
-    let reduceMotion: Bool
-    @State private var phase: CGFloat = 0
-
-    var body: some View {
-        GeometryReader { geo in
-            Capsule()
-                .fill(Theme.live)
-                .frame(width: geo.size.width * 0.25)
-                .offset(x: reduceMotion ? 0 : (geo.size.width * 0.75) * phase)
-                .onAppear {
-                    guard !reduceMotion else { return }
-                    withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { phase = 1 }
-                }
-        }
-        .accessibilityHidden(true)
     }
 }
 

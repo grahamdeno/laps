@@ -15,128 +15,6 @@ extension MeetingStore {
     }
 }
 
-/// Where a project has been and what's ahead, on one line (0.12). Tap a point to see what it is. At the largest text sizes it's a list.
-struct ProjectLineView: View {
-    let line: ProjectLine
-    /// Opens a meeting, and a Jira item. Nil: the line only shows.
-    var openMeeting: ((UUID) -> Void)? = nil
-    var openJira: ((String) -> Void)? = nil
-    @EnvironmentObject private var store: MeetingStore
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var picked: String?
-
-    private struct Point: Identifiable {
-        enum Kind { case past, now, ahead, late }
-        var id: String
-        var kind: Kind
-        var day: String
-        var title: String
-        var meetingID: UUID?
-        var key: String?
-        var spoken: String {
-            switch kind {
-            case .past: return "Meeting, \(day): \(title)"
-            case .now: return "Today"
-            case .ahead: return "Ahead, \(day): \(title)"
-            case .late: return "Late, \(day): \(title)"
-            }
-        }
-    }
-
-    private var points: [Point] {
-        let late = line.ahead.filter(\.late), next = line.ahead.filter { !$0.late }
-        func ahead(_ a: ProjectLine.Ahead) -> Point {
-            Point(id: a.id, kind: a.late ? .late : .ahead, day: ShelfView.day(a.date), title: a.text, key: a.key)
-        }
-        var out: [Point] = line.past.map { Point(id: $0.id.uuidString, kind: .past, day: ShelfView.day($0.date), title: $0.title, meetingID: $0.id) }
-        out += late.map { ahead($0) }
-        out.append(Point(id: "now", kind: .now, day: "Now", title: ""))
-        out += next.map { ahead($0) }
-        return out
-    }
-
-    var body: some View {
-        let all = points
-        let chosen = all.first { $0.id == picked } ?? all.first { $0.kind == .ahead } ?? all.first { $0.kind == .late } ?? all.last { $0.kind == .past }
-        VStack(alignment: .leading, spacing: 10) {
-            if typeSize.isAccessibilitySize {
-                ForEach(all) { p in
-                    if p.kind != .now { detail(p, showDay: true) } else { Text("Now").sectionLabel() }
-                }
-            } else {
-                HStack(alignment: .top, spacing: 0) {
-                    ForEach(Array(all.enumerated()), id: \.element.id) { i, p in
-                        slot(p, first: i == 0, last: i == all.count - 1, on: p.id == chosen?.id, passed: isPassed(i, in: all))
-                    }
-                }
-                if let chosen { detail(chosen, showDay: false) }
-            }
-            if line.ahead.isEmpty { Text("No dates ahead yet.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-        }
-    }
-
-    private func isPassed(_ i: Int, in all: [Point]) -> Bool { i <= (all.firstIndex { $0.kind == .now } ?? 0) }
-
-    private func slot(_ p: Point, first: Bool, last: Bool, on: Bool, passed: Bool) -> some View {
-        Button { if p.kind != .now { picked = p.id } } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    HStack(spacing: 0) {
-                        Rectangle().fill(first ? Color.clear : passed ? Theme.line : Theme.inkFaint)
-                        Rectangle().fill(last ? Color.clear : passed && p.kind != .now ? Theme.line : Theme.inkFaint)
-                    }
-                    .frame(height: 2)
-                    mark(p, on: on)
-                }
-                .frame(height: 28)
-                Text(p.day).font(Theme.caption2.weight(on || p.kind == .now ? .bold : .regular))
-                    .foregroundStyle(p.kind == .late ? Theme.warning : on || p.kind == .now ? Theme.ink : Theme.inkSecondary)
-                    .lineLimit(1).minimumScaleFactor(0.8)
-            }
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(p.spoken)
-        .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    @ViewBuilder private func mark(_ p: Point, on: Bool) -> some View {
-        switch p.kind {
-        case .past:
-            Circle().fill(Theme.line).frame(width: on ? 14 : 9, height: on ? 14 : 9)
-        case .now:
-            Circle().fill(Theme.accent).frame(width: 20, height: 20).overlay(Circle().strokeBorder(Theme.line, lineWidth: 2))
-        case .ahead:
-            Circle().fill(Theme.ground).frame(width: on ? 16 : 12, height: on ? 16 : 12).overlay(Circle().strokeBorder(Theme.line, lineWidth: on ? 3 : 2))
-        case .late:
-            Image(systemName: "exclamationmark.triangle.fill").font(Theme.icon).foregroundStyle(Theme.warning).background(Circle().fill(Theme.ground))
-        }
-    }
-
-    @ViewBuilder private func detail(_ p: Point, showDay: Bool) -> some View {
-        let words = HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(p.kind == .past ? "Meeting, \(p.day)" : p.kind == .late ? "Was due \(p.day)" : p.day)
-                    .font(Theme.caption).foregroundStyle(p.kind == .late ? Theme.warning : Theme.inkSecondary)
-                Text(p.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                if let k = p.key { store.jira.keyText(k).font(Theme.caption).foregroundStyle(Theme.accentText) }
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(minHeight: 44).contentShape(Rectangle())
-        if let id = p.meetingID, let openMeeting {
-            Button { openMeeting(id) } label: { withChevron(words) }.buttonStyle(.plain).accessibilityHint("Opens the meeting")
-        } else if let k = p.key, let openJira {
-            Button { openJira(k) } label: { withChevron(words) }.buttonStyle(.plain).accessibilityHint("Opens the Jira item")
-        } else { words }
-    }
-
-    private func withChevron(_ words: some View) -> some View {
-        HStack { words; Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-    }
-}
-
 /// Every project and how it stands, the ones that need a look first (0.12).
 struct ProjectsPlace: View {
     var wide = false
@@ -145,7 +23,7 @@ struct ProjectsPlace: View {
     @State private var adding = false
     @State private var typed = ""
 
-    private static func order(_ l: ProjectStatus.Level) -> Int {
+    static func order(_ l: ProjectStatus.Level) -> Int {
         switch l { case .offTrack: return 0; case .atRisk: return 1; case .onTrack: return 2; case .unknown: return 3 }
     }
 
@@ -158,12 +36,7 @@ struct ProjectsPlace: View {
         let heard = store.newProjectNames
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .firstTextBaseline) {
-                    deskTitle("Projects")
-                    Spacer()
-                    Button { typed = ""; adding = true } label: { Label("New", systemImage: "plus") }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel("New project")
-                    Button("Write an update") { push(.update("")) }.buttonStyle(SmallButtonStyle(primary: false)).disabled(pages.isEmpty)
-                }
+                PicLabel("PROJECTS").accessibilityAddTraits(.isHeader).padding(.bottom, -4)
                 NewProjectNames(most: 5)
                 if pages.isEmpty, heard.isEmpty {
                     Text("Name a project, or record a meeting and Jonas asks about the names it hears.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -171,9 +44,7 @@ struct ProjectsPlace: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 320 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
                     ForEach(pages) { p in Button { push(.project(p.name)) } label: { card(p) }.buttonStyle(.plain) }
                 }
-                if store.hasSharedMeetings {
-                    Button { push(.across) } label: { PlaceRow(title: "Across projects", detail: "Who is wanted in two places, and your combined meetings", symbol: "arrow.triangle.branch") }.buttonStyle(.plain)
-                }
+                pulled
                 if !teams.isEmpty {
                     Text("TEAMS, NOT PROJECTS").sectionLabel()
                     ForEach(teams) { t in
@@ -184,15 +55,16 @@ struct ProjectsPlace: View {
                         .buttonStyle(.plain)
                     }
                 }
-                if !pages.isEmpty, !store.knowHow.areas.isEmpty {
-                    Button { push(.whoOnWhat) } label: { PlaceRow(title: "Who is on what", detail: "Your teams across every project", symbol: "square.grid.3x3") }.buttonStyle(.plain)
+                VStack(spacing: 0) {
+                    word("New project") { typed = ""; adding = true }
+                    if !pages.isEmpty { word("Write an update") { push(.update("")) } }
+                    if store.hasSharedMeetings { word("Across projects") { push(.across) } }
+                    if !pages.isEmpty, !store.knowHow.areas.isEmpty { word("Who is on what") { push(.whoOnWhat) } }
+                    word(store.jira.isEmpty ? "Bring in Jira" : "Jira") { push(.jira) }
                 }
-                Button { push(.jira) } label: {
-                    PlaceRow(title: "Jira", detail: store.jira.isEmpty ? "Import your plan from Jira" : "Plan, dates to fix and advice, across projects", symbol: "list.bullet.indent")
-                }
-                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
             }
-            .padding(wide ? 24 : 16)
+            .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground()
@@ -203,25 +75,31 @@ struct ProjectsPlace: View {
         }
     }
 
+    private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
+    }
+
+    /// Its name, its line, and the one thing to know.
     private func card(_ p: ProjectStatus) -> some View {
-        let line = StatusReport.reason(p, signals: store.statusSignals(p)) ?? StatusReport.firstSentence(p.note)
         let next = store.line(for: p.name).ahead.first
-        return VStack(alignment: .leading, spacing: 8) {
-            ViewThatFits(in: .horizontal) {
-                HStack { Text(p.name).font(Theme.heading()).foregroundStyle(Theme.ink); Spacer(); StatusPill(level: p.level) }
-                VStack(alignment: .leading, spacing: 6) { Text(p.name).font(Theme.heading()).foregroundStyle(Theme.ink); StatusPill(level: p.level) }
-            }
-            if !line.isEmpty { Text(line).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(3).multilineTextAlignment(.leading) }
-            if let next {
-                Label("\(next.late ? "Was due" : "Next:") \(ShelfView.day(next.date)), \(next.text)", systemImage: next.late ? "exclamationmark.triangle" : "calendar")
-                    .font(Theme.caption).foregroundStyle(next.late ? Theme.warning : Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
-            }
-            if !p.proposals.isEmpty {
-                Text(p.proposals.count == 1 ? "1 change to check" : "\(p.proposals.count) changes to check").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
-            }
+        let why = StatusReport.say(p, signals: store.statusSignals(p))
+        let say = !why.isEmpty ? why : next.map { "\($0.late ? "Was due" : "Next:") \(ShelfView.day($0.date)), \($0.text)" } ?? "Nothing heard yet"
+        return VStack(alignment: .leading, spacing: 10) {
+            MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)).frame(maxWidth: 300, alignment: .leading)
+            Text(say.hasSuffix(".") ? String(say.dropLast()) : say).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
         }
         .glassCard()
         .accessibilityElement(children: .combine)
+    }
+
+    /// Somebody two projects want at once.
+    @ViewBuilder private var pulled: some View {
+        ForEach(AcrossProjects.pulls(store.wanted()).prefix(2)) { p in
+            Button { push(.person(p.name)) } label: {
+                PicRow(title: "\(MeetingBrief.first(p.name)) is pulled two ways", detail: NextStep.list(p.items.map(\.project)) + ", " + TodayTalk.near(p.from, Date())) { EmptyView() } end: { Pic(.people, 24) }.glassCard()
+            }
+            .buttonStyle(.plain)
+        }
     }
 }
 
@@ -304,14 +182,14 @@ struct ProjectPlace: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var checking = false
     @State private var showBoard = false
-    @State private var showSnapshot = false
-    @State private var showReport = false
     @State private var adding = false
     @State private var said: ProjectStatus.Item?
     @State private var allActions = false
     @State private var moving = false
     @State private var step: WorkStep?
     @State private var notRisk: ProjectStatus.Item?
+    /// The rest of the page, kept open once it's opened.
+    @AppStorage("projectEverything") private var everything = false
     @State private var merging = false
     @State private var deleting = false
     @State private var renaming = false
@@ -326,11 +204,14 @@ struct ProjectPlace: View {
         let meetings = store.projectMeetings(name)
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top) {
-                    deskTitle(title, page.flatMap { $0.aliases.isEmpty ? nil : "Also called \($0.aliases.joined(separator: ", "))" })
-                    Spacer(minLength: 8)
-                    if page != nil { menu }
+                HStack(alignment: .top, spacing: 12) {
+                    BigTitle(title, wide: wide)
+                    if page != nil {
+                        Button("Share") { push(.share(title)) }
+                            .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+                    }
                 }
+                if let p = page { ProjectHead(page: p, wide: wide, push: push, openStep: { step = $0 }, openRisk: { said = $0 }) }
                 if let p = page, !p.proposals.isEmpty {
                     Button { checking = true } label: {
                         PlaceRow(title: p.proposals.count == 1 ? "Check 1 change" : "Check \(p.proposals.count) changes", detail: "From your meetings. One tap confirms them together.", symbol: "checkmark.circle")
@@ -343,12 +224,12 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
+                if page == nil || everything { Group {
                 if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
                     if let p = page { StatusCard(status: p) } else {
                         Text("No status yet. It builds after each meeting about \(name).").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         Button("Build it from past meetings") { push(.status(name)) }.buttonStyle(SmallButtonStyle(primary: true))
                     }
-                    ProjectLineView(line: store.line(for: name), openMeeting: { push(.meeting($0)) }, openJira: { push(.jiraItem($0)) }).glassCard()
                     if page.map({ !store.knowHow.isTeam($0) }) ?? true { ProductAreas(name: title, wide: wide, push: push) }
                     if wide {
                         DeskColumns { actions } right: { others }
@@ -357,18 +238,21 @@ struct ProjectPlace: View {
                         others
                     }
                 }
-                if let page, store.isOn(.make) { MakeRows(project: page.name, push: push) }
+                if let page, store.isOn(.make) { Button { push(.make(.practice, page.name)) } label: { PlaceRow(title: MakeKind.practice.title, detail: MakeKind.practice.detail, symbol: MakeKind.practice.symbol) }.buttonStyle(.plain) }
                 more(meetings)
+                } }
+                if page != nil {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less about \(title)" : "Everything about \(title)").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityHint("The roadmap, by team, decisions, your position and meetings")
+                }
             }
-            .padding(wide ? 24 : 16)
+            .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground()
         .deskPageTitle(title)
         .sheet(isPresented: $checking) { NavigationStack { SettleView(source: .project(title)) { checking = false } }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showBoard) { RiskBoardView(name: title).environmentObject(store).sheetStyle() }
-        .sheet(isPresented: $showSnapshot) { SnapshotView(name: title).environmentObject(store).sheetStyle() }
-        .sheet(isPresented: $showReport) { StatusReportView(name: title).environmentObject(store).sheetStyle() }
         .alert("Rename \(title)", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Rename") {
@@ -507,13 +391,9 @@ struct ProjectPlace: View {
             PositionCard(status: p)
     }
 
-    /// What's done to the project itself, and ways to send it; what's in it stays on the page.
+    /// What's done to the project itself, at the end of the page.
     private var menu: some View {
         Menu {
-            Section {
-                Button { showReport = true } label: { Label("Status report", systemImage: "doc.plaintext") }
-                Button { showSnapshot = true } label: { Label("On one screen", systemImage: "rectangle.grid.2x2") }
-            }
             Section {
                 Button { newName = title; renaming = true } label: { Label("Rename", systemImage: "pencil") }
                 if store.projects.count > 1 {
@@ -523,10 +403,11 @@ struct ProjectPlace: View {
             }
             Section { Button(role: .destructive) { deleting = true } label: { Label("Delete", systemImage: "trash") } }
         } label: {
-            Image(systemName: "ellipsis.circle").font(Theme.iconLarge).foregroundStyle(Theme.accentText).frame(width: 44, height: 44).contentShape(Rectangle())
+            PlaceRow(title: "Rename, merge or delete", detail: page.flatMap { $0.aliases.isEmpty ? nil : "Also called \($0.aliases.joined(separator: ", "))" }, symbol: "ellipsis.circle")
         }
+        .buttonStyle(.plain)
         .menuOrder(.fixed)
-        .accessibilityLabel("More for \(title)")
+        .accessibilityLabel("Rename, merge or delete \(title)")
     }
 
     private func more(_ meetings: [Meeting]) -> some View {
@@ -541,6 +422,7 @@ struct ProjectPlace: View {
                     push(.shelf(MeetingLibrary.Kind.projects.rawValue, title))
                 }
             }
+            if page != nil { menu }
         }
         .disabled(page == nil && meetings.isEmpty)
     }

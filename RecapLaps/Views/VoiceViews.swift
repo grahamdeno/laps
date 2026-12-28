@@ -10,6 +10,8 @@ struct TalkButton: View {
     /// Names and terms the recognizer may hear.
     let terms: () -> [String]
     let send: (String) -> Void
+    /// Inside a bar: the picture's own microphone, without a circle of its own (0.31).
+    var plain = false
     @GestureState private var pressed = false
     @State private var pressedAt = Date()
     @State private var slidUp = false
@@ -40,6 +42,8 @@ struct TalkButton: View {
                 .frame(maxWidth: .infinity, minHeight: 58)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent)).platinumRail(cornerRadius: Theme.Radius.card)
                 .contentShape(Rectangle())
+        } else if plain, !voice.isHearing {
+            Pic(.mic, 20, color: Theme.inkSecondary).frame(width: 48, height: 50).contentShape(Rectangle())
         } else {
             Image(systemName: voice.isHearing ? "waveform" : "mic.fill")
                 .font(Theme.iconLarge)

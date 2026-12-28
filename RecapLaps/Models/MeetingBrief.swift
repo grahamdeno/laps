@@ -12,6 +12,14 @@ struct MeetingBrief: Equatable {
         /// A Jira item's key and type, when it has one.
         var key: String?
         var type: String?
+        /// Someone coming who can answer it, or the other person in it, by first name (0.31).
+        var who: String?
+        /// The user's own.
+        var mine = false
+        /// "Due today", "Was due Dec 9".
+        var when = ""
+        /// The meeting an unasked question came from (0.31).
+        var from: UUID?
     }
 
     var title: String
@@ -57,14 +65,14 @@ struct MeetingBrief: Equatable {
             let page = all.first { p in p.openGaps.contains { GapMatch.similar($0, text) } }
             let who = answers(text, page).first { isHere($0, attendees) }
             let detail = [who.map { "For \(first($0))." }, "You said you'd ask this."].compactMap { $0 }.joined(separator: " ")
-            mine.append(Line(id: "ask-" + MeetingLibrary.key(text), text: text, detail: detail))
+            mine.append(Line(id: "ask-" + MeetingLibrary.key(text), text: text, detail: detail, who: who.map(first)))
         }
         var forSomeone: [Line] = [], others: [Line] = []
         for a in prep.asks where !asked.contains(where: { GapMatch.similar($0, a.text) }) {
             let page = pages.first { MeetingLibrary.key($0.name) == MeetingLibrary.key(a.project ?? "") }
             let who = answers(a.text, page).first { isHere($0, attendees) }
             let detail = [who.map { "For \(first($0))." }, a.why + "."].compactMap { $0 }.joined(separator: " ")
-            let line = Line(id: "ask-" + MeetingLibrary.key(a.text), text: a.text, detail: detail)
+            let line = Line(id: "ask-" + MeetingLibrary.key(a.text), text: a.text, detail: detail, who: who.map(first), from: a.meetingID)
             if who == nil { others.append(line) } else { forSomeone.append(line) }
         }
         b.asks = mine + (forSomeone + others).prefix(max(3 - mine.count, 0))
@@ -75,16 +83,16 @@ struct MeetingBrief: Equatable {
             guard let m = meetings.first(where: { $0.id == o.meetingID }) else { continue }
             let due = ActionDue.date(from: o.item.due, meetingDate: m.startedAt, calendar: calendar)
             let bucket = ActionDue.bucket(due, now: now, calendar: calendar)
-            let who: String
+            let who: String, other: String
             if o.item.mine == true {
                 guard let person = attendees.first(where: { names(o.item.text, $0) }) else { continue }
-                who = "You owe this to \(first(person))."
+                who = "You owe this to \(first(person))."; other = first(person)
             } else {
                 guard let owner = o.item.owner, isHere(owner, attendees) else { continue }
-                who = "\(first(owner)) owes this."
+                who = "\(first(owner)) owes this."; other = first(owner)
             }
             let when = due.map { bucket == .overdue ? " Was due \(day($0))." : bucket == .today ? " Due today." : " Due \(day($0))." } ?? ""
-            owed.append((due, Line(id: "own-" + o.item.id.uuidString, text: o.item.text, detail: who + when, late: bucket == .overdue)))
+            owed.append((due, Line(id: "own-" + o.item.id.uuidString, text: o.item.text, detail: who + when, late: bucket == .overdue, who: other, mine: o.item.mine == true, when: due.map { (bucket == .overdue ? "Was due " : "Due ") + TodayTalk.near($0, now, calendar: calendar) } ?? "")))
         }
         b.between = owed.sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }.prefix(5).map(\.line)
 
@@ -125,7 +133,7 @@ struct MeetingBrief: Equatable {
         }
         b.since = Array(b.since.prefix(4))
         b.missing = missing.map { g in
-            Line(id: "who-" + g.area, text: "Nobody from \(g.area) is invited", detail: g.why + " \(NextStep.list(g.people.map(first))) \(g.people.count == 1 ? "covers" : "cover") it.")
+            Line(id: "who-" + g.area, text: "\(g.area) isn't invited", detail: g.why + " \(NextStep.list(g.people.map(first))) \(g.people.count == 1 ? "covers" : "cover") it.", who: g.people.first)
         }
         return b
     }
@@ -160,6 +168,17 @@ struct MeetingBrief: Equatable {
         return t.isEmpty || ".?!".contains(t.last!) ? t : t + "."
     }
 
+    /// "You owe Priya the vendor list", or "You owe Priya" when the action isn't something to send.
+    static func owe(_ l: Line) -> String {
+        guard let who = l.who else { return l.text }
+        let w = l.text.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).split(separator: " ").map(String.init)
+        if w.first?.lowercased() == "send", w.count > 2 {
+            if first(w[1]).lowercased() == who.lowercased() { return "You owe \(who) " + w[2...].joined(separator: " ") }
+            if let i = w.lastIndex(where: { $0.lowercased() == "to" }), i > 1 { return "You owe \(who) " + w[1..<i].joined(separator: " ") }
+        }
+        return l.text
+    }
+
     // MARK: Names
 
     static func first(_ name: String) -> String {
@@ -178,7 +197,7 @@ struct MeetingBrief: Equatable {
         return p.count == 1 || t.count == 1 || (last.count == 1 && t[t.count - 1].hasPrefix(last))
     }
 
-    private static func names(_ text: String, _ person: String) -> Bool {
+    static func names(_ text: String, _ person: String) -> Bool {
         let f = first(person).lowercased()
         return f.count > 1 && text.lowercased().split(whereSeparator: { !$0.isLetter }).contains { $0 == f }
     }

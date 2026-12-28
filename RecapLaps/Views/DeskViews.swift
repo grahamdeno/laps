@@ -7,6 +7,10 @@ enum DeskRoute: Hashable {
     case cleanRisks
     /// The morning, out loud (0.24).
     case morning
+    /// Getting ready for a meeting on today's calendar (0.31): its `MeetingBrief.id`.
+    case ready(String)
+    /// People still to tell after a meeting (0.31).
+    case tellLater
     case meeting(UUID)
     case status(String)
     case area(String)
@@ -20,6 +24,8 @@ enum DeskRoute: Hashable {
     case jiraItem(String)
     case jiraProject(String)
     case jiraSend
+    /// Each change waiting for Jira, to undo one or share a file (0.31: the email has its own page).
+    case jiraChanges
     /// Every suggestion about Jira, one at a time (0.30).
     case jiraReview
     case oldMeetings
@@ -51,6 +57,10 @@ enum DeskRoute: Hashable {
     case changeRisks(String)
     /// Something made from a project (0.21).
     case make(MakeKind, String)
+    /// Everything a project can tell someone (0.31).
+    case share(String)
+    /// Everything else about Jira, behind the first page (0.31).
+    case jiraMore
     /// Jobs (0.22): the page, a ready-made one about to start (its project may be empty), one result, and a project's one conversation.
     case jobs
     case jobStart(JobKind, String)
@@ -80,7 +90,7 @@ struct DeskCard<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             if title != nil || trailing != nil {
                 HStack {
                     if let title { Text(title).sectionLabel() }
@@ -90,10 +100,10 @@ struct DeskCard<Content: View>: View {
             }
             content
         }
-        .padding(14)
+        .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
     }
 }
 
@@ -126,7 +136,7 @@ struct FlowButtons<Content: View>: View {
 
 /// Buttons side by side, going on to a next line only when they don't fit (0.12.1: they went one under the other).
 struct WrapRow: Layout {
-    var gap: CGFloat = 8
+    var gap: CGFloat = 9
 
     private func rows(_ width: CGFloat, _ subviews: Subviews) -> (spots: [CGRect], size: CGSize) {
         var spots: [CGRect] = []
@@ -156,8 +166,8 @@ struct WrapRow: Layout {
 
 func deskTitle(_ title: String, _ sub: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-        Text(title).font(Theme.title()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-        if let sub { Text(sub).font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+        BigTitle(title)
+        if let sub { Text(sub).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
     }
 }
 

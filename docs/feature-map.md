@@ -7,18 +7,18 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 |---|---|---|
 | Today as a conversation, answers that do the work, Undo, Listen | Today | Today |
 | Say it your way, by typing or voice | Bar at the bottom of Today | On the card it's about ("Say it your way") |
-| Meeting brief, 30 minutes before; any meeting still ahead | Today | Today |
+| Meeting brief; any meeting still ahead | Today, by itself from 30 minutes before | Today, Get ready or any line under it; the notice before a meeting. Today no longer turns into the brief by itself (his yes, 2026-12-27) |
 | Status changes to confirm | Inbox | Today, What changed; a project's page, Check changes |
 | The user's own new actions | Inbox | Today, What changed |
-| Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Find or ask, To check (the whole Inbox, with its keys) |
+| Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Ask or find, To check (the whole Inbox, with its keys) |
 | Notes and answers that differ, serious risks nobody owns, who isn't invited | Inbox | Today, and To check |
-| Record; Follow a meeting | Home, sidebar | On every place; Find or ask (iPhone), sidebar (iPad, Mac) |
+| Record; Follow a meeting | Home, sidebar | On every place; Ask or find (iPhone), sidebar (iPad, Mac) |
 | New (0.15): updates by team, with a team filter, for morning, evening and weekly; names to check | by project or by person, morning and evening only | Today, the update |
 | New (0.15): Across projects | Shared capacity (its list opens from the new page) | Projects, Across projects; the sidebar |
 | New (0.15): the Jira page, with the roadmap at full width and what to fix; the advice list | Jira; Today, Jira advice | Projects, Jira |
-| New (0.15): Maps, the organization and how work runs, drawn by talking | none | Find or ask, Maps; People, Maps |
+| New (0.15): Maps, the organization and how work runs, drawn by talking | none | Ask or find, Maps; People, Maps |
 | New (0.14): who is talking, names for voices, known voices | tapping who is talking (kept where voices can't be told apart) | Recording screen; a meeting's page, Who was talking; Settings, Voices |
-| New (0.14): add a Teams transcript | none | Find or ask; Who was talking |
+| New (0.14): add a Teams transcript | none | Ask or find; Who was talking |
 | New (0.14): the Mac hears the call and the microphone together | one or the other | Settings, Listen to |
 | Live meeting, briefs, slide back, Ask, notes, photos, files, speakers | Recording screen | The same; brief style is in ••• |
 | After a meeting: summary, keep or drop actions | End screen | The settling, with the whole summary one tap away |
@@ -38,15 +38,20 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.27): the question at the top, what is being looked at, the answer as it is written, Stop, and a next question while waiting | none | Every conversation: Ask, the panel beside a page, an action's chat |
 | New (0.28): select words on a page and ask about them | none | Hold (Mac: drag, right-click) on text to read, Ask Jonas |
 | New (0.29): talk with Jonas in the car | none | Jonas on the CarPlay screen |
+| New (0.31): the whole meeting screen on the other device, with End | Follow a meeting, with a code | The same, with a code |
+| New (0.31): Meetings as a place of its own, with what's coming | Ask or find | Meetings |
+| New (0.31): tell the person a change touches | none | The yellow bar after a change |
+| New (0.31): Share, for a boss, the team, a customer or yourself, as words, one page, slides or a story | A project's page, the Share menu | A project's page, Share |
+| New (0.31): Settings in five groups, with a search and what's wrong first | Settings | Ask or find, Settings |
 | New (0.30): go through what's off in Jira, one card at a time, and email the files with steps | none | Work, Jira; Projects, Jira |
-| New (0.30): bring in old meetings from another recorder | none | Find or ask |
+| New (0.30): bring in old meetings from another recorder | none | Ask or find |
 | New (0.26): What needs you, milestones you can change, a roadmap to drag, and how it got here | none | A project's page |
 | New (0.25): Not a risk, and Clean up risks | none | Work, Risks; any risk |
 | New (0.24): your morning, out loud, in two voices | none | Today |
 | New (0.23): Jira triage with a suggested priority | none | Jira; Today when new items wait |
 | New (0.23): PI plan from a picture or words, against Jira | none | Jira, Your PI plan |
 | New (0.22): jobs, your own or ready-made | none | Today; a project's page (pre-mortem) |
-| New (0.22): Without asking, Pause, and a switch for every new feature | none | Settings, New features |
+| New (0.22): Without asking, Pause, and a switch for every new feature | none | Settings, Without asking (the other switches left in 0.31, approved) |
 | New (0.22): one conversation per project | none | A project's page, Ask about it |
 | New (0.22): one-press Record | none | Action button, Control Center, Shortcuts |
 | New (0.21): make slides, one page to paste, how it got here, practice the hard questions | none | A project's page, Make something from it |
@@ -63,15 +68,18 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.13): who is on what | none | Projects |
 | Decisions, position, snapshot, status report, discuss | Status page, desk page | A project's page |
 | Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
-| Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Find or ask); new: morning and evening, by project or person |
-| New (0.16): People, everyone once with a clean name and address; find, add, paste from Outlook | none | Settings, People; Find or ask, People; Schedule it |
-| People, areas, who covers what, addresses, area notes | People | Find or ask, People |
-| Discussions, follow-ups, scope, delete | Discussions | Find or ask |
-| Search | Home, Meetings | Find or ask: also people, actions, questions, risks, dates, decisions and Jira |
-| Meetings by date, series or project; rename a series; archive; delete; rewrite summaries | Home | Find or ask, Meetings (now on iPad and Mac too) |
-| Archived, Recently Deleted | Home menu, Meetings | Find or ask |
-| Today's calendar and prep | Meetings (iPad, Mac) | Find or ask, Today's calendar (iPad, Mac) |
+| Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Ask or find); new: morning and evening, by project or person |
+| New (0.16): People, everyone once with a clean name and address; find, add, paste from Outlook | none | Settings, People; Ask or find, People; Schedule it |
+| People, areas, who covers what, addresses, area notes | People | A person's circle, wherever their work is, opens their page (0.31); the list: the sidebar on iPad and Mac, Ask or find, People on iPhone |
+| Discussions, follow-ups, scope, delete | Discussions | Ask or find |
+| Search | Home, Meetings | Ask or find: also people, actions, questions, risks, dates, decisions and Jira |
+| Meetings by date, series or project; rename a series; archive; delete; rewrite summaries | Home | Ask or find, Meetings (now on iPad and Mac too) |
+| Archived, Recently Deleted | Home menu, Meetings | Ask or find |
+| Today's calendar and prep | Meetings (iPad, Mac) | Ask or find, Today's calendar (iPad, Mac) |
 | Jira: import, plan, milestones, roadmap, advice, acceptance criteria, check a meeting, Talk it through, files | Jira (iPad, Mac) | Projects, Jira; a project's page, Jira plan |
-| Today as a list: top 3, since yesterday, discussions | Today (iPad, Mac) | **Left (approved)**; its parts are in Work, Projects and Find or ask |
-| Keys ⌘1 to ⌘0, ⇧⌘R, ⌘, | Desk | The same keys open the same things; new: ⌘F Find or ask, ⌘N New action in Work |
+| Today as a list: top 3, since yesterday, discussions | Today (iPad, Mac) | **Left (approved)**; its parts are in Work, Projects and Ask or find |
+| Keys ⌘1 to ⌘0, ⇧⌘R, ⌘, | Desk | The same keys open the same things; new: ⌘F Ask or find, ⌘N New action in Work |
 | Glossary, people list, briefs, voice, reminders, Drive, sync, key, recent changes | Settings | Settings |
+| New (0.31): tell people after a meeting; put off, it waits three days | none | After "That's right"; Today, "Tell 3 people?" |
+| New (0.31): everything waiting at once, each under the meeting it matters for | one at a time | Today; ANY TIME for the rest |
+| First run: key, reminders, terms | three steps before anything | Record at once; the key at the first Brief me or Ask; reminders and terms on Today after the first meeting; all in Settings too |

@@ -60,9 +60,9 @@ struct PrepSheet: Equatable {
                 // The same question from another project is shown once, with both names (0.9.3).
                 if let i = asks.firstIndex(where: { GapMatch.similar($0.text, g) }) {
                     if !asks[i].projects.contains(p.name) { asks[i].also.append(p.name) }
-                    asks[i].why = asks[i].projects.joined(separator: " and ") + " reports can't say yet"
+                    asks[i].why = "Still open on " + asks[i].projects.joined(separator: " and ")
                 } else {
-                    asks.append(Ask(text: g, why: "\(p.name) report can't say yet", project: p.name))
+                    asks.append(Ask(text: g, why: "Still open on \(p.name)", project: p.name))
                 }
             }
         }

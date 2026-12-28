@@ -29,7 +29,7 @@ final class LeadLines: ObservableObject {
         }
     }
 
-    func line(_ id: String) -> String? { lines[id].flatMap { $0.isEmpty ? nil : $0 } }
+    func line(_ id: String) -> String? { if Demo.isOn, Demo.screen == "p-ready" { return "Leave with a firm cutover date." }; return lines[id].flatMap { $0.isEmpty ? nil : $0 } }
 }
 
 extension MeetingStore {
@@ -70,91 +70,184 @@ extension MeetingStore {
     }
 }
 
-/// Going into a meeting: what to leave with, then only what fits this meeting.
+extension MeetingStore {
+    /// The page that keeps this question, one of the meeting's own first, and the question in that page's words.
+    func gap(for q: String, _ b: MeetingBrief) -> (page: ProjectStatus, text: String)? {
+        let mine = projects.filter { p in b.projects.contains { MeetingLibrary.key($0) == MeetingLibrary.key(p.name) } }
+        for p in mine + projects { if let g = p.openGaps.first(where: { GapMatch.similar($0, q) }) { return (p, g) } }
+        return nil
+    }
+
+    /// Whether it was ticked in this meeting. One asked in an earlier meeting and still open starts unticked again.
+    func wasAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief) -> Bool { AskedHere.shared.has(l.text, b.id) }
+
+    /// "Asked at 9:05", in a later meeting the same day.
+    func askedEarlier(_ l: MeetingBrief.Line, _ b: MeetingBrief) -> String? {
+        guard !wasAsked(l, b), let g = gap(for: l.text, b), let st = g.page.gapState(g.text), st.state == .asked, Calendar.current.isDateInToday(st.at) else { return nil }
+        return "Asked at \(st.at.clock)"
+    }
+
+    /// Ticks a question for this meeting, or takes the tick off. Every kind answers the tap, with Undo.
+    func setAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief, _ on: Bool) {
+        let before = UndoCenter.shared.recent.first?.id
+        if let g = gap(for: l.text, b) { setGap(g.text, on ? .asked : nil, in: g.page.name) }
+        else if on, let m = l.from { markAsked(l.text, inMeeting: m); return }
+        AskedHere.shared.set(l.text, b.id, on)
+        let back: () -> Void = { AskedHere.shared.set(l.text, b.id, !on) }
+        if let made = UndoCenter.shared.recent.first?.id, made != before { UndoCenter.shared.whenUndone(made, back) }
+        else { UndoCenter.shared.record(on ? "Marked asked" : "Back to ask", undo: back) }
+    }
+}
+
+/// Getting ready for one meeting (0.31), in Meetings.
+struct ReadyPage: View {
+    let id: String
+    let wide: Bool
+    let push: (DeskRoute) -> Void
+    @StateObject private var voice = VoiceTalk()
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 60)) { ctx in
+            ScrollView {
+                if let m = CalendarReminders.shared.todaysMeetings(now: ctx.date).first(where: { MeetingBrief.id($0.title, $0.start) == id }) {
+                    MeetingBriefView(meeting: m, wide: wide, now: ctx.date, push: push, voice: voice)
+                        .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, wide ? 24 : 14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Text("This meeting isn't on today's calendar any more.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).padding(28)
+                }
+            }
+        }
+        .screenBackground()
+        .navigationTitle("").inlineTitle()
+        .onDisappear { voice.cancel() }
+    }
+}
+
+/// A meeting's brief, as the approved picture draws it (0.31): what to leave with, what to ask and who can answer, and what's between you.
 struct MeetingBriefView: View {
     let meeting: UpcomingMeeting
     var wide = false
     let now: Date
-    let close: () -> Void
+    let push: (DeskRoute) -> Void
     @ObservedObject var voice: VoiceTalk
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var leads = LeadLines.shared
+    @ObservedObject private var askedHere = AskedHere.shared
     @State private var chosen: String?
+    @AppStorage("briefEverything") private var everything = false
 
     var body: some View {
         let b = store.meetingBrief(meeting, project: chosen, now: now)
         let lead = leads.line(b.id) ?? b.opening
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("\(b.title). \(MeetingBriefView.when(meeting.start, now: now))").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                ReadingText(lead, .title)
-                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-                if leads.writing.contains(b.id) {
-                    Text("Working out what to leave with…").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                }
-            }
-            FlowButtons {
-                Button { if voice.phase == .speaking { voice.stopSpeaking() } else { voice.say(b.spoken(lead)) } } label: {
-                    Label(voice.phase == .speaking ? "Stop" : "Listen, about a minute", systemImage: voice.phase == .speaking ? "stop.fill" : "speaker.wave.2")
-                }
-                .buttonStyle(SmallButtonStyle(primary: false))
-                Button("See the whole day", action: close).buttonStyle(SmallButtonStyle(primary: false))
-            }
-            if b.projects.isEmpty, !store.projects.isEmpty {
-                DeskCard(title: "WHICH PROJECT IS THIS ABOUT?") {
-                    Text("I can't tell from the title or past meetings, so this goes by who's coming.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    Menu("Choose a project") { ForEach(store.projects.map(\.name).sorted(), id: \.self) { p in Button(p) { chosen = p } } }
-                        .font(Theme.callout.weight(.semibold)).tint(Theme.accentText).frame(minHeight: 44)
-                }
-            }
+        VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+            Text("\(b.title), \(Self.when(meeting.start, now: now))").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            BigTitle(lead, wide: wide)
+            if leads.writing.contains(b.id) { Text("Working out what to leave with\u{2026}").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            if b.projects.isEmpty, !store.projects.isEmpty { which }
+            if wide, let p = b.projects.first.flatMap({ store.project(named: $0) }) { PicLineView(line: PicLine.build(store.line(for: p.name), page: p)).glassCard() }
             if wide {
-                DeskColumns(rightWidth: 380) { left(b) } right: { right(b) }
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        PicLabel("ASK")
+                        asks(b)
+                        if let p = b.projects.first { practice(p).buttonStyle(SmallButtonStyle(primary: false)) }
+                    }
+                    .glassCard()
+                    VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard()
+                }
             } else {
-                left(b)
-                right(b)
+                VStack(alignment: .leading, spacing: 10) { PicLabel("ASK"); asks(b) }.glassCard()
+                if !b.between.isEmpty || !b.missing.isEmpty { VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard() }
+                if let p = b.projects.first { practice(p).buttonStyle(SecondaryButtonStyle()) }
             }
-            Text("From your meetings, project pages, Jira import and calendar. The AI writes only the first line, once.")
-                .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            if everything { rest(b, lead) }
+            Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
         .task(id: b.id + b.projects.joined()) { await leads.write(b) }
     }
 
-    @ViewBuilder private func left(_ b: MeetingBrief) -> some View {
-        card("ASK", b.asks)
-        card("BETWEEN YOU AND THE ROOM", b.between)
-        if !b.room.isEmpty {
-            DeskCard(title: "IN THE ROOM") {
-                Text(b.room.prefix(8).map(MeetingBrief.first).joined(separator: ", ") + (b.room.count > 8 ? " and \(b.room.count - 8) more" : ""))
-                    .font(Theme.callout).foregroundStyle(Theme.ink)
-                ForEach(b.missing) { row($0) }
+    @ViewBuilder private func asks(_ b: MeetingBrief) -> some View {
+        if b.asks.isEmpty { Text("Nothing is open to ask.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        ForEach(Array(b.asks.enumerated()), id: \.element.id) { n, l in
+            PicRow(title: l.text, detail: store.askedEarlier(l, b) ?? l.who.map { "\($0) can answer" } ?? l.detail, first: n == 0) {
+                let on = store.wasAsked(l, b)
+                Button { store.setAsked(l, b, !on) } label: { PicBox(done: on).padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10)
+                    .accessibilityLabel("Asked: \(l.text)").accessibilityAddTraits(on ? .isSelected : [])
+            } end: { EmptyView() }
+        }
+    }
+
+    @ViewBuilder private func between(_ b: MeetingBrief) -> some View {
+        if b.between.isEmpty, b.missing.isEmpty { Text("Nothing is owed either way.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        ForEach(Array(b.between.enumerated()), id: \.element.id) { n, l in
+            let who = l.who ?? ""
+            PicRow(title: l.mine ? "You owe \(who)" : "\(who) owes you", detail: Tell.thing(l.text) + (l.late ? ", late" : l.when.isEmpty ? "" : ", " + l.when.prefix(1).lowercased() + l.when.dropFirst()), warn: l.late, first: n == 0) { EmptyView() } end: {
+                if wide { PicFace(name: b.room.first { MeetingBrief.first($0) == who } ?? who) }
+            }
+        }
+        ForEach(Array(b.missing.enumerated()), id: \.element.id) { n, l in
+            PicRow(title: l.text, detail: wide ? "" : "A serious risk is theirs", first: n == 0 && b.between.isEmpty) { EmptyView() } end: {
+                if let who = l.who {
+                    Button("Invite \(MeetingBrief.first(who))") { UndoCenter.shared.telling = .invite(who, meeting: meeting.title, at: meeting.start, why: l.detail) }
+                        .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+                }
             }
         }
     }
 
-    @ViewBuilder private func right(_ b: MeetingBrief) -> some View {
-        card("ON THE PLAN", b.plan)
+    private func practice(_ project: String) -> some View {
+        Button { push(.make(.practice, project)) } label: { Text("Practice the hard question").frame(maxWidth: .infinity) }
+    }
+
+    private var which: some View {
+        DeskCard(title: "WHICH PROJECT IS THIS ABOUT?") {
+            Text("I can't tell from the title or past meetings, so this goes by who's coming.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            Menu("Choose a project") { ForEach(store.projects.map(\.name).sorted(), id: \.self) { p in Button(p) { chosen = p } } }
+                .font(Theme.Pic.button).tint(Theme.link).frame(minHeight: 44)
+        }
+    }
+
+    /// Below the first screen: the plan, what moved, who's coming, and hearing it.
+    @ViewBuilder private func rest(_ b: MeetingBrief, _ lead: String) -> some View {
+        Group {
+            if wide { HStack(alignment: .top, spacing: 18) { plan(b); since(b) } } else { plan(b); since(b) }
+        }
+        if !b.room.isEmpty {
+            DeskCard(title: "COMING") {
+                Text(b.room.prefix(8).map(MeetingBrief.first).joined(separator: ", ") + (b.room.count > 8 ? " and \(b.room.count - 8) more" : "")).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
+            }
+        }
+        Button { if voice.phase == .speaking { voice.stopSpeaking() } else { voice.say(b.spoken(lead)) } } label: {
+            Label(voice.phase == .speaking ? "Stop" : "Listen, about a minute", systemImage: voice.phase == .speaking ? "stop.fill" : "speaker.wave.2")
+        }
+        .buttonStyle(SmallButtonStyle(primary: false))
+        Text("From your meetings, project pages, Jira import and calendar. The AI writes only the first line, once.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+    }
+
+    @ViewBuilder private func plan(_ b: MeetingBrief) -> some View { card("ON THE PLAN", b.plan) }
+    @ViewBuilder private func since(_ b: MeetingBrief) -> some View {
         card(b.lastTime.map { "SINCE LAST TIME, \($0.formatted(.dateTime.month(.abbreviated).day()).uppercased())" } ?? "THIS WEEK", b.since)
     }
 
     @ViewBuilder private func card(_ title: String, _ lines: [MeetingBrief.Line]) -> some View {
-        if !lines.isEmpty { DeskCard(title: title) { ForEach(lines) { row($0) } } }
-    }
-
-    private func row(_ l: MeetingBrief.Line) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(l.text).font(Theme.callout).foregroundStyle(Theme.ink)
-            ((l.key.map { JiraIcon.key($0, type: l.type) + Text("  ") } ?? Text("")) + Text(l.detail))
-                .font(Theme.caption).foregroundStyle(l.late ? Theme.warning : Theme.inkSecondary)
+        if !lines.isEmpty {
+            DeskCard(title: title) {
+                ForEach(lines) { l in
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(l.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        ((l.key.map { JiraIcon.key($0, type: l.type) + Text("  ") } ?? Text("")) + Text(l.detail)).font(Theme.Pic.sub).foregroundStyle(l.late ? Theme.warning : Theme.inkSecondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true).frame(minHeight: 46)
+                    .accessibilityElement(children: .combine)
+                }
+            }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
     }
 
+    /// "in 5 minutes", or "at 9:00" when it's further off: after the meeting's name.
     static func when(_ start: Date, now: Date) -> String {
         let mins = Int((start.timeIntervalSince(now) / 60).rounded(.up))
-        let at = start.formatted(date: .omitted, time: .shortened)
-        if mins <= 0 { return "Started at \(at)." }
-        return mins <= 90 ? "In \(mins) minute\(mins == 1 ? "" : "s"), at \(at)." : "At \(at)."
+        return mins <= 0 ? "started at \(start.clock)" : mins <= 90 ? "in \(mins) minute\(mins == 1 ? "" : "s")" : "at \(start.clock)"
     }
 }

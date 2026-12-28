@@ -61,6 +61,7 @@ struct FindPlace: View {
     var wide = false
     let push: (DeskRoute) -> Void
     let follow: () -> Void
+    var settings: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @State private var query = ""
     @State private var hits: [Finder.Hit] = []
@@ -74,7 +75,7 @@ struct FindPlace: View {
             LazyVStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
-                    TextField("Find or ask", text: $query).textFieldStyle(.plain).focused($typing).submitLabel(.go).onSubmit { ask() }
+                    TextField("Ask or find", text: $query).textFieldStyle(.plain).focused($typing).submitLabel(.go).onSubmit { ask() }
                     if !query.isEmpty {
                         Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44) }
                             .buttonStyle(.plain).accessibilityLabel("Clear")
@@ -90,7 +91,7 @@ struct FindPlace: View {
             .frame(maxWidth: .infinity)
         }
         .screenBackground()
-        .deskPageTitle("Find or ask")
+        .deskPageTitle("Ask or find")
         .task {
             // Once the page has arrived, so the keyboard doesn't fight the push.
             try? await Task.sleep(nanoseconds: 350_000_000)
@@ -152,6 +153,8 @@ struct FindPlace: View {
         Button { adding = true } label: { PlaceRow(title: "Add a Teams transcript", detail: "For a call you didn't record, or to get exact names", symbol: "doc.text") }.buttonStyle(.plain)
             .sheet(isPresented: $adding) { TranscriptImportView { push(.meeting($0)) }.environmentObject(store).sheetStyle() }
         go("Bring in old meetings", "From Plaud or another recorder, in one file", "square.and.arrow.down.on.square", .oldMeetings)
+        if store.isOn(.jobs) { go("Give Jonas a job", "A pre-mortem, an agenda, or anything you need done", "sparkles", .jobs) }
+        Button(action: settings) { PlaceRow(title: "Settings", detail: "AI key, voices, reminders and what leaves this \(Platform.deviceWord)", symbol: "gearshape") }.buttonStyle(.plain)
         go("Archived", nil, "archivebox", .archived)
         go("Recently Deleted", nil, "trash", .deleted)
     }
@@ -163,31 +166,37 @@ struct FindPlace: View {
 
 /// Every meeting, by series, date or project (0.12: from the iPhone's earlier Home, now on every device).
 struct AllMeetingsView: View {
+    var wide = false
+    /// The Meetings place itself: with what's coming, and everything else about meetings under the list (0.31).
+    var place = false
     let push: (DeskRoute) -> Void
+    var follow: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("allMeetingsKind") private var kindRaw = MeetingLibrary.Kind.date.rawValue
     @State private var rewriting = 0
+    @State private var coming: [UpcomingMeeting] = []
 
     private var kind: MeetingLibrary.Kind { MeetingLibrary.Kind(rawValue: kindRaw) ?? .date }
+    private var side: CGFloat { wide ? 28 : 18 }
 
     var body: some View {
         let shelves = kind == .date ? [] : MeetingLibrary.shelves(store.activeMeetings, kind: kind)
         List {
-            Section {
-                Picker("Arrange meetings", selection: $kindRaw) { ForEach([MeetingLibrary.Kind.date, .series, .projects]) { Text($0.rawValue).tag($0.rawValue) } }
-                    .pickerStyle(.segmented)
+            Group {
+                if place {
+                    BigTitle("Meetings", wide: wide).padding(.top, wide ? 16 : 12)
+                    if !coming.isEmpty { ahead }
+                }
+                PicSegments(choices: [MeetingLibrary.Kind.date, .series, .projects].map(\.rawValue), picked: $kindRaw, wide: wide)
                 let repair = SummaryRepair.candidates(store.keptMeetings)
                 if !repair.isEmpty {
                     Button { Task { await rewrite(repair) } } label: {
                         Text(rewriting > 0 ? "Rewriting \(rewriting)…" : repair.count == 1 ? "Rewrite 1 summary that looks cut off or off-target" : "Rewrite \(repair.count) summaries that look cut off or off-target")
-                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                            .font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44)
                     }
                     .buttonStyle(.plain).disabled(rewriting > 0)
                     .accessibilityHint("The AI writes each one again, with its projects. One call per meeting.")
                 }
-            }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            Section {
                 if kind == .date {
                     ForEach(store.activeMeetings) { m in
                         Button { push(.meeting(m.id)) } label: { MeetingRow(meeting: m).glassCard() }
@@ -204,17 +213,48 @@ struct AllMeetingsView: View {
                 } else {
                     ForEach(shelves) { s in Button { push(.shelf(s.kind.rawValue, s.name)) } label: { ShelfCard(shelf: s) }.buttonStyle(.plain) }
                 }
-                if store.activeMeetings.isEmpty { Text("Tap Record when your next meeting starts.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-                else if kind == .series, shelves.isEmpty { Text("A series appears when a meeting name repeats.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                if store.activeMeetings.isEmpty { Text("Tap Record when your next meeting starts.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                else if kind == .series, shelves.isEmpty { Text("A series appears when a meeting name repeats.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                if place { rest }
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            .listRowInsets(EdgeInsets(top: 7, leading: side, bottom: 7, trailing: side))
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle("Meetings")
         .inlineTitle()
+        .task { coming = place ? CalendarReminders.shared.todaysMeetings().filter { ($0.end ?? $0.start.addingTimeInterval(3600)) > Date() } : [] }
+    }
+
+    /// Today's calendar: each one opens what to bring.
+    private var ahead: some View {
+        DeskCard {
+            PicLabel("COMING")
+            VStack(spacing: 9) {
+                ForEach(Array(coming.prefix(4).enumerated()), id: \.offset) { n, m in
+                    PicRow(title: m.title, detail: m.start <= Date() ? "Now" : m.start.formatted(date: .omitted, time: .shortened), first: n == 0) { EmptyView() } end: {
+                        Button("Get ready") { push(.ready(MeetingBrief.id(m.title, m.start))) }.buttonStyle(SmallButtonStyle(primary: n == 0, compact: true)).fixedSize().accessibilityLabel("Get ready for \(m.title)")
+                    }
+                }
+            }
+            if coming.count > 4 { Button("All \(coming.count) today") { push(.prep) }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
+        }
+    }
+
+    private var rest: some View {
+        VStack(spacing: 0) {
+            word("Follow a meeting on another device", follow)
+            word("Bring in old meetings") { push(.oldMeetings) }
+            word("Archived") { push(.archived) }
+            word("Recently deleted") { push(.deleted) }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 
     private func delete(_ m: Meeting) {

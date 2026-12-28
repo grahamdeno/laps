@@ -103,9 +103,9 @@ struct QuestionBubble: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                Text(asked.question).font(Theme.heading()).foregroundStyle(Theme.onAccent).textSelection(.enabled)
+                Text(asked.question).font(Theme.Pic.say).foregroundStyle(Theme.onAccent).textSelection(.enabled)
             }
-                .padding(.horizontal, 16).padding(.vertical, 12)
+                .padding(.horizontal, 18).padding(.vertical, 13)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
                 .platinumRail(cornerRadius: Theme.Radius.card)
         }
@@ -130,14 +130,25 @@ struct AnswerText: View {
 
     @ViewBuilder private func row(_ line: AnswerLines.Line) -> some View {
         switch line {
-        case .text(let t): ReadingText(BriefCard.markdown(t))
+        case .text(let t): ReadingText(BriefCard.markdown(t), .howWide)
         case .heading(let t): ReadingText(BriefCard.markdown(t), .heading).padding(.top, 4).accessibilityAddTraits(.isHeader)
         case .item(let mark, let t, let deep):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(mark).foregroundStyle(Theme.inkSecondary).frame(minWidth: 14, alignment: .leading).accessibilityHidden(mark == "•")
-                ReadingText(BriefCard.markdown(t))
+                ReadingText(BriefCard.markdown(t), .howWide)
             }
             .padding(.leading, deep ? 22 : 0)
+            .accessibilityElement(children: .combine)
+        case .quote(let t, let from):
+            HStack(spacing: 14) {
+                Rectangle().fill(Theme.pink).frame(width: 4).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    ReadingText(AttributedString(t), .quote)
+                    if !from.isEmpty { Text(from).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
         }
     }

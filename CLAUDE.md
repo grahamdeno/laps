@@ -54,7 +54,7 @@ Merging anything else to `main` uploads and deploys nothing.
   `CalendarReminders.swift` may use EventKit (guarded). Meetings are stored on the device and, with
   sync on (0.2, default on), in the user's own private iCloud container, moved by Apple's iCloud Drive; the app runs
   no server. From 0.9.5 the Claude key syncs between the user's own devices through iCloud Keychain (end-to-end encrypted by Apple). From 0.2.2 an iPad or Mac can follow a meeting recording on another of
-  the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server), joined only
+  the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server); joined only
   with a 4-digit code shown on the recording device; only `DeviceLink.swift` may use it (guard rule 5). From 0.3, when the user connects Google Drive, each meeting record (summary, decisions, actions,
   open questions, risks, projects, invitee names, new terms; transcripts unless they turn them off, from 0.9.5) is saved as a Google Doc
   in a Jonas folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Jonas discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
@@ -530,6 +530,31 @@ Merging anything else to `main` uploads and deploys nothing.
   takes them all out. They're read into project pages only for the projects the user picks (`OldMeetingReader`: a new summary and one status call each, oldest first). Old actions are marked `past`, off
   every list, and old changes don't wait to be confirmed. **Never put a real file of meetings in this repo.**
 - **Up to three addresses for a person (0.27, asked for 2026-12-26):** `KnowHow.setAddresses`, the main one first; Jonas writes to the main one and recognizes someone by any of them. Data: optional `Contact.main` in knowhow.json (older files load; an older version that saves it asks which one again). Addresses still never go to the AI or Drive.
+- **Today around the meetings (0.31, drawings approved 2026-12-27; replaces the card stack and See all):** `TodayPlan` puts each thing once, under the first meeting today it matters for (a person
+  who's coming, or a question it can answer); the rest is ANY TIME. Meetings run down a dotted line: the next with Get ready, two more (three on iPad), then "5 more today, 2 things to bring". One
+  item is open at a time; ••• holds what a press and hold did. A meeting that started stays ten minutes as Now. No meetings: the same list, with the project lines. Today never turns into a brief by
+  itself. "2 done, 1 for another day" opens to Undo all day: `TodayLog.Line.back` puts a change back after a restart or thirty newer changes, isn't offered once the thing was changed again, and ends
+  at midnight (kept in UserDefaults on this device).
+- **Record on one device, work on another (0.31, 2026-12-27):** a code each time; devices never find each other by themselves (built and taken out the same day, his call: don't propose it again). Nothing is
+  announced until Show on another device is tapped, under a label with no meaning (`nb7k2`). The other device shows the same meeting screen as the recording one (`CompanionDesk`): Brief me (hold to reach back),
+  Ask, notes to actions, thumbs, photos and files, speakers, End. Ended there, it goes on to "Did we lose anything?" when the summary arrives by iCloud, and the recording device goes back to Today
+  (`endFromAfar`). `finish` tells followers it's over. Follow a meeting sits under Record in the iPad and Mac sidebar, and in Meetings on iPhone; `JoinCard` joins on the fourth digit. Notes that waited through a drop never land in another meeting (`Ended.unsent`).
+- **People where the work is (0.31, his yes 2026-12-27):** a person's circle opens their page from an action, a project's next steps or a question (`PersonFace`, `openPerson`); in a sheet it's only a picture. On
+  iPhone the People list isn't on Projects any more: Ask or find and Settings have it, for upkeep.
+- **After the reviewers' second look (0.31, his yes 2026-12-27):** Ready names its meeting on iPhone; a question's tick belongs to one meeting (`AskedHere`; a later one the same day says "Asked at
+  9:05"); what the user owes late is orange too; while a meeting records the thumbs are two small icons on the "What this is" line (`QuickThumbs`: a tap fills it, a second takes it back, nothing opens; the saved brief offers "What was off?"); "Open a new export" is on the Jira page itself; Teams or Mail is kept for each person (`TellWay`).
+- **Telling people, See all, the line by date, record first (0.31, five drawings approved 2026-12-27):** once the changes are right, `TellAfter` lists who they touch with the words ready
+  (`TellList`; the user presses Send); "Ask me on Today" keeps them three days on this device (`TellLater`, UserDefaults). Changing someone else's action offers to tell them in the yellow bar. `PicLine.places` spaces a project's line by date, with a break before a far one. A new person records at once; `KeySheet` asks for the key, and says who
+  receives what, at the first Brief me or Ask; `Starters` asks about reminders and words on Today after the first meeting.
+- **Every screen as in the approved picture (0.31, product owner 2026-12-27):** the "Jonas, the whole app" picture is the measure for every screen; where another note here says otherwise about looks or
+  places, the picture wins. Four places: Today, Meetings, Projects, Work, with Ask or find on every page and Record. Shared pieces: `Views/Picture.swift` (`Theme.Pic` sizes). Today is one card at a time
+  (`TodayCard`); the brief before a meeting is `ReadyPage`; the live screen is always dark and keeps Brief me's rule (it explains the topic; asked of you first); after a meeting, `SettleView`; telling
+  someone about a change, `TellPanel` (Mail or Teams, the user presses Send); Share, `ShareView` with `ShareWords` (words written on the device; the customer's leave out status, risks, people and why).
+  A new person's first screen is the meeting screen itself with a sample brief (`SetupView`, the same `BriefView`), so the two can't drift apart (product owner, 2026-12-27).
+  Jira's bars (`JiraBars`) run from an item's start to its end (`JiraItem.targetStart`, optional in jira.json, read from Target start or Start date; asked for by the product owner 2026-12-27); a blank start is drawn as the weeks before it's due, fading in; everything else about Jira is behind More in Jira. An answer may carry one exact quote on lines starting
+  with "> " (`AnswerLines.quote`). **Settings** (`SettingsHome.swift`): what's wrong first, five groups with their switches, a search; a sheet on iPhone, a page on iPad and Mac; opened from Ask or find and
+  the sidebar's menu. The New features page and "Keep it?" are gone: what was tried since 0.18 is always on, except Without asking, follow-ups and haptics, and Pause stays. If something should look
+  different from an approved picture, show a new picture first.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

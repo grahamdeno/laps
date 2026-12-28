@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.30.1"
+    MARKETING_VERSION: "0.31.0"
     CURRENT_PROJECT_VERSION: "1"
     # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
     GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"
@@ -58,8 +58,8 @@ targets:
         NSSpeechRecognitionUsageDescription: Jonas turns speech into text with Apple's speech recognition, on your iPhone when it supports it.
         NSLocalNetworkUsageDescription: Jonas connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
         NSBonjourServices:
-          - _recaplaps._tcp
-          - _recaplaps._udp
+          - _nb7k2._tcp
+          - _nb7k2._udp
         # The car's screen (0.29). Only iPhone runs CarPlay; iPad keeps its one window.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
@@ -133,8 +133,8 @@ targets:
         NSSpeechRecognitionUsageDescription: Jonas turns speech into text with Apple's speech recognition, on your Mac when it supports it.
         NSLocalNetworkUsageDescription: Jonas connects directly to your other devices nearby, so an iPad or Mac can follow a meeting your iPhone is recording. Nothing goes through a server.
         NSBonjourServices:
-          - _recaplaps._tcp
-          - _recaplaps._udp
+          - _nb7k2._tcp
+          - _nb7k2._udp
         NSAudioCaptureUsageDescription: Jonas hears what this Mac plays, like a Teams call, so it can write down what is said. Nothing is recorded to disk.
         NSCalendarsFullAccessUsageDescription: Jonas reads your calendars on this Mac to remind you to record a few minutes before each meeting, and to suggest who to invite with their addresses. If you record one, who's invited and its agenda can go with your briefs; you choose in Settings.
   # The Live Activity (0.7): Lock Screen and Dynamic Island while a meeting records. Bundle ID registered by Grok 2026-12-22 (App ID H9382HDWLT, no capabilities).
