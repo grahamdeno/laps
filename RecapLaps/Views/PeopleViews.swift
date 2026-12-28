@@ -506,11 +506,11 @@ struct PersonView: View {
             .accessibilityElement(children: .combine)
             FlowButtons {
                 Button("Give \(MeetingBrief.first(name)) something") { giving = true }.buttonStyle(SmallButtonStyle(primary: true))
-                Button("Mail") { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: false))
                 Button("Teams") {
                     if let address, let u = TeamsLink.chat(to: address, message: "") { openURL(u) } else { notice = "Teams needs their work address. Add it below."; addressing = true }
                 }
                 .buttonStyle(SmallButtonStyle(primary: false))
+                Button("Mail") { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: false))
             }
             .padding(.top, 4)
         }
