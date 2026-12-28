@@ -131,8 +131,15 @@ struct CompanionDesk: View {
 
     /// What the menu's items depend on; not the words as they arrive.
     private var menuKey: [String] {
-        let face = [wide.description, roomy.description, shown?.id.uuidString ?? "", state.suggested ?? "", state.project ?? ""]
-        return face + (state.speakers ?? []) + ["-"] + (state.talking ?? []) + ["-"] + toSay + ["-"] + (state.saved ?? []) + ["-"] + stops.map(\.title) + ["-"] + entries.map(\.id.uuidString)
+        var key: [String] = [wide.description, roomy.description, shown?.id.uuidString ?? "", state.suggested ?? "", state.project ?? ""]
+        func add(_ list: [String]) { key.append("-"); key.append(contentsOf: list) }
+        add(state.speakers ?? [])
+        add(state.talking ?? [])
+        add(toSay)
+        add(state.saved ?? [])
+        add(stops.map(\.title))
+        add(entries.map { $0.id.uuidString })
+        return key
     }
 
     private var menu: some View {
