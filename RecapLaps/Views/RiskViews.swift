@@ -256,7 +256,7 @@ struct RiskCard: View {
             Button(action: said) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(it.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    Text(([showProject ? s.name : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), it.column == .accepted ? "Living with it" : nil].compactMap { $0 }.joined(separator: ". ")))
+                    Text(([showProject ? NextStep.list([s.name] + store.twins(it.id).map(\.project)) : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), it.column == .accepted ? "Living with it" : nil].compactMap { $0 }.joined(separator: ". ")))
                         .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -507,6 +507,14 @@ struct RiskEditor: View {
     var body: some View {
         let area = store.knowHow.area(for: it.text, tagged: it.area)
         VStack(alignment: .leading, spacing: 10) {
+            let also = store.twins(it.id)
+            if !also.isEmpty {
+                DeskCard {
+                    Text("Also on \(NextStep.list(also.map(\.project)))").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Anything you change here changes there too.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    Button("They\u{2019}re separate") { store.separateRisk(it.id, in: project) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Each project keeps its own")
+                }
+            }
             DeskCard {
                 row("Who has it", it.roamOwner ?? "Nobody", warn: it.roamOwner == nil) {
                     let ask = area.map { store.knowHow.whoToAsk($0, projects: [project]) } ?? []

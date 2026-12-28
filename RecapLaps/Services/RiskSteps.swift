@@ -83,6 +83,11 @@ extension MeetingStore {
 
     /// Links found by the AI: quiet, like a line heard. A page that isn't there or a risk that's gone is left alone.
     func linkRisk(_ id: UUID, _ links: [RiskLink], in project: String, byUser: Bool = false) {
+        let spots = [(project, id)] + twins(id).map { ($0.project, $0.item.id) }
+        UndoCenter.shared.together("Added to the risk\u{2019}s story") { for (page, risk) in spots { linkOne(risk, links, in: page, byUser: byUser) } }
+    }
+
+    private func linkOne(_ id: UUID, _ links: [RiskLink], in project: String, byUser: Bool) {
         guard !links.isEmpty, let was = self.project(named: project)?.items.first(where: { $0.id == id }) else { return }
         var now = was
         now.link(links.map { var l = $0; if byUser { l.byUser = true }; return l })
@@ -97,7 +102,10 @@ extension MeetingStore {
     }
 
     func unlinkRisk(_ id: UUID, _ link: String, in project: String) {
-        editProject(project, label: "Not part of this risk") { p in if let i = p.items.firstIndex(where: { $0.id == id }) { p.items[i].unlink(link) } }
+        let spots = [(project, id)] + twins(id).map { ($0.project, $0.item.id) }
+        UndoCenter.shared.together("Not part of this risk") {
+            for (page, risk) in spots { editProject(page, label: "Not part of this risk") { p in if let i = p.items.firstIndex(where: { $0.id == risk }) { p.items[i].unlink(link) } } }
+        }
     }
 
     /// Something just handed over for a risk is part of its story.
@@ -120,6 +128,6 @@ extension MeetingStore {
             }
         }
         let decisions = Dictionary(page.items.filter { $0.kind == .decision }.map { ($0.id, $0.text) }, uniquingKeysWith: { a, _ in a })
-        return RiskTrail.make(r, acts: acts, meetings: titles, decisions: decisions, book: jira, started: work.started.filter { $0.riskID == r.id })
+        return RiskTrail.make(r, acts: acts, meetings: titles, decisions: decisions, book: jira, started: work.started.filter { s in s.riskID.map { id in id == r.id || twins(r.id).contains { $0.item.id == id } } ?? false })
     }
 }

@@ -102,6 +102,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var riskSaid: Bool? = nil
         /// What belongs to a risk's story: actions, meetings, decisions and Jira items (0.40, RiskTrail.swift).
         var links: [RiskLink]? = nil
+        /// The user said it isn't the same risk as one like it on another page (0.42).
+        var apart: Bool? = nil
         /// Milestones planned back from a date (0.41, approved 2026-12-28): the first day, the working days it takes, and where that came from ("said", "jira", "guess", "you").
         var startsAt: Date? = nil
         var days: Int? = nil

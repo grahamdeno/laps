@@ -94,6 +94,7 @@ struct RiskStory: View {
 
 /// Risks by where they stand: the ones nobody is moving first.
 struct RisksByStep: View {
+    @EnvironmentObject private var store: MeetingStore
     struct One: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let page: ProjectStatus; let trail: RiskTrail }
     let list: [One]
     let open: (One) -> Void
@@ -116,7 +117,7 @@ struct RisksByStep: View {
                             HStack(spacing: 8) {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(o.item.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                                    Text("\(o.page.name). \(o.trail.next)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                                    Text("\(NextStep.list([o.page.name] + store.twins(o.item.id).map(\.project))). \(o.trail.next)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                                     TrailDots(reached: o.trail.reached).padding(.top, 5)
                                 }
                                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)

@@ -30,10 +30,17 @@ extension MeetingStore {
     /// A change the user makes to one risk: it's theirs from now on, so Claude's later suggestions don't replace it.
     func editRisk(_ id: UUID, in project: String, label: String, _ change: (inout ProjectStatus.Item) -> Void) {
         let it = self.project(named: project)?.items.first { $0.id == id }
-        editProject(project, label: UndoWords.named(label, it.map { ProjectLine.title($0.text) } ?? "")) { p in
-            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
-            change(&p.items[i])
-            p.items[i].roamSuggested = false
+        let named = UndoWords.named(label, it.map { ProjectLine.title($0.text) } ?? "")
+        // The same risk on another project's page changes with it, as one Undo (0.42).
+        let spots = [(project, id)] + twins(id).map { ($0.project, $0.item.id) }
+        UndoCenter.shared.together(named) {
+            for (page, risk) in spots {
+                editProject(page, label: named) { p in
+                    guard let i = p.items.firstIndex(where: { $0.id == risk }) else { return }
+                    change(&p.items[i])
+                    p.items[i].roamSuggested = false
+                }
+            }
         }
     }
 
@@ -230,6 +237,16 @@ extension MeetingStore {
 
     /// The user's own words for a line on a project's page (0.13): theirs, so it's firm.
     func editLine(_ id: UUID, text: String, in project: String) {
+        // A risk two projects share keeps the same words on both, or it would come apart (0.42).
+        let also = twins(id)
+        guard !also.isEmpty else { changeLine(id, text: text, in: project); return }
+        UndoCenter.shared.together("Changed the wording") {
+            changeLine(id, text: text, in: project)
+            for t in also { changeLine(t.item.id, text: text, in: t.project) }
+        }
+    }
+
+    private func changeLine(_ id: UUID, text: String, in project: String) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         if let was = self.project(named: project)?.items.first(where: { $0.id == id }), was.text != t {

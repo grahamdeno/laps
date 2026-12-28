@@ -139,7 +139,10 @@ struct RisksPlace: View {
     private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody has it"), (.owned, "Someone has it"), (.mitigated, "Dealt with")]
 
     private func cards(_ col: RiskBoard.Column) -> [Card] {
-        store.projects.filter { only == nil || $0.name == only }.flatMap { p in (RiskBoard.cards(p)[col] ?? []).filter { unfollowed || store.follows($0, on: p) }.map { Card(item: $0, page: p) } }
+        let pages = store.projects.filter { only == nil || $0.name == only }
+        // One risk two projects share is one card, with both names on it (0.42).
+        let again = store.repeatedRisks(among: pages.map(\.name))
+        return pages.flatMap { p in (RiskBoard.cards(p)[col] ?? []).filter { !again.contains($0.id) && (unfollowed || store.follows($0, on: p)) }.map { Card(item: $0, page: p) } }
             .sorted { a, b in
                 func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
                 return weight(a.item) != weight(b.item) ? weight(a.item) > weight(b.item) : MilestoneOrder.firstHeard(a.item) < MilestoneOrder.firstHeard(b.item)
