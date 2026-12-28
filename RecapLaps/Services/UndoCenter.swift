@@ -98,7 +98,7 @@ struct UndoNotice: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Text(text).font(large ? Theme.heading() : Theme.Pic.button).foregroundStyle(Theme.onNotice).lineLimit(2)
+            Text(text).font(large ? Theme.heading() : Theme.Pic.button).foregroundStyle(Theme.onNotice).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button(action: undo) {
                 HStack(spacing: 5) { Pic(.undo, 18, color: Theme.notice); Text("Undo").font(Theme.Pic.button).foregroundStyle(Theme.notice) }

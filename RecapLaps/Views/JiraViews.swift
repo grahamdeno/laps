@@ -148,12 +148,14 @@ struct SmallButtonStyle: ButtonStyle {
     var primary: Bool
     /// At the end of a row, a little smaller.
     var compact = false
+    /// Three in a row on iPhone.
+    var tight = false
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(compact ? Theme.Pic.subStrong : Theme.Pic.button)
             .foregroundStyle(primary ? Theme.onButton : Theme.ink)
-            .padding(.horizontal, compact ? 14 : 17)
+            .padding(.horizontal, tight ? 11 : compact ? 14 : 17)
             .frame(minHeight: compact ? 41 : 49)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(primary ? Theme.button : Color.clear))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(primary ? Theme.button : Theme.outline, lineWidth: 1.5))

@@ -664,7 +664,7 @@ struct TodayTalkView: View {
 
     private func reply(_ title: some StringProtocol, first: Bool = false, _ action: @escaping () -> Void) -> some View {
         Button(String(title)) { voice.stopSpeaking(); withAnimation(.easeOut(duration: 0.2)) { action() } }
-            .buttonStyle(SmallButtonStyle(primary: first, compact: true))
+            .buttonStyle(SmallButtonStyle(primary: first, compact: true, tight: true))
     }
 
     private func done(_ t: TodayTalk.Topic, _ mid: UUID, _ aid: UUID) {

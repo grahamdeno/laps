@@ -317,7 +317,7 @@ struct PlacesView: View {
             if !projects.isEmpty { Menu("Projects by name") { ForEach(projects) { p in Button(p.name) { select(Self.projectPrefix + p.name) } } } }
             if store.hasSharedMeetings { Button("Across projects") { select(Self.across) } }
             Divider()
-            Button(action: follow) { Label("Follow iPhone", systemImage: "ipad.and.iphone") }
+            Button(action: follow) { Label("Follow a meeting", systemImage: "ipad.and.iphone") }
             Button(action: openSettings) { Label("Settings", systemImage: "gearshape") }
         } label: {
             HStack(spacing: 4) {
@@ -363,6 +363,12 @@ struct PlacesView: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Starts listening at once")
+            Button(action: follow) {
+                Text("Follow a meeting").font(Theme.Pic.button).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity, minHeight: 48)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).padding(.top, 5)
+            .accessibilityHint("Work on a meeting your other device is recording, with the code it shows")
         }
         // A fixed width: names stay whole, and holding one shows it large.
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)

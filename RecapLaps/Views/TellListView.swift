@@ -7,6 +7,7 @@ struct TellList: View {
     @Binding var opened: Set<String>
     var wide = false
     @EnvironmentObject private var store: MeetingStore
+    @Environment(\.colorScheme) private var scheme
     @State private var over: TellAfter.Person?
     @State private var picked: String?
 
@@ -26,6 +27,8 @@ struct TellList: View {
         }
         .sheet(item: $over) { p in
             TellPanel(tell: tell(p)) { over = nil }.environmentObject(store).presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).sheetStyle()
+                // As dark as the page it opens over.
+                .preferredColorScheme(scheme == .dark ? .dark : nil)
         }
     }
 

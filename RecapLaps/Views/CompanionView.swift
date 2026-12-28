@@ -9,7 +9,7 @@ struct ShowOnDeviceSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Text("On your other device, open Jonas and tap Follow a meeting on another device. Then type this code.")
+                Text("On your other device, open Jonas and tap Follow a meeting. On an iPhone it\u{2019}s in Meetings. Then type this code.")
                     .font(Theme.body).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 Text(link.code)
                     .font(Theme.code(56))
@@ -37,32 +37,127 @@ struct ShowOnDeviceSheet: View {
     }
 }
 
-/// On the other device: type the code shown on the recording one, then the meeting is here.
-struct CompanionView: View {
+/// On the other device: the code shown on the recording one (0.31, drawing approved 2026-12-27). The fourth digit joins.
+struct JoinCard: View {
+    let cancel: () -> Void
     @ObservedObject private var link = DeviceLink.shared
-    @EnvironmentObject private var store: MeetingStore
-    @Environment(\.dismiss) private var dismiss
     @State private var picked: MCPeerID?
     @State private var code = ""
     @FocusState private var typing: Bool
     /// The only one recording nearby needs no picking.
     private var chosen: MCPeerID? { picked.flatMap { link.nearby.contains($0) ? $0 : nil } ?? (link.nearby.count == 1 ? link.nearby.first : nil) }
+    private var word: String { chosen?.displayName ?? (Demo.isOn ? "iPhone" : "") }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Follow a meeting").font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            devices
+            if !word.isEmpty {
+                Text("Type the code on your \(word)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                boxes
+            }
+            if let p = link.problem { Text(p).font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+            Button("Cancel", action: cancel).buttonStyle(SmallButtonStyle(primary: false)).keyboardShortcut(.cancelAction)
+        }
+        .padding(28).frame(maxWidth: 480, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .screenBackground()
+        .onChange(of: link.problem) { _, p in if p != nil { code = ""; typing = true } }
+    }
+
+    @ViewBuilder private var devices: some View {
+        if link.nearby.isEmpty, !Demo.isOn {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 10) { ProgressView(); Text("Looking for a device that\u{2019}s recording").font(Theme.Pic.text).foregroundStyle(Theme.ink) }
+                Text("On that one, open the \u{2022}\u{2022}\u{2022} menu and tap Show on another device.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+        } else {
+            VStack(alignment: .leading, spacing: 10) {
+                if Demo.isOn { device("iPhone", on: true, first: true) }
+                ForEach(Array(link.nearby.enumerated()), id: \.element) { n, p in
+                    Button { picked = p; code = ""; typing = true } label: { device(p.displayName, on: p == chosen, first: n == 0).contentShape(Rectangle()) }.buttonStyle(.plain)
+                        .accessibilityAddTraits(p == chosen ? .isSelected : [])
+                }
+            }
+            .glassCard()
+        }
+    }
+
+    private func device(_ name: String, on: Bool, first: Bool) -> some View {
+        PicRow(title: name, detail: "Recording nearby", first: first) { EmptyView() } end: {
+            if on { Pic(.check, 18, color: Theme.onButton).frame(width: 32, height: 32).background(Circle().fill(Theme.button)) }
+        }
+    }
+
+    /// Four boxes over one field, so typing, pasting and VoiceOver all work as in any field.
+    private var boxes: some View {
+        let digits = Array(code)
+        return HStack(spacing: 12) {
+            ForEach(0..<4, id: \.self) { n in
+                let next = n == min(digits.count, 3) && typing
+                Text(n < digits.count ? String(digits[n]) : " ").font(Theme.code(36)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, minHeight: 78)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(next ? Theme.link : Theme.outline, lineWidth: next ? 2.5 : 1.5))
+            }
+        }
+        .accessibilityHidden(true)
+        .overlay {
+            TextField("Code, 4 digits", text: $code).textFieldStyle(.plain).focused($typing)
+                #if os(iOS)
+                .keyboardType(.numberPad)
+                #endif
+                .foregroundStyle(Color.clear).tint(Color.clear).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                .accessibilityLabel("Code, 4 digits")
+        }
+        .onTapGesture { typing = true }
+        .onAppear { if Demo.isOn { code = "04" }; typing = true }
+        .onChange(of: code) { _, c in
+            let clean = String(c.filter(\.isNumber).prefix(4))
+            if clean != c { code = clean; return }
+            if clean.count == 4, let p = chosen { link.join(p, code: clean) }
+        }
+    }
+}
+
+/// The code, over the page. Once it's in, the meeting opens full screen.
+struct JoinSheet: View {
+    let joined: () -> Void
+    @ObservedObject private var link = DeviceLink.shared
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        JoinCard { dismiss() }
+            .onAppear { if !Demo.isOn { link.browse() } }
+            .onDisappear { if link.role != .joined { link.stop() } }
+            .onChange(of: link.role) { _, r in if r == .joined { joined() } }
+    }
+}
+
+/// The meeting on the other device, once the code is in.
+struct CompanionView: View {
+    @ObservedObject private var link = DeviceLink.shared
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         Group {
             if let e = link.ended {
                 over(e)
-            } else if let s = link.state, !link.needsCode, link.role == .joined || link.role == .joining {
-                // Once joined, the meeting stays on screen through a drop while it reconnects (0.9.2).
+            } else if link.needsCode {
+                JoinCard(cancel: close)
+            } else if let s = link.state {
+                // The meeting stays on screen through a drop while it reconnects (0.9.2).
                 CompanionDesk(state: s, link: link, leave: close)
             } else {
-                NavigationStack {
-                    joining.screenBackground().navigationTitle("Join a meeting").inlineTitle()
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) } }
+                VStack(spacing: 14) {
+                    ProgressView()
+                    Text(link.problem ?? "Opening the meeting").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                    Button("Close", action: close).buttonStyle(SmallButtonStyle(primary: false))
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity).screenBackground()
             }
         }
-        .onAppear { link.ended = nil; if !Demo.isOn { link.browse() } }
         .onDisappear { link.ended = nil; link.stop() }
     }
 
@@ -94,53 +189,5 @@ struct CompanionView: View {
             .padding(28).frame(maxWidth: 640, maxHeight: .infinity, alignment: .topLeading).frame(maxWidth: .infinity)
             .screenBackground().environment(\.colorScheme, .dark)
         }
-    }
-
-    private var joining: some View {
-        Form {
-            Section {
-                if link.nearby.isEmpty {
-                    HStack(spacing: 10) {
-                        ProgressView()
-                        Text("Looking for a device recording a meeting…").foregroundStyle(Theme.inkSecondary)
-                    }
-                }
-                ForEach(link.nearby, id: \.self) { peer in
-                    Button { picked = peer } label: {
-                        HStack {
-                            Text(peer.displayName).foregroundStyle(Theme.ink)
-                            Spacer()
-                            if chosen == peer { Image(systemName: "checkmark").foregroundStyle(Theme.accentText) }
-                        }
-                        .frame(minHeight: 44)
-                    }
-                }
-            } header: {
-                Text("Recording nearby")
-            } footer: {
-                Text("On the recording device, open the ••• menu and tap Show on another device.")
-            }
-            if let peer = chosen {
-                Section("Code shown on the \(peer.displayName)") {
-                    TextField("4 digits", text: $code)
-                        .font(Theme.code(28))
-                        #if os(iOS)
-                        .keyboardType(.numberPad)
-                        #endif
-                        .focused($typing)
-                        .onAppear { typing = true }
-                        // The fourth digit joins.
-                        .onChange(of: code) { _, c in if c.count == 4 { link.join(peer, code: c) } }
-                        .onChange(of: link.problem) { _, p in if p != nil, link.state == nil || link.needsCode { code = ""; typing = true } }
-                    Button("Join") { link.join(peer, code: code) }
-                        .font(Theme.body.weight(.semibold))
-                        .disabled(code.count != 4)
-                }
-            }
-            if let p = link.problem {
-                Section { Text(p).foregroundStyle(Theme.warning) }
-            }
-        }
-        .scrollContentBackground(.hidden)
     }
 }

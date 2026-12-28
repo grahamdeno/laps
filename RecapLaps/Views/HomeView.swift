@@ -11,6 +11,9 @@ struct HomeView: View {
     @State private var showSetup = false
     @State private var startAfterSetup = false
     @State private var showJoin = false
+    @State private var joined = false
+    /// The meeting another device is recording.
+    @State private var showDesk = false
     @State private var sample = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -47,7 +50,7 @@ struct HomeView: View {
                    settings: { showSettings = true }, settled: { hasKey = Keychain.readAPIKey() != nil })
             .onChange(of: session != nil) { _, on in if on { AskAnywhere.shared.open = false } }
             // No keys while something is shown over it (Fable, 0.8.5).
-            .disabled(session != nil || showSettings || showJoin || showSetup)
+            .disabled(session != nil || showSettings || showJoin || showDesk || showSetup)
         .tint(Theme.accentText)
         .sheet(isPresented: $showSettings, onDismiss: { hasKey = Keychain.readAPIKey() != nil }) {
             SettingsView().environmentObject(store).sheetStyle()
@@ -68,7 +71,13 @@ struct HomeView: View {
         }
         .onChange(of: session != nil) { _, on in if !on { hasKey = Keychain.readAPIKey() != nil } }
         .sheet(isPresented: $sample) { samples.environmentObject(store).sheetStyle() }
-        .coverOrSheet(isPresented: $showJoin) { CompanionView().environmentObject(store) }
+        .sheet(isPresented: $showJoin, onDismiss: { if joined { joined = false; showDesk = true } }) {
+            JoinSheet { joined = true; showJoin = false }.sheetStyle().presentationDetents([.medium, .large])
+                #if os(macOS)
+                .frame(width: 480, height: 440)
+                #endif
+        }
+        .coverOrSheet(isPresented: $showDesk) { CompanionView().environmentObject(store) }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView(record: { finishSetup(); startAfterSetup = true }, look: finishSetup)
             .environmentObject(store)
@@ -78,6 +87,7 @@ struct HomeView: View {
                 switch Demo.screen {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
+                case "p-join": showJoin = true
                 case "p-desk":
                     // As if the user's iPhone were recording.
                     Task {
@@ -86,7 +96,7 @@ struct HomeView: View {
                         s.addNote("Ask Dana about the form")
                         s.makeAction(fromNote: "Ask Dana about the form")
                         DeviceLink.shared.pretend(s)
-                        showJoin = true
+                        showDesk = true
                     }
                 case "schedule", "peoplebook", "addpeople": sample = true
                 case let s where Self.overHome.contains(s): session = MeetingSession(store: store)
@@ -99,6 +109,7 @@ struct HomeView: View {
                 guard session == nil, !showSetup else { return }
                 showSettings = false
                 showJoin = false
+                showDesk = false
                 store.used(Feature.record.rawValue)
                 if store.isOn(.record) { session = MeetingSession(store: store) }
             }

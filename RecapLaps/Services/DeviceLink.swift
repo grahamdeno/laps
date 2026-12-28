@@ -328,6 +328,7 @@ final class DeviceLink: NSObject, ObservableObject {
     /// Looks for devices recording a meeting nearby.
     func browse() {
         stop()
+        ended = nil
         let s = makeSession()
         let b = MCNearbyServiceBrowser(peer: me, serviceType: Self.serviceType)
         b.delegate = self
