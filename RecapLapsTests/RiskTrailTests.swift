@@ -36,6 +36,9 @@ final class RiskTrailTests: XCTestCase {
         XCTAssertFalse(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody has") })
         p.items[0].roamOwner = nil
         XCTAssertTrue(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody has") })
+        r.roamOwner = "Voice"; r.roam = "owned"
+        XCTAssertEqual(r.column, .notRoamed, "a voice nobody named isn't someone"); XCTAssertNil(r.holder)
+        XCTAssertFalse(ProjectStatus.Item.isVoice("Voice of the Customer team"))
         r.roam = "accepted"
         XCTAssertEqual(r.column, .accepted)
     }

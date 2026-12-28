@@ -403,7 +403,7 @@ enum StatusBook {
             if let r = c.roam.map({ $0.lowercased() }), r != "resolved", RiskBoard.Column(rawValue: r) != nil || r == "not_roamed" {
                 s.items[i].roam = RiskBoard.Column(stored: r).stored; any = true
             }
-            if let o = c.owner, !o.isEmpty { s.items[i].roamOwner = o; any = true }
+            if let o = c.owner, !o.isEmpty, !ProjectStatus.Item.isVoice(o) { s.items[i].roamOwner = o; any = true }
             if let l = c.likelihood, (1...3).contains(l) { s.items[i].likelihood = l; any = true }
             if let m = c.impact, (1...3).contains(m) { s.items[i].impact = m; any = true }
             if any { s.items[i].roamSuggested = true }
@@ -935,7 +935,17 @@ extension ProjectStatus.Item {
     /// Where a risk stands. One with a name on it is owned, even when the column was never set (0.41: it was counted as nobody's).
     var column: RiskBoard.Column {
         let c = RiskBoard.Column(stored: roam)
-        return c == .notRoamed && !(roamOwner ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? .owned : c
+        if c == .notRoamed { return holder == nil ? c : .owned }
+        // "Voice 2 has it" is nobody anyone can ask.
+        return c == .owned && holder == nil && !(roamOwner ?? "").isEmpty ? .notRoamed : c
+    }
+    /// Who has it: a name, never a voice nobody has named ("Voice", "Speaker 2").
+    var holder: String? {
+        guard let o = roamOwner?.trimmingCharacters(in: .whitespacesAndNewlines), !o.isEmpty, !Self.isVoice(o) else { return nil }
+        return o
+    }
+    static func isVoice(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"^(the )?(other )?(voice|speaker|unknown|someone)( ?([0-9]+|[a-z]))?$"#, options: [.regularExpression, .caseInsensitive]) != nil
     }
 }
 

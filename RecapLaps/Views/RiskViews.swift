@@ -60,7 +60,7 @@ struct RiskSection: View {
     }
 
     static func metaLine(_ it: ProjectStatus.Item) -> String {
-        let parts: [String?] = [it.column == .owned && !(it.roamOwner ?? "").isEmpty ? nil : it.column.plain, it.roamOwner, openFor(it)]
+        let parts: [String?] = [it.column == .owned && it.holder != nil ? nil : it.column.plain, it.holder, openFor(it)]
         let line = parts.compactMap { $0 }.joined(separator: " · ")
         return it.roamSuggested == true ? line + " · suggested" : line
     }
@@ -251,7 +251,7 @@ struct RiskCard: View {
     @State private var notRisk = false
 
     var body: some View {
-        let nobody = (it.roamOwner ?? "").isEmpty
+        let nobody = it.holder == nil
         VStack(alignment: .leading, spacing: 10) {
             Button(action: said) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -264,7 +264,9 @@ struct RiskCard: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens it to change or hand over")
             if nobody { Button("Give it to someone", action: said).buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
-            else if it.roamSuggested == true { Button("Is this right? Yes") { store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
+            else if it.roamSuggested == true {
+                Text("I heard this. Is it right?").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Button("Yes, that\u{2019}s right") { store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
         }
         .glassCard()
         .contentShape(Rectangle())
