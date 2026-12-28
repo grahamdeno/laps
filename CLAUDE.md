@@ -631,6 +631,8 @@ Merging anything else to `main` uploads and deploys nothing.
   holidays unknown), says when it doesn't fit and offers to move the goal, shorten a step or ask for another way. Nothing changes until Use these dates: milestones take their end in their words as before and
   optional `Item.startsAt`, `days`, `daysFrom` (projects.json; older pages load; approved 2026-12-28), new steps join the plan, waits are kept as the user's yes, and linked Jira items get Target start and end on
   the list the user emails. One Undo.
+- **Talking uses the dictation model (0.41):** on iOS and macOS 26 and later, talking to Jonas (Ask, practice, notes said out loud) uses Apple's `DictationTranscriber` with up to 100 names and words from the
+  user's people, projects and glossary (`ModernEngine.terms`), because `SpeechTranscriber`, which meetings use, takes none (Apple). Anything that fails falls back to the meeting model. On the device, as before.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

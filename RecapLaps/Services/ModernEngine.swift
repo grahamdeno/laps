@@ -164,6 +164,8 @@ final class ModernEngine {
 
     /// The microphone even when the Mac is set to hear what it plays (0.9.7).
     var microphoneOnly = false
+    /// Names and words from the user's own work, for talking to Jonas (0.41). Apple's meeting model takes none; its dictation model does.
+    var terms: [String] = []
     private let engine = AVAudioEngine()
     private var analyzer: SpeechAnalyzer?
     private var feeder: AudioFeeder?
@@ -185,10 +187,46 @@ final class ModernEngine {
 
     func start() async throws {
         guard let locale = await Self.supportedLocale() else { throw EngineError.unsupported }
+        let known = Self.vocabulary(terms)
+        if !known.isEmpty, let words = await DictationTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US")) {
+            let dictation = DictationTranscriber(locale: words, contentHints: [], transcriptionOptions: [.punctuation], reportingOptions: [.volatileResults], attributeOptions: [])
+            // Anything that goes wrong here falls back to the model meetings use.
+            do {
+                try await open(dictation, known: known) { [weak self] in
+                    for try await r in dictation.results { self?.receive(text: String(r.text.characters), start: r.range.start.seconds, end: r.range.end.seconds, isFinal: r.isFinal) }
+                }
+                return
+            } catch { await undo() }
+        }
         let transcriber = SpeechTranscriber(locale: locale,
                                             transcriptionOptions: [],
                                             reportingOptions: [.volatileResults],
                                             attributeOptions: [])
+        try await open(transcriber, known: []) { [weak self] in
+            for try await r in transcriber.results { self?.receive(text: String(r.text.characters), start: r.range.start.seconds, end: r.range.end.seconds, isFinal: r.isFinal) }
+        }
+    }
+
+    /// At most 100, Apple's limit, each once.
+    nonisolated static func vocabulary(_ terms: [String]) -> [String] {
+        var seen = Set<String>()
+        return Array(terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { $0.count > 1 && $0.count < 60 && seen.insert($0.lowercased()).inserted }.prefix(100))
+    }
+
+    /// Takes down a start that failed part way.
+    private func undo() async {
+        resultsTask?.cancel()
+        resultsTask = nil
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        feeder?.finish()
+        await analyzer?.cancelAndFinishNow()
+        analyzer = nil
+        feeder = nil
+        onProblem?(nil)
+    }
+
+    private func open(_ transcriber: any SpeechModule, known: [String], results: @escaping @MainActor () async throws -> Void) async throws {
         // First use downloads Apple's speech model; later meetings start straight away.
         if let request = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
             onProblem?(Self.preparing)
@@ -199,6 +237,11 @@ final class ModernEngine {
             throw EngineError.unsupported
         }
         let analyzer = SpeechAnalyzer(modules: [transcriber])
+        if !known.isEmpty {
+            let context = AnalysisContext()
+            context.contextualStrings = [.general: known]
+            try await analyzer.setContext(context)
+        }
         let (stream, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
         let feeder = AudioFeeder(outFormat: format, continuation: continuation)
         self.analyzer = analyzer
@@ -214,13 +257,8 @@ final class ModernEngine {
 
         resultsTask = Task { [weak self] in
             do {
-                for try await result in transcriber.results {
-                    let text = String(result.text.characters)
-                    let start = result.range.start.seconds
-                    let end = result.range.end.seconds
-                    self?.receive(text: text, start: start.isFinite ? start : 0,
-                                  end: end.isFinite ? end : 0, isFinal: result.isFinal)
-                }
+                try await results()
+            } catch is CancellationError {
             } catch {
                 self?.onProblem?("Speech recognition stopped. End the meeting and start again.")
             }
@@ -264,7 +302,8 @@ final class ModernEngine {
 
     // MARK: Private
 
-    private func receive(text: String, start: Double, end: Double, isFinal: Bool) {
+    private func receive(text: String, start from: Double, end to: Double, isFinal: Bool) {
+        let start = from.isFinite ? from : 0, end = to.isFinite ? to : 0
         if isFinal {
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !t.isEmpty { finals.append(TimedText(start: start, end: end, text: t)) }

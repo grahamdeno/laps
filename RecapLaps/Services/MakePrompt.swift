@@ -186,7 +186,7 @@ extension MeetingStore {
         guard let p = made.practices.first(where: { $0.id == practice }), let r = p.rounds.first(where: { $0.id == round }), let m = makePage(p.project) else { return "This practice isn't here any more." }
         guard let client = ClaudeClient.current() else { return ClaudeError.noKey.userMessage }
         do {
-            let reply = try await client.send(MakePrompt.request(MakePrompt.coachRules, page: m.text, ask: "THE QUESTION: \(r.question)\nTHE READER'S ANSWER: \(answer.prefix(3000))\n\nCoach them.", tokens: 1500))
+            let reply = try await client.send(MakePrompt.request(MakePrompt.coachRules, page: m.text, ask: "THE QUESTION: \(r.question)\nTHE READER'S ANSWER, as speech recognition wrote it: \(answer.prefix(3000))\nNAMES AND WORDS THEY USE (a word that sounds like one of these is that one): \(spokenTerms.prefix(80).joined(separator: ", "))\n\nCoach them on what they meant, never on how a word was written.", tokens: 1500))
             used(Feature.make.rawValue, calls: 1, count: 0)
             guard let c = MakePrompt.coaching(reply) else { return "That didn't come back right. Try again." }
             changeMade { b in
