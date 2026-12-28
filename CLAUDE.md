@@ -642,6 +642,9 @@ Merging anything else to `main` uploads and deploys nothing.
   its column was never set (`Item.column`); use that, never the stored value, to count or sort. Prefer a plain word over a term with an info button anywhere in the app.
 - **A risk two projects share (0.42, approved 2026-12-28):** the same words from the same meeting on two pages show once in Work, Risks, with both names (`Models/SharedRisks.swift`, worked out on the device);
   each page still has it. The user's changes to one (`editRisk`, wording, its story) go to both as one Undo. "They're separate" keeps them apart (optional `Item.apart` in projects.json; older pages load).
+- **Sort into teams (0.43, drawing approved 2026-12-28):** People, Sort: pick a team, tap everyone on it, one button and one Undo (`Models/TeamSort.swift`, `Views/TeamSortViews.swift`). Guesses are worked out on
+  the device with their reason: work of one team, or 3 or more small meetings with one team's lead. "They aren't on my teams" is kept as a settled answer (`never:team:` in learned.json, synced, never ages) and
+  folds them away. The Undo bar keeps clear of a panel beside the page (`UndoCenter.panels`).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

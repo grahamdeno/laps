@@ -103,3 +103,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | A risk's story and next step (new in 0.40) | none | Work, Risks; tap a risk anywhere. The board by who has them: Work, Risks, Filter |
 | Plan backwards from a date (new in 0.41) | none | A project's page, Milestones |
 | The portfolio's order beside yours (new in 0.41) | none | Projects, Set order; Projects; the Leaders update |
+| Sort people into teams (new in 0.43) | one at a time on a person's page | People, Sort |

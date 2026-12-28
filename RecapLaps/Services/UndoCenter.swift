@@ -78,6 +78,9 @@ final class UndoCenter: ObservableObject {
     }
 
     /// Several changes made by one tap are one entry, so one Undo takes all of it back (0.12).
+    /// How wide what sits beside the page is, by who shows it.
+    @Published var panels: [String: CGFloat] = [:]
+
     func together(_ label: String, _ work: () -> Void) {
         let before = Set(recent.map(\.id))
         work()
@@ -220,9 +223,12 @@ struct UndoBar: View {
     #endif
 
     var body: some View {
+        // Clear of a panel beside the page (0.43).
+        let panel: CGFloat = onDesk ? center.panels.values.max() ?? 0 : 0
         // iPad and Mac: in the middle and larger, because the corner was out of sight (0.12.2).
-        VStack { bar }
+        return VStack { bar }
             .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.trailing, panel)
             .animation(.easeOut(duration: 0.2), value: center.showing?.id)
     }
 

@@ -120,6 +120,14 @@ extension MeetingStore {
     /// "It's fine", or told: a place where the work doesn't match the order isn't raised again (0.35).
     func settleOrder(_ key: String, label: String) { settle(key, label: label) }
 
+    /// Someone put aside from the user's teams counts again (0.43).
+    func backOnTeams(_ name: String) {
+        let key = Self.offTeamsKey(name)
+        guard let was = learned.settled.first(where: { $0.key == key }) else { return }
+        changeLearned { $0.settled.removeAll { $0.key == key } }
+        UndoCenter.shared.record("\(name) back in the list") { [weak self] in self?.changeLearned { $0.settled.append(was) } }
+    }
+
     private func settle(_ key: String, until: Date? = nil, label: String) {
         let was = learned.settled.first { $0.key == key }
         changeLearned { $0.settle(key, until: until) }

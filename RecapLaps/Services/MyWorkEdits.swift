@@ -25,7 +25,7 @@ extension MeetingStore {
     private func workOutMine() -> MyWork {
         let org = (orgMap ?? WorkMap(kind: .organization, title: "Your organization")).filled(knowHow.areas, people: people)
         let me = AppSettings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
-        var out = MyWork(org: org, teams: knowHow.areas, people: people, me: MeetingFocus.matchPerson(me, people: people)?.name ?? me, aside: workAside)
+        var out = MyWork(org: org, teams: knowHow.areas, people: people, me: MeetingFocus.matchPerson(me, people: people)?.name ?? me, aside: workAside.union(learned.settled.filter { $0.key.hasPrefix("never:team:") }.map { String($0.key.dropFirst(6)) }))
         out.projects = products.map { s in
             let w = work(for: s.name)
             var p = MyWork.Project(name: s.name, lead: s.lead)
@@ -233,7 +233,7 @@ extension MeetingStore {
             for a in Set(m.attendees ?? []) { let k = KnowHow.plain(a); if k.contains(" "), !gone.contains(PersonName.key(a)) { n[k] = (n[k]?.0 ?? PersonName.clean(a), (n[k]?.1 ?? 0) + 1) } }
         }
         let me = KnowHow.plain(AppSettings.userName), placed = Set(knowHow.areas.flatMap(\.everyone).map(KnowHow.plain) + (orgMap?.boxes.map { KnowHow.plain($0.title) } ?? []))
-        return n.filter { $0.value.1 >= 3 && $0.key != me && !placed.contains($0.key) && !aside.contains("team:" + $0.key) }
+        return n.filter { $0.value.1 >= 3 && $0.key != me && !placed.contains($0.key) && !aside.contains("team:" + $0.key) && !isOffTeams($0.key) }
             .max { a, b in a.value.1 != b.value.1 ? a.value.1 < b.value.1 : a.key > b.key }.map { (name: $0.value.0, meetings: $0.value.1) }
     }
 
