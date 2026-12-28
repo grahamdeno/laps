@@ -99,7 +99,7 @@ struct RisksByStep: View {
     let open: (One) -> Void
 
     var body: some View {
-        let needs = list.filter { !$0.trail.moving }, moving = list.filter { $0.trail.moving && RiskBoard.Column(stored: $0.item.roam) != .accepted }, accepted = list.filter { RiskBoard.Column(stored: $0.item.roam) == .accepted }
+        let needs = list.filter { !$0.trail.moving }, moving = list.filter { $0.trail.moving && $0.item.column != .accepted }, accepted = list.filter { $0.item.column == .accepted }
         group("NEEDS A NEXT STEP", needs)
         group("MOVING", moving)
         group("ACCEPTED", accepted)

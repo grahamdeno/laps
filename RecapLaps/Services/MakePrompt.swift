@@ -53,7 +53,7 @@ enum MakePrompt {
             let h = "L\(n + 1)"
             handles[h] = i.id
             var line = "\(h) [\(i.kind.rawValue)\(i.closed ? ", closed \(day(i.updatedAt))" : "")\(i.isFirm ? "" : ", heard once or twice, not confirmed")] \(i.text)"
-            if i.kind == .risk { line += " (\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0)) has it" } ?? ", nobody has it"))" }
+            if i.kind == .risk { line += " (\(i.column.words)\(i.roamOwner.map { ", \(TeamName.owner($0)) has it" } ?? ", nobody has it"))" }
             if let s = i.sources.min(by: { $0.date < $1.date }) { line += " First heard \(day(s.date)), \(s.meetingTitle)." }
             if let past = ItemHistory.line(i, day: day) { line += " How it changed: \(past)." }
             if let h = i.sources.last?.heard, !h.isEmpty { line += " Heard: \u{201C}\(h.prefix(160))\u{201D}" }

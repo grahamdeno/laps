@@ -60,7 +60,7 @@ struct RiskSection: View {
     }
 
     static func metaLine(_ it: ProjectStatus.Item) -> String {
-        let parts: [String?] = [RiskBoard.Column(stored: it.roam).words, it.roamOwner, openFor(it)]
+        let parts: [String?] = [it.column.words, it.roamOwner, openFor(it)]
         let line = parts.compactMap { $0 }.joined(separator: " · ")
         return it.roamSuggested == true ? line + " · suggested" : line
     }
@@ -84,7 +84,7 @@ struct RiskSection: View {
             ForEach(inPlan) { it in
                 Button { context = it } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Circle().fill(RiskBoard.Column(stored: it.roam).color).frame(width: 8, height: 8).accessibilityHidden(true)
+                        Circle().fill(it.column.color).frame(width: 8, height: 8).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(it.text).font(Theme.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                             Text(Self.metaLine(it))
@@ -255,7 +255,7 @@ struct RiskCard: View {
             Button(action: said) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(it.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    Text(([showProject ? s.name : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), RiskBoard.Column(stored: it.roam) == .accepted ? "Accepted" : nil].compactMap { $0 }.joined(separator: ". ")))
+                    Text(([showProject ? s.name : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), it.column == .accepted ? "Accepted" : nil].compactMap { $0 }.joined(separator: ". ")))
                         .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -280,7 +280,7 @@ struct RiskCard: View {
 
     @ViewBuilder private var menu: some View {
         ForEach(RiskBoard.Column.allCases) { c in
-            if c != (it.closed ? .resolved : RiskBoard.Column(stored: it.roam)) {
+            if c != (it.closed ? .resolved : it.column) {
                 Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
             }
         }
@@ -511,7 +511,7 @@ struct RiskEditor: View {
                     ForEach(store.everyone, id: \.self) { n in Button(n) { owner(n) } }
                     if it.roamOwner != nil { Divider(); Button("Nobody") { owner(nil) } }
                 }
-                row("How it's handled", (it.closed ? RiskBoard.Column.resolved : RiskBoard.Column(stored: it.roam)).words) {
+                row("How it's handled", (it.closed ? RiskBoard.Column.resolved : it.column).words) {
                     ForEach(RiskBoard.Column.allCases) { c in Button(c.words) { store.moveRisk(it.id, to: c, in: project) } }
                 }
                 if !store.knowHow.areas.isEmpty {

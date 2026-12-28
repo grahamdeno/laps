@@ -781,7 +781,7 @@ enum StatusReport {
     /// when none has both scores.
     static func topRisk(_ s: ProjectStatus) -> ProjectStatus.Item? {
         func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
-        let risks = s.open(.risk).filter { $0.outOfPlan != true && RiskBoard.Column(stored: $0.roam) != .resolved }
+        let risks = s.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved }
         guard let top = risks.map(weight).max(), top > 0 else { return nil }
         return risks.first { weight($0) == top }
     }
@@ -931,6 +931,14 @@ enum DecisionFlow {
 
 /// Risks managed with ROAM (Resolved, Owned, Accepted, Mitigated) and scored by likelihood and impact (0.9.2).
 /// Worked out on the device from the status page.
+extension ProjectStatus.Item {
+    /// Where a risk stands. One with a name on it is owned, even when the column was never set (0.41: it was counted as nobody's).
+    var column: RiskBoard.Column {
+        let c = RiskBoard.Column(stored: roam)
+        return c == .notRoamed && !(roamOwner ?? "").trimmingCharacters(in: .whitespaces).isEmpty ? .owned : c
+    }
+}
+
 enum RiskBoard {
     enum Column: String, CaseIterable, Identifiable {
         case notRoamed, owned, mitigated, accepted, resolved
@@ -953,7 +961,7 @@ enum RiskBoard {
     static func cards(_ s: ProjectStatus) -> [Column: [ProjectStatus.Item]] {
         var out: [Column: [ProjectStatus.Item]] = [:]
         for it in s.items where it.kind == .risk && it.outOfPlan != true {
-            let col: Column = it.closed ? .resolved : Column(stored: it.roam)
+            let col: Column = it.closed ? .resolved : it.column
             out[col, default: []].append(it)
         }
         for k in out.keys { out[k]?.sort { MilestoneOrder.firstHeard($0) < MilestoneOrder.firstHeard($1) } }

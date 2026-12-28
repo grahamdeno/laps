@@ -29,6 +29,17 @@ final class RiskTrailTests: XCTestCase {
         XCTAssertFalse(done.moving); XCTAssertTrue(done.askOver); XCTAssertEqual(done.reached, 5); XCTAssertEqual(done.steps.last?.title, "Is it over?")
     }
 
+    func testARiskWithANameIsntNobodys() {
+        var r = risk(owner: "Ravi Shah"); r.roam = nil; r.likelihood = 3; r.impact = 3
+        XCTAssertEqual(r.column, .owned)
+        var p = ProjectStatus(name: "Orion", updatedAt: day); p.items = [r]
+        XCTAssertFalse(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody owns") })
+        p.items[0].roamOwner = nil
+        XCTAssertTrue(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody owns") })
+        r.roam = "accepted"
+        XCTAssertEqual(r.column, .accepted)
+    }
+
     func testATicketIsFollowedInTheExport() {
         var i = JiraItem(key: "ORION-88", summary: "Replace the copy test", type: "Story", status: "In Progress"), b = JiraBook()
         b.items = [i]

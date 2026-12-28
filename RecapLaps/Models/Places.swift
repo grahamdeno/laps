@@ -193,7 +193,7 @@ enum DailyUpdate {
             if let m = MilestoneOrder.rows(s.open(.milestone), calendar: calendar).first(where: { ($0.due ?? .distantFuture) >= calendar.startOfDay(for: now) }) {
                 more.append(Row(head: .next, text: m.item.text, confirmed: m.item.isFirm))
             }
-            let serious = s.open(.risk).filter { ($0.likelihood ?? 0) * ($0.impact ?? 0) >= ChangeLines.serious && RiskBoard.Column(stored: $0.roam) != .accepted }
+            let serious = s.open(.risk).filter { ($0.likelihood ?? 0) * ($0.impact ?? 0) >= ChangeLines.serious && $0.column != .accepted }
             more += serious.prefix(2).map { Row(head: .blocked, text: $0.text, confirmed: $0.isFirm, note: $0.roamOwner ?? "nobody owns it") }
             rows += more
             // On track for the first time is quiet news, but it isn't "nothing heard".

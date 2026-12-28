@@ -88,7 +88,7 @@ extension BriefPrompt {
             guard let it = project.items.first(where: { $0.id == id }) else { continue }
             var extra = ""
             if it.kind == .risk {
-                extra = " (" + [RiskBoard.Column(stored: it.roam).words, it.roamOwner.map { "owner \(TeamName.owner($0))" },
+                extra = " (" + [it.column.words, it.roamOwner.map { "owner \(TeamName.owner($0))" },
                                  it.likelihood.map { "likelihood \($0)" }, it.impact.map { "impact \($0)" },
                                  it.outOfPlan == true ? "outside the reader's plan" : nil].compactMap { $0 }.joined(separator: ", ") + ")"
             }

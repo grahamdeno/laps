@@ -360,7 +360,7 @@ struct ProjectPlace: View {
                     ForEach(risks.prefix(3)) { r in
                         Button { said = r } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Circle().fill(RiskBoard.Column(stored: r.roam).color).frame(width: 8, height: 8).accessibilityHidden(true)
+                                Circle().fill(r.column.color).frame(width: 8, height: 8).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.text).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                                     Text(r.roamOwner.map { "\($0) has it" } ?? "Nobody owns it").font(Theme.caption)

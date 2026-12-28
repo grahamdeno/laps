@@ -188,7 +188,7 @@ enum AppLookup {
             var out = p.positionText + "\(p.name): \(p.level.words). \(p.note)\n"
             for i in p.items where !i.closed && i.outOfPlan != true && !i.isPast {
                 var line = "- \(i.kind.single.capitalized): \(i.text)"
-                if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
+                if i.kind == .risk { line += " [\(i.column.words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }
                 line += " [id \(i.id.uuidString)]"
                 if let past = ItemHistory.line(i, day: { f.string(from: $0) }) { line += "\n  How it changed: " + past }

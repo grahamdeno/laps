@@ -58,6 +58,8 @@ extension MeetingStore {
             else {
                 it.closed = false
                 it.roam = column.stored
+                // Put back under "Nobody owns it", so the name comes off too.
+                if column == .notRoamed { it.roamOwner = nil }
             }
             it.updatedAt = Date()
         }

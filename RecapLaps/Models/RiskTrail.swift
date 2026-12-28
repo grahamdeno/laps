@@ -71,7 +71,7 @@ struct RiskTrail: Equatable {
                      calendar: Calendar = .current) -> RiskTrail {
         func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
         var t = RiskTrail()
-        let first = r.sources.min { $0.date < $1.date }, who = (r.roamOwner ?? "").isEmpty ? nil : r.roamOwner, column = RiskBoard.Column(stored: r.roam)
+        let first = r.sources.min { $0.date < $1.date }, who = (r.roamOwner ?? "").isEmpty ? nil : r.roamOwner, column = r.column
         t.steps.append(.init(id: "heard", title: "Risk heard", detail: [first.map { "\(day($0.date)) in \($0.meetingTitle)" }, who.map { "\($0) has it" } ?? "Nobody has it"].compactMap { $0 }.joined(separator: ". "), state: .done))
         if who != nil { t.reached = 2 }
         var open: [String] = [], finished = 0
