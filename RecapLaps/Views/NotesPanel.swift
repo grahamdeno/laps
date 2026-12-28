@@ -7,6 +7,8 @@ struct NotesPanel: View {
     let add: (String) -> Void
     /// Make this an action (0.9.2): the note becomes the user's own action. Nil hides it.
     var makeAction: ((String) -> Void)? = nil
+    /// Notes that are actions already.
+    var made: [String] = []
     /// Its own heading; off where the page already has one.
     var titled = true
     @State private var text = ""
@@ -23,16 +25,15 @@ struct NotesPanel: View {
                                 .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         }
                         ForEach(Array(notes.enumerated()), id: \.offset) { i, n in
-                            HStack(alignment: .top, spacing: 4) {
-                                Text(n).font(Theme.callout).foregroundStyle(Theme.ink)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                if let makeAction {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text(n).font(Theme.callout).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                                if made.contains(n) {
+                                    Label("Your action", systemImage: "checkmark").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(minHeight: 32)
+                                } else if let makeAction {
                                     Button { makeAction(n) } label: {
-                                        Image(systemName: "checklist").font(Theme.callout).foregroundStyle(Theme.accentText)
-                                            .frame(width: 44, height: 44)
+                                        Text("Make it an action").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("Make this an action")
+                                    .buttonStyle(.plain).padding(.vertical, -6)
                                 }
                             }
                             .contextMenu { if let makeAction { Button { makeAction(n) } label: { Label("Make this an action", systemImage: "checklist") } } }

@@ -206,6 +206,7 @@ struct SettingsView: View {
             var during = [
                 Setting(title: "Tell voices apart", detail: "Who said what, on your own devices", on: flag({ AppSettings.tellVoices }, { AppSettings.tellVoices = $0 }), page: AnyView(VoicesSettings()), also: "speakers who is talking know people"),
                 Setting(title: "Tap me when I\u{2019}m needed", detail: cue, value: SpeakUpCue.onName || SpeakUpCue.nudgeMinutes > 0 || SpeakUpCue.autoBriefMinutes > 0 ? "On" : "Off", page: AnyView(CueSettingsForm()), also: "name nudge automatic briefs"),
+                Setting(title: "Link my devices", detail: "Record on one, work on another", on: flag({ DeviceLink.findsOwn }, { DeviceLink.findsOwn = $0; if $0 { DeviceLink.shared.watch() } else { DeviceLink.shared.stopWatching() } }), page: AnyView(LinkSettings()), also: "iphone ipad mac follow companion nearby bluetooth"),
             ]
             #if os(macOS)
             during.append(Setting(title: "Listen to", detail: "The call, your microphone, or both", value: MacListenSource.current.label, page: AnyView(ListenSettings()), also: "microphone audio"))

@@ -73,12 +73,8 @@ struct ThumbBar: View {
 
 /// Great or off while a meeting records: one tap fills it, a second takes it back, and nothing opens (product owner, 2026-12-27).
 struct QuickThumbs: View {
-    let kind: String
-    let target: String
-    let text: String
-    var project: String?
-    var meetingID: UUID?
-    @EnvironmentObject private var store: MeetingStore
+    let up: Bool?
+    let rate: (Bool?) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
@@ -87,19 +83,19 @@ struct QuickThumbs: View {
         }
     }
 
-    private func button(_ up: Bool) -> some View {
-        let on = store.learned.thumb(kind, target)?.up == up
+    private func button(_ which: Bool) -> some View {
+        let on = up == which
         return Button {
-            store.setThumb(on ? nil : up, kind: kind, target: target, text: text, project: project, meetingID: meetingID, quiet: true)
+            rate(on ? nil : which)
             Platform.announce(on ? "Taken back" : "Saved")
         } label: {
-            Image(systemName: (up ? "hand.thumbsup" : "hand.thumbsdown") + (on ? ".fill" : ""))
+            Image(systemName: (which ? "hand.thumbsup" : "hand.thumbsdown") + (on ? ".fill" : ""))
                 .font(Theme.icon).foregroundStyle(on ? Theme.pink : Theme.inkSecondary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(up ? "This was great" : "This was off")
+        .accessibilityLabel(which ? "This was great" : "This was off")
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

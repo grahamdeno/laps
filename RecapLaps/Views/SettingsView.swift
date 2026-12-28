@@ -403,6 +403,7 @@ struct PrivacyNote: View {
                 Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")
                 Text("With sync on, meetings, your glossary, people list, notes, email addresses and project status pages are also kept in your own private iCloud, which only you can see.")
+                Text("While you record, your own devices nearby can show the meeting and work on it. It goes directly to them over Wi-Fi or Bluetooth, sealed so only they can read it, never through a server. They know each other by a secret kept in your iCloud Keychain. You can turn this off in Meetings, Link my devices.")
                 Text("Your Claude key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")
                 Text("No account, no analytics.")
             }

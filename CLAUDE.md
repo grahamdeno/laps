@@ -54,8 +54,8 @@ Merging anything else to `main` uploads and deploys nothing.
   `CalendarReminders.swift` may use EventKit (guarded). Meetings are stored on the device and, with
   sync on (0.2, default on), in the user's own private iCloud container, moved by Apple's iCloud Drive; the app runs
   no server. From 0.9.5 the Claude key syncs between the user's own devices through iCloud Keychain (end-to-end encrypted by Apple). From 0.2.2 an iPad or Mac can follow a meeting recording on another of
-  the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server), joined only
-  with a 4-digit code shown on the recording device; only `DeviceLink.swift` may use it (guard rule 5). From 0.3, when the user connects Google Drive, each meeting record (summary, decisions, actions,
+  the user's devices over a direct, encrypted Multipeer Connectivity link (Wi-Fi or Bluetooth, no server); from 0.31 the user's own
+  devices join by themselves (a secret in iCloud Keychain, messages sealed), any other only with a 4-digit code shown on the recording device; only `DeviceLink.swift` may use it (guard rule 5). From 0.3, when the user connects Google Drive, each meeting record (summary, decisions, actions,
   open questions, risks, projects, invitee names, new terms; transcripts unless they turn them off, from 0.9.5) is saved as a Google Doc
   in a Jonas folder of their own Drive (scope drive.file), so Claude's Google Drive connector can find it. From 0.9.1 discussions and action chats (with their drafts) go too: on the meeting's Doc, or in one "Jonas discussions" Doc; a meeting-scoped one whose meeting has no summary is saved nowhere. Only
   `GoogleDrive.swift` may reach Google's hosts; the Google sign-in stays in the Keychain on each device. Calendar invitee
@@ -535,6 +535,12 @@ Merging anything else to `main` uploads and deploys nothing.
   item is open at a time; ••• holds what a press and hold did. A meeting that started stays ten minutes as Now. No meetings: the same list, with the project lines. Today never turns into a brief by
   itself. "2 done, 1 for another day" opens to Undo all day: `TodayLog.Line.back` puts a change back after a restart or thirty newer changes, isn't offered once the thing was changed again, and ends
   at midnight (kept in UserDefaults on this device).
+- **Record on one device, work on another (0.31, approved 2026-12-27; replaces "joined only with a 4-digit code" for the user's own devices):** iPhone, iPad and Mac find each other without a code. They share
+  a random secret and a mark per kind of device in iCloud Keychain (`Keychain.ownDevicesSecret`, `otherDevices`); nothing is announced or searched for until another device of the user's has the app. `LinkPass`
+  announces a proof, never the secret, title or a name; `LinkSeal` seals every message with a key made for that connection (CryptoKit). Any other device still needs the code. While one records, `FollowBar` shows on
+  every page of the others and opens `CompanionDesk`, the same screen as the recording one: Brief me (hold to reach back), Ask, notes to actions, thumbs, photos and files, speakers, End. Ended there, it goes on to
+  "Did we lose anything?" when the summary arrives by iCloud, and the recording device goes back to Today (`endFromAfar`). `finish` tells followers it's over. Settings, Meetings, Link my devices turns it off.
+  Talking to Jonas stays off on every linked device while one records.
 - **After the reviewers' second look (0.31, his yes 2026-12-27):** Ready names its meeting on iPhone; a question's tick belongs to one meeting (`AskedHere`; a later one the same day says "Asked at
   9:05"); what the user owes late is orange too; while a meeting records the thumbs are two small icons on the "What this is" line (`QuickThumbs`: a tap fills it, a second takes it back, nothing opens; the saved brief offers "What was off?"); "Open a new export" is on the Jira page itself; Teams or Mail is kept for each person (`TellWay`).
 - **Telling people, See all, the line by date, record first (0.31, five drawings approved 2026-12-27):** once the changes are right, `TellAfter` lists who they touch with the words ready

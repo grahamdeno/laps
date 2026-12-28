@@ -40,6 +40,7 @@ struct RecapLapsApp: App {
             if phase == .background, !Demo.isOn { GoogleDrive.shared.saveBeforeLeaving(store) }
             if phase == .active, !Demo.isOn { DueReminders.refresh(store.keptMeetings) }
             if phase == .active, !Demo.isOn {
+                DeviceLink.shared.wake()
                 Task { await CalendarReminders.shared.reschedule() }
                 SummaryQueue.resume(store: store)
             }
@@ -81,5 +82,6 @@ enum AppStart {
         store.noteFeatures()
         store.finishScheduled()
         store.doAlone()
+        DeviceLink.shared.watch()
     }
 }

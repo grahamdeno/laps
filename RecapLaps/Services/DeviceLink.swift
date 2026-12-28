@@ -25,23 +25,31 @@ struct LinkState: Codable, Equatable {
     var notice: String? = nil
     /// The recording device reads briefs aloud, so the companion says where they play (0.9.5).
     var readsAloud: Bool? = nil
+    // 0.31: the same meeting screen on the other device.
+    var startedAt: Date? = nil
+    /// Something wrong with what it's hearing ("Too quiet…"), in the recording device's words.
+    var trouble: String? = nil
+    var stops: [LinkStop]? = nil
+    /// Notes already made into actions.
+    var made: [String]? = nil
 
     /// The light part sent every second; the desk fields go separately, only when they change (Fable 0.9.2 #3).
     var light: LinkState {
         var s = self
         s.entries = nil; s.project = nil; s.contextLine = nil; s.suggested = nil; s.choices = nil
-        s.open = nil; s.speakers = nil; s.saved = nil; s.talking = nil
+        s.open = nil; s.speakers = nil; s.saved = nil; s.talking = nil; s.stops = nil; s.made = nil
         return s
     }
     var desk: LinkDesk {
         LinkDesk(entries: entries ?? [], project: project, contextLine: contextLine, suggested: suggested, choices: choices ?? [],
-                 open: open ?? [], speakers: speakers ?? [], saved: saved ?? [], talking: talking ?? [])
+                 open: open ?? [], speakers: speakers ?? [], saved: saved ?? [], talking: talking ?? [], stops: stops, made: made)
     }
     func with(_ d: LinkDesk?) -> LinkState {
         guard let d else { return self }
         var s = self
         s.entries = d.entries; s.project = d.project; s.contextLine = d.contextLine; s.suggested = d.suggested
         s.choices = d.choices; s.open = d.open; s.speakers = d.speakers; s.saved = d.saved; s.talking = d.talking
+        s.stops = d.stops; s.made = d.made
         return s
     }
 }
@@ -57,6 +65,15 @@ struct LinkDesk: Codable, Equatable {
     var speakers: [String]
     var saved: [String]
     var talking: [String]
+    var stops: [LinkStop]? = nil
+    var made: [String]? = nil
+}
+
+/// A place Brief me can reach back to.
+struct LinkStop: Codable, Equatable, Identifiable {
+    var id: String
+    var at: Date
+    var title: String
 }
 
 /// A brief or a question asked, as the companion shows it in the timeline.
@@ -67,6 +84,10 @@ struct LinkEntry: Codable, Equatable, Identifiable {
     var question: String?
     var data: BriefData?
     var notes: [String]? = nil
+    var error: String? = nil
+    /// The user's thumb on it.
+    var up: Bool? = nil
+    var changes: [ChatChange]? = nil
 }
 
 /// Something still open on the meeting's project.
@@ -93,6 +114,14 @@ enum LinkMessage: Codable, Equatable {
     case speaker(String)
     case file(LinkFile)
     case save(String)
+    // 0.31. An older version skips what it doesn't know.
+    case briefFrom(String)
+    case thumb(UUID, Bool?)
+    case change(ChatChange)
+    case retry(UUID)
+    case end
+    /// From the recording device: it's over. The meeting, or nil when nothing was kept.
+    case ended(UUID?)
 
     static func encode(_ m: LinkMessage) -> Data? { try? JSONEncoder().encode(m) }
     static func decode(_ d: Data) -> LinkMessage? { try? JSONDecoder().decode(LinkMessage.self, from: d) }
@@ -106,14 +135,16 @@ struct LinkFile: Codable, Equatable {
 }
 
 /// Links an iPad or Mac to a meeting recording on another device, directly over Wi-Fi or Bluetooth (like AirDrop).
-/// No server and no internet. A device joins only with the 4-digit code shown on the recording device.
+/// No server and no internet. The user's own devices know each other through a secret in iCloud Keychain and find each other by themselves (0.31,
+/// `LinkPass`, `LinkSeal`); any other device joins only with the 4-digit code shown on the recording device.
 /// This is the only file allowed to use Multipeer Connectivity (privacy guard rule 5).
 @MainActor
 final class DeviceLink: NSObject, ObservableObject {
     static let shared = DeviceLink()
     nonisolated static let serviceType = "recaplaps"
 
-    enum Role { case idle, hosting, joining, joined }
+    /// Watching: looking for the user's own devices, with nothing on screen.
+    enum Role { case idle, watching, hosting, joining, joined }
 
     @Published private(set) var role: Role = .idle
     @Published private(set) var code = ""
@@ -147,17 +178,59 @@ final class DeviceLink: NSObject, ObservableObject {
     private var wrongCodes = 0
     nonisolated static let maxWrongCodes = 5
 
+    // The user's own devices (0.31).
+    /// Its meeting screen is open here. Without it the link still runs, so the bar can name the meeting and opening is instant.
+    @Published var isOpen = false
+    /// The meeting that just ended on the other device; an empty one was thrown away.
+    struct Ended: Equatable { var id: UUID?; var title: String }
+    @Published var ended: Ended?
+    private var hostNumber = Data()
+    private var usedNumbers: Set<Data> = []
+    private var seals: [MCPeerID: LinkSeal] = [:]
+    /// Devices let in with the typed code: their messages aren't sealed, beyond what Apple's link does.
+    private var byCode: Set<MCPeerID> = []
+    /// The user's own devices recording nearby, with the number each announced.
+    private var ownNearby: [MCPeerID: Data] = [:]
+    private var hostPeer: MCPeerID?
+    private var invitedAt = Date.distantPast
+    private var watchTimer: Timer?
+    private var secret: Data?
+
+    /// The switch in Settings, Meetings.
+    nonisolated static var findsOwn: Bool {
+        get { UserDefaults.standard.object(forKey: "ownDevicesLink") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "ownDevicesLink") }
+    }
+
     // MARK: Recording device
 
     /// Shows a new code and lets a companion with that code join this meeting.
     func host(_ session: MeetingSession) {
         // Already showing this meeting: keep the code and any device that's connected.
-        if role == .hosting, hostSession === session { return }
+        if role != .hosting || hostSession !== session { openTo(session) }
+        if code.isEmpty { code = Self.newCode() }
+    }
+
+    /// Lets the user's own devices find this meeting, when there are any (0.31). No code is shown.
+    func hostForOwn(_ session: MeetingSession) {
+        guard !Demo.isOn, ready() else { return }
+        openTo(session)
+    }
+
+    /// Another device of the user's has the app, and the secret is here.
+    private func ready() -> Bool {
+        guard Self.findsOwn, !Keychain.otherDevices(than: Platform.deviceWord).isEmpty else { return false }
+        secret = Keychain.ownDevicesSecret()
+        return secret != nil
+    }
+
+    private func openTo(_ session: MeetingSession) {
         stop()
         hostSession = session
-        code = Self.newCode()
+        if Self.findsOwn { secret = Keychain.ownDevicesSecret() }
+        hostNumber = LinkPass.nonce()
         let s = makeSession()
-        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: nil, // the meeting's title is never announced to the network
+        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: secret.map { LinkPass.announce(hostNumber, secret: $0) }, // never the meeting's title
                                           serviceType: Self.serviceType)
         a.delegate = self
         a.startAdvertisingPeer()
@@ -176,15 +249,37 @@ final class DeviceLink: NSObject, ObservableObject {
         // from the companion or a new device, and only when it differs.
         if lastDesk == nil || ticks % 3 == 0 {
             let d = Self.snapshot(s).desk
-            if d != lastDesk, let data = LinkMessage.encode(.desk(d)) {
-                try? mc.send(data, toPeers: mc.connectedPeers, with: .reliable)
+            if d != lastDesk {
+                give(.desk(d))
                 lastDesk = d
             }
         }
         let st = Self.lightSnapshot(s)
-        guard st != lastSent, let data = LinkMessage.encode(.state(st)) else { return }
-        try? mc.send(data, toPeers: mc.connectedPeers, with: .reliable)
+        guard st != lastSent else { return }
+        give(.state(st))
         lastSent = st
+    }
+
+    /// From the recording device to each device following, sealed for the user's own.
+    private func give(_ m: LinkMessage) {
+        guard let mc, let data = LinkMessage.encode(m) else { return }
+        for p in mc.connectedPeers {
+            if seals[p] != nil { if let d = seals[p]?.seal(data) { try? mc.send(d, toPeers: [p], with: .reliable) } }
+            else if byCode.contains(p) { try? mc.send(data, toPeers: [p], with: .reliable) }
+        }
+    }
+
+    /// The meeting is over: the other devices hear which one, then the link closes.
+    func finish(_ session: MeetingSession, kept meeting: UUID?) {
+        guard role == .hosting, hostSession === session else { return }
+        give(.ended(meeting))
+        let old = mc
+        mc = nil
+        old?.delegate = nil
+        stop()
+        // What was just sent needs a moment to leave.
+        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); old?.disconnect() }
+        watch()
     }
 
     /// Sends the desk at the next tick (after the companion changed something).
@@ -201,6 +296,8 @@ final class DeviceLink: NSObject, ObservableObject {
                            hearing: [tail, s.transcriber.draft].filter { !$0.isEmpty }.joined(separator: " "),
                            working: !s.working.isEmpty, listening: s.isListening, notes: notes)
         st.notice = s.notice
+        st.startedAt = s.meeting.startedAt
+        st.trouble = trouble(s)
         #if os(iOS)
         st.readsAloud = AppSettings.speakBriefs ? true : nil
         #endif
@@ -217,10 +314,16 @@ final class DeviceLink: NSObject, ObservableObject {
         var st = LinkState(title: s.meeting.title, label: latest?.1 ?? "Listening", brief: latest?.2,
                            hearing: [tail, s.transcriber.draft].filter { !$0.isEmpty }.joined(separator: " "),
                            working: !s.working.isEmpty, listening: s.isListening, notes: notes)
-        let laps = s.meeting.laps.compactMap { l in l.briefData.map { LinkEntry(id: l.id, at: l.endedAt, label: "Brief", data: $0, notes: l.notes) } }
-        let reb = s.meeting.rebriefs.compactMap { r in r.briefData.map { LinkEntry(id: r.id, at: r.createdAt, label: r.label, data: $0) } }
-        let asks = (s.meeting.liveAsks ?? []).map { a in LinkEntry(id: a.id, at: a.askedAt, label: "You asked", question: a.question, data: a.answer) }
-        st.entries = (laps + reb + asks).sorted { $0.at < $1.at }
+        let laps = s.meeting.laps.filter { $0.briefData != nil || $0.briefError != nil }.map { LinkEntry(id: $0.id, at: $0.endedAt, label: "Brief", data: $0.briefData, notes: $0.notes, error: $0.briefError) }
+        let reb = s.meeting.rebriefs.filter { $0.briefData != nil || $0.error != nil }.map { LinkEntry(id: $0.id, at: $0.createdAt, label: $0.label, data: $0.briefData, error: $0.error) }
+        let asks = (s.meeting.liveAsks ?? []).map { a in LinkEntry(id: a.id, at: a.askedAt, label: "You asked", question: a.question, data: a.answer, error: a.error, changes: a.changes) }
+        st.entries = (laps + reb + asks).sorted { $0.at < $1.at }.map { e in
+            var e = e
+            e.up = s.store.learned.thumb(e.question == nil ? "brief" : "answer", e.id.uuidString)?.up
+            return e
+        }
+        st.stops = s.stops.map { LinkStop(id: $0.id, at: $0.at, title: stopTitle($0)) }
+        st.made = s.madeActions(notes)
         st.project = s.focusProject
         st.contextLine = s.contextLine
         st.suggested = s.suggestedProject
@@ -230,29 +333,139 @@ final class DeviceLink: NSObject, ObservableObject {
         st.saved = s.meeting.savedForLater
         st.talking = s.pendingSpeakers
         st.notice = s.notice
+        st.startedAt = s.meeting.startedAt
+        st.trouble = trouble(s)
         #if os(iOS)
         st.readsAloud = AppSettings.speakBriefs ? true : nil
         #endif
         return st
     }
 
+    private static func trouble(_ s: MeetingSession) -> String? {
+        guard !Demo.isOn, s.isListening else { return nil }
+        if let p = s.transcriber.problem { return p }
+        switch s.transcriber.hearing(at: Date()) {
+        case .clear: return nil
+        case .quiet: return "Too quiet. Move the \(Platform.deviceWord) closer."
+        case .soundNoWords: return "Hearing sound, not words"
+        }
+    }
+
+    static func stopTitle(_ s: MeetingSession.Stop) -> String {
+        switch s {
+        case .mark(let b): return "\u{201C}\(b.words)\u{201D}"
+        case .lastBrief: return "Since your last brief"
+        case .whole: return "The whole meeting"
+        }
+    }
+
     // MARK: Companion device
 
-    /// Looks for devices recording a meeting nearby.
+    /// Looks for the user's own devices while the app is in front (0.31). Asks to use the local network only once another of them has the app.
+    func watch() {
+        guard !Demo.isOn, role == .idle || role == .watching else { return }
+        guard ready() else { if role == .watching { stop() }; return }
+        if role == .watching, browser != nil { return }
+        look(.watching)
+    }
+
+    /// Back in front: iOS drops the link while the app is away, so the search starts again. An open meeting stays on screen.
+    func wake() {
+        switch role {
+        case .idle: watch()
+        case .watching: stop(); watch()
+        case .joining where hostPeer != nil: search()
+        case .joined:
+            if let h = hostPeer, mc?.connectedPeers.contains(h) != true { peersChanged(h, .notConnected) }
+        default: break
+        }
+    }
+
+    /// Turned off in Settings. A meeting on screen, or one being recorded, carries on.
+    func stopWatching() { if role == .watching || role == .joined && !isOpen { stop() } }
+
+    /// Starts the search again without losing the meeting on screen or what's waiting to be sent.
+    private func search() {
+        browser?.stopBrowsingForPeers()
+        nearby = []
+        ownNearby = [:]
+        pendingHost = nil
+        let b = MCNearbyServiceBrowser(peer: me, serviceType: Self.serviceType)
+        b.delegate = self
+        b.startBrowsingForPeers()
+        browser = b
+    }
+
+    /// Looks for devices recording a meeting nearby, on the page where a code is typed.
     func browse() {
+        // One of the user's own is already linked, or being looked for: nothing to start over.
+        if role == .joined || role == .joining || (role == .watching && browser != nil) { return }
+        if Self.findsOwn { secret = Keychain.ownDevicesSecret() }
+        look(.joining)
+    }
+
+    private func look(_ as_: Role) {
+        let keep = secret
         stop()
+        secret = keep
         let s = makeSession()
         let b = MCNearbyServiceBrowser(peer: me, serviceType: Self.serviceType)
         b.delegate = self
         b.startBrowsingForPeers()
         browser = b
         mc = s
-        role = .joining
+        role = as_
+        watchTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { _ in
+            Task { @MainActor in DeviceLink.shared.tick() }
+        }
+    }
+
+    private func tick() {
+        // Linked, yet nothing came: start over.
+        if role == .joined, state == nil, Date().timeIntervalSince(invitedAt) > 10, !isOpen { stop(); watch(); return }
+        joinOwn()
+    }
+
+    /// Joins one of the user's own devices that's recording, without a code, and again after a drop.
+    private func joinOwn() {
+        guard role == .watching || role == .joining, let secret, let browser else { return }
+        // The one it was following first; an invitation gets 20 seconds.
+        guard pendingHost == nil || Date().timeIntervalSince(invitedAt) > 22,
+              let (peer, host) = ownNearby.first(where: { $0.key == hostPeer }) ?? ownNearby.first else { return }
+        mc?.delegate = nil
+        mc?.disconnect()
+        let s = makeSession(), join = LinkPass.nonce()
+        mc = s
+        seals = [peer: LinkSeal(secret: secret, host: host, join: join, hosting: false)]
+        pendingHost = peer
+        pendingCode = nil
+        invitedAt = Date()
+        browser.invitePeer(peer, to: s, withContext: LinkPass.ticket(host: host, join: join, secret: secret), timeout: 20)
+    }
+
+    /// Needs no code.
+    func isOwn(_ peer: MCPeerID) -> Bool { ownNearby[peer] != nil }
+
+    fileprivate func found(_ peer: MCPeerID, _ info: [String: String]?) {
+        if !nearby.contains(peer) { nearby.append(peer) }
+        if let secret, let host = LinkPass.own(info, secret: secret) {
+            ownNearby[peer] = host
+            joinOwn()
+        } else { rejoinIfKnown(peer) }
+    }
+
+    fileprivate func lost(_ peer: MCPeerID) {
+        nearby.removeAll { $0 == peer }
+        ownNearby[peer] = nil
     }
 
     func join(_ peer: MCPeerID, code: String) {
         guard let mc, let browser else { return }
         problem = nil
+        // One of the user's own needs no code.
+        if ownNearby[peer] != nil { hostPeer = peer; joinOwn(); return }
+        seals[peer] = nil
+        invitedAt = Date()
         pendingHost = peer
         pendingCode = code
         browser.invitePeer(peer, to: mc, withContext: Data(code.utf8), timeout: 20)
@@ -274,7 +487,7 @@ final class DeviceLink: NSObject, ObservableObject {
 
     /// The host said no or didn't answer: the companion stops trying and asks for the code again.
     fileprivate func inviteEnded(_ peer: MCPeerID) {
-        guard role == .joining, peer == pendingHost else { return }
+        guard role == .joining || role == .watching, peer == pendingHost else { return }
         pendingHost = nil
         pendingCode = nil
         if rejoinTried {
@@ -282,6 +495,14 @@ final class DeviceLink: NSObject, ObservableObject {
             rejoinCode = nil
             problem = "Join again with the code on the recording device."
         }
+    }
+
+    /// Sample screens: as if a meeting were recording on the user's iPhone.
+    func pretend(_ s: MeetingSession) {
+        guard Demo.isOn else { return }
+        connectedNames = ["iPhone"]
+        role = .joined
+        state = Self.snapshot(s)
     }
 
     func briefMe() { send(.briefMe) }
@@ -292,6 +513,11 @@ final class DeviceLink: NSObject, ObservableObject {
     func ask(_ q: String, project: Bool) { send(.ask(q, project)) }
     func speaker(_ name: String) { send(.speaker(name)) }
     func save(_ text: String) { send(.save(text)) }
+    func brief(from stop: String) { send(.briefFrom(stop)) }
+    func thumb(_ entry: UUID, _ up: Bool?) { send(.thumb(entry, up)) }
+    func keepChange(_ c: ChatChange) { send(.change(c)) }
+    func retry(_ entry: UUID) { send(.retry(entry)) }
+    func endMeeting() { send(.end) }
     /// Photos go scaled (as the recording device keeps them); other files up to 5 MB, since the link is slow and a
     /// waiting file is held in memory (Fable 0.9.2 #10). Returns false with a reason in `problem`.
     @discardableResult
@@ -312,8 +538,9 @@ final class DeviceLink: NSObject, ObservableObject {
     /// Sends now, or keeps it until the link is back. A brief request or a speaker tap isn't kept (it would be
     /// stale), and at most 30 things wait.
     private func send(_ m: LinkMessage) {
-        guard let mc, !mc.connectedPeers.isEmpty, let data = LinkMessage.encode(m),
-              (try? mc.send(data, toPeers: mc.connectedPeers, with: .reliable)) != nil else {
+        guard let mc, let host = hostPeer, mc.connectedPeers.contains(host), let plain = LinkMessage.encode(m),
+              let data = seals[host] == nil ? plain : seals[host]?.seal(plain),
+              (try? mc.send(data, toPeers: [host], with: .reliable)) != nil else {
             if role == .joined || role == .joining, Self.keepsWhileApart(m), waiting.count < 30 {
                 waiting.append(m)
                 waitingCount = waiting.count
@@ -324,7 +551,7 @@ final class DeviceLink: NSObject, ObservableObject {
 
     nonisolated static func keepsWhileApart(_ m: LinkMessage) -> Bool {
         switch m {
-        case .briefMe, .speaker, .state, .desk: return false
+        case .briefMe, .briefFrom, .retry, .end, .ended, .speaker, .state, .desk: return false
         default: return true
         }
     }
@@ -342,10 +569,21 @@ final class DeviceLink: NSObject, ObservableObject {
     func stop() {
         pushTimer?.invalidate()
         pushTimer = nil
+        watchTimer?.invalidate()
+        watchTimer = nil
+        seals = [:]
+        byCode = []
+        ownNearby = [:]
+        usedNumbers = []
+        hostNumber = Data()
+        hostPeer = nil
+        invitedAt = .distantPast
+        secret = nil
         advertiser?.stopAdvertisingPeer()
         advertiser = nil
         browser?.stopBrowsingForPeers()
         browser = nil
+        mc?.delegate = nil
         mc?.disconnect()
         mc = nil
         hostSession = nil
@@ -381,6 +619,22 @@ final class DeviceLink: NSObject, ObservableObject {
     nonisolated static func accepts(context: Data?, code: String) -> Bool {
         guard !code.isEmpty, let context, let typed = String(data: context, encoding: .utf8) else { return false }
         return typed.trimmingCharacters(in: .whitespaces) == code
+    }
+
+    /// Lets in one of the user's own devices: a good ticket for this recording, used once.
+    private func letIn(_ peer: MCPeerID, _ context: Data?) -> Bool {
+        guard let secret, let t = context, let join = LinkPass.check(t, host: hostNumber, secret: secret), usedNumbers.insert(join).inserted else { return false }
+        seals[peer] = LinkSeal(secret: secret, host: hostNumber, join: join, hosting: true)
+        byCode.remove(peer)
+        return true
+    }
+
+    /// What arrived, once it's known who sent it: sealed from the user's own devices, plain only from one let in by the code.
+    fileprivate func received(_ data: Data, from peer: MCPeerID) {
+        var plain: Data? = data
+        if seals[peer] != nil { plain = seals[peer]?.open(data) } else if role == .hosting ? !byCode.contains(peer) : peer != hostPeer { plain = nil }
+        guard let plain, let m = LinkMessage.decode(plain) else { return }
+        handle(m)
     }
 
     fileprivate func handle(_ message: LinkMessage) {
@@ -426,43 +680,96 @@ final class DeviceLink: NSObject, ObservableObject {
             guard role == .hosting else { return }
             hostSession?.toggleSaved(t)
             deskChanged()
+        case .briefFrom(let id):
+            guard role == .hosting, let s = hostSession, let stop = s.stops.first(where: { $0.id == id }) else { return }
+            Task { await s.brief(from: stop) }
+        case .thumb(let id, let up):
+            guard role == .hosting else { return }
+            hostSession?.rate(id, up)
+            deskChanged()
+        case .change(let c):
+            guard role == .hosting else { return }
+            hostSession?.keepChange(c)
+            deskChanged()
+        case .retry(let id):
+            guard role == .hosting else { return }
+            hostSession?.tryAgain(id)
+            deskChanged()
+        case .end:
+            guard role == .hosting, let s = hostSession, s.isListening else { return }
+            Task { await s.endFromAfar() }
+        case .ended(let id):
+            guard role != .hosting else { return }
+            let title = state?.title ?? ""
+            let open = isOpen
+            stop()
+            if open { ended = Ended(id: id, title: title) }
+            watch()
         }
     }
 
     fileprivate func peersChanged(_ peer: MCPeerID, _ change: MCSessionState) {
-        connectedNames = mc?.connectedPeers.map(\.displayName) ?? []
-        if role == .joining, !connectedNames.isEmpty {
+        if role == .hosting {
+            // A device let in by neither the code nor the secret isn't one of these.
+            connectedNames = (mc?.connectedPeers ?? []).filter { seals[$0] != nil || byCode.contains($0) }.map(\.displayName)
+            // A new companion gets the full state and desk.
+            lastSent = nil
+            lastDesk = nil
+            return
+        }
+        // Following: only the recording device counts, not others that follow it too.
+        if change == .connected, peer == pendingHost, role != .joined {
+            hostPeer = peer
+            connectedNames = [peer.displayName]
             role = .joined
             problem = nil
             // The code worked: keep it for a rejoin after a drop.
-            if let p = pendingHost, let c = pendingCode { rejoinPeer = p; rejoinCode = c }
+            if let c = pendingCode { rejoinPeer = peer; rejoinCode = c }
             pendingHost = nil
             pendingCode = nil
             rejoinTried = false
             flushWaiting()
-        } else if role == .joining, change == .notConnected {
+        } else if change == .notConnected, role == .joining || role == .watching {
             inviteEnded(peer)
-        }
-        if role == .joined, connectedNames.isEmpty {
-            problem = rejoinPeer == nil ? "Disconnected from the recording device." : "Reconnecting to the recording device…"
+        } else if change == .notConnected, role == .joined, peer == hostPeer {
+            connectedNames = []
+            guard isOpen else {
+                // Nothing on screen: the bar goes, and it looks again.
+                stop()
+                watch()
+                return
+            }
+            problem = "Reconnecting to the recording device\u{2026}"
             role = .joining
             rejoinTried = false
-            if let p = nearby.first(where: { $0 == rejoinPeer }) { rejoinIfKnown(p) }
+            search()
         }
-        // A new companion gets the full state and desk.
-        lastSent = nil
-        lastDesk = nil
+    }
+
+    /// The meeting screen closed here. One of the user's own stays linked, so the bar can bring it back; a device that typed a code lets go.
+    func putDown() {
+        isOpen = false
+        guard role != .hosting else { return }
+        if role == .joined, let h = hostPeer, seals[h] != nil { return }
+        stop()
+        watch()
     }
 }
 
 extension DeviceLink: MCSessionDelegate {
     nonisolated func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
-        Task { @MainActor in DeviceLink.shared.peersChanged(peerID, state) }
+        Task { @MainActor in
+            guard session === DeviceLink.shared.mc else { return }
+            DeviceLink.shared.peersChanged(peerID, state)
+        }
     }
 
     nonisolated func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        guard let m = LinkMessage.decode(data) else { return }
-        Task { @MainActor in DeviceLink.shared.handle(m) }
+        Task { @MainActor in
+            // An older connection's last words are not this one's.
+            guard session === DeviceLink.shared.mc else { return }
+            DeviceLink.shared.received(data, from: peerID)
+        }
     }
 
     nonisolated func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
@@ -475,8 +782,15 @@ extension DeviceLink: MCNearbyServiceAdvertiserDelegate {
                                 withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
         Task { @MainActor in
             let link = DeviceLink.shared
-            let ok = DeviceLink.accepts(context: context, code: link.code)
+            if LinkPass.isTicket(context) {
+                let ok = link.role == .hosting && link.letIn(peerID, context)
+                invitationHandler(ok, ok ? link.mc : nil)
+                return
+            }
+            let ok = link.role == .hosting && DeviceLink.accepts(context: context, code: link.code)
+            if ok { link.byCode.insert(peerID); link.seals[peerID] = nil }
             invitationHandler(ok, ok ? link.mc : nil)
+            if link.code.isEmpty { return }
             if ok {
                 link.wrongCodes = 0
             } else {
@@ -491,24 +805,26 @@ extension DeviceLink: MCNearbyServiceAdvertiserDelegate {
     }
 
     nonisolated func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didNotStartAdvertisingPeer error: Error) {
-        Task { @MainActor in DeviceLink.shared.problem = "Couldn't show this meeting to other devices. Check Local Network in Settings, Jonas." }
+        Task { @MainActor in if !DeviceLink.shared.code.isEmpty { DeviceLink.shared.problem = "Couldn't show this meeting to other devices. Check Local Network in Settings, Jonas." } }
     }
 }
 
 extension DeviceLink: MCNearbyServiceBrowserDelegate {
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
         Task { @MainActor in
-            let link = DeviceLink.shared
-            if !link.nearby.contains(peerID) { link.nearby.append(peerID) }
-            link.rejoinIfKnown(peerID)
+            guard browser === DeviceLink.shared.browser else { return }
+            DeviceLink.shared.found(peerID, info)
         }
     }
 
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {
-        Task { @MainActor in DeviceLink.shared.nearby.removeAll { $0 == peerID } }
+        Task { @MainActor in
+            guard browser === DeviceLink.shared.browser else { return }
+            DeviceLink.shared.lost(peerID)
+        }
     }
 
     nonisolated func browser(_ browser: MCNearbyServiceBrowser, didNotStartBrowsingForPeers error: Error) {
-        Task { @MainActor in DeviceLink.shared.problem = "Couldn't look for nearby devices. Check Local Network in Settings, Jonas." }
+        Task { @MainActor in if DeviceLink.shared.role != .watching { DeviceLink.shared.problem = "Couldn't look for nearby devices. Check Local Network in Settings, Jonas." } }
     }
 }

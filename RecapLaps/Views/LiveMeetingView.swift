@@ -5,6 +5,7 @@ import SwiftUI
 struct LiveMeetingView: View {
     @ObservedObject var session: MeetingSession
     @ObservedObject var transcriber: LiveTranscriber
+    @ObservedObject private var link = DeviceLink.shared
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -151,7 +152,7 @@ struct LiveMeetingView: View {
                     PicLabel("STILL OPEN")
                     openRows
                     PicLabel("YOUR NOTES")
-                    NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, titled: false)
+                    NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
                 }
                 .frame(width: roomy ? 250 : 280)
             }
@@ -183,6 +184,8 @@ struct LiveMeetingView: View {
         .sheet(isPresented: $showLink) { ShowOnDeviceSheet().sheetStyle() }
         .sheet(isPresented: $showQuestions) { QuestionsView(session: session).sheetStyle() }
         .sheet(isPresented: $showCueSettings) { CueSettingsSheet().sheetStyle() }
+        // Ended on the user's other device: that one shows what changed, this one goes back to Today.
+        .onChange(of: session.endedElsewhere, initial: true) { _, on in if on { dismiss() } }
         .onChange(of: session.nameCue) { _, c in
             guard let c else { return }
             lastNameCue = c.at
@@ -223,6 +226,7 @@ struct LiveMeetingView: View {
         .task {
             guard !started else { return }
             started = await session.start()
+            if started { DeviceLink.shared.hostForOwn(session) }
             if Demo.isOn {
                 switch Demo.screen {
                 case "questions": showQuestions = true
@@ -248,7 +252,8 @@ struct LiveMeetingView: View {
         if workingEntry != nil { return "Writing a brief" }
         if back > 0, let e = shown { return "\(Self.clock(e.from)) to \(Self.clock(e.to))" }
         let m = Int(now.timeIntervalSince(session.meeting.startedAt) / 60)
-        return m < 1 ? "Just started" : m == 1 ? "1 minute" : "\(m) minutes"
+        let long = m < 1 ? "Just started" : m == 1 ? "1 minute" : "\(m) minutes"
+        return link.role == .hosting && !link.connectedNames.isEmpty ? "\(long). On your \(NextStep.list(Array(Set(link.connectedNames)).sorted())) too" : long
     }
 
     /// Something in the menu wants an answer: a voice with no name yet, or a guess at the project.
@@ -333,7 +338,6 @@ struct LiveMeetingView: View {
             Button {
                 if session.inDiscardWindow() {
                     Task {
-                        DeviceLink.shared.stop()
                         await session.discard()
                         dismiss()
                     }
@@ -347,7 +351,6 @@ struct LiveMeetingView: View {
                 Button("End meeting", role: .destructive) {
                     Task {
                         let id = session.meeting.id
-                        DeviceLink.shared.stop()
                         await session.end()
                         // Gone (nothing heard) or put aside (too short to be a meeting): back to Home.
                         if store.meeting(id)?.isDeleted ?? true { dismiss() } else { endedID = id }
@@ -467,8 +470,7 @@ struct LiveMeetingView: View {
             }
             if let data = entry.data {
                 BriefView(data: data, wide: wide, onTerm: { openTerm = $0 }, leadLabel: entry.question == nil ? "What this is" : "Answer",
-                          thumbs: QuickThumbs(kind: entry.question == nil ? "brief" : "answer", target: entry.id.uuidString, text: data.plainText,
-                                              project: session.meeting.project, meetingID: session.meeting.id))
+                          thumbs: QuickThumbs(up: store.learned.thumb(entry.question == nil ? "brief" : "answer", entry.id.uuidString)?.up) { session.rate(entry.id, $0) })
                 if let b = data.backTo { Text("Back to \(b)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 if let photos = data.photos, !photos.isEmpty { PhotoLines(notes: photos) }
             }
@@ -769,13 +771,7 @@ struct LiveMeetingView: View {
         }
     }
 
-    private func stopTitle(_ s: MeetingSession.Stop) -> String {
-        switch s {
-        case .mark(let b): return "\u{201C}\(b.words)\u{201D}"
-        case .lastBrief: return "Since your last brief"
-        case .whole: return "The whole meeting"
-        }
-    }
+    private func stopTitle(_ s: MeetingSession.Stop) -> String { DeviceLink.stopTitle(s) }
 
     private func stopShort(_ s: MeetingSession.Stop) -> String {
         switch s {

@@ -483,3 +483,53 @@ final class StatusRulesAndJiraMilestoneTests: XCTestCase {
         XCTAssertEqual(StatusSignals.suggested(ProjectStatus(name: "Calm", updatedAt: Date()), jira: []), nil)
     }
 }
+
+/// 0.31: the user's own devices know each other without a code.
+final class LinkPassTests: XCTestCase {
+    private let secret = Data(repeating: 7, count: 32), other = Data(repeating: 9, count: 32)
+
+    func testOnlyADeviceWithTheSecretIsKnownOrLetIn() throws {
+        let host = LinkPass.nonce(), join = LinkPass.nonce()
+        let said = LinkPass.announce(host, secret: secret)
+        XCTAssertEqual(LinkPass.own(said, secret: secret), host)
+        XCTAssertNil(LinkPass.own(said, secret: other))
+        XCTAssertNil(LinkPass.own(nil, secret: secret))
+        XCTAssertNil(LinkPass.own(["n": "x", "p": "y"], secret: secret))
+        // Apple allows about 400 bytes.
+        XCTAssertLessThan(said.reduce(0) { $0 + $1.key.count + $1.value.count }, 300)
+        let t = LinkPass.ticket(host: host, join: join, secret: secret)
+        XCTAssertTrue(LinkPass.isTicket(t))
+        XCTAssertEqual(LinkPass.check(t, host: host, secret: secret), join)
+        XCTAssertNil(LinkPass.check(t, host: LinkPass.nonce(), secret: secret), "a ticket for another recording")
+        XCTAssertNil(LinkPass.check(t, host: host, secret: other))
+        XCTAssertFalse(LinkPass.isTicket(Data("0427".utf8)))
+        XCTAssertFalse(DeviceLink.accepts(context: t, code: ""))
+    }
+
+    func testMessagesOpenOnceAndOnlyAtTheOtherEnd() throws {
+        let host = LinkPass.nonce(), join = LinkPass.nonce()
+        var a = LinkSeal(secret: secret, host: host, join: join, hosting: true)
+        var b = LinkSeal(secret: secret, host: host, join: join, hosting: false)
+        let one = try XCTUnwrap(a.seal(Data("one".utf8))), two = try XCTUnwrap(a.seal(Data("two".utf8)))
+        XCTAssertEqual(b.open(two), Data("two".utf8), "one may overtake another")
+        XCTAssertEqual(b.open(one), Data("one".utf8))
+        XCTAssertNil(b.open(one), "never twice")
+        XCTAssertNil(a.open(two), "its own words sent back")
+        var changed = [UInt8](try XCTUnwrap(a.seal(Data("three".utf8))))
+        changed[changed.count - 1] ^= 1
+        XCTAssertNil(b.open(Data(changed)))
+        XCTAssertNil(b.open(Data()))
+        var stranger = LinkSeal(secret: other, host: host, join: join, hosting: false)
+        XCTAssertNil(stranger.open(try XCTUnwrap(a.seal(Data("four".utf8)))))
+        for n in 0..<900 { XCTAssertEqual(b.open(try XCTUnwrap(a.seal(Data([UInt8(n % 250)])))), Data([UInt8(n % 250)])) }
+    }
+
+    func testNewMessagesTravelAndANoteKnowsItsAction() {
+        let id = UUID()
+        for m in [LinkMessage.briefFrom("last"), .thumb(id, true), .thumb(id, nil), .retry(id), .end, .ended(id), .ended(nil)] {
+            XCTAssertEqual(LinkMessage.decode(LinkMessage.encode(m)!), m)
+        }
+        XCTAssertFalse(DeviceLink.keepsWhileApart(.end), "a late End must never stop another meeting")
+        XCTAssertEqual(MeetingSession.noteWords("9:14 \u{00B7} Ask Dana"), "Ask Dana")
+    }
+}

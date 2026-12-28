@@ -68,7 +68,7 @@ struct HomeView: View {
         }
         .onChange(of: session != nil) { _, on in if !on { hasKey = Keychain.readAPIKey() != nil } }
         .sheet(isPresented: $sample) { samples.environmentObject(store).sheetStyle() }
-        .coverOrSheet(isPresented: $showJoin) { CompanionView() }
+        .coverOrSheet(isPresented: $showJoin) { CompanionView().environmentObject(store) }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView(record: { finishSetup(); startAfterSetup = true }, look: finishSetup)
             .environmentObject(store)
@@ -78,6 +78,16 @@ struct HomeView: View {
                 switch Demo.screen {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
+                case "p-day-follow", "p-desk":
+                    // As if the user's iPhone were recording.
+                    Task {
+                        let s = MeetingSession(store: store)
+                        _ = await s.start()
+                        s.addNote("Ask Dana about the form")
+                        s.makeAction(fromNote: "Ask Dana about the form")
+                        DeviceLink.shared.pretend(s)
+                        if Demo.screen == "p-desk" { showJoin = true }
+                    }
                 case "schedule", "peoplebook", "addpeople": sample = true
                 case let s where Self.overHome.contains(s): session = MeetingSession(store: store)
                 default: break

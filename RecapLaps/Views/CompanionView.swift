@@ -9,7 +9,7 @@ struct ShowOnDeviceSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Text("On your other device, open Jonas and tap Follow a meeting on another device. Then type this code.")
+                Text("Your own iPhone, iPad and Mac need no code: a bar shows there by itself. On any other device, open Jonas, Meetings, tap Follow a meeting on another device, and type this code.")
                     .font(Theme.body).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 Text(link.code)
                     .font(Theme.code(56))
@@ -37,37 +37,52 @@ struct ShowOnDeviceSheet: View {
     }
 }
 
-/// On the companion device: pick the recording device, type its code, then follow the meeting and take notes.
+/// On the other device: the meeting, once linked. The user's own devices link by themselves; for any other, pick the recording device and type its code.
 struct CompanionView: View {
     @ObservedObject private var link = DeviceLink.shared
+    @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var picked: MCPeerID?
     @State private var code = ""
 
     var body: some View {
-        NavigationStack {
-            Group {
+        Group {
+            if let e = link.ended {
+                over(e)
+            } else if let s = link.state, link.role == .joined || link.role == .joining {
                 // Once joined, the meeting stays on screen through a drop while it reconnects (0.9.2).
-                if let s = link.state, link.role == .joined || link.role == .joining {
-                    CompanionDesk(state: s, link: link)
-                } else {
-                    joining
-                }
-            }
-            .screenBackground()
-            .navigationTitle(link.state?.title ?? "Join a meeting")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(link.state != nil ? "Leave" : "Cancel") {
-                        link.stop()
-                        dismiss()
-                    }
+                CompanionDesk(state: s, link: link, leave: close)
+            } else {
+                NavigationStack {
+                    joining.screenBackground().navigationTitle("Join a meeting").inlineTitle()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: close) } }
                 }
             }
         }
-        .onAppear { link.browse() }
-        .onDisappear { link.stop() }
+        .onAppear { link.ended = nil; link.isOpen = true; if !Demo.isOn { link.browse() } }
+        .onDisappear { link.ended = nil; link.putDown() }
+    }
+
+    private func close() { dismiss() }
+
+    /// The meeting ended: what changed, as soon as its summary arrives from the recording device through iCloud.
+    @ViewBuilder private func over(_ e: DeviceLink.Ended) -> some View {
+        if let id = e.id, let m = store.meeting(id), m.summary != nil, !m.isDeleted {
+            SettleView(meetingID: id) { dismiss() }
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(e.title.isEmpty ? "The meeting" : e.title).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Text(e.id == nil ? "Nothing was kept" : "It\u{2019}s over, and saved").font(Theme.Pic.question).foregroundStyle(Theme.ink)
+                Text(e.id == nil ? "The recording was thrown away, or was too short to be a meeting."
+                     : "The summary is being written on your other device. What changed shows here when it arrives. You can close this: it will be on Today too.")
+                    .font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                if e.id != nil { PicWave(settling: true).frame(height: 90) }
+                Spacer()
+                Button("Close", action: close).buttonStyle(SmallButtonStyle(primary: true))
+            }
+            .padding(28).frame(maxWidth: 640, maxHeight: .infinity, alignment: .topLeading).frame(maxWidth: .infinity)
+            .screenBackground().environment(\.colorScheme, .dark)
+        }
     }
 
     private var joining: some View {
@@ -80,7 +95,7 @@ struct CompanionView: View {
                     }
                 }
                 ForEach(link.nearby, id: \.self) { peer in
-                    Button { picked = peer } label: {
+                    Button { if link.isOwn(peer) { link.join(peer, code: "") } else { picked = peer } } label: {
                         HStack {
                             Text(peer.displayName).foregroundStyle(Theme.ink)
                             Spacer()
@@ -92,7 +107,7 @@ struct CompanionView: View {
             } header: {
                 Text("Recording nearby")
             } footer: {
-                Text("On the recording device, open the ••• menu and tap Show on another device.")
+                Text("Your own devices connect by themselves when they share an iCloud account and iCloud Keychain is on. For another one: on the recording device, open the ••• menu and tap Show on another device.")
             }
             if let peer = picked {
                 Section("Code shown on the \(peer.displayName)") {
@@ -112,52 +127,23 @@ struct CompanionView: View {
         }
         .scrollContentBackground(.hidden)
     }
+}
 
-    private func joined(_ s: LinkState) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text(s.label).font(Theme.heading()).foregroundStyle(Theme.ink)
-                    Spacer()
-                }
-                ScrollView {
-                    if let b = s.brief {
-                        BriefView(data: b)
-                    } else {
-                        Text("Tap Brief me when you want to understand what's being said.")
-                            .font(Theme.body).foregroundStyle(Theme.inkSecondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+/// Settings, Meetings, Link my devices.
+struct LinkSettings: View {
+    @State private var on = DeviceLink.findsOwn
+    var body: some View {
+        Form {
+            Section {
+                Toggle("Link my devices", isOn: $on).tint(Theme.switchOn)
+                    .onChange(of: on) { _, v in
+                        DeviceLink.findsOwn = v
+                        if v { DeviceLink.shared.watch() } else { DeviceLink.shared.stopWatching() }
                     }
-                }
-                .padding(16)
-                .frame(maxHeight: .infinity)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-                .opacity(s.working ? 0.5 : 1)
-                VStack(alignment: .leading, spacing: 4) {
-                    Label(s.listening ? "Hearing on the other device" : "Recording stopped",
-                          systemImage: s.listening ? "dot.radiowaves.left.and.right" : "stop.circle")
-                        .font(Theme.caption.weight(.semibold))
-                        .foregroundStyle(s.listening ? Theme.live : Theme.warning)
-                    Text(s.hearing.isEmpty ? "…" : s.hearing).font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(2)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-                Button { link.briefMe() } label: {
-                    Text(s.working ? "Writing…" : "Brief me")
-                        .font(Theme.lapButton)
-                        .foregroundStyle(Theme.onAccent)
-                        .frame(maxWidth: .infinity, minHeight: 64)
-                        .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.accent))
-                    .platinumRail(cornerRadius: Theme.Radius.card)
-                }
-                .buttonStyle(.plain)
-                .disabled(!s.listening)
-                .accessibilityHint("Asks the recording device for a brief.")
+            } footer: {
+                Text("While one of your devices records, a bar shows on your others nearby. Tap it to take notes, ask, get briefs and end the meeting there. They know each other through your iCloud Keychain, talk directly over Wi-Fi or Bluetooth, and seal everything they send. No server is used. While you record, other devices nearby can tell that a device here is using Jonas, but not the meeting or who's in it.")
             }
-            NotesPanel(notes: s.notes) { link.addNote($0) }
-                .frame(maxWidth: 340)
         }
-        .padding(16)
+        .scrollContentBackground(.hidden).screenBackground().navigationTitle("Link my devices").inlineTitle()
     }
 }

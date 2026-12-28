@@ -44,7 +44,7 @@ enum Demo {
             }
             UndoCenter.shared.hide()
         }
-        if ["p-day", "p-day-open", "p-none"].contains(screen) {
+        if ["p-day", "p-day-open", "p-day-follow", "p-none"].contains(screen) {
             TellLater.shared.add(TellAfter.people([.moved(title: "Cutover", from: nil, to: Date().addingTimeInterval(20 * 86_400), who: ["Ravi Shah", "Dana Reyes", "Priya Shah"], project: "Orion")], isMe: { _ in false }))
         }
         return s
@@ -145,7 +145,7 @@ enum Demo {
             s.proposals.removeAll()
             for i in s.items.indices where s.items[i].kind == .milestone && !s.items[i].text.hasPrefix("Train") { s.items[i].roamOwner = "Ravi Shah" }
             // The cutover moved a week, except where the picture shows it before that.
-            if !["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
+            if !["p-today", "p-none", "p-day", "p-day-open", "p-day-follow", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
             if screen == "p-share", name == "Orion", let i = s.items.firstIndex(where: { $0.text.hasPrefix("Train") }) {
                 s.items[i].confirmed = false
                 s.note = "The copy test failed, so the cutover moves one week, to \(now.addingTimeInterval(20 * day).formatted(.dateTime.month(.wide).day()))."
@@ -159,9 +159,9 @@ enum Demo {
         }
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
-        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
+        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-follow", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
-             gaps: ended ? [] : screen == "p-live" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
+             gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
         if screen == "p-ask" {
             var d = Discussion(scope: .project("Orion"))
             d.turns = [Discussion.Turn(id: UUID(), askedAt: now, question: "Why did this move?",
