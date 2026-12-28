@@ -53,7 +53,7 @@ final class ExplainTalk: ObservableObject {
     var question: WorkQuestion? {
         if let p = waiting.first?.person, work.team(of: p).isEmpty {
             return WorkQuestion(id: "team:" + KnowHow.plain(p), about: .teams, words: "Which team is \(work.first(p)) on?",
-                                choices: work.teams.prefix(3).map { .init(words: $0.name, facts: [.team(p, $0.name, leads: false)]) } + [.init(words: "None of them", facts: [])])
+                                choices: work.teams.prefix(3).map { .init(words: $0.name, facts: [.team(p, $0.name, leads: false)]) } + [.init(words: "None of them", facts: [])], hint: work.seen[KnowHow.plain(p)]?.first ?? "")
         }
         return questions.first
     }
@@ -106,7 +106,7 @@ final class ExplainTalk: ObservableObject {
         landed = []
         defer { working = false }
         do {
-            guard let r = ExplainPrompt.parse(try await client.send(ExplainPrompt.request(work, asked: asked, said: t, before: before))) else { problem = "The reply couldn\u{2019}t be read. Say it again."; return }
+            guard let r = ExplainPrompt.parse(try await client.send(ExplainPrompt.request(work, asked: asked, said: t, before: before, about: follow == nil ? question.flatMap { work.seen[$0.id.components(separatedBy: ":").last ?? ""] } ?? [] : []))) else { problem = "The reply couldn\u{2019}t be read. Say it again."; return }
             before = Array((before + [asked.isEmpty ? t : "\(asked) \(t)"]).suffix(6))
             refresh(store)
             let f = store.workFacts(r, work)
@@ -249,7 +249,7 @@ struct ExplainQuestions: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 let n = talk.questions.count
-                Text(n == 0 ? "Nothing left to ask" : n == 1 ? "1 question left" : "\(n) questions left").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
+                Text(n == 0 ? "Nothing left to ask" : n == 1 ? "1 question left" : n > 9 ? "\(n) left, most useful first" : "\(n) questions left").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
                 Spacer(minLength: 8)
                 Button("Done for now") { voice.cancel(); typing = false; talk.finish() }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44)
             }
@@ -317,6 +317,7 @@ struct ExplainQuestions: View {
             ForEach(f.choices, id: \.self) { c in choice(c) { Task { await talk.send(c, store) } } }
         } else if let q = talk.question {
             ask(q.words)
+            if !q.hint.isEmpty { Text(q.hint).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(3).fixedSize(horizontal: false, vertical: true) }
             if q.id == "teams" { Text("Say them all at once, and who leads each if you know.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             ForEach(q.choices) { c in choice(c.words) { talk.choose(c, q, store) } }
         } else {

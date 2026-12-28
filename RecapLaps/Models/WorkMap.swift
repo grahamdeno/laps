@@ -101,6 +101,18 @@ struct WorkMap: Codable, Identifiable, Equatable {
     }
 
     /// Takes a box out. In a process with one step on each side, those two join up.
+    /// Two names, one person (0.35): the one that stays takes over the other's place and who works for them. A box that stays keeps its own boss.
+    mutating func join(_ from: String, into to: String) {
+        guard let i = boxes.firstIndex(where: { OwnerNames.key($0.title) == OwnerNames.key(from) }) else { return }
+        guard let j = boxes.firstIndex(where: { OwnerNames.key($0.title) == OwnerNames.key(to) }), i != j else { boxes[i].title = to; return }
+        let gone = boxes[i], stay = boxes[j].id
+        if (boxes[j].detail ?? "").isEmpty { boxes[j].detail = gone.detail }
+        if (boxes[j].area ?? "").isEmpty { boxes[j].area = gone.area }
+        for l in links where l.from == gone.id && l.to != stay && !reaches(l.to, stay) { link(stay, l.to, label: l.label, sure: l.sure) }
+        if before(stay).isEmpty, let up = links.first(where: { $0.to == gone.id }), up.from != stay, !reaches(stay, up.from) { link(up.from, stay, label: up.label, sure: up.sure) }
+        remove(gone.id)
+    }
+
     mutating func remove(_ id: String) {
         let into = before(id), out = after(id)
         boxes.removeAll { $0.id == id }

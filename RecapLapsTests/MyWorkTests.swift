@@ -131,4 +131,59 @@ final class MyWorkTests: XCTestCase {
         XCTAssertEqual(WorkDrawing.projects(w).lines.count, 1)
         XCTAssertEqual(WorkDrawing.arrowWords(w), "The arrow: Cutover waits on Copy test.")
     }
+
+    // MARK: Two names, one person (0.35)
+
+    @MainActor private func mixed() -> MeetingStore {
+        let store = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        UserDefaults.standard.removeObject(forKey: MeetingStore.workAsideKey)
+        store.saveOrg(OrgDraft(areas: [FunctionalArea(name: "Database", lead: "Ravi Shah", members: ["Kim", "Chris Vale", "Christopher Vale"]), FunctionalArea(name: "Testing", lead: "Kim Park", members: [])]))
+        var m = Meeting(title: "Orion sync", startedAt: Date().addingTimeInterval(-86_400))
+        m.actions = [ActionItem(id: UUID(), text: "Count the printers", done: false, owner: "Kim")]
+        store.save(m)
+        return store
+    }
+
+    @MainActor func testItAsksWhoIsWhoFirstAndSaysWhereANameCameFrom() {
+        let q = mixed().myWork().questions
+        XCTAssertEqual(q[0].words, "Is Kim Kim Park?")
+        XCTAssertTrue(q[0].hint.contains("Orion sync") && q[0].hint.contains("Count the printers"), q[0].hint)
+        XCTAssertEqual(q[0].choices.first?.facts, [.same("Kim", "Kim Park")])
+        XCTAssertEqual(q[1].words, "Are Chris Vale and Christopher Vale the same person?")
+        XCTAssertEqual(q[1].choices.map(\.words), ["Yes, Christopher Vale", "Yes, Chris Vale", "No, two people"])
+    }
+
+    @MainActor func testOnePersonIsOnePersonEverywhereAndOneUndoTakesItBack() {
+        let store = mixed()
+        store.addProject("Orion")
+        store.editProject("Orion", label: "x") { $0.lead = "Kim" }
+        store.keepOrgMap()
+        store.apply([.same("Kim", "Kim Park")], to: store.myWork())
+        XCTAssertEqual(store.project(named: "Orion")?.lead, "Kim Park")
+        XCTAssertEqual(store.meetings.first { $0.title == "Orion sync" }?.actions?.first?.owner, "Kim Park")
+        XCTAssertFalse(store.orgMap?.boxes.contains { $0.title == "Kim" } ?? true)
+        XCTAssertFalse(store.myWork().questions.contains { $0.words.contains("Is Kim") })
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(store.project(named: "Orion")?.lead, "Kim")
+        XCTAssertTrue(store.orgMap?.boxes.contains { $0.title == "Kim" } ?? false)
+    }
+
+    func testTheOneThatStaysTakesOverWhoWorksForThem() {
+        var m = WorkMap(kind: .organization, title: "x")
+        m.boxes = [.init(id: "a", title: "Lena Ortiz"), .init(id: "b", title: "Chris Vale"), .init(id: "c", title: "Christopher Vale"), .init(id: "d", title: "Sam Ortiz")]
+        m.link("a", "b", sure: true); m.link("b", "d", sure: true)
+        m.join("Chris Vale", into: "Christopher Vale")
+        XCTAssertEqual(m.boxes.map(\.id), ["a", "c", "d"])
+        XCTAssertEqual(Set(m.links.map(\.id)), ["a>c", "c>d"].reduce(into: Set<String>()) { $0.insert($1) })
+    }
+
+    @MainActor func testPeopleAreMergedByTalking() {
+        let store = mixed()
+        let r = ChatProposal.read("Those are one person.\nCHANGE {\"do\": \"merge_people\", \"name\": \"Chris Vale\", \"value\": \"Christopher Vale\"}", in: store.chatRecords())
+        XCTAssertEqual(r.changes.first?.value, "Christopher Vale")
+        guard let c = r.changes.first else { return }
+        ChatChanges.apply(c, store: store) { _ in }
+        XCTAssertEqual(store.knowHow.areas.first { $0.name == "Database" }?.members, ["Kim", "Christopher Vale"])
+        XCTAssertTrue(ChatProposal.read("CHANGE {\"do\": \"merge_people\", \"name\": \"Nobody Known\", \"value\": \"Christopher Vale\"}", in: store.chatRecords()).changes.isEmpty)
+    }
 }

@@ -31,7 +31,7 @@ enum ChatChanges {
         }
         let saved: Bool
         switch kind {
-        case .person, .personName, .term: saved = true
+        case .person, .personName, .mergePeople, .term: saved = true
         case .team, .note: saved = !store.knowHowWaiting
         case .projectOrder: saved = store.rankingSaved
         default: if let m = c.meetingID { saved = store.isSaved(m) } else { saved = store.projectsSaved }
@@ -56,7 +56,7 @@ enum ChatChanges {
             keep(back)
         }
         keep(c)
-        TubeDrums.play(c.isMerge || kind == .mergeProjects ? .merge : kind == .done ? .done : .right)
+        TubeDrums.play(c.isMerge || kind == .mergeProjects || kind == .mergePeople ? .merge : kind == .done ? .done : .right)
         Platform.announce("\(c.receipt): \(c.item)")
     }
 
@@ -107,7 +107,7 @@ enum ChatChanges {
             return nil
         }
         switch kind {
-        case .person, .personName, .team, .term, .note: return nil
+        case .person, .personName, .mergePeople, .team, .term, .note: return nil
         case .meetingName, .meetingProject:
             guard let m = c.meetingID.flatMap({ store.meeting($0) }) else { return gone }
             return m.title == c.item ? nil : moved
@@ -166,7 +166,7 @@ enum ChatChanges {
         case .person:
             store.addPeople([.init(name: c.item, email: nil, role: value)])
             return
-        case .personName: store.sameName(c.item, value); return
+        case .personName, .mergePeople: store.sameName(c.item, value); return
         case .team:
             if c.isNewTeam, store.knowHow.area(named: value) == nil {
                 UndoCenter.shared.together("Made \(value), with \(c.item) in it") {

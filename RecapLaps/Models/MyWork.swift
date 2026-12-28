@@ -20,12 +20,15 @@ enum WorkFact: Equatable, Hashable {
     case newTeam(String)
     case newProject(String)
     case left(String)
+    /// Two names, one person: the first goes, the second stays (0.35).
+    case same(String, String)
 
     /// The person it's about, to open them by hand.
     var person: String? {
         switch self {
         case .worksFor(let p, _), .notUnder(let p, _), .team(let p, _, _), .on(let p, _), .job(let p, _): return p
         case .leads(_, let p): return p.isEmpty ? nil : p
+        case .same(_, let p): return p
         default: return nil
         }
     }
@@ -43,6 +46,7 @@ enum WorkFact: Equatable, Hashable {
         case .newTeam(let t): return "New team: \(t)"
         case .newProject(let j): return "New project: \(j)"
         case .left(let p): return "\(first(p)) is off the picture"
+        case .same(let a, let b): return "\(a) is \(b)"
         }
     }
 }
@@ -59,6 +63,8 @@ struct WorkQuestion: Identifiable, Equatable {
     var about: About
     var words: String
     var choices: [Choice]
+    /// Where the name comes from: "Orion sync, Dec 12: Plan the pilot" (0.35).
+    var hint = ""
 }
 
 struct MyWork: Equatable {
@@ -103,6 +109,9 @@ struct MyWork: Equatable {
     var me = ""
     /// Questions put aside.
     var aside: Set<String> = []
+    /// Where each name was last given something to do, newest first, and how often, by plain name (0.35).
+    var seen: [String: [String]] = [:]
+    var times: [String: Int] = [:]
 
     // MARK: Who is where
 
@@ -146,16 +155,51 @@ struct MyWork: Equatable {
         return out
     }
 
+    /// Names that may be one person: a first name alone and everyone it could be, or two spellings (0.35). `stays` is the fuller name.
+    var doubles: [(name: String, could: [String], spelling: Bool)] {
+        var all: [String] = [], had = Set([KnowHow.plain(me), "you", ""])
+        for n in org.boxes.map(\.title) + teams.flatMap(\.everyone) + projects.flatMap(\.people) + people.map(\.name) where had.insert(KnowHow.plain(n)).inserted { all.append(n) }
+        func words(_ n: String) -> [String] { KnowHow.plain(n).split(separator: " ").map(String.init) }
+        let full = all.filter { words($0).count > 1 }
+        var out: [(name: String, could: [String], spelling: Bool)] = []
+        for n in all where words(n).count == 1 {
+            let f = words(n)[0], could = full.filter { words($0)[0] == f || (f.count > 2 && words($0)[0].hasPrefix(f)) }
+            if !could.isEmpty { out.append((n, could.sorted { (times[KnowHow.plain($0)] ?? 0) > (times[KnowHow.plain($1)] ?? 0) }, false)) }
+        }
+        for (i, a) in full.enumerated() {
+            for b in full[(i + 1)...] {
+                let x = words(a), y = words(b), short = min(x[0].count, y[0].count)
+                guard OwnerNames.close(x[x.count - 1], y[y.count - 1]), OwnerNames.close(x[0], y[0]) || (short > 2 && (x[0].hasPrefix(y[0]) || y[0].hasPrefix(x[0]))) else { continue }
+                out.append(x[0].count <= y[0].count ? (a, [b], true) : (b, [a], true))
+            }
+        }
+        return out
+    }
+
     // MARK: What's still missing
 
     var questions: [WorkQuestion] {
         typealias C = WorkQuestion.Choice
         var out: [WorkQuestion] = []
-        func ask(_ id: String, _ about: WorkQuestion.About, _ words: String, _ choices: [C], last: C? = C(words: "Not sure", facts: [])) {
+        func ask(_ id: String, _ about: WorkQuestion.About, _ words: String, _ choices: [C], last: C? = C(words: "Not sure", facts: []), hint: String = "") {
             guard !aside.contains(id) else { return }
-            out.append(WorkQuestion(id: id, about: about, words: words, choices: Array(choices.prefix(3)) + [last].compactMap { $0 }))
+            out.append(WorkQuestion(id: id, about: about, words: words, choices: Array(choices.prefix(3)) + [last].compactMap { $0 }, hint: hint))
         }
         if teams.isEmpty { ask("teams", .teams, "Which teams do you work with?", []) }
+
+        // Who's who first: anything else asked about a name that's someone twice is wasted (0.35).
+        var unsettled = Set<String>()
+        for d in doubles {
+            let id = "same:" + ([d.name] + (d.spelling ? d.could : [])).map(KnowHow.plain).sorted().joined(separator: "=")
+            guard !aside.contains(id) else { continue }
+            unsettled.insert(KnowHow.plain(d.name))
+            let hint = seen[KnowHow.plain(d.name)]?.first ?? ""
+            if d.spelling, let other = d.could.first {
+                ask(id, .organization, "Are \(d.name) and \(other) the same person?", [C(words: "Yes, \(other)", facts: [.same(d.name, other)]), C(words: "Yes, \(d.name)", facts: [.same(other, d.name)])], last: C(words: "No, two people", facts: []), hint: hint)
+            } else {
+                ask(id, .organization, d.could.count == 1 ? "Is \(d.name) \(d.could[0])?" : "Which \(d.name) is this?", d.could.map { C(words: d.could.count == 1 ? "Yes" : $0, facts: [.same(d.name, $0)]) }, last: C(words: "Someone else", facts: []), hint: hint)
+            }
+        }
 
         // Who works for whom.
         let roots = org.boxes.filter { org.before($0.id).isEmpty }, tops = roots.filter { !org.after($0.id).isEmpty }
@@ -189,12 +233,6 @@ struct MyWork: Equatable {
         for t in teams where (t.lead ?? "").isEmpty {
             ask("lead:" + t.id, .teams, "Who leads \(t.name)?", t.members.prefix(3).map { C(words: $0, facts: [.team($0, t.name, leads: true)]) }, last: C(words: "Nobody yet", facts: []))
         }
-        if !teams.isEmpty {
-            for n in toPlace {
-                let likely = likelyTeam(n), order = teams.map(\.name).sorted { a, _ in a == likely }
-                ask("team:" + KnowHow.plain(n), .teams, "Which team is \(first(n)) on?", order.prefix(3).map { C(words: $0, facts: [.team(n, $0, leads: false)]) }, last: C(words: "None of them", facts: []))
-            }
-        }
 
         // Projects.
         for p in projects {
@@ -214,7 +252,23 @@ struct MyWork: Equatable {
                     [C(words: "Yes", facts: [.waits(project: p.name, from: w.from, to: w.to, yes: true, words: says)]), C(words: "No", facts: [.waits(project: p.name, from: w.from, to: w.to, yes: false, words: says)])])
             }
         }
+        // What waits on what comes last: it's the least use for knowing who does what.
+        out = out.filter { !$0.id.hasPrefix("wait:") } + placing(unsettled) + out.filter { $0.id.hasPrefix("wait:") }
         return out
+    }
+
+    /// Which team each person is on: whoever comes up most first. A name that came up once and isn't on the organization isn't asked about.
+    private func placing(_ unsettled: Set<String>) -> [WorkQuestion] {
+        guard !teams.isEmpty else { return [] }
+        let names = toPlace.filter { n in let k = KnowHow.plain(n); return !unsettled.contains(k) && !aside.contains("team:" + k) && (box(n) != nil || times.isEmpty || (times[k] ?? 0) > 1) }
+        return names.enumerated().sorted { a, b in
+            let x = times[KnowHow.plain(a.element)] ?? 0, y = times[KnowHow.plain(b.element)] ?? 0
+            return x != y ? x > y : a.offset < b.offset
+        }.map(\.element).map { n in
+            let likely = likelyTeam(n), order = teams.map(\.name).sorted { a, _ in a == likely }
+            return WorkQuestion(id: "team:" + KnowHow.plain(n), about: .teams, words: "Which team is \(first(n)) on?",
+                                choices: order.prefix(3).map { .init(words: $0, facts: [.team(n, $0, leads: false)]) } + [.init(words: "None of them", facts: [])], hint: seen[KnowHow.plain(n)]?.first ?? "")
+        }
     }
 
     /// How far each part is, and a few words on it.
