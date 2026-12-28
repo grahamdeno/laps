@@ -151,6 +151,10 @@ struct QuestionsHome: View {
         .screenBackground()
         .navigationTitle("Questions")
         .inlineTitle()
+        .onChange(of: list.map(\.id), initial: true) { _, _ in
+            AskAnywhere.shared.shows("questions", "On screen, the first \(first.count) are the ones to ask first:\n" + list.prefix(60).enumerated().map { n, q in "\(n + 1). \(q.text)\(q.projects.isEmpty ? "" : " | " + q.projects.joined(separator: ", "))" }.joined(separator: "\n"))
+        }
+        .onDisappear { AskAnywhere.shared.left("questions") }
         .onAppear { today = CalendarReminders.shared.todaysMeetings().filter { $0.start > Date() } }
         .navigationDestination(isPresented: $going) { one(list, first) }
         .sheet(isPresented: $showAnswers) { AnswersView().environmentObject(store).sheetStyle() }

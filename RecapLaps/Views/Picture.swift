@@ -218,28 +218,70 @@ struct RecordRound: View {
     }
 }
 
-/// "Ask or find", on every page. The words open it; the microphone starts it listening.
+/// "Ask or find", on every page. The words open it. Hold the microphone to talk and let go to send (0.37); a quick tap opens it listening, so holding is never needed.
 struct AskField: View {
     let text: String
     var small = false
     let open: () -> Void
     let talk: () -> Void
+    /// What was said while the microphone was held. Nil: a hold does the same as a tap.
+    var say: ((String) -> Void)? = nil
+    @EnvironmentObject private var store: MeetingStore
+    @StateObject private var ear = VoiceTalk()
+    @GestureState private var pressed = false
+    @State private var slidUp = false
+    @State private var down: Date?
+
+    private var hearing: Bool { ear.isHearing || ear.phase == .finishing }
+    private var line: String {
+        if hearing { return slidUp ? "Let go to cancel" : ear.words.isEmpty ? "Listening. Let go to send" : ear.words }
+        return ear.problem ?? text
+    }
+
     var body: some View {
         HStack(spacing: 0) {
             Button(action: open) {
                 HStack(spacing: 10) {
-                    Pic(.find, 20, color: Theme.inkSecondary)
-                    Text(text).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                    if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }
+                    Text(line).font(Theme.Pic.plain).foregroundStyle(hearing ? Theme.ink : Theme.inkSecondary).lineLimit(1).truncationMode(hearing ? .head : .tail).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.leading, 18).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).disabled(hearing)
             .accessibilityHint("Opens a conversation")
-            Button(action: talk) { Pic(.mic, 20, color: Theme.inkSecondary).frame(width: 50).frame(maxHeight: .infinity).contentShape(Rectangle()) }
-                .buttonStyle(.plain).accessibilityLabel("Ask Jonas out loud")
+            Pic(.mic, 20, color: hearing ? Theme.onButton : Theme.inkSecondary).frame(width: 50).frame(maxHeight: .infinity)
+                .background { if hearing { Circle().fill(Theme.button).padding(3) } }
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).updating($pressed) { _, now, _ in now = true }.onChanged { slidUp = $0.translation.height < -80 || $0.translation.height > 80 })
+                .onChange(of: pressed) { _, on in if on { press() } else { release() } }
+                .accessibilityElement().accessibilityAddTraits(.isButton).accessibilityLabel("Ask Jonas out loud").accessibilityHint("Opens a conversation, listening")
+                .accessibilityAction { talk() }
+                .help("Hold to talk, let go to send")
         }
         .frame(height: small ? 46 : 54)
         .floating(Capsule())
+    }
+
+    /// A quarter of a second tells a hold from a tap, which opens the conversation as before.
+    private func press() {
+        let at = Date()
+        down = at
+        slidUp = false
+        guard say != nil else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard down == at else { return }
+            await ear.begin(terms: store.projects.map(\.name) + store.people.map(\.name) + store.glossary.map(\.term))
+        }
+    }
+
+    private func release() {
+        guard let at = down else { return }
+        down = nil
+        if say == nil || Date().timeIntervalSince(at) < 0.25 { talk(); return }
+        if slidUp { slidUp = false; ear.cancel(); return }
+        // After `begin` has started.
+        Task { if let said = await ear.end() { say?(said) } }
     }
 }
 

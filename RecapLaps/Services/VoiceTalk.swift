@@ -492,6 +492,15 @@ enum VoiceList {
 
 /// Added to a question that was spoken.
 enum VoicePrompt {
+    /// A question asked beside a list (0.37).
+    static let onPage = """
+
+    The reader is looking at that list while they talk with you. They may say an item's number or a few of its words. When they want to work through it \
+    ("let's go through my actions"), take one item at a time, in their order: name it in a few words, say the one thing that matters about it, and ask what \
+    to do: done, a new date, give it to someone, not an action, or skip. Then wait. After each answer, propose the change if there is one and go straight to \
+    the next item. Don't repeat what's on screen, and stop when they say so.
+    """
+
     static let driving = """
 
 

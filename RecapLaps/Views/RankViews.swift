@@ -125,6 +125,16 @@ struct ActionItemsView: View {
     }
     private var mode: Mode { Mode(rawValue: modeRaw) ?? .ranked }
 
+    /// The list as the reader sees it, with its numbers, for a question asked here (0.37).
+    private func onScreen(_ r: RankedActions) -> String {
+        let shown = r.list.compactMap { r.rows[$0] }
+        let lines = shown.prefix(60).enumerated().map { n, row -> String in
+            let a = row.item, who = a.mine == true ? "the reader" : a.owner.map { TeamName.owner($0) } ?? "nobody"
+            return "\(n + 1). \(a.text) | \(who)\(a.due.map { " | due \($0)" } ?? "")\(a.projects(in: row.meeting).first.map { " | \($0)" } ?? "") [id \(a.id.uuidString)]"
+        }
+        return "On screen, in the reader's order\(mineOnly ? ", only their own" : "")\(filter != .all ? ", filtered" : ""). The numbers are the ones on the chart. \(shown.count) open\(shown.count > 60 ? ", the first 60 here" : ""):\n" + lines.joined(separator: "\n")
+    }
+
     /// Whether an item is this person's and this area's.
     private func included(_ item: ActionItem) -> Bool {
         guard filter != .all else { return true }
@@ -148,6 +158,8 @@ struct ActionItemsView: View {
                 listPane(r)
             }
         }
+        .onChange(of: onScreen(r), initial: true) { _, now in AskAnywhere.shared.shows("actions", now) }
+        .onDisappear { AskAnywhere.shared.left("actions") }
         .screenBackground()
         .navigationTitle("Action items")
         .inlineTitle()

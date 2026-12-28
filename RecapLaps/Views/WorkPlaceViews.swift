@@ -146,8 +146,18 @@ struct RisksPlace: View {
                 board(stacked: !wide)
             }
         }
+        .onChange(of: onScreen, initial: true) { _, now in AskAnywhere.shared.shows("risks", now) }
+        .onDisappear { AskAnywhere.shared.left("risks") }
         .detail(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store) }
         .task { if Demo.isOn, Demo.screen == "notrisk", let c = cards(.notRoamed).first(where: { $0.page.name == "ORION" }) { said = Said(item: c.item, project: c.page.name) } }
+    }
+
+    /// The board as the reader sees it, for a question asked here (0.37).
+    private var onScreen: String {
+        let lines = Self.columns.flatMap { col, words in
+            cards(col).prefix(25).map { c in "- \(words): \(c.item.text) | \(c.page.name)\(c.item.roamOwner.map { " | \(TeamName.owner($0))" } ?? "") [id \(c.item.id.uuidString)]" }
+        }
+        return "On screen\(only.map { ", only \($0)" } ?? ""):\n" + lines.joined(separator: "\n")
     }
 
     private var scope: DiscussionScope { only.map { .project($0) } ?? .all }
