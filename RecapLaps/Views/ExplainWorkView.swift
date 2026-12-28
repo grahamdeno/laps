@@ -231,6 +231,13 @@ struct HowWorkRunsRow: View {
             .glassCard().contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        Button { push(.follows) } label: {
+            PicRow(title: "What I follow", detail: "Your people, and how much of each project") { EmptyView() } end: {
+                Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
+            }
+            .glassCard().contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 

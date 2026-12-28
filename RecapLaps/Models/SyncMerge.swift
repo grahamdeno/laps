@@ -175,6 +175,7 @@ extension ProjectStatus {
         })
         // With nothing to compare to, a name on one side beats nothing said on the other (0.32).
         out.lead = base == nil && (mine.lead == nil) != (theirs.lead == nil) ? mine.lead ?? theirs.lead : SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.lead }
+        out.follow = base == nil && (mine.follow == nil) != (theirs.follow == nil) ? mine.follow ?? theirs.follow : SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.follow }
         // A risk moved off this page on either device is off it (0.10).
         let left = Set(out.movedAway.map(\.id))
         out.items.removeAll { left.contains($0.id) }

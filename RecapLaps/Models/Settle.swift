@@ -62,7 +62,7 @@ enum Settle {
 extension MeetingStore {
     /// What's left to go through. For a meeting, all its actions; otherwise the user's own, as the Inbox counts them.
     func settleSteps(_ source: Settle.Source) -> [Settle.Step] {
-        if case .all = source { return once("settle") { workOutSteps(source) } }
+        if case .all = source { return once("settle") { workOutSteps(source).filter { $0.project.map { follow.level($0) != .nothing } ?? true } } }
         return workOutSteps(source)
     }
     private func workOutSteps(_ source: Settle.Source) -> [Settle.Step] {

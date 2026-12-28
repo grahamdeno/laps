@@ -13,7 +13,7 @@ extension MeetingStore {
     func place(of name: String) -> Int? { ranking.projects.isEmpty ? nil : project(named: name).flatMap { places[$0.id] } }
 
     /// For briefs, summaries, status updates and Ask. Empty with no order.
-    var projectOrderText: String { ProjectOrder.text(placedProjects.map(\.name)) }
+    var projectOrderText: String { ProjectOrder.text(placedProjects.map(\.name)) + followText }
 
     func orderProjects(_ names: [String], label: String = "Set the order of your projects") {
         guard names.count > 1 else { return }

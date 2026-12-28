@@ -17,7 +17,9 @@ struct OpenQuestion: Identifiable, Equatable {
 
 extension MeetingStore {
     /// Every question still to answer: what reports can't say, by project, then what went unasked in the last 14 days.
-    var openQuestions: [OpenQuestion] {
+    var openQuestions: [OpenQuestion] { allOpenQuestions.filter { follows($0) } }
+    /// With the ones on work the user doesn't follow (0.37).
+    var allOpenQuestions: [OpenQuestion] {
         var out: [OpenQuestion] = []
         for p in projects.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
             for g in p.openGaps {
@@ -82,6 +84,7 @@ struct QuestionsHome: View {
     let discuss: (OpenQuestion) -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var chosen: String?
+    @State private var unfollowed = false
     @State private var going = false
     @State private var showAnswers = false
     /// Going through the first few only.
@@ -97,7 +100,7 @@ struct QuestionsHome: View {
     private static let shown = 5
 
     var body: some View {
-        let all = store.openQuestions
+        let whole = store.allOpenQuestions, followed = whole.filter { store.follows($0) }, all = unfollowed ? whole : followed
         let first = store.askFirst(all, today: today)
         let folds = self.folds(all, first)
         let list = first.map(\.question) + folds.flatMap(\.questions)
@@ -105,6 +108,7 @@ struct QuestionsHome: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if bare { Text(words(all.count, first.count)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else { deskTitle("Questions", words(all.count, first.count)) }
+                    if store.follow.isOn { NotFollowed(count: unfollowed ? 0 : whole.count - followed.count, open: $unfollowed) }
                     if !first.isEmpty {
                         PicLabel("ASK THESE FIRST").padding(.top, 8)
                         ForEach(first) { p in firstRow(p, on: beside && current(list)?.id == p.id) }

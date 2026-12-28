@@ -119,6 +119,7 @@ struct RisksPlace: View {
     var add: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @State private var only: String?
+    @State private var unfollowed = false
     /// iPad and Mac: the conversation beside the risks (0.17).
     @State private var talking = Demo.isOn && Demo.screen == "risktalk"
     @State private var said: Said?
@@ -129,7 +130,7 @@ struct RisksPlace: View {
     private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody owns it"), (.owned, "Owned"), (.mitigated, "Handled")]
 
     private func cards(_ col: RiskBoard.Column) -> [Card] {
-        store.projects.filter { only == nil || $0.name == only }.flatMap { p in (RiskBoard.cards(p)[col] ?? []).map { Card(item: $0, page: p) } }
+        store.projects.filter { only == nil || $0.name == only }.flatMap { p in (RiskBoard.cards(p)[col] ?? []).filter { unfollowed || store.follows($0, on: p) }.map { Card(item: $0, page: p) } }
             .sorted { a, b in
                 func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
                 return weight(a.item) != weight(b.item) ? weight(a.item) > weight(b.item) : MilestoneOrder.firstHeard(a.item) < MilestoneOrder.firstHeard(b.item)
@@ -151,6 +152,8 @@ struct RisksPlace: View {
         .detail(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store) }
         .task { if Demo.isOn, Demo.screen == "notrisk", let c = cards(.notRoamed).first(where: { $0.page.name == "ORION" }) { said = Said(item: c.item, project: c.page.name) } }
     }
+
+    private var hidden: Int { store.projects.filter { only == nil || $0.name == only }.reduce(0) { n, p in n + p.open(.risk).filter { $0.outOfPlan != true && !store.follows($0, on: p) }.count } }
 
     /// The board as the reader sees it, for a question asked here (0.37).
     private var onScreen: String {
@@ -176,6 +179,7 @@ struct RisksPlace: View {
                 } else {
                     HStack(alignment: .top, spacing: 16) { ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards) } }
                 }
+                if store.follow.isOn { NotFollowed(count: unfollowed ? 0 : hidden, open: $unfollowed) }
                 VStack(spacing: 0) {
                     if !(wide && talking) || !stacked { word("Change them by talking") { if wide { withAnimation(.easeOut(duration: 0.2)) { talking = true } } else { push(.changeRisks(scope.raw)) } } }
                     if store.isOn(.riskcheck) { word("Find the ones that aren\u{2019}t risks") { push(.cleanRisks) } }

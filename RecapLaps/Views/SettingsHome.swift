@@ -231,6 +231,7 @@ struct SettingsView: View {
         case .knows:
             let look = store.termsWorthALook.count, rules = store.knowHow.notes.count
             return [SettingSection(title: "", rows: [
+                Setting(title: "What I follow", detail: "Your people, and how much of each project", value: store.follow.isOn ? "Chosen" : "Everything", page: AnyView(FollowPage(wide: wide).environmentObject(store)), also: "scope follow my people team quiet"),
                 Setting(title: "People", detail: "Names, areas, addresses", value: "\(store.people.count)", page: AnyView(PeopleView().environmentObject(store)), also: "team organization email"),
                 Setting(title: "Team glossary", detail: look == 0 ? "Terms and what they mean" : "\(look) worth a look", value: "\(store.glossary.count)", page: AnyView(GlossaryView().environmentObject(store)), also: "terms acronyms words"),
                 Setting(title: "Projects", detail: "Names, merge, rebuild", value: "\(store.projects.count)", page: AnyView(ProjectsSettings().environmentObject(store)), also: "status pages"),

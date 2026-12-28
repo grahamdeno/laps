@@ -545,6 +545,8 @@ private struct PlaceRoutes: ViewModifier {
 
     @ViewBuilder private func page(_ route: DeskRoute) -> some View {
         switch route {
+        case .follows: FollowPage(wide: !phone)
+        case .notFollowed: NotFollowedPage(wide: !phone, push: push)
         case .tellLater: TellLaterPage(wide: !phone)
         case .ready(let id): ReadyPage(id: id, wide: !phone, push: push)
         case .meeting(let id): MeetingDetailView(meetingID: id)

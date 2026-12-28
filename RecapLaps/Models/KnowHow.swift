@@ -76,9 +76,11 @@ struct KnowHow: Codable, Equatable {
     var covers: [Cover] = []
     /// People the user removed (`PersonName.key`): a later invite doesn't bring them back. On the list or in a team, they show again (0.35).
     var gone: [String] = []
+    /// The people whose work the user follows (0.37). Nil: everyone in their own team.
+    var myPeople: [String]? = nil
     var updatedAt: Date = .distantPast
 
-    var isEmpty: Bool { notes.isEmpty && contacts.isEmpty && areas.isEmpty && covers.isEmpty && gone.isEmpty }
+    var isEmpty: Bool { notes.isEmpty && contacts.isEmpty && areas.isEmpty && covers.isEmpty && gone.isEmpty && myPeople == nil }
 
     init() {}
 
@@ -89,6 +91,7 @@ struct KnowHow: Codable, Equatable {
         areas = ((try? c.decodeIfPresent([Lossy<FunctionalArea>].self, forKey: .areas)) ?? []).compactMap(\.value)
         covers = ((try? c.decodeIfPresent([Lossy<Cover>].self, forKey: .covers)) ?? []).compactMap(\.value)
         gone = (try? c.decodeIfPresent([String].self, forKey: .gone)) ?? []
+        myPeople = try? c.decodeIfPresent([String].self, forKey: .myPeople)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -108,6 +111,7 @@ struct KnowHow: Codable, Equatable {
         out.covers = SyncMerge.list(mine.covers, theirs.covers, base?.covers, preferMine: preferMine, key: { $0.key },
                                     both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: preferMine) { $0 } })
         out.gone = SyncMerge.list(mine.gone, theirs.gone, base?.gone, preferMine: preferMine, key: { $0 }, both: { m, _, _ in m })
+        out.myPeople = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.myPeople }
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out
     }

@@ -45,6 +45,8 @@ extension MeetingStore {
                 prep = PrepSheet.build(title: title, attendees: u.attendees, meetings: keptMeetings, projects: projects, glossary: glossary, chosen: p)
             }
         }
+        // Only what the user follows is suggested to ask; on the page they picked, or said to follow, all of it is (0.37).
+        prep.asks.removeAll { a in a.project.map { !follows(OpenQuestion(text: a.text, projects: [$0], meetingID: a.meetingID)) } ?? false }
         return MeetingBrief.build(title: title, start: u.start, attendees: u.attendees, prep: prep, pages: projects, meetings: keptMeetings,
                                   jira: { self.jiraItems(forPage: $0.name) },
                                   answers: { q, page in
