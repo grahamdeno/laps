@@ -115,20 +115,21 @@ enum MeetingLibrary {
         var out: [String: Dated] = [:]
         for m in meetings.sorted(by: { $0.startedAt < $1.startedAt }) {
             for q in m.record?.openQuestions ?? [] where out[key(q)] == nil { out[key(q)] = Dated(text: q, since: m.startedAt) }
-            for a in m.actions ?? [] where !a.done && out[key(a.text)] == nil {
+            for a in m.actions ?? [] where !a.done && !a.isDismissed && out[key(a.text)] == nil {
                 let who = a.owner.map { "\($0): " } ?? ""
                 out[key(a.text)] = Dated(text: who + a.text, since: m.startedAt)
             }
         }
         // A later meeting's decision that repeats a question closes it.
-        let decided = Set(meetings.flatMap { $0.record?.decisions ?? [] }.map(key))
+        // So does saying it was answered, in this meeting or a later one (0.35).
+        let decided = Set(meetings.flatMap { ($0.record?.decisions ?? []) + ($0.answeredOpen ?? []) }.map(key))
         return out.values.filter { !decided.contains(key($0.text)) }.sorted { $0.since > $1.since }
     }
 
-    static func decided(_ meetings: [Meeting]) -> [Dated] {
+    static func decided(_ meetings: [Meeting], now: Date = Date()) -> [Dated] {
         var seen = Set<String>()
         return meetings.sorted { $0.startedAt > $1.startedAt }.flatMap { m in
-            (m.record?.decisions ?? []).compactMap { d in seen.insert(key(d)).inserted ? Dated(text: d, since: m.startedAt) : nil }
+            (m.record?.decisions ?? []).filter { !OneDay.isOver($0, said: m.startedAt, now: now) }.compactMap { d in seen.insert(key(d)).inserted ? Dated(text: OneDay.dated(d, said: m.startedAt, now: now), since: m.startedAt) : nil }
         }
     }
 

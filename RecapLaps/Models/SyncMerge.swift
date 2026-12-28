@@ -65,6 +65,7 @@ extension RankFile {
         if list != before.list { listAt = now }
         if payoff != before.payoff { payoffAt = now }
         if effort != before.effort { effortAt = now }
+        if projects != before.projects { projectsAt = now }
     }
 
     /// Each order on its own: ranking payoff on the iPad and the list on the iPhone keeps both. Inbox decisions join.
@@ -82,6 +83,17 @@ extension RankFile {
         (out.effort, out.effortAt) = axis({ $0.effort }, { $0.effortAt })
         out.decided = Array(SyncMerge.list(mine.decided, theirs.decided, base?.decided, preferMine: mine.updatedAt >= theirs.updatedAt,
                                            key: { $0 }, both: { a, _, _ in a }).suffix(2000))
+        // The projects' order: the later change wins. A version before 0.35 drops it without a date, which isn't the user clearing it.
+        if theirs.projects.isEmpty, theirs.projectsAt == nil { (out.projects, out.projectsAt) = (mine.projects, mine.projectsAt) }
+        else if mine.projects.isEmpty, mine.projectsAt == nil { (out.projects, out.projectsAt) = (theirs.projects, theirs.projectsAt) }
+        else {
+            let v = SyncMerge.pick(mine, theirs, base, preferMine: (mine.projectsAt ?? .distantPast) >= (theirs.projectsAt ?? .distantPast)) { $0.projects }
+            (out.projects, out.projectsAt) = (v, v == mine.projects ? mine.projectsAt : theirs.projectsAt)
+        }
+        for h in mine.heard + theirs.heard {
+            if let i = out.heard.firstIndex(where: { $0.id == h.id }) { out.heard[i].answered = out.heard[i].answered || h.answered } else { out.heard.append(h) }
+        }
+        out.heard = Array(out.heard.sorted { $0.at < $1.at }.suffix(20))
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out
     }

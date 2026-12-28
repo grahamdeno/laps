@@ -158,11 +158,18 @@ struct KeySettings: View {
     @State private var keyField = ""
     @State private var hasKey = Keychain.readAPIKey() != nil
     @State private var removing = false
+    @State private var replacing = false
     var body: some View {
         DetailPage(title: "AI key") {
             Section {
                 if hasKey {
                     Label("Key saved", systemImage: "checkmark.seal")
+                    if let words = Keychain.keyWords { Text(words).font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                    if replacing {
+                        SecureField("sk-ant-…", text: $keyField).noAutoCaps().autocorrectionDisabled()
+                        Button("Use this key") { if Keychain.saveAPIKey(keyField) { keyField = ""; replacing = false } }
+                            .disabled(keyField.trimmingCharacters(in: .whitespaces).isEmpty)
+                    } else { Button("Use a different key") { replacing = true } }
                     Button("Remove key", role: .destructive) { removing = true }
                         .confirmationDialog("Remove the key from all your devices?", isPresented: $removing, titleVisibility: .visible) {
                             Button("Remove key", role: .destructive) { Keychain.deleteAPIKey(); hasKey = false }
@@ -385,7 +392,7 @@ struct PrivacyNote: View {
                 Text("Ranking, the Inbox, Prep and reports are worked out on this \(Platform.deviceWord); nothing is sent for them.")
                 Text("Photos and files (PDFs, pictures, plain text) you add during a meeting go to the AI with the next brief, and with a question about the meeting, so the AI can read them. They're kept beside your meetings: with sync on, in your own private iCloud and on your other devices, and with Google Drive connected, in your Jonas Drive folder.")
                 Text("Asking your meetings lets the AI look things up in the app (meetings and their transcripts, project pages, actions, Jira, earlier discussions and action chats with their drafts, the glossary and people); only what it looks up goes to the AI, and it can't change anything: it can only suggest a change, which happens when you tap to confirm.")
-                Text("Your position on a project goes to the AI with every brief, summary, status update and question about that project, so it reads your view first. Risk columns, owners and scores go with the project's status.")
+                Text("Your position on a project goes to the AI with every brief, summary, status update and question about that project, so it reads your view first. The order you put your projects in goes with briefs, summaries, status updates and questions. Risk columns, owners and scores go with the project's status.")
                 Text("After a summary, the status update also gets how many of that project's Jira items are late and not started (a count, no keys), your answers to its open questions, and your reason for a status you set.")
                 Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, Meetings, Use the invite. A name you tap as who's talking goes the same way.")
                 Text("When a meeting has a project, briefs also send that project's status page, open actions, what's still open and matching Jira items. You can leave any of them out from the line under the meeting's title.")
@@ -398,6 +405,7 @@ struct PrivacyNote: View {
                 Text("When you clean up your risks, or say one isn't a risk, your open risks, what was said about them and the projects' next dates go to the AI once, with owners as a first name and last initial. After a meeting, what you said weren't risks goes with the project's status update, so they aren't added again.")
                 Text("When you open Your morning, out loud, your projects' status, what's new on them, your top three actions and what went quiet go to the AI once a day to be written as a talk, with names as a first name and last initial. Today's meetings are added on this \(Platform.deviceWord), and Apple's voices say it here. It's kept on this \(Platform.deviceWord) for the day.")
                 Text("When you give Jonas a job, what it needs goes to the AI: the project's page and history, or the records of the meetings you chose, and for an agenda what the people coming owe. For your own job, what it looks up. Jobs stay on your devices and in your own iCloud and, with Google Drive connected, are kept there too, unless you turn that off. What was done without asking and how often you use each feature never go to Drive.")
+                Text("When you explain your work by talking or typing, your words go to the AI with your teams, projects and next steps, names as a first name and last initial, and up to three things the person it asked about was given to do, with the meeting's name. Tapped answers send nothing.")
                 Text("When you set up your organization, what you paste or photograph and your people list go to the AI once, with full names. After that your teams go with each summary and project update, and when a question needs them, as first names and last initials. Answers you save to open questions go with that project's briefs, summaries and updates, and when you ask Jonas something. When you explain your work in your own words, what you say goes with your teams, who works for whom, your people list, and your projects with who leads and works on them and their next steps; an answer you tap goes nowhere. When you talk through how work runs, your answers, the map, your teams and people list, and lines from your meetings and notes about it go too. Who leads a project goes with that project's briefs, updates and questions. All of it stays on your devices and in your own iCloud and, with Google Drive connected, is kept there too, unless you turn that off.")
                 Text("Email addresses come from the last year of invites on your calendar, or from you. They're kept with your meetings, in your own iCloud with sync on. They never go to the AI or to Google Drive; they're used only in the emails and invites you open.")
                 Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")

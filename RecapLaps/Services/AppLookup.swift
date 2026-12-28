@@ -79,6 +79,7 @@ enum AppLookup {
         if !name.isEmpty { system += "\nTHE READER: \(name)." }
         let notes = store.standingText(about: question)
         if !notes.isEmpty { system += "\n" + notes }
+        system += store.projectOrderText
         system += store.learned.styleText("answer")
         if case .meeting(let id) = scope { system += store.learned.correctionsText(id) }
         system += "\nTODAY: \(f.string(from: Date()))"
@@ -176,15 +177,15 @@ enum AppLookup {
             if input["transcript"] as? Bool == true { out += "Transcript:\n" + BriefPrompt.lapsText(m.laps) }
             return cap(out)
         case "list_projects":
-            return store.projects.map { p in
-                "\(p.name): \(p.level.words)\(p.lastMeetingDate.map { ", last discussed \(f.string(from: $0))" } ?? "")"
+            return store.projectsForUpdates.map { p in
+                "\(store.place(of: p.name).map { "#\($0) " } ?? "")\(p.name): \(p.level.words)\(p.lastMeetingDate.map { ", last discussed \(f.string(from: $0))" } ?? "")"
             }.joined(separator: "\n").ifBlank("No project pages yet.")
         case "get_project":
             guard !s("name").isEmpty else { return "Say which project." }
             guard let p = store.project(named: s("name")) ?? store.projects.first(where: { MeetingLibrary.key($0.name).contains(MeetingLibrary.key(s("name"))) })
             else { return "No project by that name. Use list_projects." }
             var out = p.positionText + "\(p.name): \(p.level.words). \(p.note)\n"
-            for i in p.items where !i.closed && i.outOfPlan != true {
+            for i in p.items where !i.closed && i.outOfPlan != true && !i.isPast {
                 var line = "- \(i.kind.single.capitalized): \(i.text)"
                 if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }

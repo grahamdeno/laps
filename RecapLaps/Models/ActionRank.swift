@@ -162,11 +162,26 @@ struct RankFile: Codable, Equatable {
     var effort: [UUID] = []
     /// Inbox items the user has decided on: actions, Maybe items and terms (0.8.5).
     var decided: [UUID] = []
+    /// The user's projects, most important first, by name (0.35). Empty: they haven't set an order.
+    var projects: [String] = []
+    var projectsAt: Date?
+    /// What a meeting said about that order, waiting for the user's answer (0.35).
+    var heard: [Heard] = []
     var updatedAt: Date = .distantPast
     /// When each order last changed, so two devices' orders merge one by one (0.9.5). Nil in older files.
     var listAt: Date?
     var payoffAt: Date?
     var effortAt: Date?
+
+    struct Heard: Codable, Equatable, Identifiable {
+        var id: UUID
+        var project: String
+        var place: Int
+        var said: String
+        var meetingID: UUID
+        var at: Date
+        var answered = false
+    }
 
     init() {}
 
@@ -176,6 +191,9 @@ struct RankFile: Codable, Equatable {
         payoff = (try? c.decodeIfPresent([UUID].self, forKey: .payoff)) ?? []
         effort = (try? c.decodeIfPresent([UUID].self, forKey: .effort)) ?? []
         decided = (try? c.decodeIfPresent([UUID].self, forKey: .decided)) ?? []
+        projects = (try? c.decodeIfPresent([String].self, forKey: .projects)) ?? []
+        projectsAt = (try? c.decodeIfPresent(Date.self, forKey: .projectsAt)) ?? nil
+        heard = (try? c.decodeIfPresent([Heard].self, forKey: .heard)) ?? []
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
         listAt = (try? c.decodeIfPresent(Date.self, forKey: .listAt)) ?? nil
         payoffAt = (try? c.decodeIfPresent(Date.self, forKey: .payoffAt)) ?? nil
@@ -200,6 +218,10 @@ struct RankInput: Identifiable, Equatable {
     var offTrack: Bool = false
     /// How many meetings an item like it came up in (1 when only its own).
     var heardIn: Int = 1
+    /// Its one project's place in the user's order, and how many are in it (0.35).
+    var place: Int?
+    var placeOf = 0
+    var project: String?
 }
 
 enum ActionRank {
@@ -220,6 +242,7 @@ enum ActionRank {
         if i.clears != nil { s += 2 }
         if i.atRiskProject != nil { s += i.offTrack ? 4 : 3 }
         if i.heardIn > 1 { s += 2 }
+        if let p = i.place { s += ProjectOrder.bonus(place: p, of: i.placeOf) }
         return s
     }
 
@@ -338,7 +361,9 @@ enum ActionRank {
         case .tomorrow: parts.append("due tomorrow")
         default: break
         }
-        if let p = i.atRiskProject { parts.append("\(p) is \(i.offTrack ? "off track" : "at risk")") }
+        let top = ProjectOrder.isTop(i.place) ? i.place : nil
+        if let p = i.atRiskProject { parts.append("\(p)\(top != nil && p == i.project ? ", your #\(top!)," : "") is \(i.offTrack ? "off track" : "at risk")") }
+        else if let top, let p = i.project { parts.append("\(p) is your #\(top)") }
         if let c = i.clears { parts.append("clears \(c)") }
         if i.heardIn > 1 { parts.append("heard in \(i.heardIn) meetings") }
         if parts.isEmpty {
@@ -413,6 +438,7 @@ enum ActionRank {
         var notNames = Set<String>()
         for p in store.projects { notNames.insert(p.name.lowercased()); for a in p.aliases { notNames.insert(a.lowercased()) } }
         for t in store.glossary { notNames.insert(t.term.lowercased()) }
+        let placed = store.placedProjects.count
         var seenIDs = Set<UUID>()
         let open = store.keptMeetings.flatMap { m in (m.actions ?? []).map { (meeting: m, item: $0) } }
             .filter { !$0.item.done && !$0.item.isDismissed && !ActionLearning.showsAsMaybe($0.item, examples: learned) }
@@ -425,7 +451,10 @@ enum ActionRank {
         for (i, s) in sets.enumerated() { for w in s.words { holding[w, default: []].append(i) } }
         return open.enumerated().map { k, p -> (input: RankInput, meeting: Meeting, item: ActionItem) in
             var worst: ProjectStatus?
-            for name in p.item.projects(in: p.meeting) {
+            let on = p.item.projects(in: p.meeting)
+            // From a combined meeting and on no project yet: no place, rather than the best of them.
+            let own = on.count == 1 ? store.project(named: on[0]) : nil
+            for name in on {
                 guard let page = store.project(named: name), page.level == .atRisk || page.level == .offTrack else { continue }
                 if worst == nil || page.level == .offTrack { worst = page }
             }
@@ -438,7 +467,8 @@ enum ActionRank {
                 waitingOn: waitingOn(p.item.text, people: people, me: me, owner: p.item.owner, notNames: notNames),
                 clears: clears(p.item.text, record: p.meeting.record),
                 atRiskProject: worst?.name, offTrack: worst?.level == .offTrack,
-                heardIn: max(meetings.count, 1))
+                heardIn: max(meetings.count, 1),
+                place: own.flatMap { store.place(of: $0.name) }, placeOf: placed, project: own?.name)
             return (input, p.meeting, p.item)
         }
     }

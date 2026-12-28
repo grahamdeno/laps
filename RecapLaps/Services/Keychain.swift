@@ -56,6 +56,13 @@ enum Keychain {
         value(account, synced: false) ?? value(account, synced: true)
     }
 
+    /// Which key it is, without showing it: its last four characters, as the account's own list of keys does, and whether it's only on this device (0.35).
+    static var keyWords: String? { words(own: value(account, synced: false), synced: value(account, synced: true)) }
+    static func words(own: String?, synced: String?) -> String? {
+        guard let key = own ?? synced, key.count > 12 else { return nil }
+        return "Ends in \(key.suffix(4))" + (own != nil && synced != nil && own != synced ? ", on this device only. Your other devices use one that ends in \(synced?.suffix(4) ?? "")" : "")
+    }
+
     @discardableResult
     static func saveAPIKey(_ key: String) -> Bool {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)

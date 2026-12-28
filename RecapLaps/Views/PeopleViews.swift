@@ -483,6 +483,11 @@ struct PersonView: View {
                     Button(address == nil ? "Add an address" : "Change or add another") { addressing = true }
                         .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                 }
+                Button("Remove \(name)", role: .destructive) {
+                    store.removePerson(store.peopleBook().person(name) ?? PersonEntry(name: name, detail: "", emails: [], known: true))
+                    notice = "Removed. Undo puts them back."
+                }
+                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.warning).frame(minHeight: 44)
                 } }
             }
             .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14)

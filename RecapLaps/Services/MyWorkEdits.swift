@@ -52,6 +52,16 @@ extension MeetingStore {
             }
             return p
         }
+        // Where each name was given something to do, so a question can say who it means (0.35).
+        for m in keptMeetings where !m.isOwn {
+            for a in m.actions ?? [] where !a.isDismissed {
+                for n in OwnerNames.read(a.owner, knowHow: knowHow, me: updateName).people {
+                    let k = KnowHow.plain(n)
+                    out.times[k, default: 0] += 1
+                    if (out.seen[k]?.count ?? 0) < 3 { out.seen[k, default: []].append("\(m.title), \(ShelfView.day(m.startedAt)): \(a.text)") }
+                }
+            }
+        }
         return out
     }
 
@@ -72,6 +82,7 @@ extension MeetingStore {
                 default: break
                 }
             }
+            for f in facts { if case .same(let a, let b) = f { sameName(a, b); done.append(f) } }
             for f in facts {
                 if let p = f.person, !isLeaving(f) { list(p) }
                 if case .worksFor(_, let boss?) = f { list(boss) }
@@ -212,10 +223,10 @@ extension MeetingStore {
     /// Someone in several meetings lately who's in no team and on no map: one question on Today.
     var newWorkName: (name: String, meetings: Int)? {
         guard !knowHow.areas.isEmpty, UserDefaults.standard.bool(forKey: Self.workDoneKey) else { return nil }
-        let since = Date().addingTimeInterval(-30 * 86_400), aside = workAside
+        let since = Date().addingTimeInterval(-30 * 86_400), aside = workAside, gone = Set(knowHow.gone)
         var n: [String: (String, Int)] = [:]
         for m in keptMeetings where m.startedAt > since {
-            for a in Set(m.attendees ?? []) { let k = KnowHow.plain(a); if k.contains(" ") { n[k] = (n[k]?.0 ?? PersonName.clean(a), (n[k]?.1 ?? 0) + 1) } }
+            for a in Set(m.attendees ?? []) { let k = KnowHow.plain(a); if k.contains(" "), !gone.contains(PersonName.key(a)) { n[k] = (n[k]?.0 ?? PersonName.clean(a), (n[k]?.1 ?? 0) + 1) } }
         }
         let me = KnowHow.plain(AppSettings.userName), placed = Set(knowHow.areas.flatMap(\.everyone).map(KnowHow.plain) + (orgMap?.boxes.map { KnowHow.plain($0.title) } ?? []))
         return n.filter { $0.value.1 >= 3 && $0.key != me && !placed.contains($0.key) && !aside.contains("team:" + $0.key) }
@@ -262,6 +273,9 @@ extension MeetingStore {
                 if f.nobody == true { out.append(.leads(project: j, "")) } else if let p = name(f.person) { out.append(.leads(project: j, p)) }
             case "on_project": if let j = page(f.project), let p = name(f.person) { later.append(.on(p, j)) }
             case "job": if let p = name(f.person), let j = words(f.job) { out.append(.job(p, j)) }
+            case "same_person":
+                guard let a = name(f.person), let b = words(f.name).map({ name($0) ?? $0 }), KnowHow.plain(a) != KnowHow.plain(b), KnowHow.plain(a) != KnowHow.plain(w.me) else { continue }
+                out.append(.same(a, b))
             case "left": if let p = name(f.person) { out.append(.left(p)) }
             case "waits":
                 guard let j = page(f.project), let q = w.projects.first(where: { $0.name == j }), let i = step(f.item, q), let o = step(f.on, q), i.id != o.id else { continue }

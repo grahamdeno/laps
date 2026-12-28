@@ -57,10 +57,7 @@ struct JiraBars: View {
 
     /// Each Jira project under its page's name, the ones that need a look first.
     private var rows: [Row] {
-        let pages: [ProjectStatus] = store.products.sorted { (a: ProjectStatus, b: ProjectStatus) -> Bool in
-            let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level)
-            return x != y ? x < y : a.name < b.name
-        }
+        let pages: [ProjectStatus] = store.productsInOrder
         let order: [String] = pages.map { MeetingLibrary.key($0.name) }
         func name(_ k: String) -> String {
             if let page = store.pageName(forJira: k) { return page }

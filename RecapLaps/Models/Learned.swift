@@ -176,7 +176,7 @@ struct LearnedBook: Codable, Equatable {
 
     /// Answered today, whatever they were: at most three a day are asked.
     func answeredToday(_ now: Date = Date(), calendar: Calendar = .current) -> Int {
-        settled.filter { !$0.key.hasPrefix("quiet:") && !$0.key.hasPrefix("never:") && calendar.isDate($0.at, inSameDayAs: now) }.count
+        settled.filter { !$0.key.hasPrefix("quiet:") && !$0.key.hasPrefix("never:") && !$0.key.hasPrefix("order:") && calendar.isDate($0.at, inSameDayAs: now) }.count
     }
 
     mutating func settle(_ key: String, until: Date? = nil, at now: Date = Date()) {

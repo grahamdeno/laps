@@ -21,6 +21,8 @@ extension BriefPrompt {
     "update" only when the date, owner, number or outcome of that same line changed. When yours is about a different \
     person, team, part or date, or you are not sure, use "add".
 
+    Never add something true for one day only, such as a canceled stand-up or who is out. Write dates, never "tomorrow".
+
     Propose only what this meeting's record supports. Never invent dates, owners or numbers. Keep every line at \
     most 15 words, in plain words a leader would understand.
 
@@ -76,7 +78,7 @@ extension BriefPrompt {
     }
 
     static func statusUpdate(project: ProjectStatus, meeting: Meeting, signals: [String] = [], earlier: String = "",
-                             org: String = "", riskTest: Bool = false, notRisks: [String] = []) -> BriefRequest? {
+                             org: String = "", riskTest: Bool = false, notRisks: [String] = [], order: String = "") -> BriefRequest? {
         guard let summary = meeting.summary else { return nil }
         let refs = StatusBook.refs(project).sorted { $0.key < $1.key }
         var current = "Project: \(project.name)\nStatus: \(project.level.words)\n"
@@ -144,7 +146,7 @@ extension BriefPrompt {
 
         return BriefRequest(
             instructions: statusInstructions + (riskTest ? RiskCheckPrompt.addRule : ""),
-            background: project.positionText + (org.isEmpty ? "" : "\n" + org + """
+            background: project.positionText + order + (org.isEmpty ? "" : "\n" + org + """
                 For every line you add, and for a risk or milestone you update or hear again, also give "area", and add "gap_areas" to the object: a list as long as \
                 "gaps", in the same order. Each is the one functional area above whose work it is, spelled exactly as \
                 listed, or "none" when it isn't clearly one of them.
@@ -244,7 +246,7 @@ enum StatusUpdater {
                                                          signals: StatusSignals.reasons(current, jira: store.jiraItems(forPage: name)),
                                                          earlier: withTranscripts ? BriefPrompt.earlierTranscripts(for: meeting, project: name, all: store.keptMeetings) : "",
                                                          org: store.knowHow.orgText, riskTest: store.isOn(.riskcheck),
-                                                         notRisks: StatusBook.notRiskExamples(store.projects.filter { $0.id != current.id })),
+                                                         notRisks: StatusBook.notRiskExamples(store.projects.filter { $0.id != current.id }), order: store.projectOrderText),
                   let reply = try? await client.send(request),
                   let update = BriefParser.parseStatus(reply)
             else { continue }

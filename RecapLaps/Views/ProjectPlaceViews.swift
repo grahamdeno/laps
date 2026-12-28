@@ -24,20 +24,23 @@ struct ProjectsPlace: View {
     @State private var adding = false
     @State private var typed = ""
 
-    static func order(_ l: ProjectStatus.Level) -> Int {
-        switch l { case .offTrack: return 0; case .atRisk: return 1; case .onTrack: return 2; case .unknown: return 3 }
-    }
+    @State private var ordering = Demo.isOn && Demo.screen == "p-ordering"
 
     var body: some View {
+        if ordering { SetOrderPage(wide: wide) { ordering = false } } else { list }
+    }
+
+    private var list: some View {
         let teams = store.teamPages
-        let pages = store.products.sorted { a, b in
-            let x = Self.order(a.level), y = Self.order(b.level)
-            return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
-        }
+        let pages = store.productsInOrder
         let heard = store.newProjectNames
-        ScrollView {
+        return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PicLabel("PROJECTS").accessibilityAddTraits(.isHeader).padding(.bottom, -4)
+                HStack(alignment: .top, spacing: 12) {
+                    BigTitle("Projects", wide: wide)
+                    if pages.count > 1 { Button("Set order") { ordering = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityHint("Puts what matters most to you first") }
+                }
+                if let h = store.orderHeard { OrderHeardCard(heard: h) }
                 NewProjectNames(most: 5)
                 if pages.isEmpty, heard.isEmpty {
                     Text("Name a project, or record a meeting and Jonas asks about the names it hears.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -86,7 +89,7 @@ struct ProjectsPlace: View {
         let why = StatusReport.say(p, signals: store.statusSignals(p))
         let say = !why.isEmpty ? why : next.map { "\($0.late ? "Was due" : "Next:") \(ShelfView.day($0.date)), \($0.text)" } ?? "Nothing heard yet"
         return VStack(alignment: .leading, spacing: 10) {
-            MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)).frame(maxWidth: 300, alignment: .leading)
+            MiniLine(name: p.name, level: p.level, line: store.line(for: p.name), place: store.place(of: p.name)).frame(maxWidth: 300, alignment: .leading)
             Text(say.hasSuffix(".") ? String(say.dropLast()) : say).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
         }
         .glassCard()
@@ -95,11 +98,13 @@ struct ProjectsPlace: View {
 
     /// Somebody two projects want at once.
     @ViewBuilder private var pulled: some View {
-        ForEach(AcrossProjects.pulls(store.wanted()).prefix(2)) { p in
+        ForEach(AcrossProjects.pulls(store.wanted()).filter { !store.learned.isSettled(MeetingStore.pullKey($0)) }.prefix(2)) { p in
+            if p.items.filter({ store.place(of: $0.project) != nil }).count > 1 { PulledCard(pull: p, push: push) } else {
             Button { push(.person(p.name)) } label: {
                 PicRow(title: "\(MeetingBrief.first(p.name)) is pulled two ways", detail: NextStep.list(p.items.map(\.project)) + ", " + TodayTalk.near(p.from, Date())) { EmptyView() } end: { Pic(.people, 24) }.glassCard()
             }
             .buttonStyle(.plain)
+            }
         }
     }
 }

@@ -97,6 +97,8 @@ extension MeetingStore {
             if after.list != before.list, now.list == after.list { now.list = before.list }
             if after.payoff != before.payoff, now.payoff == after.payoff { now.payoff = before.payoff }
             if after.effort != before.effort, now.effort == after.effort { now.effort = before.effort }
+            if after.projects != before.projects, now.projects == after.projects { now.projects = before.projects }
+            for h in before.heard where !h.answered { if let i = now.heard.firstIndex(where: { $0.id == h.id }), after.heard.first(where: { $0.id == h.id })?.answered == true { now.heard[i].answered = false } }
             // Decisions one by one, so another device's (or a later one) stay.
             let added = Set(after.decided).subtracting(before.decided)
             now.decided.removeAll { added.contains($0) }

@@ -105,6 +105,13 @@ extension MeetingStore {
                     for i in page.items.indices where page.items[i].roamOwner.map(OwnerNames.key) == k { page.items[i].roamOwner = to }
                 }
             }
+            // Who leads a project, and their place on the organization (0.35).
+            for p in projects where p.lead.map(OwnerNames.key) == k { editProject(p.name, label: "\(from) is \(to)") { $0.lead = to } }
+            if let was = orgMap, was.boxes.contains(where: { OwnerNames.key($0.title) == k }) {
+                var m = was
+                m.join(from, into: to)
+                saveMap(m, label: "\(from) is \(to)")
+            }
         }
     }
 }
@@ -130,7 +137,7 @@ struct UpdateView: View {
     }
 
     private var leftOut: Set<String> { Set(leftOutRaw.split(separator: "\n").map(String.init)) }
-    private var pages: [ProjectStatus] { store.projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
+    private var pages: [ProjectStatus] { store.projectsForUpdates }
     private var chosen: [ProjectStatus] { pages.filter { !leftOut.contains(MeetingLibrary.key($0.name)) } }
 
     private var view: DailyUpdate.View { DailyUpdate.View(rawValue: viewRaw) ?? .project }

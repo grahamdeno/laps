@@ -83,7 +83,7 @@ enum MeetingFocus {
         if let page, !page.position.isEmpty { out += page.positionText }
         if let page, !off.contains(.status) {
             out += "Status: \(page.level.words)\(page.note.isEmpty ? "" : ". \(page.note)")\n"
-            let open = page.items.filter { !$0.closed && $0.outOfPlan != true }.prefix(12)
+            let open = page.items.filter { !$0.closed && $0.outOfPlan != true && !$0.isPast }.prefix(12)
             for i in open { out += "- \(i.kind.single.capitalized): \(i.text)\n" }
             out += page.leadText
             out += page.answersText

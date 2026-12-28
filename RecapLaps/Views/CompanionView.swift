@@ -46,6 +46,7 @@ struct JoinCard: View {
     @FocusState private var typing: Bool
     /// The only one recording nearby needs no picking.
     private var chosen: MCPeerID? { picked.flatMap { link.nearby.contains($0) ? $0 : nil } ?? (link.nearby.count == 1 ? link.nearby.first : nil) }
+    private var joining: Bool { code.count == 4 && link.problem == nil }
     private var word: String { chosen?.displayName ?? (Demo.isOn ? "iPhone" : "") }
 
     var body: some View {
@@ -55,6 +56,8 @@ struct JoinCard: View {
             if !word.isEmpty {
                 Text("Type the code on your \(word)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 boxes
+                // The fourth digit joins; this says so while the two find each other (0.35).
+                if joining { HStack(spacing: 10) { ProgressView(); Text("Joining \(word)").font(Theme.Pic.text).foregroundStyle(Theme.ink) }.accessibilityElement(children: .combine) }
             }
             if let p = link.problem { Text(p).font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             Button("Cancel", action: cancel).buttonStyle(SmallButtonStyle(primary: false)).keyboardShortcut(.cancelAction)
@@ -103,7 +106,7 @@ struct JoinCard: View {
         }
         .accessibilityHidden(true)
         .overlay {
-            TextField("Code, 4 digits", text: $code).textFieldStyle(.plain).focused($typing)
+            TextField("", text: $code).textFieldStyle(.plain).focused($typing)
                 #if os(iOS)
                 .keyboardType(.numberPad)
                 #endif
@@ -115,7 +118,7 @@ struct JoinCard: View {
         .onChange(of: code) { _, c in
             let clean = String(c.filter(\.isNumber).prefix(4))
             if clean != c { code = clean; return }
-            if clean.count == 4, let p = chosen { link.join(p, code: clean) }
+            if clean.count == 4, let p = chosen { typing = false; link.join(p, code: clean); Platform.announce("Joining") }
         }
     }
 }

@@ -961,7 +961,7 @@ final class MeetingSession: ObservableObject {
         let lately = [meeting.title, MeetingTopics.topicsSoFar(meeting).joined(separator: " . ")] + meeting.laps.suffix(6).map(\.transcript)
         let standing = store.standingText(about: lately.joined(separator: " . "), projects: p.map { [$0] } ?? [])
         BriefPrompt.live[meeting.id] = BriefPrompt.LiveContext(
-            focus: MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff) + standing + store.learned.styleText("brief") + store.learned.correctionsText(meeting.id),
+            focus: MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff) + store.projectOrderText + standing + store.learned.styleText("brief") + store.learned.correctionsText(meeting.id),
             stillOpen: Array(stillOpen.filter { $0.kind == .question }.map(\.text).prefix(12)),
             changeable: contextOff.contains(.actions) ? "" : MeetingFocus.changeable(focusActions.filter { $0.meeting.id != meeting.id }))
         return MeetingFocus.past(for: meeting, project: p, all: store.meetings, limit: AppSettings.pastMeetingCount,
@@ -1155,6 +1155,7 @@ enum Summarizer {
         let notes = own + answers.map { a in StandingNote(text: "\(a.gap.text) \(a.gap.answer ?? "")", scope: .project, about: a.project) }
         let org = store.knowHow.orgText
         let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule + KnowHow.teamRule) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
+            + (store.projectOrderText.isEmpty ? "" : store.projectOrderText + ProjectOrder.heardRule)
             + store.learned.styleText("summary") + store.learned.correctionsText(meetingID)
         guard let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
                                                 knownProjects: Self.knownProjects(store, except: meetingID),
@@ -1173,7 +1174,8 @@ enum Summarizer {
                 roomier.maxTokens *= 2
                 reply = try await ClaudeClient(apiKey: fallback.apiKey, model: BriefModel.standard.rawValue).send(roomier)
             }
-            let read = KnowHow.takeDiffers(reply)
+            let order = ProjectOrder.takeHeard(reply)
+            let read = KnowHow.takeDiffers(order.reply)
             let parsed = BriefParser.parseSummary(read.reply)
             // Re-read: briefs may have landed while the summary was being written.
             guard var latest = store.meeting(meetingID) else { return nil }
@@ -1211,6 +1213,7 @@ enum Summarizer {
             }
             latest.record = parsed.record
             store.save(latest)
+            if firstSummary { store.recordOrderHeard(order.found, meeting: latest) }
             store.recordDiffers(read.found.filter { $0.note <= own.count }, among: own, meeting: latest)
             store.recordAnswerDiffers(read.found.compactMap { f in answers.indices.contains(f.note - own.count - 1) ? (answers[f.note - own.count - 1], f.said) : nil }, meeting: latest)
             if let replaced, !quietly {

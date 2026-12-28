@@ -15,8 +15,9 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case lineWording = "line_wording", riskOwner = "risk_owner", riskBoard = "risk_board", riskScore = "risk_score", riskMove = "risk_move"
         case mergeLines = "merge_lines", mergeActions = "merge_actions", mergeQuestions = "merge_questions"
         case questionWording = "question_wording", questionNotNeeded = "question_not_needed"
-        case renameProject = "rename_project", mergeProjects = "merge_projects"
+        case renameProject = "rename_project", mergeProjects = "merge_projects", projectOrder = "project_order"
         case person, team, term, note
+        case mergePeople = "merge_people"
         case personName = "person_name", meetingName = "meeting_name", meetingProject = "meeting_project"
     }
 
@@ -76,8 +77,10 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .questionNotNeeded: return "Not needed?"
         case .renameProject: return "Rename the project?"
         case .mergeProjects: return "Merge the projects?"
+        case .projectOrder: return "Change the order?"
         case .person: return "Save this person?"
         case .personName: return "Change their name?"
+        case .mergePeople: return "The same person?"
         case .team: return isNewTeam ? "Make this team, and put them in it?" : "Put them in this team?"
         case .term: return "Save this term?"
         case .note: return "Keep this note?"
@@ -102,9 +105,9 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .close: return "Close it"
         case .lineWording, .questionWording: return "Change wording"
         case .riskOwner: return "Change owner"
-        case .riskBoard, .riskMove: return "Move it"
+        case .riskBoard, .riskMove, .projectOrder: return "Move it"
         case .riskScore: return "Change score"
-        case .mergeLines, .mergeActions, .mergeQuestions, .mergeProjects: return "Merge them"
+        case .mergeLines, .mergeActions, .mergeQuestions, .mergeProjects, .mergePeople: return "Merge them"
         case .questionNotNeeded: return "Not needed"
         case .renameProject, .personName, .meetingName: return "Rename"
         case .person, .term, .note: return "Save"
@@ -118,7 +121,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
     var declineButton: String {
         switch known {
         case .addAction, .addQuestion, .position, .note, .person, .term, .team: return "Don't add"
-        case .status, .mergeLines, .mergeActions, .mergeQuestions, .mergeProjects, .renameProject, .personName, .meetingName: return "No"
+        case .status, .mergeLines, .mergeActions, .mergeQuestions, .mergeProjects, .renameProject, .projectOrder, .mergePeople, .personName, .meetingName: return "No"
         default: return "Not this one"
         }
     }
@@ -140,10 +143,10 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .addQuestion: return "Added to the questions"
         case .lineWording, .questionWording: return "Wording changed"
         case .riskOwner: return "Owner changed"
-        case .riskBoard, .riskMove: return "Moved"
+        case .riskBoard, .riskMove, .projectOrder: return "Moved"
         case .riskScore: return "Score changed"
         case .mergeLines, .mergeActions, .mergeQuestions: return "Merged \(1 + (also?.count ?? 0)) into 1"
-        case .mergeProjects: return "Merged"
+        case .mergeProjects, .mergePeople: return "Merged"
         case .questionNotNeeded: return "Marked not needed"
         case .renameProject, .personName, .meetingName: return "Renamed"
         case .person, .term, .note: return "Saved"
@@ -161,6 +164,8 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .due: return "\(was ?? "No date") → \(value)"
         case .wording, .move, .lineWording, .questionWording, .riskMove, .renameProject, .personName, .meetingName, .meetingProject, .team: return "→ \(value)"
         case .mergeProjects: return "Goes into \(value)"
+        case .mergePeople: return "Becomes \(value), everywhere"
+        case .projectOrder: return "\(was.map { "#\($0)" } ?? "No order yet") → #\(value)"
         case .riskOwner: return "\(was ?? "Nobody") → \(value)"
         case .riskBoard: return "\(was ?? "Nobody owns it") → \(Self.columnWords(value))"
         case .riskScore: return "\(was ?? "Not scored") → \(Self.scoreWords(value))"
@@ -308,8 +313,10 @@ enum ChatProposal {
     merge_actions: "ids", "value", and "owner" and "due" when known
     question_wording: "project", "question" and "value". question_not_needed: "project" and "question"
     merge_questions: "project", "questions" (a list, copied exactly) and "value"
-    rename_project: "project" and "value". merge_projects: "project" (the one that goes) and "value" (the one that stays)
-    person: "name" and "role". person_name: "name" and "value" (the right name). team: "name" and "value" (a team's name; \
+    rename_project: "project" and "value". merge_projects: "project" (the one that goes) and "value" (the one that stays). \
+    project_order: "project" and "value" (its place in the reader's order, a number, 1 for first)
+    person: "name" and "role". person_name: "name" and "value" (the right name). merge_people: when two names are one person, \
+    "name" (the one that goes) and "value" (the one that stays), one line for each name that goes. team: "name" and "value" (a team's name; \
     one that isn't on their list yet is made with the same tap)
     term: "term" and "value" (what it means). note: "value" (how they do things, in their words) and "project" when it's about one
     meeting_name: "id" and "value". meeting_project: "id" (a meeting's) and "value" (a project's name)
@@ -367,6 +374,9 @@ enum ChatProposal {
         /// Where a new action goes.
         var newActionMeeting: UUID? = nil
         var teams: [FunctionalArea] = []
+        /// The projects as every list shows them, and whether the user set that order (0.35).
+        var inOrder: [ProjectStatus] = []
+        var hasOrder = false
         var terms: [GlossaryTerm] = []
     }
 
@@ -466,7 +476,16 @@ enum ChatProposal {
         case .questionWording, .questionNotNeeded, .mergeQuestions: return question(kind, raw, r)
         case .mergeActions: return mergeActions(raw, r)
         case .renameProject, .mergeProjects: return project(kind, raw, r)
-        case .person, .personName, .team, .term, .note: return kept(kind, raw, r)
+        case .projectOrder:
+            guard let name = raw["project"], let i = r.inOrder.firstIndex(where: { $0.matches(name) }) else { return .problem("There's no project called \(raw["project"] ?? "that") yet.") }
+            guard let n = value.flatMap({ Int($0.filter(\.isNumber)) }), n >= 1 else { return .problem("Say which place it goes to.") }
+            let to = min(n, r.inOrder.count)
+            if r.hasOrder, to == i + 1 { return .problem("\(r.inOrder[i].name) is already #\(to).") }
+            var c = ChatChange(kind: kind.rawValue, project: r.inOrder[i].name, item: r.inOrder[i].name)
+            c.was = r.hasOrder ? "\(i + 1)" : nil
+            c.value = "\(to)"
+            return .change(c)
+        case .person, .personName, .mergePeople, .team, .term, .note: return kept(kind, raw, r)
         case .meetingName, .meetingProject: return meeting(kind, raw, r)
         }
     }
@@ -653,6 +672,15 @@ enum ChatProposal {
             var c = ChatChange(kind: kind.rawValue, item: had?.name ?? PersonName.clean(n))
             c.was = had?.role
             c.value = role
+            return .change(c)
+        case .mergePeople:
+            guard let n = raw["name"], let value else { return .problem("Say which two names are one person.") }
+            let known = r.people.map(\.name) + r.teams.flatMap(\.everyone) + r.known
+            func find(_ s: String) -> String? { known.first { PersonName.key($0) == PersonName.key(s) } ?? known.first { TeamName.short($0) == s } ?? MeetingFocus.matchPerson(s, people: r.people)?.name }
+            guard let from = find(n), let to = find(value) else { return .problem("I don't know \(find(n) == nil ? n : value) yet, so there's nothing to merge.") }
+            if PersonName.key(from) == PersonName.key(to) { return .problem("\(to) is already one person.") }
+            var c = ChatChange(kind: kind.rawValue, item: from)
+            c.value = to
             return .change(c)
         case .personName, .team:
             guard let n = raw["name"], let value else { return .problem("Say who, and what to change.") }

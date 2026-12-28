@@ -45,7 +45,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.31): Meetings as a place of its own, with what's coming | Ask or find | Meetings |
 | New (0.31): tell the person a change touches | none | The yellow bar after a change |
 | New (0.31): Share, for a boss, the team, a customer or yourself, as words, one page, slides or a story | A project's page, the Share menu | A project's page, Share |
-| New (0.31): Settings in five groups, with a search and what's wrong first | Settings | Ask or find, Settings |
+| New (0.31): Settings in five groups, with a search and what's wrong first | Settings | Ask or find, Settings; the sidebar on iPad and Mac (0.35) |
 | New (0.30): go through what's off in Jira, one card at a time, and email the files with steps | none | Work, Jira; Projects, Jira |
 | New (0.30): bring in old meetings from another recorder | none | Ask or find |
 | New (0.26): What needs you, milestones you can change, a roadmap to drag, and how it got here | none | A project's page |
@@ -72,7 +72,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Decisions, position, snapshot, status report, discuss | Status page, desk page | A project's page |
 | Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
 | Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Ask or find); new: morning and evening, by project or person |
-| New (0.16): People, everyone once with a clean name and address; find, add, paste from Outlook | none | Settings, People; Ask or find, People; Schedule it |
+| New (0.16): People, everyone once with a clean name and address; find, add, paste from Outlook, remove for good (0.35) | none | Settings, People; Ask or find, People; Schedule it |
 | People, areas, who covers what, addresses, area notes | People | A person's circle, wherever their work is, opens their page (0.31); the list: the sidebar on iPad and Mac, Ask or find, People on iPhone |
 | Discussions, follow-ups, scope, delete | Discussions | Ask or find |
 | Search | Home, Meetings | Ask or find: also people, actions, questions, risks, dates, decisions and Jira |
@@ -90,4 +90,5 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.33): an action on no project, kept by itself | none | Work, New action |
 | New (0.33): new words for a status after a date moves | none | A project's page |
 | New (0.33): a date, risk or action opens beside the page | a sheet over it | iPad (a sheet still on iPhone and Mac) |
+| New (0.35): put projects in order; what doesn't match it | none | Projects, Set order; Today; Projects ("Did the order change?", someone wanted twice) |
 | First run: key, reminders, terms | three steps before anything | Record at once; the key at the first Brief me or Ask; reminders and terms on Today after the first meeting; all in Settings too |
