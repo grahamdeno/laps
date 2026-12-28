@@ -52,6 +52,23 @@ import XCTest
         XCTAssertEqual(WhyAsk.work(OpenQuestion(text: "Who paints the fence?", projects: ["Orion"]), pages: [p], meetings: [m]), WhyAsk())
     }
 
+    func testAMessageInADiscussionIsReadApartFromTheAnswer() {
+        let m = ActionChatReply.parse("Here it is.\n\nDRAFT EMAIL\nTO: Dana R.\nSUBJECT: The copy test\nBODY:\nDana, did the copy test pass?\nEND DRAFT\n\nFOLLOW-UPS:\n- Who else needs this?")
+        XCTAssertEqual(m.draft?.body, "Dana, did the copy test pass?")
+        let p = DiscussionReply.parse(m.answer)
+        XCTAssertEqual(p.answer, "Here it is.")
+        XCTAssertEqual(p.followUps, ["Who else needs this?"])
+    }
+
+    func testAQuestionKeepsItsReason() throws {
+        let u = BriefParser.parseStatus(#"{"status":"on_track","gaps":["Who approves the fence?"],"gap_whys":["The paint order waits on it."]}"#)
+        XCTAssertEqual(u?.gapWhys.values.first, "The paint order waits on it.")
+        var p = ProjectStatus(name: "Orion", updatedAt: Date())
+        p.gaps = ["Who approves the fence?"]; p.gapWhys = u?.gapWhys ?? [:]
+        let back = try JSONDecoder().decode(ProjectStatus.self, from: JSONEncoder().encode(p))
+        XCTAssertEqual(WhyAsk.work(OpenQuestion(text: "Who approves the fence?", projects: ["Orion"]), pages: [back], meetings: []).reason, "The paint order waits on it.")
+    }
+
     func testFixingADecisionsWordsAndUndo() {
         let (s, m) = store()
         s.reword(decision: "One database for both teams", to: "One database for each team", in: m)

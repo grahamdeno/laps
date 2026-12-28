@@ -15,12 +15,15 @@ struct WhyAsk: Equatable {
         var words: String
         var detail: String
     }
+    /// Written with the question when it was raised.
+    var reason: String?
     var said: Said?
     var ties: [Tie] = []
 
     /// `meetings`: the ones it could have come from.
     static func work(_ q: OpenQuestion, pages: [ProjectStatus], meetings: [Meeting]) -> WhyAsk {
         var out = WhyAsk()
+        out.reason = pages.compactMap { $0.gapWhys[MeetingLibrary.key(q.text)] }.first
         let list = meetings.sorted { $0.startedAt > $1.startedAt }.prefix(12)
         // A meeting that left the question open says most; else the newest one where the words were said.
         let left = list.filter { m in (m.record?.openQuestions ?? []).contains { GapMatch.similar($0, q.text) } }

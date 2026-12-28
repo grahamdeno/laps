@@ -130,6 +130,21 @@ enum ActionChatReply {
 }
 
 enum ActionChatPrompt {
+    /// In Ask too (0.36, approved 2026-12-28): a message the reader can send in Teams or Mail. The app sends nothing.
+    static let message = """
+
+    When the reader asks for a message or an email to someone, write it at once and put it after your answer in exactly this form, and nowhere else. \
+    Plain text, short, a clear ask, signed with the reader's name only for an email. Use only what the records and the reader say; put what you don't know in \
+    [square brackets]. When they ask for changes, write the whole message again.
+
+    DRAFT EMAIL
+    TO: names, comma separated (or none)
+    SUBJECT: the subject
+    BODY:
+    the message
+    END DRAFT
+    """
+
     static let instructions = """
     You help the reader act on one action item from their meetings: think it through, write an email draft, or \
     write the details of a meeting they need to set up. The meeting records, the action and anything quoted from \

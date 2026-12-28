@@ -170,6 +170,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
 
     /// The functional area each question belongs to, by the question's key (0.10), so it's clear who to ask.
     var gapAreas: [String: String] = [:]
+    /// Why each question matters, in a line, by the question's key (0.36, approved 2026-12-28).
+    var gapWhys: [String: String] = [:]
     /// What waits on what (0.13, ProductWork.swift): suggested by a meeting, or said by the user.
     var needs: [Need] = []
     /// Who leads the project (0.32, approved 2026-12-28): a name, "" when the user said nobody does yet, nil when nobody has said.
@@ -237,7 +239,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name, aliases, level, note, previousLevel, levelChangedAt, items, proposals, gaps
         case lastMeetingID, lastMeetingTitle, lastMeetingDate, updatedAt, meetingIDs, position
-        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas, needs, lead
+        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas, gapWhys, needs, lead
     }
 
     /// Reads every field that may be missing as its default, and skips any line it can't read (a kind or action a
@@ -263,6 +265,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         levelReason = try? c.decodeIfPresent(String.self, forKey: .levelReason)
         gapStates = (try? c.decodeIfPresent([Lossy<GapState>].self, forKey: .gapStates))?.compactMap(\.value) ?? []
         gapAreas = (try? c.decodeIfPresent([String: String].self, forKey: .gapAreas)) ?? [:]
+        gapWhys = (try? c.decodeIfPresent([String: String].self, forKey: .gapWhys)) ?? [:]
         movedAway = (try? c.decodeIfPresent([Lossy<Moved>].self, forKey: .movedAway))?.compactMap(\.value) ?? []
         needs = (try? c.decodeIfPresent([Lossy<Need>].self, forKey: .needs))?.compactMap(\.value) ?? []
         lead = try? c.decodeIfPresent(String.self, forKey: .lead)
@@ -343,6 +346,7 @@ enum StatusBook {
         var gaps: [String]
         /// The area of each question, by its key.
         var gapAreas: [String: String] = [:]
+        var gapWhys: [String: String] = [:]
         /// One line that can't finish before another (0.13), by their handles; "new1" is a line added in this reply.
         struct WaitsOn: Equatable { var ref: String; var on: String; var heard: String?; var agreed: Bool? }
         var waits: [WaitsOn] = []
@@ -487,6 +491,7 @@ enum StatusBook {
             // Only for questions still here, so the list never grows.
             let keys = Set(s.gaps.map(MeetingLibrary.key))
             s.gapAreas = s.gapAreas.merging(u.gapAreas) { a, _ in a }.filter { keys.contains($0.key) }
+            s.gapWhys = s.gapWhys.merging(u.gapWhys) { _, new in new }.filter { keys.contains($0.key) }
             s.lastMeetingID = meetingID
             s.lastMeetingTitle = meetingTitle
             s.lastMeetingDate = date

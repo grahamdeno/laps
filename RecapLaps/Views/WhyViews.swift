@@ -11,6 +11,7 @@ struct WhyCard: View {
     var body: some View {
         DeskCard(title: "WHY ASK") {
             if let why {
+                if let r = why.reason { Text(r).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                 if let s = why.said {
                     Button { reading = s } label: {
                         VStack(alignment: .leading, spacing: 4) {
@@ -29,7 +30,7 @@ struct WhyCard: View {
                     }
                     .fixedSize(horizontal: false, vertical: true).accessibilityElement(children: .combine)
                 }
-                if why.said == nil, why.ties.isEmpty {
+                if why.reason == nil, why.said == nil, why.ties.isEmpty {
                     Text("The AI raised it from a summary. No meeting has these words, and no date or risk is tied to it, so it may not matter much.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
             }
