@@ -530,14 +530,15 @@ Merging anything else to `main` uploads and deploys nothing.
   takes them all out. They're read into project pages only for the projects the user picks (`OldMeetingReader`: a new summary and one status call each, oldest first). Old actions are marked `past`, off
   every list, and old changes don't wait to be confirmed. **Never put a real file of meetings in this repo.**
 - **Up to three addresses for a person (0.27, asked for 2026-12-26):** `KnowHow.setAddresses`, the main one first; Jonas writes to the main one and recognizes someone by any of them. Data: optional `Contact.main` in knowhow.json (older files load; an older version that saves it asks which one again). Addresses still never go to the AI or Drive.
-- **Today on a full day (0.31, drawing approved 2026-12-27):** the next meeting, two plain lines after it, the rest folded ("5 more today"); one that started stays ten minutes, marked
-  Now; meetings stay when no cards are left. Today never turns into a brief by itself. "2 done, 1 for another day" opens to Undo all day: `TodayLog.Line.back` puts a change back after a
-  restart or thirty newer changes, isn't offered once the thing was changed again, and ends at midnight (kept in UserDefaults on this device).
+- **Today around the meetings (0.31, drawings approved 2026-12-27; replaces the card stack and See all):** `TodayPlan` puts each thing once, under the first meeting today it matters for (a person
+  who's coming, or a question it can answer); the rest is ANY TIME. Meetings run down a dotted line: the next with Get ready, two more (three on iPad), then "5 more today, 2 things to bring". One
+  item is open at a time; ••• holds what a press and hold did. A meeting that started stays ten minutes as Now. No meetings: the same list, with the project lines. Today never turns into a brief by
+  itself. "2 done, 1 for another day" opens to Undo all day: `TodayLog.Line.back` puts a change back after a restart or thirty newer changes, isn't offered once the thing was changed again, and ends
+  at midnight (kept in UserDefaults on this device).
 - **After the reviewers' second look (0.31, his yes 2026-12-27):** Ready names its meeting on iPhone; a question's tick belongs to one meeting (`AskedHere`; a later one the same day says "Asked at
   9:05"); what the user owes late is orange too; no thumbs while a meeting records (the saved meeting has them); "Open a new export" is on the Jira page itself; Teams or Mail is kept for each person (`TellWay`).
 - **Telling people, See all, the line by date, record first (0.31, five drawings approved 2026-12-27):** once the changes are right, `TellAfter` lists who they touch with the words ready
-  (`TellList`; the user presses Send); "Ask me on Today" keeps them three days on this device (`TellLater`, UserDefaults). Changing someone else's action offers to tell them in the yellow bar. "See all"
-  on Today's card lists everything waiting. `PicLine.places` spaces a project's line by date, with a break before a far one. A new person records at once; `KeySheet` asks for the key, and says who
+  (`TellList`; the user presses Send); "Ask me on Today" keeps them three days on this device (`TellLater`, UserDefaults). Changing someone else's action offers to tell them in the yellow bar. `PicLine.places` spaces a project's line by date, with a break before a far one. A new person records at once; `KeySheet` asks for the key, and says who
   receives what, at the first Brief me or Ask; `Starters` asks about reminders and words on Today after the first meeting.
 - **Every screen as in the approved picture (0.31, product owner 2026-12-27):** the "Jonas, the whole app" picture is the measure for every screen; where another note here says otherwise about looks or
   places, the picture wins. Four places: Today, Meetings, Projects, Work, with Ask or find on every page and Record. Shared pieces: `Views/Picture.swift` (`Theme.Pic` sizes). Today is one card at a time

@@ -118,7 +118,7 @@ final class AskedHere: ObservableObject {
     }
     private func save(_ kept: [String: [String]]) {
         all = kept
-        UserDefaults.standard.set(kept, forKey: Self.key)
+        if !Demo.isOn { UserDefaults.standard.set(kept, forKey: Self.key) }
     }
 }
 

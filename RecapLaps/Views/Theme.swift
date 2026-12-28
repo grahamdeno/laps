@@ -85,6 +85,10 @@ enum Theme {
         static let text = Font.custom("Geist-SemiBold", size: 17, relativeTo: .body)
         static let plain = Font.custom("Geist-Regular", size: 17, relativeTo: .body)
         static let sub = Font.custom("Geist-Regular", size: 15, relativeTo: .subheadline)
+        /// Today's open item, a meeting's name on the day's line, and its time.
+        static let item = Font.custom("Geist-Bold", size: 20, relativeTo: .title3)
+        static let meet = Font.custom("Geist-Bold", size: 18, relativeTo: .body)
+        static let time = Font.custom("Geist-Bold", size: 16, relativeTo: .callout)
         static let soft = Font.custom("Geist-Regular", size: 16, relativeTo: .callout)
         static let subStrong = Font.custom("Geist-SemiBold", size: 15, relativeTo: .subheadline)
         static let button = Font.custom("Geist-SemiBold", size: 16, relativeTo: .callout)

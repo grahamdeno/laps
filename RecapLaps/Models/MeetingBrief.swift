@@ -197,7 +197,7 @@ struct MeetingBrief: Equatable {
         return p.count == 1 || t.count == 1 || (last.count == 1 && t[t.count - 1].hasPrefix(last))
     }
 
-    private static func names(_ text: String, _ person: String) -> Bool {
+    static func names(_ text: String, _ person: String) -> Bool {
         let f = first(person).lowercased()
         return f.count > 1 && text.lowercased().split(whereSeparator: { !$0.isLetter }).contains { $0 == f }
     }
