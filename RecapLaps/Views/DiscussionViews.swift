@@ -159,7 +159,7 @@ struct DiscussionView: View {
         }
         .onReceive(AskAnywhere.shared.$ready) { q in
             guard anywhere != nil, let q, !busy else { return }
-            Task { let out = AskAnywhere.shared.readySpoken; AskAnywhere.shared.ready = nil; send(q, spoken: out) }
+            Task { let out = AskAnywhere.shared.readySpoken; AskAnywhere.shared.ready = nil; if out { spoke(q) } else { send(q) } }
         }
         .background { if beside { Theme.surface.ignoresSafeArea() } }
         .screenBackground()
@@ -500,7 +500,18 @@ struct DiscussionView: View {
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {
+        // A plain yes or no answers the one change just read back (0.37).
+        if !busy, let answer = SpokenYes.read(said), let last = discussion.turns.indices.last, let c = SpokenYes.meant(discussion.turns[last], now: { store.chatChange($0) }) {
+            let keep: (ChatChange) -> Void = { store.keepChange($0); answeredHere = true; settledAloud($0, last) }
+            if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) }
+        }
         send(said, spoken: true)
+    }
+
+    /// The answer after it knows what happened, so it can go on to the next thing.
+    private func settledAloud(_ c: ChatChange, _ turn: Int) {
+        guard discussion.turns.indices.contains(turn), let j = discussion.turns[turn].changes?.firstIndex(where: { $0.id == c.id }) else { return }
+        discussion.turns[turn].changes?[j] = c
     }
 
     private func askQueued() {
@@ -618,8 +629,8 @@ struct DiscussionView: View {
                 store.saveDiscussion(discussion)
             }
             if let aloud {
-                let cards = !(discussion.turns.first { $0.id == id }?.changes ?? []).isEmpty
-                voice.finish(aloud, extra: failure ?? (cards ? "Tap the card to confirm." : nil))
+                let done = discussion.turns.first { $0.id == id }, cards = !(done?.changes ?? []).isEmpty
+                voice.finish(aloud, extra: failure ?? (SpokenYes.meant(done, now: { store.chatChange($0) }) != nil ? "Say yes to do it." : cards ? "Tap the card to confirm." : nil))
             }
             if aloud == nil { Platform.announce(failure == nil ? "The answer is ready" : "It didn't work") }
             working = false

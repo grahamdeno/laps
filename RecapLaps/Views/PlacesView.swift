@@ -177,9 +177,9 @@ struct PlacesView: View {
             if let about = ask.here, !ask.full {
                 HStack(spacing: 10) {
                     if let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: about.field) { if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } } talk: {
-                            if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) }
-                        } say: about.explains ? nil : { ask.start(store, about: about, asking: $0, spoken: true) }
+                        AskField(text: about.field, open: { if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                                 talk: { if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
+                                 say: about.explains ? nil : { said in ask.start(store, about: about, asking: said, spoken: true) })
                     }
                     Button(action: record) { RecordRound() }.buttonStyle(.plain)
                         .accessibilityLabel("Record").accessibilityHint("Starts listening at once. A meeting on your calendar now gives it its name.")
