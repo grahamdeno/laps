@@ -18,6 +18,8 @@ struct ActionChatView: View {
     @State private var text = ""
     @State private var working = false
     @State private var composing: Compose?
+    @State private var put: CalendarPut?
+    @State private var putting: UUID?
     @State private var askingEmail = false
     @State private var emailText = ""
     @State private var pendingMeeting: UUID?
@@ -117,6 +119,7 @@ struct ActionChatView: View {
                 GoogleDrive.shared.exportIfOn(m, store: store)
             }
         }
+        .puttingOnCalendar($put) { said in if let putting { record(putting, outcome: said) }; say(said) }
         #if os(iOS)
         .sheet(item: $composing) { c in
             MailComposer(to: c.to, subject: c.subject, body: c.body) { outcome in
@@ -196,7 +199,7 @@ struct ActionChatView: View {
             Text(d.kind == .meeting ? "MEETING DETAILS" : "EMAIL DRAFT").sectionLabel()
             if d.kind == .meeting {
                 Text(d.subject).font(Theme.heading()).foregroundStyle(Theme.ink)
-                Text([d.length, d.to.isEmpty ? nil : "With \(d.to.joined(separator: ", "))"].compactMap { $0 }.joined(separator: " · "))
+                Text([d.length, d.repeats, d.when, d.to.isEmpty ? nil : "With \(d.to.joined(separator: ", "))"].compactMap { $0 }.joined(separator: " · "))
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 if let p = d.purpose { Text(p).font(Theme.callout).foregroundStyle(Theme.ink) }
                 ForEach(d.agenda ?? [], id: \.self) { Text("• " + $0).font(Theme.callout).foregroundStyle(Theme.ink) }
@@ -209,8 +212,12 @@ struct ActionChatView: View {
                 if d.kind == .email, d.to.count == 1, let address = store.knowHow.address(for: d.to[0]), let u = TeamsLink.chat(to: address, message: d.body) {
                     Button("Open in Teams") { Platform.pasteboardString = d.body; openURL(u); say("Opened in Teams. You press Send there.") }.buttonStyle(SecondaryButtonStyle())
                 }
+                if d.kind == .meeting {
+                    Button("Put it on my calendar") { putting = id; put = CalendarPut(d, addresses: d.to.filter { !store.isMe($0) }.compactMap { store.knowHow.address(for: $0) }) }
+                        .buttonStyle(PrimaryButtonStyle()).accessibilityHint("Opens a filled-in event for you to check and add")
+                }
                 Button(d.kind == .meeting ? "Email it to me" : "Open in Mail") { open(id) }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(SmallButtonStyle(primary: d.kind == .email))
                     .accessibilityHint(d.kind == .meeting ? "Opens Mail with these details addressed to your work email" : "Opens Mail with this draft for you to finish and send")
                 Button("Copy") {
                     Platform.pasteboardString = d.mailSubject + "\n\n" + mailBody(d)

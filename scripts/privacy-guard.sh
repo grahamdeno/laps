@@ -29,7 +29,7 @@ TEAMS_FILES='^TeamsLink\.swift$'
 SLIDE_NAMES='^schemas\.openxmlformats\.org$'
 SLIDE_FILES='^SlideFile\.swift$'
 NETWORK_APIS='URLSession|NWConnection|CFNetwork|NSURLConnection|AsyncImage|WKWebView|SFSafariViewController|import Network|import WebKit|NSStream|CFStream'
-CALENDAR_FILES='^CalendarReminders\.swift$'
+CALENDAR_FILES='^(CalendarReminders|PutOnCalendar)\.swift$'
 CALENDAR_APIS='import EventKit|EKEventStore|EKEvent[^a-zA-Z]'
 CAMERA_FILES='^TopicsViews\.swift$'
 CAMERA_APIS='UIImagePickerController|AVCaptureSession|AVCaptureDevice|PhotosPicker|PHPickerViewController|PHPhotoLibrary'
@@ -66,7 +66,7 @@ check() {
 
   while IFS= read -r file; do
     if ! [[ "$(basename "$file")" =~ $CALENDAR_FILES ]]; then
-      echo "FAIL: $file reads the calendar (only CalendarReminders.swift may)"
+      echo "FAIL: $file reads the calendar (only CalendarReminders.swift and PutOnCalendar.swift may)"
       fail=1
     fi
   done < <(grep -rlE "$CALENDAR_APIS" "$dir" --include='*.swift' || true)

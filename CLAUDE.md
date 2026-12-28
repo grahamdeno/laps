@@ -611,6 +611,11 @@ Merging anything else to `main` uploads and deploys nothing.
   with "> " (`AnswerLines.quote`). **Settings** (`SettingsHome.swift`): what's wrong first, five groups with their switches, a search; a sheet on iPhone, a page on iPad and Mac; opened from Ask or find and
   the sidebar's menu. The New features page and "Keep it?" are gone: what was tried since 0.18 is always on, except Without asking, follow-ups and haptics, and Pause stays. If something should look
   different from an approved picture, show a new picture first.
+- **Put it on my calendar (0.39, approved 2026-12-28; replaces "the app never picks a time or touches the calendar" in the 0.9.1 and 0.10 notes):** meeting details in an
+  action's chat, in Started for you and in Schedule it open Apple's own event form (`Services/PutOnCalendar.swift`; Mac: an .ics file the calendar app opens), filled in with title,
+  length, agenda, repeats and the first time open on the user's calendar (`Models/OpenTime.swift`: workdays 9 to 5, or the day and time the user said). The user adds it; the app never
+  saves an event. It starts on the calendar most of their meetings are on. Apple lets no app fill in invitees, so known addresses are copied to paste. Email it to me stays. An action's chat
+  can also change the other open actions near it. Data: optional `MailDraft.repeats` and `when` (older files load; tested). Guard rule 4 allows the calendar in that file too.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
