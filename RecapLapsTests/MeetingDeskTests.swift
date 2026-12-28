@@ -519,6 +519,7 @@ final class LinkPassTests: XCTestCase {
         changed[changed.count - 1] ^= 1
         XCTAssertNil(b.open(Data(changed)))
         XCTAssertNil(b.open(Data()))
+        XCTAssertNil(b.open(Data(repeating: 255, count: 60)), "a made-up number must not crash it")
         var stranger = LinkSeal(secret: other, host: host, join: join, hosting: false)
         XCTAssertNil(stranger.open(try XCTUnwrap(a.seal(Data("four".utf8)))))
         for n in 0..<900 { XCTAssertEqual(b.open(try XCTUnwrap(a.seal(Data([UInt8(n % 250)])))), Data([UInt8(n % 250)])) }
@@ -528,7 +529,7 @@ final class LinkPassTests: XCTestCase {
         let id = UUID()
         XCTAssertEqual(DeviceLink.newLetters().count, 3)
         XCTAssertFalse(DeviceLink.serviceType.contains("lap") || DeviceLink.serviceType.contains("jonas"))
-        for m in [LinkMessage.hello("iPad"), .briefFrom("last"), .thumb(id, true), .thumb(id, nil), .retry(id), .end, .ended(id), .ended(nil)] {
+        for m in [LinkMessage.hello("iPad"), .opened(true), .briefFrom("last"), .thumb(id, true), .thumb(id, nil), .retry(id), .end, .ended(id), .ended(nil)] {
             XCTAssertEqual(LinkMessage.decode(LinkMessage.encode(m)!), m)
         }
         XCTAssertFalse(DeviceLink.keepsWhileApart(.end), "a late End must never stop another meeting")

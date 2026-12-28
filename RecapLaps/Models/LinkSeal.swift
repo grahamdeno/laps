@@ -71,7 +71,7 @@ struct LinkSeal {
         guard all.count > 8 else { return nil }
         let head = Data(all.prefix(8)), n = head.reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
         // A message can overtake a few others, but none is taken twice.
-        guard n > 0, !seen.contains(n), n + 200 > newest, let box = try? ChaChaPoly.SealedBox(combined: Data(all.dropFirst(8))),
+        guard n > 0, !seen.contains(n), newest <= 200 || n > newest - 200, let box = try? ChaChaPoly.SealedBox(combined: Data(all.dropFirst(8))),
               let plain = try? ChaChaPoly.open(box, using: into, authenticating: head) else { return nil }
         seen.insert(n)
         newest = max(newest, n)

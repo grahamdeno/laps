@@ -27,6 +27,7 @@ struct LinkState: Codable, Equatable {
     var readsAloud: Bool? = nil
     // 0.31: the same meeting screen on the other device.
     var startedAt: Date? = nil
+    var meeting: UUID? = nil
     /// The recording device: "iPhone". Sent only once linked.
     var device: String? = nil
     /// Something wrong with what it's hearing ("Too quiet…"), in the recording device's words.
@@ -124,6 +125,8 @@ enum LinkMessage: Codable, Equatable {
     case end
     /// The first thing a joining device says: "iPad".
     case hello(String)
+    /// The meeting is on that device's screen, or was put away.
+    case opened(Bool)
     /// From the recording device: it's over. The meeting, or nil when nothing was kept.
     case ended(UUID?)
 
@@ -196,9 +199,18 @@ final class DeviceLink: NSObject, ObservableObject {
 
     // The user's own devices (0.31).
     /// Its meeting screen is open here. Without it the link still runs, so the bar can name the meeting and opening is instant.
-    @Published var isOpen = false
+    @Published var isOpen = false {
+        didSet { if isOpen != oldValue { send(.opened(isOpen)) } }
+    }
+    /// The devices with this meeting on their screen.
+    private var openOn: Set<MCPeerID> = []
     /// The meeting that just ended on the other device; an empty one was thrown away.
-    struct Ended: Equatable { var id: UUID?; var title: String }
+    struct Ended: Equatable {
+        var id: UUID?
+        var title: String
+        /// Notes written while the link was down that never reached it.
+        var unsent: [String] = []
+    }
     @Published var ended: Ended?
     private var hostNumber = Data()
     private var usedNumbers: Set<Data> = []
@@ -328,6 +340,7 @@ final class DeviceLink: NSObject, ObservableObject {
                            working: !s.working.isEmpty, listening: s.isListening, notes: notes)
         st.notice = s.notice
         st.startedAt = s.meeting.startedAt
+        st.meeting = s.meeting.id
         st.device = Platform.deviceWord
         st.trouble = trouble(s)
         #if os(iOS)
@@ -366,6 +379,7 @@ final class DeviceLink: NSObject, ObservableObject {
         st.talking = s.pendingSpeakers
         st.notice = s.notice
         st.startedAt = s.meeting.startedAt
+        st.meeting = s.meeting.id
         st.device = Platform.deviceWord
         st.trouble = trouble(s)
         #if os(iOS)
@@ -415,7 +429,10 @@ final class DeviceLink: NSObject, ObservableObject {
     }
 
     /// Turned off in Settings. A meeting on screen, or one being recorded, carries on.
-    func stopWatching() { if role == .watching || role == .joined && !isOpen { stop() } }
+    func stopWatching() {
+        if role == .watching || role == .joined && !isOpen { stop() }
+        if role == .hosting, code.isEmpty { goQuiet() }
+    }
 
     /// Starts the search again without losing the meeting on screen or what's waiting to be sent.
     private func search() {
@@ -465,7 +482,7 @@ final class DeviceLink: NSObject, ObservableObject {
         guard role == .watching || role == .joining, let secret, let browser else { return }
         // The one it was following first; an invitation gets 20 seconds.
         guard pendingHost == nil || Date().timeIntervalSince(invitedAt) > 22,
-              let (peer, host) = ownNearby.first(where: { $0.key == hostPeer }) ?? ownNearby.first else { return }
+              let (peer, host) = ownNearby.first(where: { $0.key == hostPeer }) ?? (hostPeer == nil ? ownNearby.first : nil) else { return }
         mc?.delegate = nil
         mc?.disconnect()
         let s = makeSession(), join = LinkPass.nonce()
@@ -484,6 +501,14 @@ final class DeviceLink: NSObject, ObservableObject {
         if !nearby.contains(peer) { nearby.append(peer) }
         if let secret, let host = LinkPass.own(info, secret: secret) {
             ownNearby[peer] = host
+            // Another recording began while this one's link was down: the first is over, and nothing meant for it may land in the second.
+            if role == .joining, isOpen, let h = hostPeer, h != peer, let s = state {
+                let unsent = waiting.compactMap { m -> String? in if case .note(let t) = m { return t } else { return nil } }
+                stop()
+                ended = Ended(id: s.meeting, title: s.title, unsent: unsent)
+                watch()
+                return
+            }
             joinOwn()
         } else { rejoinIfKnown(peer) }
     }
@@ -585,7 +610,7 @@ final class DeviceLink: NSObject, ObservableObject {
 
     nonisolated static func keepsWhileApart(_ m: LinkMessage) -> Bool {
         switch m {
-        case .hello, .briefMe, .briefFrom, .retry, .end, .ended, .speaker, .state, .desk: return false
+        case .hello, .opened, .briefMe, .briefFrom, .retry, .end, .ended, .speaker, .state, .desk: return false
         default: return true
         }
     }
@@ -615,6 +640,7 @@ final class DeviceLink: NSObject, ObservableObject {
         secret = nil
         goQuiet()
         words = [:]
+        openOn = []
         browser?.stopBrowsingForPeers()
         browser = nil
         mc?.delegate = nil
@@ -672,6 +698,13 @@ final class DeviceLink: NSObject, ObservableObject {
             guard role == .hosting else { return }
             words[peer] = ["iPhone", "iPad", "Mac"].contains(w) ? w : "other device"
             nameThem()
+            settleDown()
+            return
+        }
+        if case .opened(let on) = m {
+            guard role == .hosting else { return }
+            if on { openOn.insert(peer) } else { openOn.remove(peer) }
+            settleDown()
             return
         }
         handle(m)
@@ -739,7 +772,7 @@ final class DeviceLink: NSObject, ObservableObject {
         case .end:
             guard role == .hosting, let s = hostSession, s.isListening else { return }
             Task { await s.endFromAfar() }
-        case .hello: break
+        case .hello, .opened: break
         case .ended(let id):
             guard role != .hosting else { return }
             let title = state?.title ?? ""
@@ -755,9 +788,10 @@ final class DeviceLink: NSObject, ObservableObject {
             // A device let in by neither the code nor the secret isn't one of these.
             let known = seals[peer] != nil || byCode.contains(peer)
             nameThem()
-            if known, change == .connected { goQuiet() }
+            if known, change == .connected { settleDown() }
             // One that was following dropped off: findable until it's back.
-            if known, change == .notConnected, words[peer] != nil { signal(for: nil) }
+            // One that only had the bar (it went to sleep, say) gets the usual two minutes.
+            if known, change == .notConnected, words[peer] != nil { signal(for: openOn.remove(peer) == nil ? Self.signalFor : nil) }
             // A new companion gets the full state and desk.
             lastSent = nil
             lastDesk = nil
@@ -775,6 +809,7 @@ final class DeviceLink: NSObject, ObservableObject {
             pendingCode = nil
             rejoinTried = false
             send(.hello(Platform.deviceWord))
+            if isOpen, ended == nil { send(.opened(true)) }
             flushWaiting()
         } else if change == .notConnected, role == .joining || role == .watching {
             inviteEnded(peer)
@@ -791,6 +826,13 @@ final class DeviceLink: NSObject, ObservableObject {
             rejoinTried = false
             search()
         }
+    }
+
+    /// Quiet once the meeting is open on another device, or all the user's kinds of device are linked: an idle Mac must not use up the iPad's chance.
+    private func settleDown() {
+        let linked = mc?.connectedPeers ?? []
+        let kinds = Set(linked.compactMap { words[$0] }), want = Set(secret == nil ? [] : Keychain.otherDevices(than: Platform.deviceWord))
+        if linked.contains(where: { openOn.contains($0) || byCode.contains($0) }) || (!want.isEmpty && want.isSubset(of: kinds)) { goQuiet() }
     }
 
     private func nameThem() {

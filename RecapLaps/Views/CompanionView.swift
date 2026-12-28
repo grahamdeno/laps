@@ -68,7 +68,7 @@ struct CompanionView: View {
 
     /// The meeting ended: what changed, as soon as its summary arrives from the recording device through iCloud.
     @ViewBuilder private func over(_ e: DeviceLink.Ended) -> some View {
-        if let id = e.id, let m = store.meeting(id), m.summary != nil, !m.isDeleted {
+        if e.unsent.isEmpty, let id = e.id, let m = store.meeting(id), m.summary != nil, !m.isDeleted {
             SettleView(meetingID: id) { dismiss() }
         } else {
             VStack(alignment: .leading, spacing: 14) {
@@ -77,6 +77,14 @@ struct CompanionView: View {
                 Text(e.id == nil ? "The recording was thrown away, or was too short to be a meeting."
                      : "The summary is being written on your other device. What changed shows here when it arrives. You can close this: it will be on Today too.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                if !e.unsent.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PicLabel("THESE NOTES DIDN\u{2019}T REACH IT")
+                        ForEach(Array(e.unsent.enumerated()), id: \.offset) { _, n in Text(n).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled) }
+                        Button("Copy them") { Platform.pasteboardString = e.unsent.joined(separator: "\n"); Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false))
+                    }
+                    .glassCard()
+                }
                 if e.id != nil { PicWave(settling: true).frame(height: 90) }
                 Spacer()
                 Button("Close", action: close).buttonStyle(SmallButtonStyle(primary: true))
@@ -142,7 +150,7 @@ struct LinkSettings: View {
                         if v { DeviceLink.shared.watch() } else { DeviceLink.shared.stopWatching() }
                     }
             } footer: {
-                Text("While one of your devices records, a bar shows on your others nearby. Tap it to take notes, ask, get briefs and end the meeting there. They know each other through your iCloud Keychain, talk directly over Wi-Fi or Bluetooth, and seal everything they send. No server is used. So they can find each other, the one recording sends a signal with no meaning to anyone else: no app name, no meeting, no person. It stops once a device joins, or after 2 minutes. To bring in another device later, open the ••• menu on the recording one and tap Show on another device. Apple may add this device's own name on Wi-Fi. Turned off, nothing is sent unless you tap Show on another device.")
+                Text("While one of your devices records, a bar shows on your others nearby. Tap it to take notes, ask, get briefs and end the meeting there. They know each other through your iCloud Keychain, talk directly over Wi-Fi or Bluetooth, and seal everything they send. No server is used. So they can find each other, the one recording sends a signal with no meaning to anyone else: no app name, no meeting, no person. It stops once you open the meeting on another device, once all your devices have joined, or after 2 minutes. To bring in another device later, open the ••• menu on the recording one and tap Show on another device. Apple may add this device's own name on Wi-Fi. Turned off, nothing is sent unless you tap Show on another device.")
             }
         }
         .scrollContentBackground(.hidden).screenBackground().navigationTitle("Link my devices").inlineTitle()
