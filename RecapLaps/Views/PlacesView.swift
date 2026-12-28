@@ -157,7 +157,7 @@ struct PlacesView: View {
                 .toolbar(ask.full ? .hidden : .visible, for: .tabBar)
                 #endif
                 .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
-                .tabItem { Label(p.title, systemImage: p.symbol) }
+                .tabItem { Label(p.title, systemImage: p.symbol).accessibilityLabel(p == .today && waiting > 0 ? "\(p.title), \(waiting) waiting" : p.title) }
                 .tag(p.rawValue)
             }
         }
