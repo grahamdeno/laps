@@ -5,7 +5,7 @@ import XCTest
 final class PeopleBookTests: XCTestCase {
     func testNamesComeOutClean() {
         for (raw, want) in [("Reyes, Dana M CTR ORG HQ (USA)", "Dana Reyes"), ("Reyes, Dana (Contractor)", "Dana Reyes"), ("Dana Reyes <dana@example.com>", "Dana Reyes"),
-                            ("dana.m.reyes.ctr@example.com", "Dana Reyes"), ("Dana Reyes, PMP", "Dana Reyes"), ("Dana Reyes CTR ORG", "Dana Reyes"), ("DANA REYES", "Dana Reyes"),
+                            ("dana.m.reyes.ctr@example.com", "Dana Reyes"), ("dana.m.reyes.ctr", "Dana Reyes"), ("Dana Reyes, PMP", "Dana Reyes"), ("Dana Reyes CTR ORG", "Dana Reyes"), ("DANA REYES", "Dana Reyes"),
                             ("Van Dyke, Anna", "Anna Van Dyke"), ("VAN DYKE, ANNA", "Anna Van Dyke"), ("Tom (support)", "Tom (support)"), ("JT", "JT"), ("Clark, Owen T CTR ORG G3-5-7 (USA)", "Owen Clark"), ("Priya", "Priya"), ("Sam K.", "Sam K."),
                             ("dreyes@example.com", "dreyes@example.com")] {
             XCTAssertEqual(PersonName.clean(raw), want, raw)

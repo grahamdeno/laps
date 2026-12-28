@@ -206,7 +206,7 @@ enum MapPrompt {
         var lines: [String] = [], used = 0, count = 0
         for m in meetings.sorted(by: { $0.startedAt > $1.startedAt }) {
             var all: [String] = (m.summary ?? "").split(separator: "\n").map(String.init)
-            for d in m.record?.decisions ?? [] { all.append("Decided: \(d)") }
+            for d in m.standingDecisions { all.append("Decided: \(d)") }
             for a in m.actions ?? [] where !a.isDismissed { all.append(a.owner.map { "\(TeamName.owner($0)): \(a.text)" } ?? a.text) }
             let named = !want.isDisjoint(with: JiraMilestones.words(m.title))
             let hits = all.filter { named || !want.isDisjoint(with: JiraMilestones.words($0)) }.prefix(12)

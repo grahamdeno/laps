@@ -54,7 +54,7 @@ enum JobPrompt {
             handles[h] = m.id
             out += "\n\(h) \(m.startedAt.formatted(.dateTime.month(.abbreviated).day())), \(m.title)\n" + String((m.summary ?? "").prefix(1500)) + "\n"
             func add(_ t: String, _ l: [String]) { if !l.isEmpty { out += "\(t): " + l.prefix(8).joined(separator: "; ") + "\n" } }
-            if let r = m.record { add("Decided", r.decisions); add("Open", r.openQuestions); add("Risks", r.risks) }
+            if let r = m.record { add("Decided", m.standingDecisions); add("Open", r.openQuestions); add("Risks", r.risks) }
             add("Actions", (m.actions ?? []).filter { !$0.isDismissed }.map { "\($0.owner.map { TeamName.owner($0) } ?? "Nobody"): \($0.text)\($0.done ? " (done)" : "")" })
         }
         return (out, handles)

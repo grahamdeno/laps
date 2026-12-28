@@ -192,6 +192,12 @@ struct Meeting: Codable, Identifiable, Equatable {
     /// at the same time never write over each other. Left out of every list of meetings; an older version shows it as a meeting with that one action.
     var own: Bool? = nil
 
+    /// What was decided and still stands: one the user said is no longer true is kept with the settled lines, and the record keeps its words (0.36).
+    var standingDecisions: [String] {
+        guard let all = record?.decisions, let settled = answeredOpen, !settled.isEmpty else { return record?.decisions ?? [] }
+        let gone = Set(settled.map(MeetingLibrary.key))
+        return all.filter { !gone.contains(MeetingLibrary.key($0)) }
+    }
     var isOwn: Bool { own == true }
     var isArchived: Bool { archived ?? false }
     var isDeleted: Bool { deletedAt != nil }

@@ -151,6 +151,7 @@ enum Demo {
                 s.note = "The copy test failed, so the cutover moves one week, to \(now.addingTimeInterval(20 * day).formatted(.dateTime.month(.wide).day()))."
                 s.items.append(.init(id: UUID(), kind: .ask, text: "approval for the new date by Friday", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now))
             }
+            for g in gaps where g.contains("copy test") { s.gapWhys[MeetingLibrary.key(g)] = "Ravi said the copy test failed once already. The cutover on Friday depends on it." }
             for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") || g.contains("approves") ? "Security" : "Database") }
             store.saveProject(s)
         }

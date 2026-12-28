@@ -312,6 +312,7 @@ struct DiscussionView: View {
                     AnswerText(a)
                     if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { store.keepChange($0); answeredHere = true }, onEdit: { showing = t.id }) }
                     if let action = t.action { actionRow(action, turn: t) }
+                    if let d = t.draft { MessageCard(draft: d, busy: busy, sent: { opened(t.id) }) }
                     ThumbBar(kind: "answer", target: t.id.uuidString, text: a, project: { if case .project(let p) = scope { return p } else { return nil } }(),
                              meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: busy ? nil : { send($0) }, before: AnyView(turnMenu(t)))
                 }
@@ -376,6 +377,22 @@ struct DiscussionView: View {
         inScope.max { $0.startedAt < $1.startedAt }
     }
 
+    /// People the question or its answer names, so a message to them is one tap.
+    private func mentioned(_ t: Discussion.Turn) -> [String] {
+        let said = KnowHow.plain(t.question + " " + (t.answer ?? "")), words = Set(said.split(separator: " ").map(String.init))
+        return Array(store.everyone.filter { n in
+            guard !store.isMe(n), let first = KnowHow.plain(n).split(separator: " ").first else { return false }
+            return words.contains(String(first))
+        }.prefix(6))
+    }
+
+    /// The message was opened in Teams or Mail.
+    private func opened(_ id: UUID) {
+        guard let i = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
+        discussion.turns[i].draft?.openedAt = Date()
+        store.saveDiscussion(discussion)
+    }
+
     private func turnMenu(_ t: Discussion.Turn) -> some View {
         // Words where they fit, symbols where they don't.
         ViewThatFits(in: .horizontal) {
@@ -392,6 +409,13 @@ struct DiscussionView: View {
             } label: { Label("Copy", systemImage: "doc.on.doc").frame(minWidth: small ? 44 : nil, minHeight: 44).contentShape(Rectangle()) }
             if let a = t.answer {
                 Button { voice.say(a) } label: { Label("Listen", systemImage: "speaker.wave.2").frame(minWidth: small ? 44 : nil, minHeight: 44).contentShape(Rectangle()) }
+            }
+            if t.answer != nil, t.draft == nil {
+                Menu {
+                    ForEach(mentioned(t), id: \.self) { n in Button(n) { send("Write a message to \(n) about this.") } }
+                    Button("Someone else") { draft = "Write a message to "; typing = true }
+                } label: { Label("Message", systemImage: "paperplane").frame(minWidth: small ? 44 : nil, minHeight: 44).contentShape(Rectangle()) }
+                    .disabled(busy).accessibilityHint("Writes a Teams message or an email from this. You send it.")
             }
             if !projectNames.isEmpty {
                 Menu {
@@ -576,8 +600,13 @@ struct DiscussionView: View {
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
                     let r = ChatProposal.read(reply, in: store.chatRecords(addTo: meetingForAction()?.id))
-                    let p = DiscussionReply.parse(r.text)
+                    let m = ActionChatReply.parse(r.text)
+                    let p = DiscussionReply.parse(m.draft == nil ? r.text : m.answer)
                     discussion.turns[j].answer = p.answer
+                    var message = m.draft
+                    // Names go to the AI short; the message gets the full name back.
+                    message?.to = (m.draft?.to ?? []).map { MeetingFocus.matchPerson($0, people: store.people)?.name ?? $0 }
+                    discussion.turns[j].draft = message
                     discussion.turns[j].changes = r.changes.isEmpty ? nil : r.changes
                     answeredHere = true
                     discussion.turns[j].followUps = p.followUps.isEmpty ? nil : p.followUps
@@ -609,6 +638,10 @@ struct DiscussionView: View {
         guard let j = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
         discussion.turns[j].answer = DiscussionReply.parse(r.text).answer
         discussion.turns[j].changes = r.changes
+        if Demo.screen == "asking-message" {
+            discussion.turns[j].changes = nil
+            discussion.turns[j].draft = MailDraft(kind: .email, to: ["Priya Shah"], subject: "Your team", body: "Priya, I have you leading Testing. Is that right, and who else is on the team?")
+        }
         store.saveDiscussion(discussion)
     }
 }

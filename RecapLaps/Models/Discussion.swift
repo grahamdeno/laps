@@ -150,6 +150,7 @@ enum DiscussionReply {
         }
         for t in recent {
             out += "\nQ: \(t.question)\nA: \(t.answer ?? "")\n"
+            if let d = t.draft, d.kind == .email { out += "(Your draft then, to \(d.to.map(TeamName.short).joined(separator: ", ")): \(String(d.body.prefix(1500))))\n" }
             for c in t.changes ?? [] { out += c.forTheAI + "\n" }
             // An answer from before 0.27 could point at a card that never came, and the next one believed it.
             if (t.changes ?? []).isEmpty, ChatProposal.saysTap(t.answer ?? "") { out += "(No change came with this answer. The reader had nothing to tap, and nothing is waiting.)\n" }

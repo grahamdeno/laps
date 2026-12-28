@@ -36,7 +36,8 @@ extension BriefPrompt {
         {"action": "close", "id": "r2", "text": "why it is done or no longer a risk, at most 10 words", "heard": "..."},
         {"action": "again", "id": "m2", "heard": "..."}
       ],
-      "gaps": ["up to 3 questions the reader must get answered to report this project well, at most 12 words each"]
+      "gaps": ["up to 3 questions the reader must get answered to report this project well, at most 12 words each"],
+      "gap_whys": ["for each gap, in the same order: what was said that raised it and what depends on the answer, at most 25 words"]
     }
     For a risk (add, update or again) you may also give "roam": "owned", "mitigated", "accepted" or "resolved" \
     when the record says how it is handled, "owner": who handles it, "likelihood" and "impact": 1, 2 or 3 \
@@ -186,6 +187,7 @@ extension BriefParser {
         let changes: [C]?
         let gaps: [String]?
         let gap_areas: [String]?
+        let gap_whys: [String]?
         struct W: Decodable { let id: String?; let on: String?; let heard: String?; let agreed: Flex? }
         let waits: [Lossy<W>]?
     }
@@ -213,6 +215,10 @@ extension BriefParser {
         if let g = w.gaps, let a = w.gap_areas, g.count == a.count {
             for (q, name) in zip(g, a) { if let name = clean(name) { areas[MeetingLibrary.key(q)] = name } }
         }
+        var whys: [String: String] = [:]
+        if let g = w.gaps, let y = w.gap_whys, g.count == y.count {
+            for (q, why) in zip(g, y) { if let why = clean(why) { whys[MeetingLibrary.key(q)] = String(why.prefix(240)) } }
+        }
         let waits: [StatusBook.Update.WaitsOn] = (w.waits ?? []).compactMap(\.value).prefix(12).compactMap { x in
             guard let id = clean(x.id), let on = clean(x.on) else { return nil }
             return .init(ref: id, on: on, heard: clean(x.heard), agreed: x.agreed?.bool)
@@ -220,7 +226,7 @@ extension BriefParser {
         return StatusBook.Update(level: clean(w.status).flatMap { ProjectStatus.Level(rawValue: $0.lowercased()) },
                                  note: clean(w.status_note),
                                  changes: changes,
-                                 gaps: (w.gaps ?? []).compactMap { clean($0) }, gapAreas: areas, waits: waits)
+                                 gaps: (w.gaps ?? []).compactMap { clean($0) }, gapAreas: areas, gapWhys: whys, waits: waits)
     }
 }
 

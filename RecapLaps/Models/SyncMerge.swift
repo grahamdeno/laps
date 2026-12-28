@@ -167,6 +167,7 @@ extension ProjectStatus {
         out.movedAway = SyncMerge.list(mine.movedAway, theirs.movedAway, base?.movedAway, preferMine: preferMine, key: { $0.id },
                                        both: { m, t, _ in m.at >= t.at ? m : t })
         out.gapAreas = (preferMine ? mine : theirs).gapAreas.merging((preferMine ? theirs : mine).gapAreas) { a, _ in a }
+        out.gapWhys = (preferMine ? mine : theirs).gapWhys.merging((preferMine ? theirs : mine).gapWhys) { a, _ in a }
         out.needs = SyncMerge.list(mine.needs, theirs.needs, base?.needs, preferMine: preferMine, key: { $0.id }, both: { m, t, b in
             // The user's answer on one device beats a suggestion still waiting on the other.
             let ms = m.state != .suggested, ts = t.state != .suggested

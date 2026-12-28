@@ -47,6 +47,8 @@ struct AskAbout: Equatable {
             guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
             return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")
         case .myWork: return AskAbout(title: "My work", viewing: "the drawing of the reader's organization, teams and projects", explains: true)
+        case .shelf(let k, let n):
+            return k == MeetingLibrary.Kind.projects.rawValue ? project(n) : AskAbout(title: n, viewing: "the page for the meeting \u{201C}\(n)\u{201D}, every time it was held: what's still open and what was decided")
         case .map(let id):
             guard let m = store.mapBook.maps.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: m.title, viewing: "the map \u{201C}\(m.title)\u{201D}")

@@ -5,6 +5,8 @@ struct TellList: View {
     let people: [TellAfter.Person]
     /// The ones whose words were opened in Teams or Mail.
     @Binding var opened: Set<String>
+    /// Leaves someone off; nothing is kept about it.
+    var skip: ((String) -> Void)? = nil
     var wide = false
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.colorScheme) private var scheme
@@ -45,6 +47,10 @@ struct TellList: View {
             } else {
                 Button(TellWay.byTeams(p.who) ? "Teams" : "Mail") { if wide { picked = p.id } else { over = p } }
                     .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Tell \(p.who): \(p.why)")
+                if let skip {
+                    Button("Skip") { withAnimation(.easeOut(duration: 0.2)) { skip(p.id) } }.buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                        .accessibilityLabel("Don\u{2019}t tell \(p.who)")
+                }
             }
         }
     }
@@ -65,7 +71,7 @@ struct TellLaterPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 BigTitle(TellList.title(list.filter { !opened.contains($0.id) }.count), wide: wide)
-                if !list.isEmpty { TellList(people: list, opened: $opened, wide: wide) }
+                if !list.isEmpty { TellList(people: list, opened: $opened, skip: { id in later.remove(id); list.removeAll { $0.id == id } }, wide: wide) }
                 Button { later.clear(); dismiss() } label: { Text("Done").frame(maxWidth: wide ? 200 : .infinity) }.buttonStyle(PrimaryButtonStyle())
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 14)

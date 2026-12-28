@@ -22,11 +22,17 @@ enum TellAfter {
         var tell: Tell { Tell(who: who, project: project, words: words, subject: subject) }
     }
 
+    /// A name to write to: not a voice nobody has named, and not a group ("Contractors") (0.36). `plain` is `KnowHow.plain`.
+    static func isSomeone(_ plain: String) -> Bool {
+        let groups: Set<String> = ["", "unknown", "none", "someone", "team", "everyone", "voice", "speaker", "other speaker", "contractors", "contractor", "developers", "engineers", "admins", "vendors", "leads", "users", "members", "stakeholders", "others"]
+        return !groups.contains(plain) && plain.range(of: #"^(voice|speaker) ?([0-9]+|[a-z])?$|\b(team|teams|contractors|group)$"#, options: .regularExpression) == nil
+    }
+
     static func people(_ changes: [Change], isMe: (String) -> Bool, now: Date = Date()) -> [Person] {
         var order: [String] = [], names: [String: String] = [:], mine: [String: [Change]] = [:]
         func add(_ who: String, _ c: Change) {
             let k = KnowHow.plain(who)
-            guard !isMe(who), !["", "unknown", "none", "someone", "team", "everyone"].contains(k), mine[k]?.contains(c) != true else { return }
+            guard !isMe(who), isSomeone(k), mine[k]?.contains(c) != true else { return }
             if names[k] == nil { order.append(k); names[k] = who }
             mine[k, default: []].append(c)
         }

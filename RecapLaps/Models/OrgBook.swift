@@ -86,7 +86,7 @@ extension KnowHow {
         }
         var out: [Ask] = []
         func add(_ name: String, _ why: String) {
-            if !out.contains(where: { $0.id == Self.plain(name) }) { out.append(Ask(name: name, why: why)) }
+            if !out.contains(where: { $0.id == Self.plain(name) }) { out.append(Ask(name: PersonName.clean(name), why: why)) }
         }
         for c in here where c.yes {
             if let p = c.project, wanted.contains(ProjectStatus.key(p)) { add(c.person, "Covers \(p)") }

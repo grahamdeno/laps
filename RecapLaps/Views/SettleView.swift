@@ -29,7 +29,10 @@ struct SettleView: View {
     /// What was settled here that touches someone else, by step, so Undo takes it back out (0.31).
     @State private var touched: [String: [TellAfter.Change]] = [:]
     @State private var opened: Set<String> = []
-    private var people: [TellAfter.Person] { TellAfter.people(touched.keys.sorted().flatMap { touched[$0] ?? [] }, isMe: { store.isMe($0) }) }
+    private var people: [TellAfter.Person] { TellAfter.people(touched.keys.sorted().flatMap { touched[$0] ?? [] }, isMe: { store.isMe($0) }).filter { !skipped.contains($0.id) } }
+    /// The list of who to tell is open, and who was skipped on it (0.36).
+    @State private var telling = false
+    @State private var skipped: Set<String> = []
     private var untold: [TellAfter.Person] { people.filter { !opened.contains($0.id) } }
 
     struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
@@ -304,10 +307,21 @@ struct SettleView: View {
         let tell = people
         if !tell.isEmpty {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
-                if !finished.isEmpty { Text("\(NextStep.list(finished)) \(finished.count == 1 ? "is" : "are") up to date").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-                BigTitle(TellList.title(untold.count), wide: wide)
+                let current = finished.isEmpty ? "That\u{2019}s everything" : "\(NextStep.list(finished)) \(finished.count == 1 ? "is" : "are") up to date"
+                if telling {
+                    Text(current).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    BigTitle(TellList.title(untold.count), wide: wide)
+                } else { BigTitle(current, wide: wide) }
             }
-            TellList(people: tell, opened: $opened, wide: wide)
+            if telling { TellList(people: tell, opened: $opened, skip: { skipped.insert($0) }, wide: wide) }
+            else {
+                // Often there's nobody to tell (0.36): the list opens only when it's wanted.
+                Button { withAnimation(.easeOut(duration: 0.2)) { telling = true } } label: {
+                    PicRow(title: tell.count == 1 ? "Tell \(Tell.first(tell[0].who))" : "Tell people, \(tell.count)", detail: "Only if you want to") { Pic(.send, 22) } end: { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true) }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityHint("Shows each person with the words ready").glassCard()
+            }
         }
         if updating {
             PicWave().frame(height: 130)
@@ -385,13 +399,13 @@ struct SettleView: View {
                         Spacer()
                         Text("\(count - 1) more after this").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                         Spacer()
-                        Button("Stop here") { TellLater.shared.add(untold); done() }.frame(minHeight: 44).accessibilityHint("The rest waits on Today")
+                        Button("Stop here") { if telling { TellLater.shared.add(untold) }; done() }.frame(minHeight: 44).accessibilityHint("The rest waits on Today")
                     }
                 }
                 .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
             } else if wide, !people.isEmpty {
                 HStack(spacing: 9) {
-                    if !untold.isEmpty {
+                    if telling, !untold.isEmpty {
                         Button("Ask me on Today") { TellLater.shared.add(untold); done() }
                             .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
                     }
@@ -400,7 +414,7 @@ struct SettleView: View {
                 }
             } else {
                 Button(action: done) { Text("Done").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
-                if !untold.isEmpty {
+                if telling, !untold.isEmpty {
                     Button("Ask me on Today") { TellLater.shared.add(untold); done() }
                         .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
                 }

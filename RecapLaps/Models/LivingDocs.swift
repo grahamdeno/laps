@@ -185,7 +185,7 @@ enum LivingDocs {
         func happened(_ decision: (String) -> Bool, _ action: (ActionItem) -> Bool) -> [String] {
             var out: [String] = []
             for m in kept {
-                for d in m.record?.decisions ?? [] where decision(d) { out.append("\(day(m.startedAt)): decided: \(d) [\(m.title)]") }
+                for d in m.standingDecisions where decision(d) { out.append("\(day(m.startedAt)): decided: \(d) [\(m.title)]") }
                 for a in m.actions ?? [] where !a.isDismissed && !a.isMaybe && action(a) {
                     let who: String = a.mine == true ? "The reader" : (owner(a) ?? "Nobody named")
                     let state = a.done ? "done" : "open"
