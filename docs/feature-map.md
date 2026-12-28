@@ -16,7 +16,10 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.15): updates by team, with a team filter, for morning, evening and weekly; names to check | by project or by person, morning and evening only | Today, the update |
 | New (0.15): Across projects | Shared capacity (its list opens from the new page) | Projects, Across projects; the sidebar |
 | New (0.15): the Jira page, with the roadmap at full width and what to fix; the advice list | Jira; Today, Jira advice | Projects, Jira |
-| New (0.15): Maps, the organization and how work runs, drawn by talking | none | Ask or find, Maps; People, Maps |
+| New (0.15): Maps, the organization and how work runs, drawn by talking | none | Ask or find, Explain my work; People (0.32). How work runs is a row there |
+| New (0.32): Explain my work: organization, teams and projects from one interview, a question at a time | Maps, organization only | Today until done once; Ask or find; People |
+| New (0.32): My work, three drawings, shared as a picture, PDF, PowerPoint slide or Mermaid text | Maps | Explain my work, any row; beside the questions on iPad and Mac |
+| New (0.32): who leads a project | none | My work, Projects: tap the project's name |
 | New (0.14): who is talking, names for voices, known voices | tapping who is talking (kept where voices can't be told apart) | Recording screen; a meeting's page, Who was talking; Settings, Voices |
 | New (0.14): add a Teams transcript | none | Ask or find; Who was talking |
 | New (0.14): the Mac hears the call and the microphone together | one or the other | Settings, Listen to |

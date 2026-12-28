@@ -421,6 +421,13 @@ Merging anything else to `main` uploads and deploys nothing.
   **This is a team** (`TeamMove`, `MeetingStore.moveTeam`): a team's page gives its work to the products it's for, marked with its area; what stays is kept under the area's
   name, and a page named like an area is shown as a team (`KnowHow.isTeam`), not among the projects. One Undo. The summary is told an area is never a project. An older version
   that saves a page drops its waits.
+- **Undo after a restart, and small fixes (0.32, approved 2026-12-28):** Recent changes lasts two weeks or 30 changes, on this device only (`recent-changes.json` in Application Support, never synced, never in
+  Drive). `UndoJournal` watches what a tap writes, `KeptUndo` keeps only the parts that differ and takes them out again, all files or none, and only while each part is still what the change left; what changed since stays and
+  the list says it can't be undone. The AI's and other devices' writes aren't recorded. A meeting deleted for good is forgotten there too. Shaking undoes only what was done since the app opened. "Everything about" a project and the rest of
+  a meeting's brief start folded each time. "Not ROAMed" reads "Not handled yet". Ask or find knows the app's own pages by name (`FindPlace.doors`).
+- **Answering a tap quickly (0.32, 2026-12-28):** three things kept the main thread busy. The store's `once(_:)` works out what pages share (the ranked list, a project's line and work, what waits on Today, the inbox) one time per change;
+  use it for anything worked out from the whole store in a view's body, with everything else the answer rests on in the key. `CloudSync` reloads only when `MeetingStore.hasNews`: iCloud also reports this device's own saves, and reading every
+  transcript again after each tap was the slowest part. A load reads only meeting files whose size or date changed since this device read or wrote them; anything unsure is read. `todaysMeetings` reads the calendar at most every 30 seconds, and at once when it changes.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,
@@ -546,6 +553,13 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Telling people, See all, the line by date, record first (0.31, five drawings approved 2026-12-27):** once the changes are right, `TellAfter` lists who they touch with the words ready
   (`TellList`; the user presses Send); "Ask me on Today" keeps them three days on this device (`TellLater`, UserDefaults). Changing someone else's action offers to tell them in the yellow bar. `PicLine.places` spaces a project's line by date, with a break before a far one. A new person records at once; `KeySheet` asks for the key, and says who
   receives what, at the first Brief me or Ask; `Starters` asks about reminders and words on Today after the first meeting.
+- **Explain my work (0.32, drawings approved 2026-12-27 and 2026-12-28):** one interview for the organization, teams and projects (`Models/MyWork.swift`,
+  `Services/MyWorkEdits.swift`, `ExplainPrompt.swift`, `Views/ExplainWorkView.swift`); it replaces Maps in the menus, and the process maps are its "How work runs" row.
+  The questions are worked out on the device from what's missing, so a tapped answer needs no AI; only spoken or typed words go (names short, with teams, who
+  works for whom, projects, their lead, people and next steps). Being on a team isn't working for its lead until the user says so (dashed). An answer lands where
+  it belongs (maps.json, knowhow.json, projects.json) as one Undo. `WorkDrawing` is the one picture the screen, PNG, PDF, PowerPoint (`SlideFile.page`: connectors tied to
+  the boxes) and Mermaid are made from. Start over clears only who works for whom. Data: optional `ProjectStatus.lead` (projects.json; "" = nobody yet, nil = not
+  said; older files load; approved 2026-12-28): short name to the AI with that project, full name in its Drive Doc; an older version that saves a page drops it.
 - **Every screen as in the approved picture (0.31, product owner 2026-12-27):** the "Jonas, the whole app" picture is the measure for every screen; where another note here says otherwise about looks or
   places, the picture wins. Four places: Today, Meetings, Projects, Work, with Ask or find on every page and Record. Shared pieces: `Views/Picture.swift` (`Theme.Pic` sizes). Today is one card at a time
   (`TodayCard`); the brief before a meeting is `ReadyPage`; the live screen is always dark and keeps Brief me's rule (it explains the topic; asked of you first); after a meeting, `SettleView`; telling

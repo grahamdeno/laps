@@ -34,4 +34,10 @@ enum Finder {
         let low = text.lowercased()
         return !want.isEmpty && want.allSatisfy { low.contains($0) }
     }
+
+    /// Whether the words typed name one of the app's own places (0.32): each word typed starts a word of its title or of what else it's called.
+    static func names(_ place: String, _ query: String) -> Bool {
+        let want = words(query), have = words(place)
+        return !want.isEmpty && want.allSatisfy { w in w.count > 1 && have.contains { $0.hasPrefix(w) } }
+    }
 }

@@ -99,8 +99,10 @@ enum ActionLearning {
 
     static var examples: [String] {
         get { UserDefaults.standard.stringArray(forKey: key) ?? [] }
-        set { UserDefaults.standard.set(Array(newValue.suffix(50)), forKey: key) }
+        set { UserDefaults.standard.set(Array(newValue.suffix(50)), forKey: key); version += 1 }
     }
+    /// Goes up when the lessons change, so what was sorted by them is sorted again (0.32).
+    nonisolated(unsafe) private(set) static var version = 0
 
     static func learn(notAnAction text: String) { examples = (examples + [text]) }
 

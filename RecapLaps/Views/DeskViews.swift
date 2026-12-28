@@ -37,6 +37,9 @@ enum DeskRoute: Hashable {
     case across
     case maps
     case map(UUID)
+    /// Explain my work (0.32), and on iPhone one of its three drawings.
+    case explain
+    case myWork(String)
     case find
     case askAbout(String)
     case inbox

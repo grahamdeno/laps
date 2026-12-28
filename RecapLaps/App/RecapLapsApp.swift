@@ -65,6 +65,7 @@ enum AppStart {
     private static func start(_ store: MeetingStore) async {
         defer { isReady = true }
         if Demo.isOn { return }   // screenshot run: no iCloud, no calendar, no Claude
+        UndoJournal.shared.start(store)
         #if os(iOS)
         // Onyx and champagne was removed in 0.2.1: put the main icon back on devices that switched.
         if UIApplication.shared.alternateIconName != nil {

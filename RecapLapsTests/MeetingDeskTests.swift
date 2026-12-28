@@ -308,7 +308,7 @@ final class RiskAndPositionTests: XCTestCase {
         p.items = [risk("Rain", roam: nil, l: 3, i: 3), risk("Wood late", roam: "owned"), risk("Paint", roam: "mitigated", l: 1, i: 1),
                    risk("Neighbour", roam: "accepted"), risk("Their deadline", out: true), risk("Odd", roam: "someday")]
         let c = RiskBoard.counts(p)
-        XCTAssertEqual(c.notRoamed, 2, "an unknown column reads as Not ROAMed")
+        XCTAssertEqual(c.notRoamed, 2, "an unknown column reads as not handled yet")
         XCTAssertEqual(c.owned, 1); XCTAssertEqual(c.mitigated, 1); XCTAssertEqual(c.accepted, 1)
     }
 

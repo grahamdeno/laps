@@ -120,6 +120,6 @@ enum Inbox {
 
 extension MeetingStore {
     var inbox: [Inbox.Section] {
-        Inbox.sections(meetings: keptMeetings, projects: projects, decided: Set(ranking.decided), jira: jiraNudges, handoffs: handoffs)
+        once("inbox") { Inbox.sections(meetings: keptMeetings, projects: projects, decided: Set(ranking.decided), jira: jiraNudges, handoffs: handoffs) }
     }
 }

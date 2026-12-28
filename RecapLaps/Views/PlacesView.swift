@@ -163,7 +163,9 @@ struct PlacesView: View {
             if let about = ask.here, !ask.full {
                 HStack(spacing: 10) {
                     if let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: about.field) { if about.isEverything { push(.find) } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
+                        AskField(text: about.field) { if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } } talk: {
+                            if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) }
+                        }
                     }
                     Button(action: record) { RecordRound() }.buttonStyle(.plain)
                         .accessibilityLabel("Record").accessibilityHint("Starts listening at once. A meeting on your calendar now gives it its name.")
@@ -421,7 +423,7 @@ struct PlacesView: View {
         } else if selection == Self.settingsPage {
             SettingsView(wide: true).onDisappear(perform: settled)
         } else if selection == Self.people {
-            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) }, bar: panelOpen ? nil : AnyView(topBar))
+            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, bar: panelOpen ? nil : AnyView(topBar))
         } else {
             let p = Place(rawValue: selection) ?? .today
             root(p).deskPageTitle(p.title)
@@ -476,6 +478,8 @@ struct PlacesView: View {
         case "across": if phone { open(.across, in: .projects) } else { selection = Self.across }
         case "teamupdate", "personupdate": open(.update("Evening"))
         case "maps": open(.maps)
+        case "p-explain", "p-explain-ask": open(.explain)
+        case "p-mywork", "p-myteams", "p-myprojects": if phone { open(.explain); push(.myWork(Demo.workPart ?? "Teams")) } else { open(.explain) }
         case "orgmap": open(.map(Demo.orgMapID))
         case "processmap": open(.map(Demo.processMapID))
         case "jiraplan": open(.jira, in: .projects)
@@ -525,7 +529,7 @@ private struct PlaceRoutes: ViewModifier {
         let person: @MainActor (String) -> Void = { push(.person($0)) }
         content
             .environment(\.openPerson, person)
-            .navigationDestination(for: DeskRoute.self) { r in page(r).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
+            .navigationDestination(for: DeskRoute.self) { r in page(r).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: HomeView.Route.self) { route in
                 if case .meeting(let id) = route { MeetingDetailView(meetingID: id).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
             }
@@ -543,9 +547,11 @@ private struct PlaceRoutes: ViewModifier {
         case .across: AcrossProjectsView(wide: !phone, push: push)
         case .maps: MapsView(wide: !phone, push: push)
         case .map(let id): MapPage(id: id, wide: !phone)
+        case .explain: ExplainWorkPage(wide: !phone, push: push)
+        case .myWork(let p): MyWorkPage(part: p, push: push)
         case .area(let id): AreaView(id: id) { push(.person($0)) }
         case .person(let name): PersonView(name: name, sort: { push(.across) })
-        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.maps) }, openAcross: { push(.across) })
+        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) })
         case .questions:
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }

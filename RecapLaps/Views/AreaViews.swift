@@ -5,7 +5,8 @@ import SwiftUI
 
 extension MeetingStore {
     /// A product's work by area, for its page.
-    func work(for name: String) -> ProductWork {
+    func work(for name: String) -> ProductWork { once("work|" + name) { workOut(name) } }
+    private func workOut(_ name: String) -> ProductWork {
         let page = project(named: name)
         let acts: [ProductWork.Act] = keptMeetings.flatMap { m in
             (m.actions ?? []).filter { a in
@@ -20,7 +21,7 @@ extension MeetingStore {
 
     /// Products by name, without pages that are one of the user's own areas.
     var products: [ProjectStatus] {
-        projects.filter { !knowHow.isTeam($0) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        once("products") { projects.filter { !knowHow.isTeam($0) }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
     }
     var teamPages: [ProjectStatus] { projects.filter { knowHow.isTeam($0) }.sorted { $0.name < $1.name } }
 }

@@ -15,7 +15,9 @@ struct AskAbout: Equatable {
     /// What the bar says on this page.
     /// A person goes by their first name in the field.
     var short: String? = nil
-    var field: String { isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
+    /// My work (0.32): the bar opens the questions there instead of a conversation.
+    var explains = false
+    var field: String { explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
     @MainActor static func page(_ r: DeskRoute, _ store: MeetingStore) -> AskAbout? {
@@ -44,6 +46,7 @@ struct AskAbout: Equatable {
         case .jiraItem(let k):
             guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
             return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")
+        case .myWork: return AskAbout(title: "My work", viewing: "the drawing of the reader's organization, teams and projects", explains: true)
         case .map(let id):
             guard let m = store.mapBook.maps.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: m.title, viewing: "the map \u{201C}\(m.title)\u{201D}")

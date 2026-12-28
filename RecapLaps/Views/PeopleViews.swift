@@ -224,7 +224,7 @@ struct OrgView: View {
     var beside = false
     let openArea: (String) -> Void
     let openPerson: (String) -> Void
-    /// Opens the maps (0.15).
+    /// Opens Explain my work (0.32; Maps before that).
     let openMaps: () -> Void
     var openAcross: (() -> Void)? = nil
     /// Ask or find, in this page's own top row.
@@ -268,9 +268,9 @@ struct OrgView: View {
                     NoticedCards()
                     ComponentsAsAreas()
                     Menu {
-                        Button("Maps", systemImage: "point.3.connected.trianglepath.dotted", action: openMaps)
+                        Button("Explain my work", systemImage: "point.3.connected.trianglepath.dotted", action: openMaps)
                         Button("Names, roles and addresses", systemImage: "person.text.rectangle") { names = true }
-                    } label: { Text("Maps, names and addresses").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                    } label: { Text("Explain my work, names and addresses").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, beside ? 28 : 18).padding(.top, beside ? 22 : 12).padding(.bottom, 14)
@@ -732,7 +732,8 @@ struct InboxPrompts: View {
 
 extension MeetingStore {
     /// Serious open risks nobody owns, whose area has someone to ask.
-    var risksToOwn: [(project: String, item: ProjectStatus.Item, area: FunctionalArea, who: [KnowHow.Ask])] {
+    var risksToOwn: [(project: String, item: ProjectStatus.Item, area: FunctionalArea, who: [KnowHow.Ask])] { once("risksToOwn") { findRisksToOwn() } }
+    private func findRisksToOwn() -> [(project: String, item: ProjectStatus.Item, area: FunctionalArea, who: [KnowHow.Ask])] {
         guard !knowHow.areas.isEmpty else { return [] }
         return projects.flatMap { p in
             p.open(.risk).compactMap { it in

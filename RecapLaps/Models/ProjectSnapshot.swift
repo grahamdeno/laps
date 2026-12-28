@@ -6,7 +6,7 @@ import Foundation
 struct ProjectSnapshot: Equatable {
     struct Line: Equatable, Identifiable {
         var text: String
-        /// A short lead ("Jan 9", "Dana", "Not ROAMed").
+        /// A short lead ("Jan 9", "Dana", "Not handled yet").
         var lead: String?
         var alert = false
         var id: String { (lead ?? "") + "|" + text }

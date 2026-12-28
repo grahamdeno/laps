@@ -78,6 +78,9 @@ final class CalendarReminders {
     nonisolated static let maxScheduled = 50
 
     private let store = EKEventStore()
+    /// The day's meetings as last read, and a number that goes up when they change (0.32).
+    private var dayRead: (day: Date, of: Set<String>, at: Date, list: [UpcomingMeeting])?
+    private(set) var dayVersion = 0
     private var observer: NSObjectProtocol?
 
     // MARK: Settings
@@ -134,7 +137,10 @@ final class CalendarReminders {
     func startWatching() {
         guard observer == nil else { return }
         observer = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { _ in
-            Task { @MainActor in await CalendarReminders.shared.reschedule() }
+            Task { @MainActor in
+                CalendarReminders.shared.dayRead = nil
+                await CalendarReminders.shared.reschedule()
+            }
         }
     }
 
@@ -250,6 +256,16 @@ final class CalendarReminders {
     func todaysMeetings(now: Date = Date()) -> [UpcomingMeeting] {
         if Demo.isOn { return Demo.today(now) }
         guard hasCalendarAccess else { return [] }
+        // Asked for on every redraw of Today; the calendar itself is read at most every 30 seconds, and at once when it says it changed (0.32).
+        let day = Calendar.current.startOfDay(for: now), of = Self.calendarIDs
+        if let t = dayRead, t.day == day, t.of == of, abs(Date().timeIntervalSince(t.at)) < 30 { return t.list }
+        let list = readToday(now)
+        if dayRead?.list != list { dayVersion += 1 }
+        dayRead = (day: day, of: of, at: Date(), list: list)
+        return list
+    }
+
+    private func readToday(_ now: Date) -> [UpcomingMeeting] {
         let watched = Self.calendarIDs
         let cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
         guard !cals.isEmpty else { return [] }

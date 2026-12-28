@@ -212,7 +212,8 @@ extension MeetingStore {
     }
 
     /// The one list of people (0.27): the same names as Settings, People, and the user. Every place that picks someone reads it.
-    var everyone: [String] {
+    var everyone: [String] { once("everyone") { listEveryone() } }
+    private func listEveryone() -> [String] {
         var out = peopleBook().list().map(\.name)
         let me = AppSettings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
         let mine = MeetingFocus.matchPerson(me, people: people)?.name ?? me

@@ -57,6 +57,13 @@ extension MeetingStore {
     /// Everything waiting on the user, what matters most first. `triage`: new Jira items to sort, worked out by the page.
     func todayStack(now: Date, hasKey: Bool, triage: Int) -> [TodayCard] {
         let left = TodayLog.shared.left(now)
+        // Everything it rests on that isn't the store's own (0.32): the tab bar asks for this on every page.
+        let rest: [String] = ["stack", "\(hasKey)", "\(triage)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
+                              UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(CalendarReminders.shared.dayVersion)"]
+        return once(rest.joined(separator: "|")) { workOutStack(now: now, hasKey: hasKey, triage: triage, left: left) }
+    }
+
+    private func workOutStack(now: Date, hasKey: Bool, triage: Int, left: Set<String>) -> [TodayCard] {
         let quietAll = FollowUps.shared.items
         // One with a follow-up already written is on that card.
         let written = quietAll.filter { FollowUps.ready($0, self) != nil }
@@ -202,6 +209,7 @@ struct TodayTalkView: View {
                     if !coming.isEmpty { dayCard(plan, now) }
                     if !plan.anyTime.isEmpty { anyTime(plan, now) }
                     if !lines.isEmpty, plan.isEmpty || coming.isEmpty { projectLines(lines) }
+                    explain
                     handled(now)
                 }
             }
@@ -221,6 +229,7 @@ struct TodayTalkView: View {
             VStack(spacing: 16) {
                 if !coming.isEmpty, !plan.anyTime.isEmpty { anyTime(plan, now) }
                 if !lines.isEmpty { projectLines(lines) }
+                explain
                 handled(now)
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -616,6 +625,28 @@ struct TodayTalkView: View {
         guard let id = UUID(uuidString: String(l.id.dropFirst(4))), let m = store.keptMeetings.first(where: { $0.actions?.contains { $0.id == id } == true }) else { return }
         TubeDrums.play(.done)
         log.did("Done: \(l.text)", back: .done(meeting: m.id, action: id)) { store.setAction(meetingID: m.id, actionID: id, done: true) }
+    }
+
+    /// Explain my work until it's been done once (0.32); then one question when a new name keeps coming up.
+    @ViewBuilder private var explain: some View {
+        if !UserDefaults.standard.bool(forKey: MeetingStore.workDoneKey), !store.keptMeetings.isEmpty {
+            Button { push(.explain) } label: {
+                PicRow(title: "Explain my work", detail: "So Jonas knows who does what") { EmptyView() } end: { Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true) }
+                    .glassCard().contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        } else if let n = store.newWorkName {
+            VStack(alignment: .leading, spacing: 10) {
+                PicRow("Which team is \(n.name) on?", "In \(n.meetings) meetings this month")
+                FlowButtons {
+                    ForEach(store.knowHow.areas.prefix(3)) { a in
+                        Button(a.name) { store.apply([.team(n.name, a.name, leads: false)], to: store.myWork()) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                    }
+                    Button("None of them") { store.workAside = store.workAside.union(["team:" + KnowHow.plain(n.name)]) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                }
+            }
+            .glassCard()
+        }
     }
 
     private func projectLines(_ list: [ProjectStatus]) -> some View {

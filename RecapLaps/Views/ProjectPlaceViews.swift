@@ -2,7 +2,8 @@ import SwiftUI
 
 extension MeetingStore {
     /// A project's meetings, whatever name it was called by, newest first.
-    func projectMeetings(_ name: String) -> [Meeting] {
+    func projectMeetings(_ name: String) -> [Meeting] { once("meetings|" + name) { findMeetings(name) } }
+    private func findMeetings(_ name: String) -> [Meeting] {
         let page = project(named: name)
         return keptMeetings.filter { m in
             MeetingLibrary.projects(of: m).contains { page?.matches($0) ?? (MeetingLibrary.key($0) == MeetingLibrary.key(name)) }
@@ -11,7 +12,7 @@ extension MeetingStore {
     }
 
     func line(for name: String) -> ProjectLine {
-        ProjectLine.build(project(named: name), meetings: projectMeetings(name), jira: jiraItems(forPage: name))
+        once("line|" + name) { ProjectLine.build(project(named: name), meetings: projectMeetings(name), jira: jiraItems(forPage: name)) }
     }
 }
 
@@ -188,8 +189,8 @@ struct ProjectPlace: View {
     @State private var moving = false
     @State private var step: WorkStep?
     @State private var notRisk: ProjectStatus.Item?
-    /// The rest of the page, kept open once it's opened.
-    @AppStorage("projectEverything") private var everything = false
+    /// The rest of the page. Each project starts folded (0.32).
+    @State private var everything = false
     @State private var merging = false
     @State private var deleting = false
     @State private var renaming = false

@@ -192,6 +192,7 @@ enum AppLookup {
                 if let past = ItemHistory.line(i, day: { f.string(from: $0) }) { line += "\n  How it changed: " + past }
                 out += line + "\n"
             }
+            out += p.leadText
             out += p.answersText
             if !p.openGaps.isEmpty { out += "Not known yet: " + p.openGaps.joined(separator: "; ") + "\n" }
             let open = MeetingFocus.stillOpen(project: p.name, page: p, meetings: store.keptMeetings, excluding: UUID())

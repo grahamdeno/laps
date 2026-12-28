@@ -398,7 +398,7 @@ struct PrivacyNote: View {
                 Text("When you clean up your risks, or say one isn't a risk, your open risks, what was said about them and the projects' next dates go to the AI once, with owners as a first name and last initial. After a meeting, what you said weren't risks goes with the project's status update, so they aren't added again.")
                 Text("When you open Your morning, out loud, your projects' status, what's new on them, your top three actions and what went quiet go to the AI once a day to be written as a talk, with names as a first name and last initial. Today's meetings are added on this \(Platform.deviceWord), and Apple's voices say it here. It's kept on this \(Platform.deviceWord) for the day.")
                 Text("When you give Jonas a job, what it needs goes to the AI: the project's page and history, or the records of the meetings you chose, and for an agenda what the people coming owe. For your own job, what it looks up. Jobs stay on your devices and in your own iCloud and, with Google Drive connected, are kept there too, unless you turn that off. What was done without asking and how often you use each feature never go to Drive.")
-                Text("When you set up your organization, what you paste or photograph and your people list go to the AI once, with full names. After that your teams go with each summary and project update, and when a question needs them, as first names and last initials. Answers you save to open questions go with that project's briefs, summaries and updates, and when you ask Jonas something. When you talk through a map, your answers, the map, your teams and people list, and either who meets with whom or lines from your meetings and notes about it go to the AI. Maps stay on your devices and in your own iCloud and, with Google Drive connected, are kept there too, unless you turn that off.")
+                Text("When you set up your organization, what you paste or photograph and your people list go to the AI once, with full names. After that your teams go with each summary and project update, and when a question needs them, as first names and last initials. Answers you save to open questions go with that project's briefs, summaries and updates, and when you ask Jonas something. When you explain your work in your own words, what you say goes with your teams, who works for whom, your people list, and your projects with who leads and works on them and their next steps; an answer you tap goes nowhere. When you talk through how work runs, your answers, the map, your teams and people list, and lines from your meetings and notes about it go too. Who leads a project goes with that project's briefs, updates and questions. All of it stays on your devices and in your own iCloud and, with Google Drive connected, is kept there too, unless you turn that off.")
                 Text("Email addresses come from the last year of invites on your calendar, or from you. They're kept with your meetings, in your own iCloud with sync on. They never go to the AI or to Google Drive; they're used only in the emails and invites you open.")
                 Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")
@@ -755,7 +755,7 @@ struct ProjectsSettings: View {
     }
 }
 
-/// Settings, Recent changes: the last 30 changes, each with Undo.
+/// Settings, Recent changes: the last 30 changes, each with Undo, for two weeks (0.32: a restart keeps them).
 struct RecentChangesView: View {
     @ObservedObject var center = UndoCenter.shared
 
@@ -763,23 +763,25 @@ struct RecentChangesView: View {
         DetailPage(title: "Recent changes") {
             Section {
                 if center.recent.isEmpty {
-                    Text("Changes you make show here, each with Undo. The list clears when the app restarts.")
+                    Text("Changes you make show here, each with Undo, for two weeks.")
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
+                if let problem = center.problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
                 ForEach(center.recent) { e in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(e.label).font(Theme.callout).foregroundStyle(Theme.ink)
-                            Text(e.at.formatted(date: .omitted, time: .shortened)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            Text((Calendar.current.isDateInToday(e.at) ? "" : ShelfView.day(e.at) + ", ") + e.at.formatted(date: .omitted, time: .shortened)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         Spacer()
                         Button("Undo") { center.undo(e.id) }.foregroundStyle(Theme.accentText)
                     }
                 }
             } footer: {
-                Text("Shake your iPhone to undo the latest change.")
+                Text("Kept on this \(Platform.deviceWord) for two weeks. Shake your iPhone to undo what you just did.")
             }
         }
+        .onDisappear { center.problem = nil }
     }
 }
 

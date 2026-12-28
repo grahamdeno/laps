@@ -56,7 +56,7 @@ enum Demo {
         let dir = directory()
         try? FileManager.default.removeItem(at: dir)
         let store = MeetingStore(directory: dir)
-        if screen.hasPrefix("p-") { seedPicture(store); return store }
+        if screen.hasPrefix("p-") { seedPicture(store); if explains { seedExplain(store) }; return store }
         for m in pastMeetings() { store.save(m) }
         store.addTerms([
             GlossaryTerm(term: "SSO", meaning: "Single sign-on, one login for every work app", checked: true),
@@ -185,6 +185,58 @@ enum Demo {
                 store.save(m)
             }
         }
+    }
+
+    // MARK: Explain my work (0.32)
+
+    static var explains: Bool { screen.hasPrefix("p-explain") || screen.hasPrefix("p-my") }
+    static var workPart: String? {
+        switch screen {
+        case "p-myteams": return "Teams"
+        case "p-myprojects": return "Projects"
+        case "p-explain", "p-explain-ask", "p-mywork": return "Organization"
+        default: return nil
+        }
+    }
+
+    /// The drawing's own people: Lena at the top, three teams, Sam not placed, nobody leading Vega.
+    @MainActor private static func seedExplain(_ store: MeetingStore) {
+        UserDefaults.standard.removeObject(forKey: MeetingStore.workAsideKey)
+        UserDefaults.standard.set(false, forKey: MeetingStore.workDoneKey)
+        store.changePeople("", store.people + [Person(name: "Lena Ortiz", role: "Program lead")])
+        for (p, a, j) in [("Kim Park", "Database", "Lyra"), ("Kim Park", "Database", "Vega"), ("Owen Clark", "Security", "Lyra"), ("Priya Shah", "Testing", "Lyra")] { store.setCover(p, area: a, project: j, true) }
+        func item(_ project: String, _ start: String, _ area: String, _ who: String) {
+            store.editProject(project, label: "") { p in if let i = p.items.firstIndex(where: { $0.text.hasPrefix(start) }) { p.items[i].area = area; p.items[i].roamOwner = who } }
+        }
+        item("Orion", "Rerun", "Database", "Ravi Shah"); item("Orion", "Cutover", "Security", "Marcus Lee"); item("Orion", "Train", "Testing", "Priya Shah")
+        item("Lyra", "Demo", "Testing", "Priya Shah"); item("Vega", "Pilot", "Testing", "Sam Ortiz")
+        store.editProject("Lyra", label: "") { $0.lead = "Priya Shah" }
+        store.editProject("Orion", label: "") { $0.lead = "Ravi Shah" }
+        if let o = store.project(named: "Orion"), let a = o.items.first(where: { $0.text.hasPrefix("Rerun") }), let b = o.items.first(where: { $0.text.hasPrefix("Cutover") }) {
+            store.answerWaits([(from: WorkStep.ref(a.id), to: WorkStep.ref(b.id))], true, in: "Orion")
+        }
+        store.apply([.worksFor("Marcus Lee", "Lena Ortiz"), .worksFor("Priya Shah", "Lena Ortiz"), .worksFor("Kim Park", "Ravi Shah"), .worksFor("Owen Clark", "Marcus Lee")], to: store.myWork())
+        store.changeMaps { b in
+            guard let i = b.maps.firstIndex(where: { $0.kind == .organization }) else { return }
+            if let l = b.maps[i].boxes.firstIndex(where: { $0.title == "Lena Ortiz" }) { b.maps[i].boxes[l].detail = "Program lead" }
+            let sam = WorkMap.Box(id: "sam", title: "Sam Ortiz", detail: "Testing?", area: "Testing", sure: false)
+            b.maps[i].boxes.append(sam)
+            if let p = b.maps[i].boxes.first(where: { $0.title == "Priya Shah" }) { b.maps[i].link(p.id, "sam", sure: false) }
+        }
+        for t in ["Bringing on a customer", "Moving a release"] { _ = store.startMap(.process, title: t) }
+        // The picture's question is the one after Sam's.
+        if screen != "p-explain" { store.workAside = ["team:sam ortiz", "link:sam ortiz>priya shah"] }
+        ExplainTalk.shared.pretend("Ravi leads Database, and he\u{2019}s on Orion.", [.worksFor("Ravi Shah", "Lena Ortiz"), .team("Ravi Shah", "Database", leads: true), .on("Ravi Shah", "Orion")], store)
+        #if targetEnvironment(simulator)
+        // The files it shares, beside the pictures, so they can be opened and looked at.
+        if screen == "p-mywork" {
+            let w = store.myWork(), all: [WorkDrawing] = [.organization(w), .teams(w), .projects(w)]
+            let dir = URL(fileURLWithPath: "/tmp/shots")
+            try? SlideFile.data(all, footer: "Sample")?.write(to: dir.appendingPathComponent("My work.pptx"))
+            try? WorkExport.pdf(all).write(to: dir.appendingPathComponent("My work.pdf"))
+            try? all.map(\.mermaid).joined(separator: "\n").write(to: dir.appendingPathComponent("My work.txt"), atomically: true, encoding: .utf8)
+        }
+        #endif
     }
 
     /// The list the picture shows in Work, and what Ravi has.

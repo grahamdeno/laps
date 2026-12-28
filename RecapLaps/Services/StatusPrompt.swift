@@ -127,6 +127,7 @@ extension BriefPrompt {
         if project.levelSetByUser == true {
             current += "The reader set the status themselves\(project.levelReason.map { ": \($0)" } ?? ""). Suggest a change only if this meeting clearly calls for one.\n"
         }
+        current += project.leadText
         if !signals.isEmpty { current += "Signals from the reader's own records: " + signals.joined(separator: "; ") + "\n" }
 
         var record = "## \(meeting.title), \(meeting.startedAt.formatted(date: .abbreviated, time: .omitted))\n\(summary)\n"
