@@ -26,7 +26,7 @@ struct ShelfView: View {
 
     var body: some View {
         let all = meetings, actions = MeetingLibrary.openActions(all), asks = MeetingLibrary.openAsks(all), decided = MeetingLibrary.decided(all)
-        let next = CalendarReminders.shared.todaysMeetings().first { $0.start > Date() && kind == .series && MeetingLibrary.key(store.shortName($0.title)) == MeetingLibrary.key(name) }
+        let next = CalendarReminders.shared.todaysMeetings().first { $0.start > Date() && kind == .series && MeetingLibrary.key(store.seriesName(forCalendarTitle: $0.title) ?? $0.title) == MeetingLibrary.key(name) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 12) {

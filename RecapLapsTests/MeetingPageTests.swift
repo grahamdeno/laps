@@ -1,0 +1,44 @@
+import XCTest
+@testable import RecapLaps
+
+/// Cleaning up on a meeting's own page (0.36). Everything here is made up.
+@MainActor final class MeetingPageTests: XCTestCase {
+    private func store() -> (MeetingStore, [Meeting]) {
+        let s = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString))
+        var a = Meeting(title: "Stand-up", startedAt: Date(timeIntervalSinceNow: -5 * 86_400)), b = Meeting(title: "Stand-up", startedAt: Date(timeIntervalSinceNow: -2 * 86_400))
+        a.record = MeetingRecord(decisions: ["Kim takes over onboarding"], openQuestions: ["Does the shed need a permit?", "Who has the key?"], risks: [], projects: [])
+        b.record = MeetingRecord(decisions: ["One database for both teams"], openQuestions: ["Who has the key?"], risks: [], projects: [])
+        b.actions = [ActionItem(id: UUID(), text: "Paint the door", done: false)]
+        s.save(a); s.save(b)
+        return (s, [b, a])
+    }
+    private func now(_ s: MeetingStore, _ m: [Meeting]) -> [Meeting] { m.compactMap { s.meeting($0.id) } }
+
+    func testAQuestionSettledLeavesAndUndoBringsItBack() {
+        let (s, m) = store()
+        XCTAssertEqual(MeetingLibrary.openAsks(m).count, 2)
+        s.settleQuestion("Who has the key?", in: m, answer: nil)
+        XCTAssertEqual(MeetingLibrary.openAsks(now(s, m)).map(\.text), ["Does the shed need a permit?"])
+        if let u = UndoCenter.shared.recent.first { UndoCenter.shared.undo(u.id) }
+        XCTAssertEqual(MeetingLibrary.openAsks(now(s, m)).count, 2)
+        XCTAssertEqual(MeetingLibrary.openActions(m).map(\.item.text), ["Paint the door"])
+    }
+
+    func testADecisionNoLongerTrueLeavesTheListAndStaysInTheRecord() {
+        let (s, m) = store()
+        s.noLongerTrue("Kim takes over onboarding", in: m)
+        let after = now(s, m)
+        XCTAssertEqual(MeetingLibrary.decided(after).map(\.text), ["One database for both teams"])
+        XCTAssertEqual(after.last?.record?.decisions, ["Kim takes over onboarding"])
+        XCTAssertEqual(after.last?.standingDecisions, [])
+        XCTAssertEqual(MeetingLibrary.openAsks(after).count, 2)
+    }
+
+    func testFixingADecisionsWordsAndUndo() {
+        let (s, m) = store()
+        s.reword(decision: "One database for both teams", to: "One database for each team", in: m)
+        XCTAssertEqual(now(s, m).first?.record?.decisions, ["One database for each team"])
+        if let u = UndoCenter.shared.recent.first { UndoCenter.shared.undo(u.id) }
+        XCTAssertEqual(now(s, m).first?.record?.decisions, ["One database for both teams"])
+    }
+}
