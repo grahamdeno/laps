@@ -586,8 +586,7 @@ private struct PlaceRoutes: ViewModifier {
         case .update(let k): UpdateView(kind: DailyUpdate.Kind(rawValue: k))
         case .allMeetings: AllMeetingsView(push: push)
         case .shelf(let k, let name):
-            ShelfView(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: name, open: { push(.meeting($0)) },
-                      ask: { q in push(.askAbout(q)) },
+            ShelfView(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: name, wide: !phone, open: { push(.meeting($0)) },
                       status: { push(.project($0)) })
         case .askAbout(let q): AskView(initialQuestion: q)
         case .prep: DeskMeetingsView(push: push, record: record)

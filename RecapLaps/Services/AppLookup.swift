@@ -164,7 +164,7 @@ enum AppLookup {
             var out = "\(m.title), \(f.string(from: m.startedAt))\(m.project.map { " · project \($0)" } ?? "")\n"
             if let sm = m.summary { out += "Summary:\n\(sm)\n" }
             if let r = m.record {
-                if !r.decisions.isEmpty { out += "Decisions:\n" + r.decisions.map { "- \($0)" }.joined(separator: "\n") + "\n" }
+                if !m.standingDecisions.isEmpty { out += "Decisions:\n" + m.standingDecisions.map { "- \($0)" }.joined(separator: "\n") + "\n" }
                 if !r.openQuestions.isEmpty { out += "Open questions:\n" + r.openQuestions.map { "- \($0)" }.joined(separator: "\n") + "\n" }
                 if !r.risks.isEmpty { out += "Risks:\n" + r.risks.map { "- \($0)" }.joined(separator: "\n") + "\n" }
             }

@@ -66,6 +66,8 @@ struct ActionRow: View {
     /// Why it ranks where it does, and how big it is (0.8.4, ranked list only).
     var reason: String? = nil
     var size: ActionSize? = nil
+    /// On a meeting's page: who has it and since when, when it has no date (0.36).
+    var since: Date? = nil
     /// Moves for the ranked list: top, up, down (0.8.4). Nil outside it.
     var moves: RankMoves? = nil
     @EnvironmentObject private var store: MeetingStore
@@ -87,7 +89,10 @@ struct ActionRow: View {
         if showsDone { return ("Done", false) }
         if item.isDismissed { return ("Not an action", false) }
         if nobody, !isMaybe { return ("Nobody has it", true) }
-        guard let due else { return (isMaybe ? "An idea" : "No date", false) }
+        guard let due else {
+            if let since { return ((isMaybe ? "An idea" : item.mine == true ? "You" : TeamName.owner(item.owner ?? "")) + ", since \(since.formatted(.dateTime.month(.abbreviated).day()))", false) }
+            return (isMaybe ? "An idea" : "No date", false)
+        }
         let late = ActionDue.bucket(due) == .overdue, day = TodayTalk.near(due, Date())
         return (late ? "Late, was due \(day)" : day.prefix(1).uppercased() + day.dropFirst(), late || ActionDue.bucket(due) == .today)
     }
