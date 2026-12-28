@@ -109,12 +109,14 @@ struct ActionRow: View {
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    PicFace(name: item.mine == true ? "Me" : nobody ? nil : item.owner)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens it")
+            if item.mine == true || nobody {
+                Button { opened = true } label: { PicFace(name: item.mine == true ? "Me" : nil).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHidden(true)
+            } else { PersonFace(name: item.owner) }
         }
         .frame(minHeight: 46)
         .contentShape(Rectangle())

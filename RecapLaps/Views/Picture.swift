@@ -140,6 +140,29 @@ extension PicRow where Mark == EmptyView, End == EmptyView {
 }
 
 /// A person's initials, or a dashed question mark when nobody has it.
+private struct OpenPersonKey: EnvironmentKey { static let defaultValue: (@MainActor (String) -> Void)? = nil }
+extension EnvironmentValues {
+    /// Opens a person's page from wherever their circle is (0.31). Nil in a sheet, where the page would open behind it.
+    var openPerson: (@MainActor (String) -> Void)? {
+        get { self[OpenPersonKey.self] }
+        set { self[OpenPersonKey.self] = newValue }
+    }
+}
+
+/// Someone's circle that opens their page (his yes, 2026-12-27: you want the person where the work is, not a list of people).
+struct PersonFace: View {
+    let name: String?
+    @Environment(\.openPerson) private var openPerson
+
+    var body: some View {
+        if let name, name != "Me", let openPerson {
+            Button { openPerson(name) } label: { PicFace(name: name).padding(6).contentShape(Rectangle()) }
+                .buttonStyle(.plain).padding(-6)
+                .accessibilityLabel(name).accessibilityHint("Opens their page")
+        } else { PicFace(name: name) }
+    }
+}
+
 struct PicFace: View {
     let name: String?
     var large = false

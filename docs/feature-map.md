@@ -70,7 +70,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
 | Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Ask or find); new: morning and evening, by project or person |
 | New (0.16): People, everyone once with a clean name and address; find, add, paste from Outlook | none | Settings, People; Ask or find, People; Schedule it |
-| People, areas, who covers what, addresses, area notes | People | Ask or find, People |
+| People, areas, who covers what, addresses, area notes | People | A person's circle, wherever their work is, opens their page (0.31); the list: the sidebar on iPad and Mac, Ask or find, People on iPhone |
 | Discussions, follow-ups, scope, delete | Discussions | Ask or find |
 | Search | Home, Meetings | Ask or find: also people, actions, questions, risks, dates, decisions and Jira |
 | Meetings by date, series or project; rename a series; archive; delete; rewrite summaries | Home | Ask or find, Meetings (now on iPad and Mac too) |

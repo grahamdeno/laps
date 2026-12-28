@@ -220,7 +220,7 @@ struct QuestionsHome: View {
     private func choose(_ q: OpenQuestion) { run = []; chosen = q.id; if !beside { going = true } }
 
     private func firstRow(_ p: AskFirst.Pick, on: Bool) -> some View {
-        Button { choose(p.question) } label: {
+        Group {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(p.question.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
@@ -228,12 +228,14 @@ struct QuestionsHome: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if let who = p.who { PicFace(name: who) }
+                if let who = p.who { PersonFace(name: who) }
             }
             .glassCard()
             .overlay { if on { RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line, lineWidth: 2) } }
         }
-        .buttonStyle(.plain)
+        .contentShape(Rectangle())
+        .onTapGesture { choose(p.question) }
+        .accessibilityAction(named: "Open the question") { choose(p.question) }
         .accessibilityHint(p.who.map { "\($0) could answer it" } ?? "")
         .accessibilityAddTraits(on ? .isSelected : [])
     }

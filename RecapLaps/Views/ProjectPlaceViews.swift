@@ -60,7 +60,6 @@ struct ProjectsPlace: View {
                     if !pages.isEmpty { word("Write an update") { push(.update("")) } }
                     if store.hasSharedMeetings { word("Across projects") { push(.across) } }
                     if !pages.isEmpty, !store.knowHow.areas.isEmpty { word("Who is on what") { push(.whoOnWhat) } }
-                    if !hasSidebar { word("People") { push(.people) } }
                     word(store.jira.isEmpty ? "Bring in Jira" : "Jira") { push(.jira) }
                 }
                 .frame(maxWidth: .infinity)
@@ -75,9 +74,6 @@ struct ProjectsPlace: View {
             Button("Cancel", role: .cancel) {}
         }
     }
-
-    /// iPad and Mac have People in the sidebar.
-    private var hasSidebar: Bool { wide }
 
     private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
         Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)

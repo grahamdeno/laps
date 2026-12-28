@@ -111,11 +111,14 @@ struct ProjectHead: View {
     }
 
     private func nextRow(_ s: WorkStep, _ n: Int) -> some View {
-        Button { openStep(s) } label: {
-            PicRow(title: s.title, detail: s.date.map { (s.state == .late ? "Was due " : "") + ShelfView.day($0) } ?? "No date", warn: s.date == nil || s.state == .late, first: n == 0) { EmptyView() } end: { PicFace(name: s.who.map { store.isMe($0) ? "Me" : $0 }) }
-                .contentShape(Rectangle())
+        let when = s.date.map { (s.state == .late ? "Was due " : "") + ShelfView.day($0) } ?? "No date"
+        return PicRow(title: s.title, detail: when, warn: s.date == nil || s.state == .late, first: n == 0) { EmptyView() } end: {
+            PersonFace(name: s.who.map { store.isMe($0) ? "Me" : $0 })
         }
-        .buttonStyle(.plain).accessibilityHint("Opens it to change")
+        // The row opens the step; the circle opens the person.
+        .contentShape(Rectangle())
+        .onTapGesture { openStep(s) }
+        .accessibilityAction(named: "Open \(s.title)") { openStep(s) }
     }
 
     private var way: some View {

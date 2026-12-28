@@ -522,10 +522,12 @@ private struct PlaceRoutes: ViewModifier {
     @EnvironmentObject private var store: MeetingStore
 
     func body(content: Content) -> some View {
+        let person: @MainActor (String) -> Void = { push(.person($0)) }
         content
-            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
+            .environment(\.openPerson, person)
+            .navigationDestination(for: DeskRoute.self) { r in page(r).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: HomeView.Route.self) { route in
-                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
+                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
             }
     }
 
