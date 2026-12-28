@@ -1,0 +1,11 @@
+Test Case '-[RecapLapsUITests.WalkTests testC1]' started.
+WALK|a4|2|tapped|Orion|78pt
+WALK|a4|4|DEAD END|Cutover
+WALK|a5|2|tapped|Orion|78pt
+WALK|a6|1|DEAD END|exact Today
+WALK|b3|1|DEAD END|exact Note
+WALK|b6|2|tapped|Ask or find|54pt
+WALK|b7|2|tapped|Tomorrow|49pt
+WALK|b8|3|tapped|PowerPoint|53pt
+Test Case '-[RecapLapsUITests.WalkTests testC1]' passed (723.141 seconds).
+** TEST SUCCEEDED **
