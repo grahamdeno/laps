@@ -1,0 +1,12 @@
+Test Case '-[RecapLapsUITests.WalkTests testN1]' started.
+WALK|s2|2|tapped|Asked: Did the copy test pass|45pt
+WALK|s2|4|tapped|The plan, who|44pt
+WALK|s3off|2|tapped|This was off|44pt
+WALK|s4tell|2|tapped|That|56pt
+WALK|s4tell|3|tapped|Tell Ravi|48pt
+WALK|s1pick|2|tapped|Ravi owes you|51pt
+WALK|s5|2|tapped|Tell Ravi|44pt
+WALK|s7|2|tapped|Ask about|54pt
+WALK|set|1|DEAD END|exact What Jonas knows
+Test Case '-[RecapLapsUITests.WalkTests testN1]' passed (917.433 seconds).
+** TEST SUCCEEDED **
