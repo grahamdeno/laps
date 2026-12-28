@@ -66,3 +66,14 @@ struct Tell: Equatable, Identifiable {
         return s.prefix(1).uppercased() + s.dropFirst()
     }
 }
+
+/// Teams or Mail, remembered for each person (0.31): one email to a customer doesn't make the team's messages emails. Names stay on this device.
+enum TellWay {
+    private static let key = "tellByMail"
+    static func byTeams(_ who: String, saved: UserDefaults = .standard) -> Bool { !(saved.stringArray(forKey: key) ?? []).contains(KnowHow.plain(who)) }
+    static func set(_ who: String, byTeams: Bool, saved: UserDefaults = .standard) {
+        var list = (saved.stringArray(forKey: key) ?? []).filter { $0 != KnowHow.plain(who) }
+        if !byTeams { list.append(KnowHow.plain(who)) }
+        saved.set(list, forKey: key)
+    }
+}

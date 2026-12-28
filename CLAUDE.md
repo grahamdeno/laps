@@ -533,6 +533,8 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Today on a full day (0.31, drawing approved 2026-12-27):** the next meeting, two plain lines after it, the rest folded ("5 more today"); one that started stays ten minutes, marked
   Now; meetings stay when no cards are left. Today never turns into a brief by itself. "2 done, 1 for another day" opens to Undo all day: `TodayLog.Line.back` puts a change back after a
   restart or thirty newer changes, isn't offered once the thing was changed again, and ends at midnight (kept in UserDefaults on this device).
+- **After the reviewers' second look (0.31, his yes 2026-12-27):** Ready names its meeting on iPhone; a question's tick belongs to one meeting (`AskedHere`; a later one the same day says "Asked at
+  9:05"); what the user owes late is orange too; no thumbs while a meeting records (the saved meeting has them); "Open a new export" is on the Jira page itself; Teams or Mail is kept for each person (`TellWay`).
 - **Every screen as in the approved picture (0.31, product owner 2026-12-27):** the "Jonas, the whole app" picture is the measure for every screen; where another note here says otherwise about looks or
   places, the picture wins. Four places: Today, Meetings, Projects, Work, with Ask or find on every page and Record. Shared pieces: `Views/Picture.swift` (`Theme.Pic` sizes). Today is one card at a time
   (`TodayCard`); the brief before a meeting is `ReadyPage`; the live screen is always dark and keeps Brief me's rule (it explains the topic; asked of you first); after a meeting, `SettleView`; telling

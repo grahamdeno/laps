@@ -9,8 +9,8 @@ struct TellPanel: View {
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.openURL) private var openURL
     @State private var words = ""
-    /// Teams first: a quick question to a teammate is a message, not an email (product owner, 2026-12-27). The last choice is kept.
-    @AppStorage("tellByTeams") private var teams = true
+    /// Teams first: a quick question to a teammate is a message, not an email (product owner, 2026-12-27). The last way used is kept for each person.
+    @State private var teams = true
     @State private var typed = ""
     @State private var mail: OutgoingMail?
     @State private var said: String?
@@ -28,8 +28,8 @@ struct TellPanel: View {
             }
             HStack(spacing: 12) {
                 Text("To \(Tell.first(tell.who))").font(Theme.Pic.text).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                chip("Teams", teams) { teams = true }
-                chip("Mail", !teams) { teams = false }
+                chip("Teams", teams) { pick(true) }
+                chip("Mail", !teams) { pick(false) }
             }
             .frame(minHeight: 46)
             TextField("What to say", text: $words, axis: .vertical).textFieldStyle(.plain).font(Theme.Pic.buttonWide.weight(.regular)).foregroundStyle(Theme.ink)
@@ -56,9 +56,11 @@ struct TellPanel: View {
         .padding(.horizontal, 20).padding(.top, beside ? 28 : 26).padding(.bottom, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background((beside ? Theme.surface : Theme.ground).ignoresSafeArea())
-        .onAppear { words = tell.words }
+        .onAppear { words = tell.words; teams = TellWay.byTeams(tell.who) }
         .mailing($mail, notice: { said = $0 }, outcome: { said = $0; if $0 == "Sent" || $0 == "Opened in Mail" { tell.done?() }; if $0 == "Sent" { close() } })
     }
+
+    private func pick(_ t: Bool) { teams = t; TellWay.set(tell.who, byTeams: t) }
 
     private func chip(_ t: String, _ on: Bool, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {

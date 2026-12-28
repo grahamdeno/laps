@@ -69,7 +69,8 @@ final class UndoCenter: ObservableObject {
 
     func whenUndone(_ id: UUID, _ then: @escaping () -> Void) {
         guard let i = recent.firstIndex(where: { $0.id == id }) else { return }
-        recent[i].after = then
+        let first = recent[i].after
+        recent[i].after = { first?(); then() }
     }
 
     func undo(_ id: UUID) {

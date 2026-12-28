@@ -53,6 +53,24 @@ final class MeetingBriefTests: XCTestCase {
             XCTAssertFalse(store.wasAsked(l, b), "so does a second tap")
         }
         XCTAssertEqual(store.project(named: "Orion")?.gapState("When does legal finish the form?"), nil)
+        // A tick belongs to its own meeting; the next one the same day says when it was asked.
+        let later = MeetingBrief(title: "Orion review", start: Date().addingTimeInterval(9000), projects: ["Orion"], room: room)
+        store.setAsked(onPage, b, true)
+        XCTAssertFalse(store.wasAsked(onPage, later))
+        XCTAssertTrue(store.askedEarlier(onPage, later)?.hasPrefix("Asked at ") == true)
+        XCTAssertNil(store.askedEarlier(onPage, b))
+        UndoCenter.shared.undoLatest()
+        XCTAssertFalse(store.wasAsked(onPage, b))
+        XCTAssertNil(store.askedEarlier(onPage, later))
+    }
+
+    func testTeamsOrMailIsKeptForEachPerson() {
+        let saved = UserDefaults(suiteName: UUID().uuidString)!
+        TellWay.set("Dana Reyes", byTeams: false, saved: saved)
+        XCTAssertFalse(TellWay.byTeams("Reyes, Dana", saved: saved))
+        XCTAssertTrue(TellWay.byTeams("Ravi Shah", saved: saved))
+        TellWay.set("Dana Reyes", byTeams: true, saved: saved)
+        XCTAssertTrue(TellWay.byTeams("Dana Reyes", saved: saved))
     }
 
     func testItHoldsOnlyWhatFitsTheMeeting() {

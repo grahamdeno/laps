@@ -383,7 +383,7 @@ struct TodayTalkView: View {
             .frame(minHeight: 46)
             if let ask {
                 PicRow(title: ask.text, detail: ask.who.map { "\($0) can answer" } ?? ask.detail, first: false) {
-                    tickBox("Asked: \(ask.text)") { if let g = store.gap(for: ask.text, b) { asked(g.text, g.page.name) } else { store.setAsked(ask, b, true) } }
+                    tickBox("Asked: \(ask.text)") { if let g = store.gap(for: ask.text, b) { asked(ask, b, g.text, g.page.name) } else { store.setAsked(ask, b, true) } }
                 } end: { EmptyView() }
             }
             if let owed {
@@ -397,9 +397,9 @@ struct TodayTalkView: View {
         .glassCard()
     }
 
-    private func asked(_ q: String, _ project: String) {
+    private func asked(_ l: MeetingBrief.Line, _ b: MeetingBrief, _ q: String, _ project: String) {
         let was = store.project(named: project)?.gapState(q)
-        log.did("Asked: \(q)", back: .question(text: q, project: project, was: was, now: .asked)) { store.setGap(q, .asked, in: project) }
+        log.did("Asked: \(q)", back: .question(text: q, project: project, was: was, now: .asked)) { store.setAsked(l, b, true) }
     }
 
     private func tickBox(_ label: String, _ act: @escaping () -> Void) -> some View {

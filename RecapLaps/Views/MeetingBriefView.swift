@@ -78,20 +78,24 @@ extension MeetingStore {
         return nil
     }
 
-    /// Whether it was ticked for this meeting. A question asked on an earlier day and still open is unticked again.
-    func wasAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief) -> Bool {
-        if AskedHere.shared.has(l.text, b.id) { return true }
-        guard let g = gap(for: l.text, b), let st = g.page.gapState(g.text) else { return false }
-        return st.state == .asked && Calendar.current.isDateInToday(st.at)
+    /// Whether it was ticked in this meeting. One asked in an earlier meeting and still open starts unticked again.
+    func wasAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief) -> Bool { AskedHere.shared.has(l.text, b.id) }
+
+    /// "Asked at 9:05", in a later meeting the same day.
+    func askedEarlier(_ l: MeetingBrief.Line, _ b: MeetingBrief) -> String? {
+        guard !wasAsked(l, b), let g = gap(for: l.text, b), let st = g.page.gapState(g.text), st.state == .asked, Calendar.current.isDateInToday(st.at) else { return nil }
+        return "Asked at \(st.at.clock)"
     }
 
-    /// Ticks a question, or takes the tick off. Every kind answers the tap, with Undo.
+    /// Ticks a question for this meeting, or takes the tick off. Every kind answers the tap, with Undo.
     func setAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief, _ on: Bool) {
-        if let g = gap(for: l.text, b) { setGap(g.text, on ? .asked : nil, in: g.page.name); if on { return } }
+        let before = UndoCenter.shared.recent.first?.id
+        if let g = gap(for: l.text, b) { setGap(g.text, on ? .asked : nil, in: g.page.name) }
         else if on, let m = l.from { markAsked(l.text, inMeeting: m); return }
-        guard on || AskedHere.shared.has(l.text, b.id) else { return }
         AskedHere.shared.set(l.text, b.id, on)
-        if on { UndoCenter.shared.record("Marked asked") { AskedHere.shared.set(l.text, b.id, false) } }
+        let back: () -> Void = { AskedHere.shared.set(l.text, b.id, !on) }
+        if let made = UndoCenter.shared.recent.first?.id, made != before { UndoCenter.shared.whenUndone(made, back) }
+        else { UndoCenter.shared.record(on ? "Marked asked" : "Back to ask", undo: back) }
     }
 }
 
@@ -137,7 +141,7 @@ struct MeetingBriefView: View {
         let b = store.meetingBrief(meeting, project: chosen, now: now)
         let lead = leads.line(b.id) ?? b.opening
         VStack(alignment: .leading, spacing: wide ? 16 : 14) {
-            Text(wide ? "\(b.title), \(Self.when(meeting.start, now: now, start: false))" : Self.when(meeting.start, now: now)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            Text("\(b.title), \(Self.when(meeting.start, now: now))").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
             BigTitle(lead, wide: wide)
             if leads.writing.contains(b.id) { Text("Working out what to leave with\u{2026}").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             if b.projects.isEmpty, !store.projects.isEmpty { which }
@@ -166,7 +170,7 @@ struct MeetingBriefView: View {
     @ViewBuilder private func asks(_ b: MeetingBrief) -> some View {
         if b.asks.isEmpty { Text("Nothing is open to ask.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
         ForEach(Array(b.asks.enumerated()), id: \.element.id) { n, l in
-            PicRow(title: l.text, detail: l.who.map { "\($0) can answer" } ?? l.detail, first: n == 0) {
+            PicRow(title: l.text, detail: store.askedEarlier(l, b) ?? l.who.map { "\($0) can answer" } ?? l.detail, first: n == 0) {
                 let on = store.wasAsked(l, b)
                 Button { store.setAsked(l, b, !on) } label: { PicBox(done: on).padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10)
                     .accessibilityLabel("Asked: \(l.text)").accessibilityAddTraits(on ? .isSelected : [])
@@ -178,12 +182,12 @@ struct MeetingBriefView: View {
         if b.between.isEmpty, b.missing.isEmpty { Text("Nothing is owed either way.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
         ForEach(Array(b.between.enumerated()), id: \.element.id) { n, l in
             let who = l.who ?? ""
-            PicRow(title: l.mine ? "You owe \(who)" : "\(who) owes you", detail: Tell.thing(l.text) + (l.late ? ", late" : l.when.isEmpty ? "" : ", " + l.when.prefix(1).lowercased() + l.when.dropFirst()), warn: l.late && !l.mine, first: n == 0) { EmptyView() } end: {
+            PicRow(title: l.mine ? "You owe \(who)" : "\(who) owes you", detail: Tell.thing(l.text) + (l.late ? ", late" : l.when.isEmpty ? "" : ", " + l.when.prefix(1).lowercased() + l.when.dropFirst()), warn: l.late, first: n == 0) { EmptyView() } end: {
                 if wide { PicFace(name: b.room.first { MeetingBrief.first($0) == who } ?? who) }
             }
         }
         ForEach(Array(b.missing.enumerated()), id: \.element.id) { n, l in
-            PicRow(title: l.text, detail: wide ? "" : l.detail, first: n == 0 && b.between.isEmpty) { EmptyView() } end: {
+            PicRow(title: l.text, detail: wide ? "" : "A serious risk is theirs", first: n == 0 && b.between.isEmpty) { EmptyView() } end: {
                 if let who = l.who {
                     Button("Invite \(MeetingBrief.first(who))") { UndoCenter.shared.telling = .invite(who, meeting: meeting.title, at: meeting.start, why: l.detail) }
                         .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
@@ -241,11 +245,9 @@ struct MeetingBriefView: View {
         }
     }
 
-    /// "In 5 minutes", or "At 9:00" when it's further off. `start` is false in the middle of a line.
-    static func when(_ start: Date, now: Date, start capital: Bool = true) -> String {
+    /// "in 5 minutes", or "at 9:00" when it's further off: after the meeting's name.
+    static func when(_ start: Date, now: Date) -> String {
         let mins = Int((start.timeIntervalSince(now) / 60).rounded(.up))
-        let at = start.clock
-        let s = mins <= 0 ? "started at \(at)" : mins <= 90 ? "in \(mins) minute\(mins == 1 ? "" : "s")" : "at \(at)"
-        return capital ? s.prefix(1).uppercased() + s.dropFirst() : s
+        return mins <= 0 ? "started at \(start.clock)" : mins <= 90 ? "in \(mins) minute\(mins == 1 ? "" : "s")" : "at \(start.clock)"
     }
 }

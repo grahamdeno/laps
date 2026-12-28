@@ -391,7 +391,9 @@ final class TodayLog: ObservableObject {
             switch line.back {
             case .done(let m, let a): store.setAction(meetingID: m, actionID: a, done: false)
             case .due(let m, let a, let was, _): store.updateAction(meetingID: m, actionID: a, label: "Date put back") { $0.due = was }
-            case .question(let q, let p, let was, _): store.setGap(q, was?.state, answer: was?.answer, in: p)
+            case .question(let q, let p, let was, _):
+                store.setGap(q, was?.state, answer: was?.answer, in: p)
+                AskedHere.shared.forget(q)
             case nil: break
             }
         }

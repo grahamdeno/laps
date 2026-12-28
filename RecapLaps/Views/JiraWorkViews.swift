@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Jira in Work, from the approved picture (0.31): the plan as bars, how many there are to decide, then one card at a time, one email and the proof.
 // Everything else about Jira is behind "More in Jira".
@@ -125,6 +126,8 @@ struct JiraWork: View {
     let head: AnyView
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var ask = AskAnywhere.shared
+    @State private var importing = false
+    @State private var note: String?
     /// The export whose proof was read.
     @AppStorage("jiraProofSeen") private var seen = 0.0
 
@@ -142,6 +145,9 @@ struct JiraWork: View {
                             JiraBars(wide: wide, push: push)
                             if !wide || ask.open { JiraReviewRow(push: push) }
                             if wide { said }
+                            Button { importing = true } label: { Text("Open a new export").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                                .buttonStyle(.plain).accessibilityHint("Shows what changed, and whether what you emailed yourself took")
+                            if let note { Text(note).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .center).multilineTextAlignment(.center) }
                             Button { push(.jiraMore) } label: { Text("More in Jira").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
                                 .buttonStyle(.plain).accessibilityHint("The roadmap, every item, triage, your PI plan, and importing an export")
                         }
@@ -155,6 +161,7 @@ struct JiraWork: View {
                 }
             }
             .screenBackground()
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.html, .commaSeparatedText, .plainText, .data]) { note = store.importJira(from: $0) }
         }
     }
 
