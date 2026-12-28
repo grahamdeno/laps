@@ -13,6 +13,11 @@ struct ProjectHead: View {
     @ObservedObject private var undo = UndoCenter.shared
     /// Something is open beside the page: only its line and what's next.
     private var beside: Bool { wide && (talk.open || undo.telling != nil) }
+    /// A date was just moved here: the warning and its buttons step aside, as drawn, and stay away until the page is left or the move is undone,
+    /// so nothing jumps when the yellow bar goes.
+    @State private var movedEntry: UUID?
+    private var moved: Bool { movedEntry.map { id in undo.recent.contains { $0.id == id && $0.tell?.project == page.name } } ?? false }
+    private func noteMove() { if let e = undo.showing, e.tell?.project == page.name, e.label.hasPrefix("Moved to ") { movedEntry = e.id } }
 
     private var bad: Bool { page.level == .atRisk || page.level == .offTrack }
 
@@ -26,8 +31,8 @@ struct ProjectHead: View {
                     else if let id = p.itemID, let s = work.step(WorkStep.ref(id)) { openStep(s) }
                     else if let k = p.key { push(.jiraItem(k)) }
                 }
-                if undo.telling == nil || !wide { sentence }
-                if !beside { buttons(work) }
+                if !moved, undo.telling == nil || !wide { sentence }
+                if !beside, !moved { buttons(work) }
             }
             .glassCard()
             if wide, !beside {
@@ -38,6 +43,8 @@ struct ProjectHead: View {
                 }
             } else { nextCard(Array(next.prefix(3))) }
         }
+        .onAppear(perform: noteMove)
+        .onChange(of: undo.showing?.tell) { noteMove() }
         .sheet(item: $ask) { MilestoneDateSheet(ask: $0, project: page.name).environmentObject(store).sheetStyle() }
     }
 
@@ -93,14 +100,22 @@ struct ProjectHead: View {
             PicLabel("NEXT")
             if steps.isEmpty { Text("Nothing planned yet.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(minHeight: 46) }
             ForEach(Array(steps.enumerated()), id: \.element.id) { n, s in
-                Button { openStep(s) } label: {
-                    PicRow(title: s.title, detail: s.date.map { (s.state == .late ? "Was due " : "") + ShelfView.day($0) } ?? "No date", warn: s.date == nil || s.state == .late, first: n == 0) { EmptyView() } end: { PicFace(name: s.who.map { store.isMe($0) ? "Me" : $0 }) }
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityHint("Opens it to change")
+                if moved, wide, s.date == nil, let id = s.itemID {
+                    PicRow(title: s.title, detail: "No date", warn: true, first: n == 0) { EmptyView() } end: {
+                        Button("Set a date") { ask = DateAsk(id: id, title: s.title, date: Date().addingTimeInterval(7 * 86_400)) }.buttonStyle(SmallButtonStyle(primary: false))
+                    }
+                } else { nextRow(s, n) }
             }
         }
         .glassCard()
+    }
+
+    private func nextRow(_ s: WorkStep, _ n: Int) -> some View {
+        Button { openStep(s) } label: {
+            PicRow(title: s.title, detail: s.date.map { (s.state == .late ? "Was due " : "") + ShelfView.day($0) } ?? "No date", warn: s.date == nil || s.state == .late, first: n == 0) { EmptyView() } end: { PicFace(name: s.who.map { store.isMe($0) ? "Me" : $0 }) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityHint("Opens it to change")
     }
 
     private var way: some View {
