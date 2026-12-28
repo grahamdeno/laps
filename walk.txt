@@ -1,0 +1,9 @@
+Test Case '-[RecapLapsUITests.WalkTests testC1]' started.
+WALK|x2|2|tapped|Kim Park|66pt
+WALK|x3|2|tapped|Sam Ortiz|66pt
+WALK|x5|2|DEAD END|exact More
+WALK|x6|2|tapped|Explain my work|78pt
+WALK|x7|2|tapped|How work runs|78pt
+WALK|x9|2|tapped|names and addresses|44pt
+Test Case '-[RecapLapsUITests.WalkTests testC1]' passed (353.501 seconds).
+** TEST SUCCEEDED **
