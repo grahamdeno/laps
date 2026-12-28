@@ -418,8 +418,8 @@ enum StatusBook {
             switch c.action {
             case .add:
                 guard !text.isEmpty, let kind = c.kind else { continue }
-                // The user said this risk belongs to another project.
-                if kind == .risk, s.movedAway.contains(where: { sameRisk($0.text, text) }) { continue }
+                // The user said this line belongs to another project.
+                if s.movedAway.contains(where: { (kind == .risk || $0.became == nil) && sameRisk($0.text, text) }) { continue }
                 // Finished or taken off the plan by the user (0.26).
                 if kind == .milestone, MilestoneEdit.isSettled(text, on: s, now: date) { continue }
                 // Already there in the same words: count it as heard again instead.
@@ -521,7 +521,7 @@ enum StatusBook {
     /// Risks the user says belong to another project (0.10): everything about them goes along, their waiting changes here
     /// are settled, and the page they leave remembers it. Joined to the same risk when the other page already has it.
     /// Milestones too from 0.34.1.
-    static let movable: Set<ProjectStatus.Kind> = [.risk, .milestone]
+    static let movable: Set<ProjectStatus.Kind> = Set(ProjectStatus.Kind.allCases)
     static func move(_ ids: Set<UUID>, from: ProjectStatus, to: ProjectStatus, at now: Date) -> (from: ProjectStatus, to: ProjectStatus) {
         var a = from, b = to
         for it in from.items where movable.contains(it.kind) && ids.contains(it.id) {

@@ -95,6 +95,7 @@ enum ChatChanges {
         if let id = c.actionID {
             guard let a = c.meetingID.flatMap({ store.meeting($0) })?.actions?.first(where: { $0.id == id }) else { return gone }
             if a.text != c.item { return moved }
+            if kind == .move, c.value.flatMap({ store.project(named: $0) }) == nil { return "There\u{2019}s no project called \(c.value ?? "that") yet, so nothing moved. Make it first." }
             if kind == .owner, a.owner != c.was { return moved }
             if kind == .due, a.due != c.was { return moved }
             if kind == .mergeActions {
@@ -115,6 +116,7 @@ enum ChatChanges {
         }
         if kind == .addAction { return c.meetingID.flatMap({ store.meeting($0) }) == nil ? "That meeting isn't there any more, so nothing was added." : nil }
         guard store.projectsReady else { return "Your projects are still coming down from iCloud. Ask again in a moment." }
+        if kind == .newProject { return store.project(named: c.item).map { "There\u{2019}s already a project called \($0.name)." } }
         guard let p = c.project.flatMap({ store.project(named: $0) }) else { return gone }
         if kind == .close {
             guard let it = p.items.first(where: { $0.id == c.itemID }) else { return gone }
@@ -129,8 +131,8 @@ enum ChatChanges {
             }
             if kind == .riskOwner, p.items.first(where: { $0.id == c.itemID })?.roamOwner != c.was { return moved }
         }
-        if [.answer, .questionWording, .questionNotNeeded, .mergeQuestions].contains(kind), !([c.item] + (c.also ?? [])).allSatisfy(p.gaps.contains) { return gone }
-        if kind == .riskMove || kind == .mergeProjects, c.value.flatMap({ store.project(named: $0) }) == nil { return gone }
+        if [.answer, .questionWording, .questionNotNeeded, .mergeQuestions, .questionMove].contains(kind), !([c.item] + (c.also ?? [])).allSatisfy(p.gaps.contains) { return gone }
+        if kind == .riskMove || kind == .mergeProjects || kind == .questionMove, c.value.flatMap({ store.project(named: $0) }) == nil { return gone }
         if kind == .status, p.level.words != c.was { return moved }
         if kind == .projectOrder, store.place(of: p.name).map({ "\($0)" }) != c.was { return moved }
         return nil
@@ -163,6 +165,7 @@ enum ChatChanges {
         }
         if kind == .addAction, let m = c.meetingID { store.addAction(c.item, to: m); return }
         switch kind {
+        case .newProject: store.addProject(c.item); return
         case .person:
             store.addPeople([.init(name: c.item, email: nil, role: value)])
             return
@@ -212,6 +215,7 @@ enum ChatChanges {
         case .riskMove: if let id = c.itemID { store.moveRisks([id], from: p, to: value) }
         case .mergeLines: if let id = c.itemID { store.mergeLines(id, with: c.with ?? [], text: value, owner: c.owner, column: c.column, in: p) }
         case .questionWording: store.mergeQuestions([c.item], into: value, in: p)
+        case .questionMove: store.moveQuestion(c.item, from: p, to: value)
         case .questionNotNeeded: store.setGap(c.item, .notNeeded, in: p)
         case .mergeQuestions: store.mergeQuestions([c.item] + (c.also ?? []), into: value, in: p)
         case .renameProject: store.renameProject(p, to: value)

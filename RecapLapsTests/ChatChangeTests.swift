@@ -251,4 +251,38 @@ final class ChatChangeTests: XCTestCase {
             XCTAssertEqual(s.jira.item("ACME-1")?.summary, yes ? "Water the beds daily" : "Water the beds")
         }
     }
+
+    // MARK: 0.43: a new project, and moving anything into it
+
+    func testANewProjectComesBeforeWhatMovesIntoIt() {
+        let reply = "Here you go.\nCHANGE {\"do\": \"risk_move\", \"id\": \"\(risk.uuidString)\", \"value\": \"LYRA\"}\nCHANGE {\"do\": \"question_move\", \"project\": \"ORION\", \"question\": \"Who tests?\", \"value\": \"LYRA\"}\nCHANGE {\"do\": \"move\", \"id\": \"this\", \"value\": \"LYRA\"}\nCHANGE {\"do\": \"new_project\", \"value\": \"LYRA\"}"
+        let r = ChatProposal.read(reply, in: records())
+        XCTAssertEqual(r.changes.map(\.kind), ["new_project", "risk_move", "question_move", "move"])
+        XCTAssertNil(change(["do": "new_project", "value": "ORION"]), "already there")
+    }
+
+    @MainActor
+    func testTheyReallyMove() {
+        let s = store()
+        let reply = "CHANGE {\"do\": \"new_project\", \"value\": \"LYRA\"}\nCHANGE {\"do\": \"risk_move\", \"id\": \"\(risk.uuidString)\", \"value\": \"LYRA\"}\nCHANGE {\"do\": \"question_move\", \"project\": \"ORION\", \"question\": \"Who tests?\", \"value\": \"LYRA\"}\nCHANGE {\"do\": \"move\", \"id\": \"\(act.uuidString)\", \"value\": \"LYRA\"}"
+        var ended: [String] = []
+        for c in ChatProposal.read(reply, in: s.chatRecords()).changes { ChatChanges.apply(c, store: s) { ended.append($0.state) } }
+        XCTAssertEqual(ended, ["done", "done", "done", "done"])
+        XCTAssertEqual(s.project(named: "LYRA")?.items.map(\.id), [risk])
+        XCTAssertEqual(s.project(named: "LYRA")?.openGaps, ["Who tests?"])
+        XCTAssertEqual(s.project(named: "ORION")?.items.count, 0)
+        XCTAssertEqual(s.project(named: "ORION")?.openGaps, [])
+        XCTAssertEqual(s.work(for: "LYRA").project, "LYRA")
+        XCTAssertEqual(s.meeting(sync)?.actions?.first { $0.id == act }?.project, "LYRA")
+    }
+
+    func testItNeverSaysItDidWhatItDidNot() {
+        for t in ["Done. I've created LYRA for you.", "All four are now moved to LYRA.", "Moved!", "I moved them."] {
+            XCTAssertTrue(ChatProposal.read(t, in: records()).text.contains(ChatProposal.nothingChanged), t)
+            XCTAssertEqual(ChatProposal.read(t, in: records(), receipt: true).text, t, "after a receipt it's true")
+        }
+        for t in ["Dana moved the date to Friday.", "The review is done, and two asks are open.", "I can't make a report here."] {
+            XCTAssertEqual(ChatProposal.read(t, in: records()).text, t)
+        }
+    }
 }

@@ -385,7 +385,7 @@ struct ActionChatView: View {
             progress.finish()
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
-                    let r = ChatProposal.read(reply, in: store.chatRecords(this: actionID, addTo: meetingID))
+                    let r = ChatProposal.read(reply, in: store.chatRecords(this: actionID, addTo: meetingID), receipt: discussion.turns.prefix(j).suffix(2).contains { ($0.changes ?? []).contains { store.chatChange($0).state == "done" } })
                     let p = ActionChatReply.parse(r.text)
                     discussion.turns[j].answer = p.answer
                     discussion.turns[j].changes = r.changes.isEmpty ? nil : r.changes

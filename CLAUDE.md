@@ -646,6 +646,8 @@ Merging anything else to `main` uploads and deploys nothing.
   the device with their reason: work of one team, or 3 or more small meetings with one team's lead. "They aren't on my teams" is kept as a settled answer (`never:team:` in learned.json, synced, never ages) and
   folds them away. The Undo bar keeps clear of a panel beside the page (`UndoCenter.panels`).
 - **Return and Shift-Return (0.43):** in every box that sends, Return sends and Shift-Return starts a new line (`ReturnSends.swift`; the only way to do it, never a bare onSubmit on a box with several lines).
+- **A chat does what it says (0.43):** a chat can propose a new project (`new_project`, done before anything moved into it in the same reply), move any line on a page (`risk_move`) and move a question (`question_move`).
+  A reply that says it made a change with no card and no receipt gets "Nothing has changed yet" under it (`ChatProposal.claimsChange`).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

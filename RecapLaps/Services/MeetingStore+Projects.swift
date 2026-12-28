@@ -187,12 +187,32 @@ extension MeetingStore {
     }
 
     /// Puts risks on the project they belong to, as one change with one Undo (0.10).
+    private static func lineWords(_ k: ProjectStatus.Kind?) -> String {
+        switch k { case .milestone: return "a milestone"; case .ask: return "an ask"; case .decision: return "a decision"; default: return "a risk" }
+    }
+
+    /// A question that belongs to another project (0.43). It takes its answer along, and the page it leaves doesn't ask it again.
+    func moveQuestion(_ text: String, from: String, to: String) {
+        guard var a = project(named: from), var b = project(named: to), a.id != b.id, a.gaps.contains(text) else { return }
+        let key = MeetingLibrary.key(text), before = projects, state = a.gapState(text)
+        a.gaps.removeAll { $0 == text }
+        a.gapStates.removeAll { $0.key == key }
+        a.gapStates.append(.init(key: key, text: text, state: .notNeeded, answer: nil, at: Date()))
+        if !b.gaps.contains(where: { MeetingLibrary.key($0) == key }) { b.gaps.append(text) }
+        b.gapStates.removeAll { $0.key == key }
+        if let state { b.gapStates.append(state) }
+        recordPages("Moved a question to \(b.name)", before: before, after: before.map { $0.id == a.id ? a : $0.id == b.id ? b : $0 })
+        saveProject(b)
+        saveProject(a)
+        Platform.announce("Moved to \(b.name)")
+    }
+
     func moveRisks(_ ids: [UUID], from: String, to: String) {
         guard let a = project(named: from), let b = project(named: to), a.id != b.id else { return }
         let moved = StatusBook.move(Set(ids), from: a, to: b, at: Date())
         guard moved.from != a else { return }
         let before = projects
-        recordPages("Moved \(a.items.first { ids.contains($0.id) }?.kind == .milestone ? "a milestone" : "a risk") to \(b.name)", before: before,
+        recordPages("Moved \(Self.lineWords(a.items.first { ids.contains($0.id) }?.kind)) to \(b.name)", before: before,
                     after: before.map { $0.id == a.id ? moved.from : $0.id == b.id ? moved.to : $0 })
         // Where it goes is saved first, so it's never on neither page.
         saveProject(moved.to)

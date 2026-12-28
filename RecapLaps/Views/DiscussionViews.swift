@@ -613,7 +613,7 @@ struct DiscussionView: View {
             progress.finish()
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
-                    let r = ChatProposal.read(reply, in: store.chatRecords(addTo: meetingForAction()?.id))
+                    let r = ChatProposal.read(reply, in: store.chatRecords(addTo: meetingForAction()?.id), receipt: discussion.turns.prefix(j).suffix(2).contains { ($0.changes ?? []).contains { store.chatChange($0).state == "done" } })
                     let m = ActionChatReply.parse(r.text)
                     let p = DiscussionReply.parse(m.draft == nil ? r.text : m.answer)
                     discussion.turns[j].answer = p.answer
