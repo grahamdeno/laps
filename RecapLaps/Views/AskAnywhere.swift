@@ -246,7 +246,7 @@ struct AskPutDown: View {
                 .accessibilityHint("It stays in Discussions")
         }
         .frame(height: 54)
-        .background(Capsule().fill(Theme.surface))
+        .floating(Capsule())
         .overlay(Capsule().strokeBorder(Theme.link, lineWidth: 1.5))
     }
 }

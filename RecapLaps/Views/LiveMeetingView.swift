@@ -813,7 +813,7 @@ struct LiveMeetingView: View {
             briefMeControl
             Button { askNow() } label: {
                 Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, 24).frame(minHeight: 58)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+                    .floating(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

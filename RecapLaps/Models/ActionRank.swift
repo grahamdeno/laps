@@ -32,7 +32,9 @@ enum ActionSize: String, CaseIterable {
     }
 
     /// A guess from the action's words, for items Claude didn't size.
-    static func guess(_ text: String) -> ActionSize {
+    private static let guessed = Kept<String, ActionSize>()
+    static func guess(_ text: String) -> ActionSize { guessed.value(text) { workOut(text) } }
+    private static func workOut(_ text: String) -> ActionSize {
         let t = " " + text.lowercased() + " "
         let quick = [" send ", " email ", " ping ", " ask ", " share ", " forward ", " schedule ", " book ", " invite ",
                      " reply ", " confirm ", " check ", " add ", " post ", " remind ", " call ", " message "]
@@ -223,11 +225,11 @@ enum ActionRank {
 
     /// The app's payoff order, highest first. Never tied: earlier due, then older meeting, then the words, then id.
     static func autoPayoff(_ items: [RankInput], now: Date = Date()) -> [UUID] {
-        items.sorted { a, b in
-            let sa = payoffScore(a, now: now), sb = payoffScore(b, now: now)
-            if sa != sb { return sa > sb }
-            return tiebreak(a, b)
-        }.map(\.id)
+        // Each score once, not at every comparison (0.34).
+        items.map { (item: $0, score: payoffScore($0, now: now)) }.sorted { a, b in
+            if a.score != b.score { return a.score > b.score }
+            return tiebreak(a.item, b.item)
+        }.map(\.item.id)
     }
 
     /// The app's effort order, least first. Never tied: size, then shorter wording, then the payoff tiebreak.
@@ -289,10 +291,13 @@ enum ActionRank {
         for id in auto where !seen.contains(id) {
             let r = autoRank[id]!
             var best = out.count, bestCost = Int.max
+            // Walks the list once, keeping count of what would be on the wrong side (0.34: it counted both sides again for every place).
+            var before = 0, after = out.reduce(0) { $0 + ((autoRank[$1] ?? .max) < r ? 1 : 0) }
             for at in 0...out.count {
-                let before = out[..<at].filter { (autoRank[$0] ?? .max) > r }.count
-                let after = out[at...].filter { (autoRank[$0] ?? .max) < r }.count
                 if before + after <= bestCost { bestCost = before + after; best = at }
+                guard at < out.count else { break }
+                let there = autoRank[out[at]] ?? .max
+                if there > r { before += 1 } else if there < r { after -= 1 }
             }
             out.insert(id, at: best)
             seen.insert(id)
@@ -357,8 +362,7 @@ enum ActionRank {
         // "Share the dates with Priya" goes to Priya; any other "with" is working together (0.20).
         let before = goesTo.union(lower.first == "share" ? ["to", "for", "with"] : ["to", "for"])
         for p in people {
-            let first = p.split(separator: " ").first.map(String.init) ?? p
-            let f = first.lowercased()
+            let (first, f) = firstNames.value(p) { let n = p.split(separator: " ").first.map(String.init) ?? p; return (n, n.lowercased()) }
             if first.count > 2, f != mine, f != ownerFirst,
                lower.indices.contains(where: { $0 > 0 && lower[$0] == f && before.contains(lower[$0 - 1]) }) { return first }
         }
@@ -372,6 +376,7 @@ enum ActionRank {
         return nil
     }
 
+    private static let firstNames = Kept<String, (String, String)>(most: 5_000)
     /// Words right before the person something goes to.
     private static let goesTo: Set<String> = ["send", "give", "show", "tell", "email", "update"]
 
@@ -414,10 +419,7 @@ enum ActionRank {
             .filter { !mineOnly || $0.item.mine == true }
             .filter { seenIDs.insert($0.item.id).inserted } // a duplicated meeting file must not crash (Fable #11)
         // Word sets built once, for "heard in N meetings" (Fable #15, #16).
-        func words(_ s: String) -> Set<String> {
-            Set(s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count > 3 })
-        }
-        let sets = open.map { (meeting: $0.meeting.id, words: words($0.item.text)) }
+        let sets = open.map { (meeting: $0.meeting.id, words: ActionLearning.longWords($0.item.text)) }
         // Which items hold a word, so an item is compared only with the ones it shares a word with (0.33): every pair took over half a second with a few months of meetings.
         var holding: [String: [Int]] = [:]
         for (i, s) in sets.enumerated() { for w in s.words { holding[w, default: []].append(i) } }

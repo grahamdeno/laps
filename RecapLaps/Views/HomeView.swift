@@ -80,7 +80,7 @@ struct HomeView: View {
         .coverOrSheet(isPresented: $showDesk) { CompanionView().environmentObject(store) }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView(record: { finishSetup(); startAfterSetup = true }, look: finishSetup)
-            .environmentObject(store)
+            .environmentObject(store).clockOnDark()
         }
         .onAppear {
             if Demo.isOn {
@@ -124,7 +124,7 @@ struct HomeView: View {
             }
         }
         .coverOrSheet(item: $session) { s in
-            LiveMeetingView(session: s, transcriber: s.transcriber).environmentObject(store)
+            LiveMeetingView(session: s, transcriber: s.transcriber).environmentObject(store).clockOnDark()
         }
     }
 }
@@ -244,5 +244,16 @@ struct MeetingRow: View {
 
     private var actions: String {
         open == 0 ? "No open actions" : (open == 1 ? "1 open action" : "\(open) open actions")
+    }
+}
+
+extension View {
+    /// A screen that's always dark keeps the clock and battery light, also with the light look (0.34).
+    @ViewBuilder func clockOnDark() -> some View {
+        #if os(iOS)
+        preferredColorScheme(.dark)
+        #else
+        self
+        #endif
     }
 }

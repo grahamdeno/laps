@@ -96,4 +96,42 @@ final class QuickStoreTests: XCTestCase {
             XCTAssertEqual(ActionRank.alikeIn(sets, holding: holding, k), every)
         }
     }
+
+    /// The quicker way to place new actions among the user's own order puts them where the slow one did (0.34).
+    func testMergeIsTheSameAsCountingBothSidesEveryTime() {
+        func slow(stored: [UUID], auto: [UUID]) -> [UUID] {
+            guard !stored.isEmpty else { return auto }
+            let present = Set(auto)
+            var seen = Set<UUID>()
+            var out = stored.filter { present.contains($0) && seen.insert($0).inserted }
+            let rank = Dictionary(auto.enumerated().map { ($1, $0) }, uniquingKeysWith: { a, _ in a })
+            for id in auto where !seen.contains(id) {
+                let r = rank[id]!
+                var best = out.count, cost = Int.max
+                for at in 0...out.count {
+                    let c = out[..<at].filter { rank[$0]! > r }.count + out[at...].filter { rank[$0]! < r }.count
+                    if c <= cost { cost = c; best = at }
+                }
+                out.insert(id, at: best); seen.insert(id)
+            }
+            return out
+        }
+        for n in [1, 2, 7, 25] {
+            for _ in 0..<20 {
+                let auto = (0..<n).map { _ in UUID() }
+                let stored = Array(auto.shuffled().prefix(Int.random(in: 0...n))) + [UUID()]
+                XCTAssertEqual(ActionRank.merge(stored: stored, auto: auto), slow(stored: stored, auto: auto))
+            }
+        }
+    }
+
+    /// A kept date answers for its own meeting, not for another day's.
+    func testKeptDatesBelongToTheirMeeting() {
+        let a = Date(timeIntervalSince1970: 1_766_900_000), b = a.addingTimeInterval(7 * 86_400)
+        let x = ActionDue.date(from: "Friday", meetingDate: a), y = ActionDue.date(from: "Friday", meetingDate: b)
+        XCTAssertNotEqual(x, y)
+        XCTAssertEqual(ActionDue.date(from: "Friday", meetingDate: a), x)
+        XCTAssertNil(ActionDue.date(from: "after the draft", meetingDate: a))
+        XCTAssertNil(ActionDue.date(from: "after the draft", meetingDate: a))
+    }
 }

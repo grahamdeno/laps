@@ -27,7 +27,15 @@ enum ActionDue {
     /// The day an item is due, from the meeting's words ("Monday afternoon (Dec 28)", "before Jan 5", "Friday",
     /// "tomorrow", "end of the week"), counted from the meeting's date. Vague words ("after the draft") give nil.
     static func date(from words: String?, meetingDate: Date, calendar: Calendar = .current) -> Date? {
-        guard let w = words?.lowercased(), !w.isEmpty else { return nil }
+        guard let words, !words.isEmpty else { return nil }
+        return kept.value(Asked(words: words, at: meetingDate, zone: calendar.timeZone, kind: calendar.identifier)) { workOut(words, meetingDate: meetingDate, calendar: calendar) }
+    }
+
+    private struct Asked: Hashable { let words: String, at: Date, zone: TimeZone, kind: Calendar.Identifier }
+    private static let kept = Kept<Asked, Date?>()
+
+    private static func workOut(_ words: String, meetingDate: Date, calendar: Calendar) -> Date? {
+        let w = words.lowercased()
         let start = calendar.startOfDay(for: meetingDate)
         let tokens = w.replacingOccurrences(of: "[^a-z0-9 ]", with: " ", options: .regularExpression)
             .split(separator: " ").map(String.init)
@@ -123,12 +131,15 @@ enum ActionLearning {
         examples.contains { similarity($0, text) >= threshold }
     }
 
+    private static let wordsKept = Kept<String, Set<String>>(most: 5_000)
+    /// The words of a text that say something: over three letters, lower case.
+    static func longWords(_ s: String) -> Set<String> {
+        wordsKept.value(s) { Set(s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count > 3 }) }
+    }
+
     /// Shared words over all words, ignoring short ones.
     static func similarity(_ a: String, _ b: String) -> Double {
-        func words(_ s: String) -> Set<String> {
-            Set(s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count > 3 })
-        }
-        let x = words(a), y = words(b)
+        let x = longWords(a), y = longWords(b)
         guard !x.isEmpty, !y.isEmpty else { return 0 }
         return Double(x.intersection(y).count) / Double(x.union(y).count)
     }

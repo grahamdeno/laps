@@ -77,62 +77,85 @@ enum Theme {
     }
     /// The picture's sizes, by what they're for (0.31). Every one follows Dynamic Type.
     enum Pic {
-        static let big = Font.custom("Geist-Bold", size: 31, relativeTo: .title)
-        static let bigWide = Font.custom("Geist-Bold", size: 36, relativeTo: .title)
-        static let bigLive = Font.custom("Geist-Bold", size: 42, relativeTo: .title)
+        static let big = sf(.title, .bold)
+        static let bigWide = sf(.largeTitle, .bold)
+        static let bigLive = sf(.largeTitle, .bold)
         /// A card's question, or a name that stands alone.
-        static let question = Font.custom("Geist-Bold", size: 24, relativeTo: .title2)
-        static let text = Font.custom("Geist-SemiBold", size: 17, relativeTo: .body)
-        static let plain = Font.custom("Geist-Regular", size: 17, relativeTo: .body)
-        static let sub = Font.custom("Geist-Regular", size: 15, relativeTo: .subheadline)
+        static let question = sf(.title2, .bold)
+        static let text = sf(.headline, .semibold)
+        static let plain = sf(.body, .regular)
+        static let sub = sf(.subheadline, .regular)
         /// Today's open item, a meeting's name on the day's line, and its time.
-        static let item = Font.custom("Geist-Bold", size: 20, relativeTo: .title3)
-        static let meet = Font.custom("Geist-Bold", size: 18, relativeTo: .body)
-        static let time = Font.custom("Geist-Bold", size: 16, relativeTo: .callout)
-        static let soft = Font.custom("Geist-Regular", size: 16, relativeTo: .callout)
-        static let subStrong = Font.custom("Geist-SemiBold", size: 15, relativeTo: .subheadline)
-        static let button = Font.custom("Geist-SemiBold", size: 16, relativeTo: .callout)
-        static let buttonWide = Font.custom("Geist-SemiBold", size: 18, relativeTo: .body)
+        static let item = sf(.title3, .bold)
+        static let meet = sf(.headline, .bold)
+        static let time = sf(.callout, .bold)
+        static let soft = sf(.callout, .regular)
+        static let subStrong = sf(.subheadline, .semibold)
+        static let button = sf(.callout, .semibold)
+        static let buttonWide = sf(.headline, .semibold)
         /// The one sentence under a project's line, and an answer.
-        static let say = Font.custom("Geist-SemiBold", size: 19, relativeTo: .body)
-        static let answer = Font.custom("Geist-Regular", size: 19, relativeTo: .body)
+        static let say = sf(.title3, .semibold)
+        static let answer = sf(.body, .regular)
         /// Words to send to someone.
-        static let mail = Font.custom("Geist-Regular", size: 18, relativeTo: .body)
-        static let ask = Font.custom("Geist-SemiBold", size: 23, relativeTo: .title3)
-        static let label = Font.custom("Geist-Bold", size: 13, relativeTo: .footnote)
-        static let tab = Font.custom("Geist-SemiBold", size: 13, relativeTo: .caption)
-        static let face = Font.custom("Geist-SemiBold", size: 14, relativeTo: .caption)
+        static let mail = sf(.body, .regular)
+        static let ask = sf(.title2, .semibold)
+        static let label = sf(.footnote, .bold)
+        static let tab = sf(.caption, .semibold)
+        static let face = sf(.footnote, .semibold)
         /// Dates and words on a line, drawn at a fixed size so they keep their places.
-        static let lineDate = Font.custom("Geist-SemiBold", fixedSize: 15)
-        static let lineWord = Font.custom("Geist-Regular", fixedSize: 13)
+        static let lineDate = Font.system(size: 15, weight: .semibold)
+        static let lineWord = Font.system(size: 13, weight: .regular)
         /// A drawing of who does what (0.32): fixed, so a name stays in its box.
-        static let boxName = Font.custom("Geist-Bold", fixedSize: 15.5)
-        static let boxWords = Font.custom("Geist-Regular", fixedSize: 13)
-        static let boxLabel = Font.custom("Geist-Bold", fixedSize: 13)
-        static let boxProject = Font.custom("Geist-Bold", fixedSize: 19)
+        static let boxName = Font.system(size: 15.5, weight: .bold)
+        static let boxWords = Font.system(size: 13, weight: .regular)
+        static let boxLabel = Font.system(size: 13, weight: .bold)
+        static let boxProject = Font.system(size: 19, weight: .bold)
     }
     static let cardRadius: CGFloat = Radius.card
 
-    // Geist and Geist Mono (SIL Open Font License, bundled). Every size follows Dynamic Type.
-    static func title() -> Font { .custom("Geist-Bold", size: 26, relativeTo: .title2) }
-    static func heading() -> Font { .custom("Geist-SemiBold", size: 17, relativeTo: .headline) }
-    /// Section labels ("SUMMARY", "TOPICS IN THIS MEETING"). Geist, like everything else (0.5: was Geist Mono).
-    static func label() -> Font { .custom("Geist-SemiBold", size: 12, relativeTo: .caption) }
-    /// Large numbers, like the 4-digit pairing code. Geist with even-width digits.
-    static func code(_ size: CGFloat) -> Font { .custom("Geist-Bold", size: size, relativeTo: .largeTitle).monospacedDigit() }
+    /// Apple's own typeface at Apple's own text styles, so there's one set of sizes and every one follows Dynamic Type (0.34; Geist before). On the Mac the
+    /// styles are smaller than this layout was drawn for, so the iPhone and iPad sizes are used there.
+    static func sf(_ style: Font.TextStyle, _ weight: Font.Weight) -> Font {
+        #if os(macOS)
+        return .system(size: points(style), weight: weight)
+        #else
+        return .system(style, weight: weight)
+        #endif
+    }
+    static func points(_ style: Font.TextStyle) -> CGFloat {
+        switch style {
+        case .largeTitle: return 34
+        case .title: return 28
+        case .title2: return 22
+        case .title3: return 20
+        case .callout: return 16
+        case .subheadline: return 15
+        case .footnote: return 13
+        case .caption: return 12
+        case .caption2: return 11
+        default: return 17
+        }
+    }
+
+    static func title() -> Font { sf(.title, .bold) }
+    static func heading() -> Font { sf(.headline, .semibold) }
+    /// Section labels ("SUMMARY", "TOPICS IN THIS MEETING").
+    static func label() -> Font { sf(.footnote, .semibold) }
+    /// Large numbers, like the 4-digit pairing code, with even-width digits.
+    static func code(_ size: CGFloat) -> Font { .system(size: size, weight: .bold).monospacedDigit() }
     /// SF Symbols: two sizes, so icons line up across screens.
     static let icon = Font.system(.body)
     static let iconLarge = Font.system(.title3)
-    static let body = Font.custom("Geist-Regular", size: 17, relativeTo: .body)
-    static let callout = Font.custom("Geist-Regular", size: 16, relativeTo: .callout)
-    static let subheadline = Font.custom("Geist-Regular", size: 15, relativeTo: .subheadline)
-    static let caption = Font.custom("Geist-Medium", size: 12, relativeTo: .caption)
-    static let caption2 = Font.custom("Geist-Medium", size: 11, relativeTo: .caption2)
-    static let lapButton = Font.custom("Geist-Bold", size: 20, relativeTo: .title3)
+    static let body = sf(.body, .regular)
+    static let callout = sf(.callout, .regular)
+    static let subheadline = sf(.subheadline, .regular)
+    static let caption = sf(.footnote, .medium)
+    static let caption2 = sf(.caption, .medium)
+    static let lapButton = sf(.title3, .bold)
     /// The first line of an Understand brief.
-    static let briefLead = Font.custom("Geist-SemiBold", size: 20, relativeTo: .title3)
+    static let briefLead = sf(.title3, .semibold)
     /// The headline of a Catch up brief.
-    static let briefHeadline = Font.custom("Geist-Bold", size: 24, relativeTo: .title2)
+    static let briefHeadline = sf(.title2, .bold)
 }
 
 extension Theme {
@@ -144,69 +167,50 @@ extension Theme {
         /// Someone's own words in an answer.
         case quote
 
-        var font: Font {
+        /// Each one is a text style and a weight, the same for SwiftUI and the system's text view.
+        private var style: Font.TextStyle {
             switch self {
-            case .title: return Theme.title()
-            case .heading: return Theme.heading()
-            case .briefLead: return Theme.briefLead
-            case .briefHeadline: return Theme.briefHeadline
-            case .body: return Theme.body
-            case .callout: return Theme.callout
-            case .subheadline: return Theme.subheadline
-            case .subheadlineStrong: return Theme.subheadline.weight(.semibold)
-            case .caption: return Theme.caption
-            case .say: return .custom("Geist-SemiBold", size: 18, relativeTo: .body)
-            case .whatWide: return .custom("Geist-Bold", size: 31, relativeTo: .title2)
-            case .howWide: return .custom("Geist-Regular", size: 19, relativeTo: .body)
-            case .quote: return Theme.Pic.mail
-            case .standsWide: return .custom("Geist-SemiBold", size: 19, relativeTo: .body)
-            case .sayWide: return .custom("Geist-SemiBold", size: 21, relativeTo: .body)
+            case .title, .whatWide: return .title
+            case .briefHeadline: return .title2
+            case .briefLead, .say, .standsWide, .howWide, .sayWide: return .title3
+            case .heading: return .headline
+            case .body, .quote: return .body
+            case .callout: return .callout
+            case .subheadline, .subheadlineStrong: return .subheadline
+            case .caption: return .footnote
             }
         }
 
-        private var name: String {
+        private var weight: Font.Weight {
             switch self {
-            case .title, .briefHeadline, .whatWide: return "Geist-Bold"
-            case .heading, .briefLead, .subheadlineStrong, .say, .standsWide, .sayWide: return "Geist-SemiBold"
-            case .caption: return "Geist-Medium"
-            default: return "Geist-Regular"
+            case .title, .briefHeadline, .whatWide: return .bold
+            case .heading, .briefLead, .subheadlineStrong, .say, .standsWide, .sayWide: return .semibold
+            case .caption: return .medium
+            default: return .regular
             }
         }
 
-        private var points: CGFloat {
-            switch self {
-            case .title: return 26
-            case .briefHeadline: return 24
-            case .briefLead: return 20
-            case .heading, .body: return 17
-            case .callout: return 16
-            case .subheadline, .subheadlineStrong: return 15
-            case .caption: return 12
-            case .say, .quote: return 18
-            case .whatWide: return 31
-            case .howWide, .standsWide: return 19
-            case .sayWide: return 21
-            }
-        }
+        var font: Font { Theme.sf(style, weight) }
 
         #if os(iOS)
         func face(strong: Bool = false) -> UIFont {
-            let base = UIFont(name: strong && name == "Geist-Regular" ? "Geist-SemiBold" : name, size: points) ?? .systemFont(ofSize: points)
+            let w: UIFont.Weight = weight == .bold ? .bold : weight == .semibold || strong ? .semibold : weight == .medium ? .medium : .regular
             let like: UIFont.TextStyle
-            switch self {
-            case .title, .briefHeadline, .whatWide: like = .title2
-            case .briefLead: like = .title3
-            case .heading: like = .headline
-            case .body, .say, .quote, .howWide, .standsWide, .sayWide: like = .body
+            switch style {
+            case .title: like = .title1
+            case .title2: like = .title2
+            case .title3: like = .title3
+            case .headline: like = .headline
             case .callout: like = .callout
-            case .subheadline, .subheadlineStrong: like = .subheadline
-            case .caption: like = .caption1
+            case .subheadline: like = .subheadline
+            case .footnote: like = .footnote
+            default: like = .body
             }
-            return UIFontMetrics(forTextStyle: like).scaledFont(for: base)
+            return UIFontMetrics(forTextStyle: like).scaledFont(for: .systemFont(ofSize: Theme.points(style), weight: w))
         }
         #else
         func face(strong: Bool = false) -> NSFont {
-            NSFont(name: strong && name == "Geist-Regular" ? "Geist-SemiBold" : name, size: points) ?? .systemFont(ofSize: points)
+            .systemFont(ofSize: Theme.points(style), weight: weight == .bold ? .bold : weight == .semibold || strong ? .semibold : weight == .medium ? .medium : .regular)
         }
         #endif
 
@@ -222,7 +226,7 @@ struct ScreenBackground: View {
 }
 
 extension View {
-    /// The one section-label style: small capitals in Geist SemiBold (0.6.1: three styles became one).
+    /// The one section-label style: small capitals (0.6.1: three styles became one).
     func sectionLabel() -> some View {
         font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary).textCase(.uppercase)
     }
@@ -260,6 +264,24 @@ extension View {
                     .strokeBorder(highlight ?? Theme.hairline, lineWidth: 1)
             )
     }
+}
+
+/// Apple's glass, for what floats over the page: the bar to ask in, the sidebar, a button in a bar (0.34). Never a card or text to read: those stay solid, so words are
+/// as easy to read as before. Before iOS 26 it's the solid look.
+struct Floating<S: InsettableShape>: ViewModifier {
+    let shape: S
+    var touch = true
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, macOS 26.0, *) {
+            content.glassEffect(touch ? .regular.interactive() : .regular, in: shape)
+        } else {
+            content.background(shape.fill(Theme.surface)).overlay(shape.strokeBorder(Theme.outline, lineWidth: 1.5))
+        }
+    }
+}
+
+extension View {
+    func floating<S: InsettableShape>(_ shape: S, touch: Bool = true) -> some View { modifier(Floating(shape: shape, touch: touch)) }
 }
 
 /// The one main action on a screen.

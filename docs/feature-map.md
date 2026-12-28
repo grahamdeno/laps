@@ -85,4 +85,9 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Glossary, people list, briefs, voice, reminders, Drive, sync, key, recent changes | Settings | Settings |
 | New (0.31): tell people after a meeting; put off, it waits three days | none | After "That's right"; Today, "Tell 3 people?" |
 | New (0.31): everything waiting at once, each under the meeting it matters for | one at a time | Today; ANY TIME for the rest |
+| New (0.33): "What do I say?" when your name is heard; a note in one tap | none | A meeting |
+| New (0.33): write notes by hand, and sketch, with Apple Pencil | none | A meeting on iPad, Your notes |
+| New (0.33): an action on no project, kept by itself | none | Work, New action |
+| New (0.33): new words for a status after a date moves | none | A project's page |
+| New (0.33): a date, risk or action opens beside the page | a sheet over it | iPad (a sheet still on iPhone and Mac) |
 | First run: key, reminders, terms | three steps before anything | Record at once; the key at the first Brief me or Ask; reminders and terms on Today after the first meeting; all in Settings too |
