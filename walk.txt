@@ -1,0 +1,9 @@
+Test Case '-[RecapLapsUITests.WalkTests testA1]' started.
+WALK|s4tell|2|tapped|That|49pt
+WALK|s4tell|3|tapped|Tell Ravi|49pt
+WALK|s1pick|2|tapped|Ravi owes you|52pt
+WALK|s5|2|tapped|Tell Ravi|44pt
+WALK|set|1|DEAD END|exact What Jonas knows
+WALK|s3off|2|tapped|This was off|44pt
+Test Case '-[RecapLapsUITests.WalkTests testA1]' passed (587.759 seconds).
+** TEST SUCCEEDED **
