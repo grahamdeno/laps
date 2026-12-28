@@ -143,12 +143,12 @@ struct CompanionView: View {
     var body: some View {
         Group {
             if let e = link.ended {
-                over(e)
+                over(e).preferredColorScheme(.dark)
             } else if link.needsCode {
                 JoinCard(cancel: close)
             } else if let s = link.state {
                 // The meeting stays on screen through a drop while it reconnects (0.9.2).
-                CompanionDesk(state: s, link: link, leave: close)
+                CompanionDesk(state: s, link: link, leave: close).preferredColorScheme(.dark)
             } else {
                 VStack(spacing: 14) {
                     ProgressView()

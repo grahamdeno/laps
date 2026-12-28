@@ -104,7 +104,8 @@ struct PicLineView: View {
                             } else if p.kind == .next || p.kind == .late { Text(p.word).font(Theme.Pic.lineWord).foregroundStyle(Theme.inkSecondary).lineLimit(1).frame(maxWidth: wordRoom) }
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        .frame(width: max(wordRoom, 72))
+                        // Every date starts at the same height, with a name under it or not.
+                        .frame(width: max(wordRoom, 72), height: 34, alignment: .top)
                         .position(x: min(max(x, 26), w - 30), y: y + 38)
                         .accessibilityHidden(true)
                     }
