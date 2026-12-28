@@ -76,7 +76,10 @@ final class Planner: ObservableObject {
             let h = "L\(n + 1)"
             handles[h] = r.item.id
             titles[r.item.id] = ProjectLine.title(r.item.text)
-            t += "\(h) \(r.item.text)\(r.item.roamOwner.map { " | \(TeamName.owner($0))" } ?? "")\(r.item.jiraKey.flatMap { $0.isEmpty ? nil : " | Jira \($0)" } ?? "")\n"
+            var l = h + " " + r.item.text
+            if let o = r.item.holder { l += " | " + TeamName.owner(o) }
+            if let k = r.item.jiraKey, !k.isEmpty { l += " | Jira " + k }
+            t += l + "\n"
         }
         let names = Dictionary(page.items.map { (WorkStep.ref($0.id), ProjectLine.title($0.text)) }, uniquingKeysWith: { a, _ in a })
         let ties = page.needs.filter { $0.state == .yes }.compactMap { n in names[n.to].flatMap { to in names[n.from].map { "\(to) waits on \($0)" } } }
@@ -86,10 +89,28 @@ final class Planner: ObservableObject {
         t += "\n\nRISKS:\n" + page.open(.risk).filter { $0.outOfPlan != true }.prefix(15).map { "- \($0.text)" }.joined(separator: "\n")
         t += "\n\nDECIDED:\n" + page.open(.decision).suffix(15).map { "- \($0.text)" }.joined(separator: "\n")
         let near = JiraFit.near(page.name + " " + goal, in: store.jira, most: 25)
-        if !near.isEmpty { t += "\n\nJIRA:\n" + near.map { i in JiraFit.line(i, full: false) + (i.targetStart.map { ", starts \(day($0))" } ?? "") + (i.targetEnd.map { ", ends \(day($0))" } ?? "") + (i.points.map { ", \($0) points" } ?? "") }.joined(separator: "\n") }
+        if !near.isEmpty {
+            t += "\n\nJIRA:"
+            for i in near {
+                var l = "\n" + JiraFit.line(i, full: false)
+                if let d = i.targetStart { l += ", starts " + day(d) }
+                if let d = i.targetEnd { l += ", ends " + day(d) }
+                if let p = i.points { l += ", " + p + " points" }
+                t += l
+            }
+        }
         t += "\n\nMEETINGS:\n" + JobPrompt.meetings(Array(store.projectMeetings(page.name).filter { !$0.isOwn }.prefix(10))).text
         var ask = "THE GOAL: \(goal), by \(date.formatted(.dateTime.month(.wide).day().year()))."
-        if let was { ask += "\nTHE PLAN NOW:\n" + was.steps.map { "\($0.id) \($0.title), \($0.words)\($0.from == .you ? " (the reader said so, keep it)" : "")\($0.waitsOn.isEmpty ? "" : ", waits on \($0.waitsOn.joined(separator: ", "))")" }.joined(separator: "\n") + "\nIt is \(was.short) working days short. The reader wants: \(words)" }
+        if let was {
+            ask += "\nTHE PLAN NOW:"
+            for s in was.steps {
+                var l = "\n" + s.id + " " + s.title + ", " + s.words
+                if s.from == .you { l += " (the reader said so, keep it)" }
+                if !s.waitsOn.isEmpty { l += ", waits on " + s.waitsOn.joined(separator: ", ") }
+                ask += l
+            }
+            ask += "\nIt is \(was.short) working days short. The reader wants: \(words)"
+        }
         do {
             let reply = try await client.send(BriefRequest(instructions: BackPlanPrompt.rules, background: store.standingText(about: goal, projects: [page.name], action: nil, area: nil) + page.positionText,
                                                            meetingSoFar: t, ask: ask, maxTokens: 4000, mustBeComplete: true))
