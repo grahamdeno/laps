@@ -8,10 +8,15 @@ final class PlacesTests: XCTestCase {
 
     // MARK: Dates
 
-    func testNextWeekIsTheMondayAfterThisWeek() {
-        XCTAssertEqual(ActionDue.date(from: "next week", meetingDate: day(12, 22), calendar: cal), cal.startOfDay(for: day(12, 28)), "said on a Tuesday")
-        XCTAssertEqual(ActionDue.date(from: "next week", meetingDate: day(12, 21), calendar: cal), cal.startOfDay(for: day(12, 28)), "said on a Monday")
-        XCTAssertEqual(ActionDue.date(from: "next week", meetingDate: day(12, 27), calendar: cal), cal.startOfDay(for: day(12, 28)), "said on a Sunday")
+    func testNextWeekIsTheFridayOfTheWeekAfterThisOne() {
+        XCTAssertEqual(ActionDue.date(from: "next week", meetingDate: day(12, 22), calendar: cal), cal.startOfDay(for: day(1, 1, 2027)), "said on a Tuesday")
+        XCTAssertEqual(ActionDue.date(from: "next week", meetingDate: day(12, 21), calendar: cal), cal.startOfDay(for: day(1, 1, 2027)), "said on a Monday")
+        XCTAssertEqual(ActionDue.date(from: "next week", meetingDate: day(12, 27), calendar: cal), cal.startOfDay(for: day(1, 1, 2027)), "said on a Sunday")
+        XCTAssertEqual(ActionDue.date(from: "next week if not solved today", meetingDate: day(12, 22), calendar: cal), cal.startOfDay(for: day(1, 1, 2027)))
+        XCTAssertEqual(ActionDue.date(from: "Tuesday next week", meetingDate: day(12, 22), calendar: cal), cal.startOfDay(for: day(12, 29)))
+        XCTAssertEqual(ActionDue.typed("next week", now: day(12, 28), meetingDate: day(12, 23), calendar: cal), "Jan 8", "typed words count from today")
+        XCTAssertEqual(ActionDue.typed("Jan 5", now: day(12, 28), meetingDate: day(12, 23), calendar: cal), "Jan 5")
+        XCTAssertEqual(ActionDue.typed("after the draft", now: day(12, 28), meetingDate: day(12, 23), calendar: cal), "after the draft")
     }
 
     func testAWrittenDateCountsWithoutASemicolon() {

@@ -24,6 +24,9 @@ struct Tell: Equatable, Identifiable {
 
     static func first(_ name: String) -> String { MeetingBrief.first(name) }
 
+    /// "Rowan and Dana" is two people, not a name (0.38).
+    static func several(_ name: String) -> Bool { name.range(of: #"(?i)\S (and|&) \S"#, options: .regularExpression) != nil }
+
     /// "Ravi, the cutover moves from January 9 to January 16. Can you rerun the copy test before then?" `open`: something else of theirs with no date yet.
     static func moved(_ title: String, from: Date?, to: Date, who: String, project: String, open: String? = nil) -> Tell {
         func day(_ d: Date) -> String { d.formatted(.dateTime.month(.wide).day()) }

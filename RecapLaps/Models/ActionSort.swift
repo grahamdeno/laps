@@ -31,6 +31,15 @@ enum ActionDue {
         return kept.value(Asked(words: words, at: meetingDate, zone: calendar.timeZone, kind: calendar.identifier)) { workOut(words, meetingDate: meetingDate, calendar: calendar) }
     }
 
+    /// Words the user types count from today, not from the day of the meeting (0.38): "next week" typed in January isn't a week in December.
+    /// Words that mean the same day either way stay as they are.
+    static func typed(_ words: String, now: Date = Date(), meetingDate: Date, calendar: Calendar = .current) -> String {
+        let w = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let day = date(from: w, meetingDate: now, calendar: calendar), date(from: w, meetingDate: meetingDate, calendar: calendar) != day else { return w }
+        let c = calendar.dateComponents([.month, .day], from: day)
+        return "\(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(c.month ?? 1) - 1]) \(c.day ?? 1)"
+    }
+
     private struct Asked: Hashable { let words: String, at: Date, zone: TimeZone, kind: Calendar.Identifier }
     private static let kept = Kept<Asked, Date?>()
 
@@ -52,15 +61,18 @@ enum ActionDue {
             if d < calendar.date(byAdding: .day, value: -30, to: start)! { d = calendar.date(byAdding: .year, value: 1, to: d)! }
             return d
         }
+        // Before "today" (0.38): "next week if not solved today" is due next week.
+        if w.contains("next week") {
+            // The week after this one: the day named in it, else its Friday. "Next week" means by the end of it, not first thing Monday.
+            let monday = next(weekday: 2, from: start, calendar: calendar)
+            let first = monday == start ? calendar.date(byAdding: .day, value: 7, to: monday)! : monday
+            let day = tokens.compactMap { weekdays[$0] }.first ?? 6
+            return calendar.date(byAdding: .day, value: day == 1 ? 6 : day - 2, to: first)
+        }
         if tokens.contains("today") || w.contains("end of day") || w.contains("eod") { return start }
         if tokens.contains("tomorrow") { return calendar.date(byAdding: .day, value: 1, to: start) }
         if w.contains("end of the week") || w.contains("end of week") || w.contains("this week") {
             return next(weekday: 6, from: start, calendar: calendar)
-        }
-        if w.contains("next week") {
-            // The Monday after this week: from any other day that's simply the next Monday; said on a Monday, a week on.
-            let monday = next(weekday: 2, from: start, calendar: calendar)
-            return monday == start ? calendar.date(byAdding: .day, value: 7, to: monday) : monday
         }
         for t in tokens { if let wd = weekdays[t] { return next(weekday: wd, from: start, calendar: calendar) } }
         return nil

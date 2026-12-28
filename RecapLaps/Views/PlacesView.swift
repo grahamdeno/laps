@@ -457,9 +457,11 @@ struct PlacesView: View {
         case "p-projects", "p-ranked", "p-ordering": selection = "projects"
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-follow": open(.follows)
+        case "p-started": open(.started)
+        case "p-close": open(.closeOut, in: .work)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-people": if phone { open(.people) } else { selection = Self.people }
-        case "p-work", "p-action": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
         case "p-jiraone", "p-jiradone", "p-jiramail":
             UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set("yes", forKey: "jiraAdmin")
@@ -548,6 +550,8 @@ private struct PlaceRoutes: ViewModifier {
     @ViewBuilder private func page(_ route: DeskRoute) -> some View {
         switch route {
         case .follows: FollowPage(wide: !phone)
+        case .started: StartedPage(wide: !phone)
+        case .closeOut: CloseOutPage(wide: !phone)
         case .notFollowed: NotFollowedPage(wide: !phone, push: push)
         case .tellLater: TellLaterPage(wide: !phone)
         case .ready(let id): ReadyPage(id: id, wide: !phone, push: push)

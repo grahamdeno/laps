@@ -161,6 +161,7 @@ enum Demo {
         }
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
+        defer { if ["p-started", "p-startedday", "p-close", "p-tojira"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
@@ -193,7 +194,7 @@ enum Demo {
                 m.endedAt = m.startedAt.addingTimeInterval(1800)
                 m.summary = "- \(name) moved along"
                 m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
-                if screen.hasPrefix("p-follow") || ["p-work", "p-action", "p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                if screen.hasPrefix("p-follow") || ["p-close", "p-tojira", "p-work", "p-action", "p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
                 else if n == 0, k == 0, !ended {
                     m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
                                  ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]
@@ -201,6 +202,46 @@ enum Demo {
                 store.save(m)
             }
         }
+    }
+
+    // MARK: Started for you (0.38)
+
+    /// The drawings' own words, all made up.
+    @MainActor private static func seedStarted(_ store: MeetingStore, _ now: Date) {
+        let m = store.meetings.first { $0.title == "Orion sync" }
+        func item(_ key: String, _ type: String, _ summary: String, parent: String? = nil) -> JiraItem {
+            var i = JiraItem(key: key, summary: summary, type: type, status: "To Do")
+            i.components = ["Observability"]
+            i.parent = parent
+            return i
+        }
+        store.importJira([item("ORION-12", "Epic", "Watch the mobile app"), item("ORION-31", "Story", "Plan how the old database is put back", parent: "ORION-12")], source: "Sample")
+        var t = Started(kind: .ticket, title: "Observability plan for the mobile app", why: "Dana asked for it on the call.")
+        t.type = "Story"; t.parent = "ORION-12"; t.jiraProject = "ORION"; t.component = "Observability"
+        t.story = "As a support lead, I can see when the mobile app is slow or failing, so I hear about it before users call."
+        t.doneWhen = ["What to watch is agreed with support", "Alerts reach the on-call person", "The plan is reviewed by Security"]
+        var a = Started(kind: .message, title: "Ask Ravi for the rollback plan", why: "The cutover can\u{2019}t be approved without it.")
+        a.draft = MailDraft(kind: .email, to: ["Ravi Shah"], subject: "Rollback plan", body: "Ravi, can you send me the rollback plan by Friday? The cutover can\u{2019}t be approved without it.")
+        var b = Started(kind: .meeting, title: "Fix or replace the copy test", why: "It failed twice, and the cutover waits on it.")
+        var d = MailDraft(kind: .meeting, to: ["Ravi Shah", "Marcus Lee"], subject: b.title)
+        d.length = "30 minutes"; d.purpose = "Choose: fix the copy test, or replace it"; d.agenda = ["What failed, Ravi, 5 min", "Fix or replace, 20 min", "Who tells training, 5 min"]
+        b.draft = d
+        var all = [t, a, b]
+        for i in all.indices { all[i].meetingID = m?.id; all[i].madeAt = now.addingTimeInterval(Double(-i)) }
+        if screen == "p-tojira" {
+            for m in store.keptMeetings { for x in m.actions ?? [] { var c = t; c.id = UUID(); c.meetingID = m.id; c.actionID = x.id; all.append(c) } }
+        }
+        store.changeWork { $0.started = screen == "p-close" ? [a, b] : all }
+        guard screen == "p-close" else { return }
+        var o = CloseOut()
+        let any = CloseOut.Ref.question("none")
+        o.done = [.init(ref: any, text: "Send the vendor list", why: "Orion sync, Dec 22: \u{201C}Priya has the list now\u{201D}"), .init(ref: any, text: "Open the test database", why: "Orion sync, Dec 23: \u{201C}It\u{2019}s up, use it\u{201D}"),
+                  .init(ref: any, text: "Is two hours of downtime fine?", why: "Orion sync, Dec 23: decided, yes")]
+        o.old = [.init(ref: .risk(project: "Orion", id: UUID()), text: "No backup before the holiday", why: "The holiday has passed"), .init(ref: any, text: "Book the Dec 18 room", why: "That day is over")]
+        o.same = [.init(ref: any, text: "Write the rollback plan", why: "Also \u{201C}Draft rollback steps\u{201D}")]
+        o.stuck = [a.id, b.id]
+        o.counts = (31, 12, 9)
+        Closer.shared.pretend(o)
     }
 
     // MARK: Explain my work (0.32)

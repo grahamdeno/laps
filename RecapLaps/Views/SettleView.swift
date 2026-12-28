@@ -8,6 +8,7 @@ struct SettleView: View {
     let done: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var summaries = SummaryState.shared
+    @ObservedObject private var starter = Starter.shared
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.accessibilityVoiceOverEnabled) private var spoken
     #if os(iOS)
@@ -327,6 +328,7 @@ struct SettleView: View {
             PicWave().frame(height: 130)
             Text("Updating the projects this meeting was about. You can leave; the changes will be on Today.").font(Theme.callout).foregroundStyle(Theme.ink)
         } else {
+            started
             let loose = store.nobodyHas(source)
             if !loose.isEmpty {
                 DeskCard(title: loose.count == 1 ? "NOBODY HAS THIS YET" : "NOBODY HAS THESE \(loose.count) YET") {
@@ -359,6 +361,20 @@ struct SettleView: View {
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
             } }
+        }
+    }
+
+    /// What Jonas wrote from this meeting (0.38): finished work, to send, change or drop.
+    @ViewBuilder private var started: some View {
+        if let id = meeting?.id {
+            let made = store.work.started.filter { $0.meetingID == id && $0.state != .dropped && $0.madeAt > Date().addingTimeInterval(-86_400) && ($0.state == .waiting || !$0.isTicket || $0.outcome != nil) }
+            if !made.isEmpty {
+                Text(StartedPage.title(made.count)).font(Theme.Pic.item).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).padding(.top, 8)
+                Text("Nothing has been sent.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                StartedList(items: made, wide: wide)
+            } else if starter.working.contains(id) {
+                HStack(spacing: 10) { ProgressView(); Text("Writing what comes next. You can leave; it will be on Today.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.frame(minHeight: 44)
+            }
         }
     }
 

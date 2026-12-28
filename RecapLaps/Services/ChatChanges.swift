@@ -149,7 +149,7 @@ enum ChatChanges {
                 let me = AppSettings.userName
                 let mine = value == "You" || (!me.isEmpty && value.caseInsensitiveCompare(me) == .orderedSame)
                 store.updateAction(meetingID: m, actionID: a, label: "Changed the owner") { $0.owner = value; $0.mine = mine }
-            case .due: store.updateAction(meetingID: m, actionID: a, label: "Changed when it's due") { $0.due = value }
+            case .due: store.updateAction(meetingID: m, actionID: a, label: "Changed when it's due") { $0.due = ActionDue.typed(value, meetingDate: store.meeting(m)?.startedAt ?? Date()) }
             case .wording:
                 store.updateAction(meetingID: m, actionID: a, label: "Edited an action") { x in
                     if x.originalText == nil { x.originalText = x.text }
@@ -241,6 +241,20 @@ extension MeetingStore {
     func chatRecords(this action: UUID? = nil, addTo meeting: UUID? = nil, excluding live: UUID? = nil) -> ChatProposal.Records {
         ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people, known: everyone,
                              readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, inOrder: productsInOrder, hasOrder: !ranking.projects.isEmpty, terms: glossary)
+    }
+
+    /// Open actions from the same meeting, or on the same project about the same thing, so a chat about one can finish the other (0.38).
+    func actionsNear(_ a: ActionItem, in meeting: Meeting, most: Int = 20) -> String {
+        let words = GapMatch.words(a.text), on = Set(a.projects(in: meeting).map(MeetingLibrary.key))
+        var found: [(n: Int, line: String)] = []
+        for m in keptMeetings {
+            for o in m.actions ?? [] where o.id != a.id && !o.done && !o.isDismissed {
+                let shared = GapMatch.words(o.text).intersection(words).count
+                guard m.id == meeting.id || shared > 1 && !on.isDisjoint(with: o.projects(in: m).map(MeetingLibrary.key)) else { continue }
+                found.append((shared, "- \(o.text) | \(o.mine == true ? "the reader" : o.owner.map { TeamName.owner($0) } ?? "nobody") [id \(o.id.uuidString)]"))
+            }
+        }
+        return found.sorted { $0.n > $1.n }.prefix(most).map(\.line).joined(separator: "\n")
     }
 
     /// Several lines on one page become one (0.17): the first keeps its place, with everything heard about the others.

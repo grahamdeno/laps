@@ -139,8 +139,10 @@ struct WorkBook: Codable, Equatable {
     var did: [Did] = []
     var uses: [UseDay] = []
     var marks: [WorkMark] = []
+    /// What Jonas wrote after a meeting, or for an action, and what the user did with it (0.38).
+    var started: [Started] = []
     var updatedAt: Date = .distantPast
-    var isEmpty: Bool { runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty }
+    var isEmpty: Bool { runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -149,6 +151,7 @@ struct WorkBook: Codable, Equatable {
         did = ((try? c.decodeIfPresent([Lossy<Did>].self, forKey: .did)) ?? []).compactMap(\.value)
         uses = ((try? c.decodeIfPresent([Lossy<UseDay>].self, forKey: .uses)) ?? []).compactMap(\.value)
         marks = ((try? c.decodeIfPresent([Lossy<WorkMark>].self, forKey: .marks)) ?? []).compactMap(\.value)
+        started = ((try? c.decodeIfPresent([Lossy<Started>].self, forKey: .started)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -168,6 +171,7 @@ struct WorkBook: Codable, Equatable {
             // First seen is the earlier one; a switch is the later one.
             m.key.hasPrefix("since:") ? (m.at <= t.at ? m : t) : (m.at >= t.at ? m : t)
         })
+        out.started = SyncMerge.list(mine.started, theirs.started, base?.started, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()
     }
@@ -177,12 +181,14 @@ struct WorkBook: Codable, Equatable {
         b.runs = Array(b.runs.sorted { $0.madeAt < $1.madeAt }.suffix(60))
         b.did = Array(b.did.sorted { $0.at < $1.at }.suffix(200))
         b.uses = Array(b.uses.sorted { $0.day < $1.day }.suffix(800))
+        b.started = Array(b.started.sorted { $0.madeAt < $1.madeAt }.suffix(200))
         return b
     }
 
     /// A meeting deleted for good isn't pointed at any more, and what was said in it goes.
     mutating func forget(_ meeting: UUID) {
         for i in runs.indices { for j in runs[i].parts.indices { runs[i].parts[j].meetings.removeAll { $0 == meeting } } }
+        started.removeAll { $0.meetingID == meeting }
         did.removeAll { $0.meetingID == meeting || $0.proposals.contains { $0.meetingID == meeting } }
     }
 

@@ -1225,7 +1225,13 @@ enum Summarizer {
             DueReminders.refresh(store.keptMeetings)
             GoogleDrive.shared.exportIfOn(latest, store: store)
             // Fold the record into each project's status page (0.8). One call per project, after the summary.
-            if foldStatus { Task { await StatusUpdater.update(meetingID: meetingID, store: store, withTranscripts: true) } }
+            if foldStatus {
+                Task {
+                    await StatusUpdater.update(meetingID: meetingID, store: store, withTranscripts: true)
+                    // Then what can be started from it, once per meeting (0.38).
+                    if firstSummary { await Starter.shared.afterMeeting(meetingID, store: store) }
+                }
+            }
             return nil
         } catch {
             return ClaudeClient.message(for: error)
