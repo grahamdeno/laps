@@ -33,8 +33,8 @@ final class OneDayTests: XCTestCase {
     func testWhatWasDismissedOrAnsweredIsntStillOpen() {
         var m = Meeting(title: "Stand-up", startedAt: day(12, 22)), later = Meeting(title: "Stand-up", startedAt: day(12, 23))
         m.record = MeetingRecord(decisions: [], openQuestions: ["Does the shed need a permit?", "Who has the key?"], risks: [], projects: [])
-        var a = ActionItem(text: "Paint the door"); a.dismissed = "discussion"
-        m.actions = [a, ActionItem(text: "Order the paint")]
+        var a = ActionItem(id: UUID(), text: "Paint the door", done: false); a.dismissed = "discussion"
+        m.actions = [a, ActionItem(id: UUID(), text: "Order the paint", done: false)]
         later.answeredOpen = ["Who has the key?"]
         XCTAssertEqual(Set(MeetingLibrary.stillOpen([m, later]).map(\.text)), ["Does the shed need a permit?", "Order the paint"])
     }
