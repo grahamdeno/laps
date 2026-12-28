@@ -265,10 +265,21 @@ struct LiveMeetingView: View {
     /// What the menu's items depend on; not the words as they arrive.
     private var menuKey: [String] {
         let m = session.meeting, data = shown?.data
-        return [wide.description, roomy.description, asking.description, "\(waitingToGo)", shown?.id.uuidString ?? "", session.unnamedVoice.map { "\($0)" } ?? "",
-                session.suggestedProject ?? "", session.focusProject ?? "", (m.voices ?? []).isEmpty.description]
-            + session.speakerChoices + ["-"] + session.pendingSpeakers + ["-"] + session.stops.map { "\($0.at.timeIntervalSince1970)" } + ["-"]
-            + finished.map(\.id.uuidString) + ["-"] + (data?.toSay ?? []) + ["-"] + (m.savedForLater ?? []) + ["-"] + (data?.topics ?? [])
+        var key: [String] = [wide.description, roomy.description, asking.description, String(waitingToGo)]
+        key.append(shown?.id.uuidString ?? "")
+        key.append(session.unnamedVoice?.label ?? "")
+        key.append(session.suggestedProject ?? "")
+        key.append(session.focusProject ?? "")
+        key.append((m.voices ?? []).isEmpty.description)
+        func add(_ list: [String]) { key.append("-"); key.append(contentsOf: list) }
+        add(session.speakerChoices)
+        add(session.pendingSpeakers)
+        add(session.stops.map { String($0.at.timeIntervalSince1970) })
+        add(finished.map { $0.id.uuidString })
+        add(data?.toSay ?? [])
+        add(m.savedForLater ?? [])
+        add(data?.topics ?? [])
+        return key
     }
 
     private var topRow: some View {
