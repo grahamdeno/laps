@@ -192,7 +192,7 @@ extension MeetingStore {
         let moved = StatusBook.move(Set(ids), from: a, to: b, at: Date())
         guard moved.from != a else { return }
         let before = projects
-        recordPages("Moved a risk to \(b.name)", before: before,
+        recordPages("Moved \(a.items.first { ids.contains($0.id) }?.kind == .milestone ? "a milestone" : "a risk") to \(b.name)", before: before,
                     after: before.map { $0.id == a.id ? moved.from : $0.id == b.id ? moved.to : $0 })
         // Where it goes is saved first, so it's never on neither page.
         saveProject(moved.to)

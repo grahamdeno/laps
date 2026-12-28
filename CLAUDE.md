@@ -444,6 +444,8 @@ Merging anything else to `main` uploads and deploys nothing.
   morning follow it. With no order set, nothing differs from 0.34. **Only the user changes it:** a meeting that says otherwise (ORDER lines in the summary reply, never shown) becomes "Did the order change?" on Projects. A mismatch card on Today, at
   most one a day and only for the top two: the biggest risk has nobody, or no meeting for two weeks while a lower one had one; "It's fine" settles it for good (`LearnedBook.settled`, "order:" keys). Someone wanted twice: choosing who comes first writes a
   message to send and changes nothing else. The order goes to the AI with briefs, summaries, status updates and Ask; not to Drive.
+- **0.34.1 (2026-12-28):** the AI's thinking blocks go back to it exactly as they came, signature included (`StreamedReply`; without it Ask was refused after its first lookup); a milestone moves to another project as a risk does
+  (`StatusBook.movable`; its panel's Project row, or by talking with `risk_move`), and the page it left doesn't take it back; a long name under a date near an end of the line stays on the card.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,

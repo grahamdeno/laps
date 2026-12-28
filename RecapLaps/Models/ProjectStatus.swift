@@ -502,10 +502,12 @@ enum StatusBook {
 
     /// Risks the user says belong to another project (0.10): everything about them goes along, their waiting changes here
     /// are settled, and the page they leave remembers it. Joined to the same risk when the other page already has it.
+    /// Milestones too from 0.34.1.
+    static let movable: Set<ProjectStatus.Kind> = [.risk, .milestone]
     static func move(_ ids: Set<UUID>, from: ProjectStatus, to: ProjectStatus, at now: Date) -> (from: ProjectStatus, to: ProjectStatus) {
         var a = from, b = to
-        for it in from.items where it.kind == .risk && ids.contains(it.id) {
-            if let i = b.items.firstIndex(where: { $0.kind == .risk && !$0.closed && ProjectStatus.key($0.text) == ProjectStatus.key(it.text) }) {
+        for it in from.items where movable.contains(it.kind) && ids.contains(it.id) {
+            if let i = b.items.firstIndex(where: { $0.kind == it.kind && !$0.closed && ProjectStatus.key($0.text) == ProjectStatus.key(it.text) }) {
                 b.items[i].sources += it.sources.filter { !b.items[i].sources.contains($0) }
                 b.items[i].confirmed = true
             } else {

@@ -304,7 +304,7 @@ enum ChatProposal {
     add_question: "project" and "value" (the question)
     line_wording: "id" and "value" (any line on a project's page)
     risk_owner: "id" and "value" (a name or "you"). risk_board: "id" and "value" (nobody, owned, mitigated, accepted or \
-    resolved). risk_score: "id", "likelihood" and "impact" (each 1 to 3). risk_move: "id" and "value" (a project's name)
+    resolved). risk_score: "id", "likelihood" and "impact" (each 1 to 3). risk_move: "id" (a risk's or a milestone's) and "value" (a project's name)
     merge_lines: "ids" (a list of two or more risks, milestones, asks or decisions of one kind on one project), "value" (the one \
     wording that says what all of them say), and for risks "owner" and "board" when known
     merge_actions: "ids", "value", and "owner" and "due" when known
@@ -558,7 +558,7 @@ enum ChatProposal {
         }
         let value = raw["value"]
         var c = ChatChange(kind: kind.rawValue, project: p.name, itemID: it.id, item: it.text, from: "\(p.name), \(it.kind.single.lowercased())")
-        if kind != .lineWording, kind != .mergeLines, it.kind != .risk { return .problem("\u{201C}\(it.text)\u{201D} isn't a risk.") }
+        if kind != .lineWording, kind != .mergeLines, it.kind != .risk, !(kind == .riskMove && it.kind == .milestone) { return .problem("\u{201C}\(it.text)\u{201D} isn't a risk.") }
         switch kind {
         case .lineWording:
             guard let value, value != it.text else { return .problem("Say what it should say instead.") }

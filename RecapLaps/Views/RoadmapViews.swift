@@ -169,6 +169,26 @@ struct MilestoneControls: View {
     @State private var typed = ""
     @State private var dropping = false
 
+    /// Heard on the wrong project: it goes with its date, who has it and what was said (0.34.1).
+    @ViewBuilder private var projectRow: some View {
+        let here = store.project(named: project)
+        let others = store.projects.filter { $0.id != here?.id }.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        if !others.isEmpty {
+            HStack {
+                Text("Project").font(Theme.callout).foregroundStyle(Theme.ink)
+                Spacer(minLength: 12)
+                Menu {
+                    Section("Move it to") { ForEach(others, id: \.self) { n in Button(n) { store.moveRisks([item.id], from: project, to: n); done() } } }
+                } label: {
+                    HStack(spacing: 4) { Text(here?.name ?? project).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                }
+                .accessibilityLabel("Project: \(here?.name ?? project). Move it to another")
+            }
+            Divider().overlay(Theme.hairline)
+        }
+    }
+
     var body: some View {
         Group {
             if item.closed {
@@ -186,6 +206,7 @@ struct MilestoneControls: View {
                 Divider().overlay(Theme.hairline)
                 OwnerRow(owner: item.roamOwner ?? step.who) { store.setMilestoneOwner(item.id, $0, in: project) }
                 Divider().overlay(Theme.hairline)
+                projectRow
                 HStack {
                     Button("Change the words") { typed = item.text; wording = true }
                     Spacer(minLength: 12)
