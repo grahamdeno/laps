@@ -255,7 +255,7 @@ struct CompanionDesk: View {
             .accessibilityHint("Briefs what's being said now. Hold to reach further back.")
             Button { question = ""; asking = true } label: {
                 Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, 24).frame(minHeight: 58)
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Rectangle())
+                    .floating(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)).contentShape(Rectangle())
             }
             .buttonStyle(.plain).fixedSize().accessibilityLabel("Ask about this meeting")
         }

@@ -46,8 +46,6 @@ enum Platform {
     nonisolated(unsafe) private static var awakeActivity: NSObjectProtocol?
     #endif
 
-    /// Puts Geist on the system pieces SwiftUI doesn't style: screen titles, segmented switches, search fields
-    /// (0.5 design system). Sizes follow Dynamic Type.
     @MainActor static var voiceOverOn: Bool {
         #if os(iOS)
         return UIAccessibility.isVoiceOverRunning
@@ -66,24 +64,16 @@ enum Platform {
 
     #if os(iOS)
     /// The font of a note being written, which is a system text view of its own.
-    @MainActor static func noteFont() -> UIFont { UIFontMetrics(forTextStyle: .callout).scaledFont(for: UIFont(name: "Geist-Regular", size: 16) ?? .systemFont(ofSize: 16)) }
+    @MainActor static func noteFont() -> UIFont { .preferredFont(forTextStyle: .callout) }
     #endif
 
+    /// Screen titles in the app's own ink, so one never takes a washed-out system colour on iPad (0.9.5). The typeface is Apple's own (0.34).
     @MainActor static func applyTypeface() {
         #if os(iOS)
-        func geist(_ name: String, _ style: UIFont.TextStyle, _ size: CGFloat) -> UIFont {
-            UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(name: name, size: size) ?? .systemFont(ofSize: size))
-        }
         let nav = UINavigationBar.appearance()
-        // The ink is named, so a title never takes a washed-out system colour on iPad (0.9.5).
         let ink = UIColor(named: Palette.prefix + "Ink") ?? .label
-        nav.titleTextAttributes = [.font: geist("Geist-SemiBold", .headline, 17), .foregroundColor: ink]
-        nav.largeTitleTextAttributes = [.font: geist("Geist-Bold", .largeTitle, 32), .foregroundColor: ink]
-        let seg = UISegmentedControl.appearance()
-        seg.setTitleTextAttributes([.font: geist("Geist-Medium", .subheadline, 13)], for: .normal)
-        seg.setTitleTextAttributes([.font: geist("Geist-SemiBold", .subheadline, 13)], for: .selected)
-        UITextField.appearance(whenContainedInInstancesOf: [UISearchBar.self]).font = geist("Geist-Regular", .body, 17)
-        UIBarButtonItem.appearance().setTitleTextAttributes([.font: geist("Geist-Medium", .body, 17)], for: .normal)
+        nav.titleTextAttributes = [.foregroundColor: ink]
+        nav.largeTitleTextAttributes = [.foregroundColor: ink]
         #endif
     }
 

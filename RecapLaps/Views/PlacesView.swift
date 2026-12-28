@@ -133,30 +133,35 @@ struct PlacesView: View {
 
     // MARK: iPhone
 
+    /// Apple's own tab bar (0.34): it answers a tap the way every other app does, a second tap goes back to the first page, and on iOS 26 it's glass. The bar to ask in and
+    /// Record float above it, over the page.
     private var tabs: some View {
-        VStack(spacing: 0) {
-            TabView(selection: Binding(get: { tab }, set: { selection = $0 })) {
-                ForEach(Place.allCases) { p in
-                    NavigationStack(path: path(p.rawValue)) {
-                        root(p)
-                            // A scrolled page never shows through behind the clock.
-                            .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
-                            .modifier(AskSpot(about: AskAbout(), phone: true))
-                            .navigationTitle("").inlineTitle()
-                            #if os(iOS)
-                            .toolbar(.hidden, for: .navigationBar)
-                            #endif
-                            .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: openSettings))
-                    }
-                    #if os(iOS)
-                    .toolbar(.hidden, for: .tabBar)
-                    #endif
-                    .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
-                    .tag(p.rawValue)
+        TabView(selection: Binding(get: { tab }, set: { now in
+            if now == tab { paths[now] = NavigationPath() }
+            selection = now
+        })) {
+            ForEach(Place.allCases) { p in
+                NavigationStack(path: path(p.rawValue)) {
+                    root(p)
+                        // A scrolled page never shows through behind the clock.
+                        .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
+                        .modifier(AskSpot(about: AskAbout(), phone: true))
+                        .navigationTitle("").inlineTitle()
+                        #if os(iOS)
+                        .toolbar(.hidden, for: .navigationBar)
+                        #endif
+                        .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: openSettings))
                 }
+                .safeAreaInset(edge: .bottom, spacing: 0) { if !typing, tab == p.rawValue { bottom } }
+                #if os(iOS)
+                .toolbar(ask.full ? .hidden : .visible, for: .tabBar)
+                #endif
+                .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
+                .tabItem { Label(p.title, systemImage: p.symbol) }
+                .tag(p.rawValue)
             }
-            if !typing { bottom }
         }
+        .tint(Theme.link)
         .background(Theme.ground.ignoresSafeArea())
         #if os(iOS)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
@@ -164,7 +169,7 @@ struct PlacesView: View {
         #endif
     }
 
-    /// Under every page on iPhone: what was just changed, Ask or find with Record, and the four places.
+    /// Over every page on iPhone, above the tabs: what was just changed, and Ask or find with Record.
     private var bottom: some View {
         VStack(spacing: 0) {
             PutAsideUndo().padding(.horizontal, 14).padding(.bottom, 4)
@@ -181,28 +186,6 @@ struct PlacesView: View {
                 }
                 .padding(.horizontal, 16).padding(.vertical, 8)
             }
-            if !ask.full { HStack(spacing: 0) {
-                ForEach(Place.allCases) { p in
-                    let on = p.rawValue == tab
-                    // A tap on the place you're in goes back to its first page.
-                    Button { if on { paths[p.rawValue] = NavigationPath() }; selection = p.rawValue } label: {
-                        VStack(spacing: 2) {
-                            Pic(p.pic, 25, color: on ? Theme.link : Theme.inkSecondary)
-                            Text(p.title).font(Theme.Pic.tab).foregroundStyle(on ? Theme.link : Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.8)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 45).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(p.title)
-                    .accessibilityValue(p == .today && waiting > 0 ? "\(waiting) waiting" : "")
-                    .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityShowsLargeContentViewer { Text(p.title) }
-                }
-            }
-            // Four names share one row: past this size they'd be cut off, and holding one shows it large, as Apple's own tab bar does.
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .padding(.horizontal, 14).padding(.top, 6) }
         }
         .animation(.easeOut(duration: 0.2), value: store.recentlyPutAside)
     }
@@ -225,8 +208,12 @@ struct PlacesView: View {
     private var split: some View {
         HStack(spacing: 0) {
             if isWide, columns != .detailOnly {
-                sidebar.frame(width: 216)
-                Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
+                if #available(iOS 26.0, *) {
+                    sidebar.frame(width: 216).floating(RoundedRectangle(cornerRadius: Theme.Radius.bar, style: .continuous), touch: false).padding(.leading, 10).padding(.vertical, 10)
+                } else {
+                    sidebar.frame(width: 216).background(Theme.surface.ignoresSafeArea())
+                    Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
+                }
             }
             // Over the page, so it doesn't move (0.33).
             pages.overlay(alignment: .bottom) { InlineUndo().frame(maxWidth: 640).padding(.horizontal, 28).padding(.bottom, undo.showing == nil ? 0 : 20) }
@@ -235,7 +222,7 @@ struct PlacesView: View {
             if !isWide, columns != .detailOnly {
                 ZStack(alignment: .leading) {
                     Theme.scrim.ignoresSafeArea().onTapGesture { withAnimation { columns = .detailOnly } }.accessibilityLabel("Close the sidebar").accessibilityAddTraits(.isButton)
-                    sidebar.frame(width: 240)
+                    sidebar.frame(width: 240).background(Theme.surface.ignoresSafeArea())
                 }
                 .transition(.opacity)
             }
@@ -386,7 +373,9 @@ struct PlacesView: View {
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(.horizontal, 12).padding(.top, 26).padding(.bottom, 18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        #if os(macOS)
         .background(Theme.surface.ignoresSafeArea())
+        #endif
         .contextMenu { if isWide { Button("Hide the sidebar") { withAnimation { columns = .detailOnly } } } }
     }
 

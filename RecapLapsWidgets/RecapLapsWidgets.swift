@@ -3,7 +3,7 @@ import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The Live Activity for a meeting that's recording (0.7). Plum and platinum, Geist where the system allows.
+/// The Live Activity for a meeting that's recording (0.7). Plum and platinum.
 @main
 struct RecapLapsWidgets: WidgetBundle {
     var body: some Widget {
@@ -29,7 +29,7 @@ private enum Look {
     static let ink = Color(red: 0xF2 / 255, green: 0xF3 / 255, blue: 0xF5 / 255)
     static let amber = Color(red: 0xF0 / 255, green: 0xA8 / 255, blue: 0x7A / 255)
     static let live = Color(red: 0x9F / 255, green: 0xC7 / 255, blue: 0xB4 / 255)
-    static func font(_ name: String, _ size: CGFloat, _ style: Font.TextStyle) -> Font { .custom(name, size: size, relativeTo: style) }
+    static func font(_ weight: Font.Weight, _ style: Font.TextStyle) -> Font { .system(style, weight: weight) }
 }
 
 struct MeetingLiveActivity: Widget {
@@ -41,17 +41,17 @@ struct MeetingLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label("Jonas", systemImage: "waveform").font(Look.font("Geist-SemiBold", 13, .caption)).foregroundStyle(Look.platinum)
+                    Label("Jonas", systemImage: "waveform").font(Look.font(.semibold, .caption)).foregroundStyle(Look.platinum)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     Text(timerInterval: context.attributes.startedAt...Date.distantFuture, countsDown: false)
-                        .font(Look.font("Geist-Medium", 13, .caption)).monospacedDigit().foregroundStyle(Look.platinum)
+                        .font(Look.font(.medium, .caption)).monospacedDigit().foregroundStyle(Look.platinum)
                         .frame(maxWidth: 70, alignment: .trailing)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(context.state.headline ?? context.attributes.title)
-                            .font(Look.font("Geist-SemiBold", 15, .subheadline)).foregroundStyle(Look.ink).lineLimit(2)
+                            .font(Look.font(.semibold, .subheadline)).foregroundStyle(Look.ink).lineLimit(2)
                         BriefButton(writing: context.state.writing)
                     }
                 }
@@ -76,19 +76,19 @@ private struct LockScreenView: View {
             HStack(spacing: 6) {
                 Circle().fill(context.state.listening ? Look.live : Look.platinum).frame(width: 7, height: 7)
                 Text(context.state.listening ? "RECORDING" : "PAUSED")
-                    .font(Look.font("Geist-SemiBold", 11, .caption2)).foregroundStyle(Look.platinum)
+                    .font(Look.font(.semibold, .caption2)).foregroundStyle(Look.platinum)
                 Spacer()
                 Text(timerInterval: context.attributes.startedAt...Date.distantFuture, countsDown: false)
-                    .font(Look.font("Geist-Medium", 12, .caption)).monospacedDigit().foregroundStyle(Look.platinum)
+                    .font(Look.font(.medium, .caption)).monospacedDigit().foregroundStyle(Look.platinum)
                     .multilineTextAlignment(.trailing).frame(maxWidth: 70)
             }
-            Text(context.attributes.title).font(Look.font("Geist-Bold", 17, .headline)).foregroundStyle(Look.ink).lineLimit(1)
+            Text(context.attributes.title).font(Look.font(.bold, .headline)).foregroundStyle(Look.ink).lineLimit(1)
             if let h = context.state.headline {
-                Text(h).font(Look.font("Geist-Regular", 14, .subheadline)).foregroundStyle(Look.ink.opacity(0.85)).lineLimit(2)
+                Text(h).font(Look.font(.regular, .subheadline)).foregroundStyle(Look.ink.opacity(0.85)).lineLimit(2)
             }
             if let heard = context.state.nameHeardAt, Date().timeIntervalSince(heard) < 120 {
                 Label("Your name was just said", systemImage: "person.wave.2.fill")
-                    .font(Look.font("Geist-SemiBold", 13, .caption)).foregroundStyle(Look.amber)
+                    .font(Look.font(.semibold, .caption)).foregroundStyle(Look.amber)
             }
             BriefButton(writing: context.state.writing)
         }
@@ -101,7 +101,7 @@ private struct BriefButton: View {
     var body: some View {
         Button(intent: BriefMeIntent()) {
             Text(writing ? "Writing a brief…" : "Brief me")
-                .font(Look.font("Geist-Bold", 15, .headline))
+                .font(Look.font(.bold, .headline))
                 .foregroundStyle(Look.ink)
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Look.plum))

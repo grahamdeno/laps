@@ -239,8 +239,7 @@ struct AskField: View {
                 .buttonStyle(.plain).accessibilityLabel("Ask Jonas out loud")
         }
         .frame(height: small ? 46 : 54)
-        .background(Capsule().fill(Theme.surface))
-        .overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
+        .floating(Capsule())
     }
 }
 
