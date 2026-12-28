@@ -88,14 +88,14 @@ struct HomeView: View {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
                 case "p-join": showJoin = true
-                case "p-desk":
+                case "p-desk", "p-left":
                     // As if the user's iPhone were recording.
                     Task {
                         let s = MeetingSession(store: store)
                         _ = await s.start()
                         s.addNote("Ask Dana about the form")
                         s.makeAction(fromNote: "Ask Dana about the form")
-                        DeviceLink.shared.pretend(s)
+                        DeviceLink.shared.pretend(s, left: Demo.screen == "p-left")
                         showDesk = true
                     }
                 case "schedule", "peoplebook", "addpeople": sample = true

@@ -379,11 +379,15 @@ final class DeviceLink: NSObject, ObservableObject {
     }
 
     /// Sample screens: as if a meeting were recording on the user's iPhone.
-    func pretend(_ s: MeetingSession) {
+    func pretend(_ s: MeetingSession, left: Bool = false) {
         guard Demo.isOn else { return }
         connectedNames = ["iPhone"]
         role = .joined
         state = Self.snapshot(s)
+        if left {
+            waiting = [.note("Ask Dana about the form"), .ask("Who approves the cutover?", false)]
+            _ = leave()
+        }
     }
 
     func briefMe() { send(.briefMe) }
