@@ -145,7 +145,7 @@ enum Demo {
             s.proposals.removeAll()
             for i in s.items.indices where s.items[i].kind == .milestone && !s.items[i].text.hasPrefix("Train") { s.items[i].roamOwner = "Ravi Shah" }
             // The cutover moved a week, except where the picture shows it before that.
-            if !["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
+            if !["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen), let i = s.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) { s.items[i].previousText = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))" }
             if screen == "p-share", name == "Orion", let i = s.items.firstIndex(where: { $0.text.hasPrefix("Train") }) {
                 s.items[i].confirmed = false
                 s.note = "The copy test failed, so the cutover moves one week, to \(now.addingTimeInterval(20 * day).formatted(.dateTime.month(.wide).day()))."
@@ -159,7 +159,7 @@ enum Demo {
         }
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
-        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
+        page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
         if screen == "p-ask" {
@@ -170,6 +170,20 @@ enum Demo {
         }
         page("Lyra", .onTrack, "Demo on Friday.", [milestone("Demo", 5)])
         page("Vega", .onTrack, "Nothing in the way.", [milestone("Pilot", 24)])
+        if ["p-ranked", "p-ordering", "p-rankedday"].contains(screen) {
+            store.saveRankingQuietly({ var r = store.ranking; r.projects = ["Orion", "Vega", "Lyra"]; return r }())
+            if var l = store.project(named: "Lyra") {
+                for (t, who) in [("The room may fall through", "Priya Shah"), ("The slides are late", "Dana Reyes")] {
+                    l.items.append(.init(id: UUID(), kind: .risk, text: t, heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: "owned", roamOwner: who))
+                }
+                store.saveProject(l)
+            }
+        }
+        defer {
+            if screen == "p-ranked", let m = store.meetings.first(where: { $0.title == "Orion sync" }) {
+                store.saveRankingQuietly({ var r = store.ranking; r.heard = [.init(id: UUID(), project: "Lyra", place: 2, said: "Lyra comes before Vega now.", meetingID: m.id, at: now)]; return r }())
+            }
+        }
         for (n, name) in ["Orion", "Lyra", "Vega"].enumerated() {
             for (k, ago) in [18.0, 11.0].enumerated() {
                 var m = Meeting.new(startedAt: now.addingTimeInterval(-(ago + Double(n) * 0.1) * day))
@@ -177,7 +191,7 @@ enum Demo {
                 m.endedAt = m.startedAt.addingTimeInterval(1800)
                 m.summary = "- \(name) moved along"
                 m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
-                if ["p-work", "p-action", "p-person", "p-people", "p-projects"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                if ["p-work", "p-action", "p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
                 else if n == 0, k == 0, !ended {
                     m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
                                  ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]
@@ -245,7 +259,7 @@ enum Demo {
         let today = now.formatted(short)
         let thursday = (cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: 5), matchingPolicy: .nextTime) ?? now).formatted(short)
         func a(_ text: String, _ owner: String?, _ due: String?, mine: Bool? = nil) -> ActionItem { ActionItem(id: UUID(), text: text, done: false, owner: owner, due: due, mine: mine) }
-        if ["p-person", "p-people", "p-projects"].contains(screen) {
+        if ["p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen) {
             return project == "Orion" ? [a("Rerun the copy test", "Ravi Shah", nil), a("Write the rollback plan", "Ravi Shah", thursday)] : project == "Lyra" ? [a("Run the load test", "Ravi Shah", thursday)] : nil
         }
         return project != "Orion" ? nil : [a("Send Priya the vendor list", nil, today, mine: true), a("Book the training room", nil, thursday, mine: true), a("Write the rollback plan", "Ravi Shah", thursday),

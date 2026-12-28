@@ -1,0 +1,160 @@
+import SwiftUI
+
+// The user's order of their projects (0.35, drawings approved 2026-12-28).
+
+/// "1", before a project's name. Nothing with no order.
+struct PlaceNumber: View {
+    let place: Int?
+    var body: some View {
+        if let place { Text("\(place)").font(Theme.Pic.text).monospacedDigit().foregroundStyle(Theme.link).accessibilityLabel("Number \(place)") }
+    }
+}
+
+/// Why something is here: "Orion is your #1".
+struct WhyPill: View {
+    let text: String
+    var body: some View {
+        Text(text).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.link).padding(.horizontal, 11).padding(.vertical, 5)
+            .background(Capsule().fill(Theme.link.opacity(0.1)))
+    }
+}
+
+/// In place of the list of projects while the user puts them in order. Nothing is saved until Done, or until the page is left with something moved: one change, one Undo.
+struct SetOrderPage: View {
+    var wide = false
+    let done: () -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var names: [String] = []
+    @State private var moved = false
+
+    var body: some View {
+        List {
+            Group {
+                HStack(alignment: .top, spacing: 12) {
+                    BigTitle("Set the order", wide: wide)
+                    Button("Done") { save(); done() }.buttonStyle(SmallButtonStyle(primary: true, compact: true)).fixedSize()
+                }
+                Text("What matters most to you goes first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            }
+            .listRowInsets(EdgeInsets(top: 4, leading: side, bottom: 6, trailing: side)).plainRow()
+            ForEach(Array(names.enumerated()), id: \.element) { i, n in row(n, i + 1) }
+                .onMove { from, to in names.move(fromOffsets: from, toOffset: to); moved = true }
+            Text("Drag, or tap a number to move it up or down. You can also say it to Jonas: \u{201C}Put \(names.last ?? "Orion") first.\u{201D}")
+                .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                .listRowInsets(EdgeInsets(top: 8, leading: side, bottom: 14, trailing: side)).plainRow()
+        }
+        .listStyle(.plain).scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, 10)
+        #if os(iOS)
+        .environment(\.editMode, .constant(.active))
+        #endif
+        .frame(maxWidth: wide ? 720 : .infinity).frame(maxWidth: .infinity, alignment: .leading)
+        .screenBackground()
+        .onAppear { if names.isEmpty { names = store.productsInOrder.map(\.name) } }
+        .onDisappear { if moved { save() } }
+    }
+
+    private var side: CGFloat { wide ? 28 : 18 }
+
+    private func row(_ name: String, _ n: Int) -> some View {
+        let p = store.project(named: name), bad = p?.level == .atRisk || p?.level == .offTrack
+        let why = p.map { StatusReport.say($0, signals: store.statusSignals($0)) } ?? ""
+        return HStack(spacing: 12) {
+            Menu { moves(name, n) } label: { Text("\(n)").font(Theme.Pic.text).monospacedDigit().foregroundStyle(Theme.link).frame(minWidth: 30, minHeight: 44).contentShape(Rectangle()) }
+                .menuOrder(.fixed)
+            Pic(bad ? .warn : .check, 20, color: bad ? Theme.warning : p?.level == .onTrack ? Theme.live : Theme.inkFaint)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                if !why.isEmpty { Text(why).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2) }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 10).frame(minHeight: 56).contentShape(Rectangle())
+        .contextMenu { moves(name, n) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(n), \(name), \(p?.level.words ?? "")")
+        .accessibilityAction(named: "Move up") { if n > 1 { shift(name, -1) } }
+        .accessibilityAction(named: "Move down") { if n < names.count { shift(name, 1) } }
+        .listRowInsets(EdgeInsets(top: 6, leading: side + 10, bottom: 6, trailing: side + 6))
+        .listRowSeparator(.hidden)
+        .listRowBackground(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.surface)
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+            .padding(.horizontal, side).padding(.vertical, 5))
+    }
+
+    @ViewBuilder private func moves(_ name: String, _ n: Int) -> some View {
+        if n > 1 {
+            Button { shift(name, 1 - n) } label: { Label("Make it first", systemImage: "arrow.up.to.line") }
+            Button { shift(name, -1) } label: { Label("Move up", systemImage: "arrow.up") }
+        }
+        if n < names.count { Button { shift(name, 1) } label: { Label("Move down", systemImage: "arrow.down") } }
+    }
+
+    private func shift(_ name: String, _ by: Int) {
+        guard let i = names.firstIndex(of: name), names.indices.contains(i + by) else { return }
+        withAnimation(.snappy(duration: 0.2)) { names.insert(names.remove(at: i), at: i + by) }
+        moved = true
+        Platform.announce("\(name) is now number \(i + by + 1)")
+    }
+
+    private func save() { store.orderProjects(names); moved = false }
+}
+
+private extension View {
+    func plainRow() -> some View { listRowSeparator(.hidden).listRowBackground(Color.clear) }
+}
+
+/// Someone two projects want at the same time, when the user's order can say who comes first. Choosing writes a message to send; nothing else changes.
+struct PulledCard: View {
+    let pull: AcrossProjects.Pull
+    let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let items = pull.items.sorted { (store.place(of: $0.project) ?? 999) < (store.place(of: $1.project) ?? 999) }
+        let who = MeetingBrief.first(pull.name), near = TodayTalk.near(pull.from, Date())
+        VStack(alignment: .leading, spacing: 10) {
+            Button { push(.person(pull.name)) } label: {
+                PicRow(title: "\(who) is wanted \(items.count == 2 ? "twice" : "\(items.count) times") \(near.first?.isUppercase == true ? "on " : "")\(near)") { EmptyView() } end: { Pic(.people, 24) }.contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityHint("Opens \(who)")
+            ForEach(Array(items.enumerated()), id: \.element.project) { n, w in
+                PicRow(title: w.what, detail: w.project, first: n == 0) { PlaceNumber(place: store.place(of: w.project)) } end: { EmptyView() }
+            }
+            if let top = items.first, store.place(of: top.project) != nil {
+                Text("\(top.project) comes first in your order.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                FlowButtons {
+                    ForEach(Array(items.prefix(3).enumerated()), id: \.element.project) { n, w in
+                        Button("\(w.project) first") { tell(who, w, items.filter { $0.project != w.project }) }.buttonStyle(SmallButtonStyle(primary: n == 0, compact: true))
+                    }
+                }
+            }
+        }
+        .glassCard()
+    }
+
+    private func tell(_ who: String, _ first: AcrossProjects.Wanted, _ rest: [AcrossProjects.Wanted]) {
+        let words = "\(who), \(first.project) comes first: \(Tell.lower(first.what)). " + rest.map { "\(Tell.lower(Self.trim($0.what))) for \($0.project)" }.enumerated().map { ($0 == 0 ? "After that, " : "then ") + $1 }.joined(separator: ", ") + "."
+        let key = MeetingStore.pullKey(pull), store = store
+        UndoCenter.shared.telling = Tell(who: pull.name, project: first.project, words: words, subject: "\(first.project) first", done: { store.settleOrder(key, label: "Told \(who): \(first.project) first") })
+    }
+    private static func trim(_ s: String) -> String { s.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")) }
+}
+
+/// A meeting said the order changed. Only the user moves anything.
+struct OrderHeardCard: View {
+    let heard: RankFile.Heard
+    @EnvironmentObject private var store: MeetingStore
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Did the order change?").font(Theme.Pic.item).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("\u{201C}\(heard.said)\u{201D} \(store.meeting(heard.meetingID).map { "\($0.title), \(ShelfView.day($0.startedAt))" } ?? "")").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            FlowButtons {
+                Button("Move \(heard.project) to \(heard.place)") { store.answerOrderHeard(heard, move: true) }.buttonStyle(SmallButtonStyle(primary: true, compact: true))
+                Button("Keep my order") { store.answerOrderHeard(heard, move: false) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+            }
+            .padding(.top, 4)
+        }
+        .glassCard()
+    }
+}

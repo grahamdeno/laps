@@ -130,7 +130,7 @@ struct UpdateView: View {
     }
 
     private var leftOut: Set<String> { Set(leftOutRaw.split(separator: "\n").map(String.init)) }
-    private var pages: [ProjectStatus] { store.projects.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending } }
+    private var pages: [ProjectStatus] { store.projectsForUpdates }
     private var chosen: [ProjectStatus] { pages.filter { !leftOut.contains(MeetingLibrary.key($0.name)) } }
 
     private var view: DailyUpdate.View { DailyUpdate.View(rawValue: viewRaw) ?? .project }

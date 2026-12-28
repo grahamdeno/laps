@@ -21,7 +21,18 @@ extension MeetingStore {
             TodayTalk.Action(item: $0.item, meetingID: $0.meeting.id, meetingTitle: $0.meeting.title, meetingDate: $0.meeting.startedAt,
                              due: $0.input.due, reason: ActionRank.reason($0.input, now: now))
         }
-        return TodayTalk.topics(actions: actions, ahead: todayAhead(now: now), left: left, now: now)
+        return TodayTalk.topics(actions: actions, ahead: todayAhead(now: now), left: left, now: now).map { t in
+            // Why it's here, when the user's order is part of it (0.35).
+            let on: String?
+            switch t.kind {
+            case .mine(_, let id), .theirs(_, let id, _): on = r.rows[id]?.input.project
+            case .question(_, let p, _): on = p
+            }
+            guard let on, let n = place(of: on), ProjectOrder.isTop(n) else { return t }
+            var t = t
+            t.pill = "\(on) is your #\(n)"
+            return t
+        }
     }
 
     func todayOpening(now: Date) -> String {
@@ -33,7 +44,7 @@ extension MeetingStore {
 
 /// What waits on Today, each once, with one count and a true end (0.31).
 enum TodayCard: Identifiable, Equatable {
-    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
+    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, mismatch(ProjectOrder.Mismatch), prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
     var id: String {
         switch self {
         case .key: return "c-key"
@@ -45,6 +56,7 @@ enum TodayCard: Identifiable, Equatable {
         case .topic(let t): return t.id
         case .names: return "c-names"
         case .prompts: return "c-prompts"
+        case .mismatch(let m): return "c-" + m.id
         case .settle: return "c-settle"
         case .checks: return "c-checks"
         case .triage: return "c-triage"
@@ -60,7 +72,7 @@ extension MeetingStore {
         let left = TodayLog.shared.left(now)
         // Everything it rests on that isn't the store's own (0.32): the tab bar asks for this on every page.
         let rest: [String] = ["stack", "\(hasKey)", "\(triage)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
-                              UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(UserDefaults.standard.bool(forKey: "nameAside"))", "\(CalendarReminders.shared.dayVersion)"]
+                              UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", MeetingStore.mismatchToday, (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(UserDefaults.standard.bool(forKey: "nameAside"))", "\(CalendarReminders.shared.dayVersion)"]
         return once(rest.joined(separator: "|")) { workOutStack(now: now, hasKey: hasKey, triage: triage, left: left) }
     }
 
@@ -76,9 +88,11 @@ extension MeetingStore {
         if !hasKey, !Demo.isOn { out.insert(.key, at: 0) }
         out += Starters.cards(self)
         if written.contains(where: { !left.contains("f-" + $0.id) }) { out.append(.followUp) }
+        let mismatch = self.mismatch(now)
+        if let mismatch { out.append(.mismatch(mismatch)) }
         if !newProjectNames.isEmpty { out.append(.names) }
         let answered = UserDefaults.standard.string(forKey: "inviteChecksDone") ?? ""
-        if !notesThatDiffer.isEmpty || InviteCheck.today(self).contains(where: { !answered.contains($0.id) }) || risksToOwn.contains(where: { !answered.contains($0.item.id.uuidString) }) { out.append(.prompts) }
+        if !notesThatDiffer.isEmpty || InviteCheck.today(self).contains(where: { !answered.contains($0.id) }) || risksToOwn.contains(where: { !answered.contains($0.item.id.uuidString) && $0.item.id != mismatch?.risk?.id }) { out.append(.prompts) }
         let steps = settleSteps(.all)
         if !steps.isEmpty { out.append(.settle(steps.map { $0.project ?? "Your actions" })) }
         let checks = checksToday.count
@@ -150,6 +164,9 @@ struct TodayTalkView: View {
     private var answer: String { get { texts["a" + (answering ?? "")] ?? "" } nonmutating set { texts["a" + (answering ?? "")] = newValue } }
     @State private var scheduling: Target?
     @State private var chatting: Target?
+    /// A risk nobody has, on its way to someone (0.35).
+    private struct Giving: Identifiable { let item: ProjectStatus.Item; let project: String; var id: UUID { item.id } }
+    @State private var giving: Giving?
     @FocusState private var typing: Bool
 
     struct Target: Identifiable {
@@ -165,6 +182,7 @@ struct TodayTalkView: View {
             .screenBackground()
             .onDisappear { voice.cancel() }
             .sheet(item: $scheduling) { ScheduleSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
+            .detail(item: $giving) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store) }
             .sheet(item: $chatting) { t in
                 ActionChatView(actionID: t.item.id, meetingID: t.meetingID, existing: store.discussions.first { $0.actionID == t.item.id }, start: t.start)
                     .environmentObject(store).sheetStyle()
@@ -178,9 +196,8 @@ struct TodayTalkView: View {
         let cards = store.todayStack(now: now, hasKey: hasKey, triage: triage)
         let left = log.left(now)
         let plan = TodayPlan.build(cards: cards, coming: coming, briefs: briefs) { l, b in hidden(l, b, left) }
-        let lines = store.products.filter { $0.level != .unknown || !store.projectMeetings($0.name).isEmpty }
-            .sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
-        let headline = store.keptMeetings.filter { !$0.isOwn }.count == 1 && store.products.isEmpty ? "Your first meeting is in." : TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
+        let lines = store.productsInOrder.filter { $0.level != .unknown || !store.projectMeetings($0.name).isEmpty }
+        let headline = store.keptMeetings.filter { !$0.isOwn }.count == 1 && store.products.isEmpty ? "Your first meeting is in." : TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now, place: { store.place(of: $0.name) })
         return page(plan, coming, todays, lines, headline, cards.first, now)
         .sheet(isPresented: $addTerms, onDismiss: { if !store.glossary.isEmpty { Starters.done("terms") }; starters += 1 }) { GlossaryPasteView().environmentObject(store).sheetStyle() }
         .asksWhoCovers(store)
@@ -458,7 +475,17 @@ struct TodayTalkView: View {
 
     @ViewBuilder private func cardBody(_ c: TodayCard, _ w: (String, String), _ now: Date) -> some View {
         switch c {
+        case .mismatch(let m):
+            WhyPill(text: "\(m.project) is your #\(m.place)")
+            words(c, w).onAppear { store.shown(m) }
+            FlowButtons {
+                if let r = m.risk { Button("Give it to someone") { giving = Giving(item: r, project: m.project) }.buttonStyle(SmallButtonStyle(primary: true, compact: true)) }
+                else { Button("Look") { push(.project(m.project)) }.buttonStyle(SmallButtonStyle(primary: true, compact: true)) }
+                reply("It\u{2019}s fine") { store.settleOrder(m.id, label: "It\u{2019}s fine: \(m.project)") }
+            }
+            .padding(.top, 4)
         case .topic(let t):
+            if !t.pill.isEmpty { WhyPill(text: t.pill) }
             HStack(alignment: .top, spacing: 10) {
                 words(c, w, warn: isLate(c))
                 // What a press and hold did, in sight.
@@ -564,6 +591,7 @@ struct TodayTalkView: View {
         case .terms: return ("Add your team\u{2019}s words?", "So briefs get your acronyms right")
         case .followUp: return ("A follow-up is ready to send", "Something went quiet")
         case .names: return ("Is this a new project?", "A name came up in a meeting")
+        case .mismatch(let m): return (m.title, m.detail)
         case .prompts: return ("A question about your projects", "Something doesn\u{2019}t match, or nobody has it")
         case .settle(let names): return ("Is this right?", "Changes on " + NextStep.list(Array(names.prefix(3))))
         case .checks(let n): return (n == 1 ? "One quick check?" : "\(n) quick checks?", "So what Jonas knows stays true")
@@ -683,7 +711,7 @@ struct TodayTalkView: View {
     private func projectLines(_ list: [ProjectStatus]) -> some View {
         VStack(alignment: .leading, spacing: wide ? 14 : 10) {
             ForEach(list) { p in
-                Button { push(.project(p.name)) } label: { MiniLine(name: p.name, level: p.level, line: store.line(for: p.name)).frame(maxWidth: wide ? 520 : 300, alignment: .leading) }.buttonStyle(.plain)
+                Button { push(.project(p.name)) } label: { MiniLine(name: p.name, level: p.level, line: store.line(for: p.name), place: store.place(of: p.name)).frame(maxWidth: wide ? 520 : 300, alignment: .leading) }.buttonStyle(.plain)
             }
         }
         .padding(.horizontal, wide ? 6 : 0).padding(.vertical, wide ? 4 : 0)

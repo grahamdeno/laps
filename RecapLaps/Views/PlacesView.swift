@@ -311,7 +311,7 @@ struct PlacesView: View {
 
     /// The ones that need a look first.
     private var projects: [ProjectStatus] {
-        store.products.sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
+        store.productsInOrder
     }
 
     private var placeMenu: some View {
@@ -343,7 +343,8 @@ struct PlacesView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(projects) { p in
                             let bad = p.level == .atRisk || p.level == .offTrack
-                            side(p.name, Self.projectPrefix + p.name, spoken: "\(p.name), \(p.level.words)") {
+                            side(p.name, Self.projectPrefix + p.name, spoken: (store.place(of: p.name).map { "Number \($0), " } ?? "") + "\(p.name), \(p.level.words)") {
+                                PlaceNumber(place: store.place(of: p.name))
                                 Pic(bad ? .warn : .check, 20, color: bad ? Theme.warning : p.level == .onTrack ? Theme.live : Theme.inkFaint)
                             }
                         }
@@ -450,7 +451,7 @@ struct PlacesView: View {
         guard Demo.isOn, paths.isEmpty else { return }
         switch Demo.screen {
         case "p-ready", "brief": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
-        case "p-projects": selection = "projects"
+        case "p-projects", "p-ranked", "p-ordering": selection = "projects"
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"

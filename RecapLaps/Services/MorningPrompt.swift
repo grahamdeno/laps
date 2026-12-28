@@ -53,12 +53,12 @@ struct MorningFacts: Equatable {
     /// The same, said plainly, for when there's no key or no connection.
     var plain: [MorningShow.Chapter] = []
 
-    static func build(pages: [ProjectStatus], reason: (ProjectStatus) -> String?, mine: [String], quiet: [QuietItem], since: Date, now: Date = Date()) -> MorningFacts {
+    static func build(pages: [ProjectStatus], reason: (ProjectStatus) -> String?, mine: [String], quiet: [QuietItem], since: Date, now: Date = Date(), place: (ProjectStatus) -> Int = { _ in 0 }) -> MorningFacts {
         func day(_ d: Date) -> String { d.formatted(.dateTime.month(.wide).day()) }
         func unsure(_ i: ProjectStatus.Item) -> String { i.isFirm ? "" : " (heard once, not confirmed)" }
         func rank(_ p: ProjectStatus) -> Int { p.level == .offTrack ? 0 : p.level == .atRisk ? 1 : 2 }
         var f = MorningFacts()
-        let order = pages.sorted { (rank($0), $1.updatedAt) < (rank($1), $0.updatedAt) }
+        let order = pages.sorted { (place($0), rank($0), $1.updatedAt) < (place($1), rank($1), $0.updatedAt) }
         for p in order {
             let known = p.items.filter { $0.outOfPlan != true }
             let new = known.filter { $0.updatedAt >= since }.prefix(8)
@@ -116,7 +116,7 @@ extension MeetingStore {
         let own = RankedActions(store: self, mineOnly: true)
         let mine = own.list.prefix(3).compactMap { own.rows[$0] }.map { r in r.item.text + (r.item.due.map { ", due \($0)" } ?? "") }
         return MorningFacts.build(pages: projects, reason: { StatusReport.reason($0, signals: self.statusSignals($0)) }, mine: Array(mine),
-                                  quiet: isOn(.quiet) ? FollowUps.shared.items : [], since: DailyUpdate.start(.morning, now: now), now: now)
+                                  quiet: isOn(.quiet) ? FollowUps.shared.items : [], since: DailyUpdate.start(.morning, now: now), now: now, place: { self.place(of: $0.name) ?? 999 })
     }
 
     /// Makes today's. `note`: what to tell the user when the plain one had to do.

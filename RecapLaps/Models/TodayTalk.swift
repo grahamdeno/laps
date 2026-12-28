@@ -27,6 +27,8 @@ enum TodayTalk {
         var ask = ""
         var under = ""
         var yes = "Yes, it\u{2019}s done"
+        /// "Orion is your #1", when the user's order is part of why it's here (0.35).
+        var pill = ""
     }
 
     /// An open action as the ranking knows it, best first.
@@ -152,9 +154,12 @@ enum TodayTalk {
     }
 
     /// Today's one line: the project in most trouble, and what's in doubt on it.
-    static func headline(_ projects: [ProjectStatus], just: String? = nil, now: Date = Date(), calendar: Calendar = .current) -> String {
+    static func headline(_ projects: [ProjectStatus], just: String? = nil, now: Date = Date(), calendar: Calendar = .current, place: (ProjectStatus) -> Int? = { _ in nil }) -> String {
         let bad = projects.filter { $0.level == .offTrack || $0.level == .atRisk }
             .sorted { a, b in
+                // The user's own order first (0.35).
+                let m = place(a) ?? 999, n = place(b) ?? 999
+                if m != n { return m < n }
                 if a.level != b.level { return a.level == .offTrack }
                 let x = a.levelChangedAt ?? .distantPast, y = b.levelChangedAt ?? .distantPast
                 return x != y ? x > y : a.name < b.name

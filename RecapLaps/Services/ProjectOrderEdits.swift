@@ -1,0 +1,74 @@
+import Foundation
+
+/// The user's order of their projects (0.35): reading it, changing it, and what a meeting said about it.
+@MainActor
+extension MeetingStore {
+    /// As every list of projects shows them: the user's order, else worst status first.
+    var productsInOrder: [ProjectStatus] { once("productsInOrder") { ProjectOrder.sorted(products, order: ranking.projects) } }
+    /// Teams' pages too, for updates: the user's order, then by name.
+    var projectsForUpdates: [ProjectStatus] { ProjectOrder.sorted(projects, order: ranking.projects, byName: true) }
+    var placedProjects: [ProjectStatus] { once("placedProjects") { ProjectOrder.placed(products, order: ranking.projects) } }
+    private var places: [String: Int] { once("places") { Dictionary(placedProjects.enumerated().map { ($1.id, $0 + 1) }, uniquingKeysWith: { a, _ in a }) } }
+    /// 1 for the first. Nil when there's no order, or it isn't placed yet.
+    func place(of name: String) -> Int? { ranking.projects.isEmpty ? nil : project(named: name).flatMap { places[$0.id] } }
+
+    /// For briefs, summaries, status updates and Ask. Empty with no order.
+    var projectOrderText: String { ProjectOrder.text(placedProjects.map(\.name)) }
+
+    func orderProjects(_ names: [String], label: String = "Set the order of your projects") {
+        guard names.count > 1 else { return }
+        changeRanking(label) { $0.projects = names }
+    }
+
+    /// Puts one project in a place. With no order yet, the rest keep the order they're shown in.
+    func placeProject(_ name: String, at place: Int) {
+        guard let p = project(named: name) else { return }
+        orderProjects(ProjectOrder.moving(p.name, to: place, in: productsInOrder.map(\.name)), label: "\(p.name) is now #\(place)")
+    }
+
+    var rankingSaved: Bool { !unsaved.contains("ranking") }
+
+    // MARK: Heard in a meeting
+
+    func recordOrderHeard(_ found: [(project: String, place: Int, said: String)], meeting: Meeting) {
+        // An old meeting's summary written again says nothing about today's order.
+        guard !found.isEmpty, Date().timeIntervalSince(meeting.startedAt) < 7 * 86_400 else { return }
+        var r = ranking
+        for f in found.prefix(3) {
+            guard let p = project(named: f.project), let now = place(of: p.name), f.place != now, f.place <= placedProjects.count else { continue }
+            r.heard.removeAll { ProjectStatus.key($0.project) == ProjectStatus.key(p.name) || Date().timeIntervalSince($0.at) > 60 * 86_400 }
+            r.heard.append(.init(id: UUID(), project: p.name, place: f.place, said: String(f.said.prefix(200)), meetingID: meeting.id, at: Date()))
+        }
+        saveRankingQuietly(r)
+    }
+
+    /// The newest one still waiting for an answer, from a meeting that's still here.
+    var orderHeard: RankFile.Heard? {
+        ranking.heard.filter { h in !h.answered && place(of: h.project).map { $0 != h.place } == true && meeting(h.meetingID).map { !$0.isDeleted } == true }.max { $0.at < $1.at }
+    }
+
+    func answerOrderHeard(_ h: RankFile.Heard, move: Bool) {
+        let answered: (inout RankFile) -> Void = { r in if let i = r.heard.firstIndex(where: { $0.id == h.id }) { r.heard[i].answered = true } }
+        guard move, let p = project(named: h.project) else { changeRanking("Kept your order", answered); return }
+        let names = ProjectOrder.moving(p.name, to: h.place, in: productsInOrder.map(\.name))
+        changeRanking("\(p.name) is now #\(h.place)") { r in r.projects = names; answered(&r) }
+    }
+
+    // MARK: Where the work doesn't match
+
+    private static let mismatchKey = "mismatchDay"
+    /// At most one a day: once today's has been shown, no other takes its place.
+    func mismatch(_ now: Date = Date()) -> ProjectOrder.Mismatch? {
+        guard let m = ProjectOrder.mismatch(placedProjects, settled: { self.learned.isSettled($0, now: now) }, now: now) else { return nil }
+        let had = (UserDefaults.standard.string(forKey: Self.mismatchKey) ?? "").components(separatedBy: "|")
+        return had.count == 2 && had[0] == TodayLog.day(now) && had[1] != m.id ? nil : m
+    }
+    func shown(_ m: ProjectOrder.Mismatch) { UserDefaults.standard.set("\(TodayLog.day())|\(m.id)", forKey: Self.mismatchKey) }
+    static var mismatchToday: String { UserDefaults.standard.string(forKey: mismatchKey) ?? "" }
+
+    // MARK: Someone two projects want
+
+    static func pullKey(_ p: AcrossProjects.Pull) -> String {
+        "order:pull:" + p.id + ":" + p.items.map { ProjectStatus.key($0.project) + MeetingLibrary.key($0.what) }.sorted().joined(separator: "|")
+    }
+}

@@ -272,12 +272,15 @@ struct MiniLine: View {
     let name: String
     let level: ProjectStatus.Level
     let line: ProjectLine
+    /// Its place in the user's order (0.35).
+    var place: Int? = nil
 
     private var late: Bool { level == .atRisk || level == .offTrack || line.ahead.contains(where: \.late) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
+                PlaceNumber(place: place)
                 Pic(late ? .warn : .check, 18, color: late ? Theme.warning : Theme.live)
                 Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             }

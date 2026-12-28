@@ -33,6 +33,7 @@ enum ChatChanges {
         switch kind {
         case .person, .personName, .term: saved = true
         case .team, .note: saved = !store.knowHowWaiting
+        case .projectOrder: saved = store.rankingSaved
         default: if let m = c.meetingID { saved = store.isSaved(m) } else { saved = store.projectsSaved }
         }
         guard saved else {
@@ -131,6 +132,7 @@ enum ChatChanges {
         if [.answer, .questionWording, .questionNotNeeded, .mergeQuestions].contains(kind), !([c.item] + (c.also ?? [])).allSatisfy(p.gaps.contains) { return gone }
         if kind == .riskMove || kind == .mergeProjects, c.value.flatMap({ store.project(named: $0) }) == nil { return gone }
         if kind == .status, p.level.words != c.was { return moved }
+        if kind == .projectOrder, store.place(of: p.name).map({ "\($0)" }) != c.was { return moved }
         return nil
     }
 
@@ -214,6 +216,7 @@ enum ChatChanges {
         case .mergeQuestions: store.mergeQuestions([c.item] + (c.also ?? []), into: value, in: p)
         case .renameProject: store.renameProject(p, to: value)
         case .mergeProjects: store.mergeProject(p, into: value)
+        case .projectOrder: if let n = Int(value) { store.placeProject(p, at: n) }
         case .answer: store.setGap(c.item, .answered, answer: value, in: p)
         case .status:
             // Nothing readable would hand the status back to the AI.
@@ -237,7 +240,7 @@ extension MeetingStore {
     /// What proposals in a chat are matched against.
     func chatRecords(this action: UUID? = nil, addTo meeting: UUID? = nil, excluding live: UUID? = nil) -> ChatProposal.Records {
         ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people, known: everyone,
-                             readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, terms: glossary)
+                             readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, inOrder: productsInOrder, hasOrder: !ranking.projects.isEmpty, terms: glossary)
     }
 
     /// Several lines on one page become one (0.17): the first keeps its place, with everything heard about the others.

@@ -45,7 +45,7 @@ enum KeptUndo {
 
     static let days = 14
     /// When something was last changed: moves on with every save, so it never says two versions disagree.
-    static let stamps: Set<String> = ["updatedAt", "changedAt", "lastChanged", "listAt", "payoffAt", "effortAt", "nextNew"]
+    static let stamps: Set<String> = ["updatedAt", "changedAt", "lastChanged", "listAt", "payoffAt", "effortAt", "projectsAt", "nextNew"]
     private static let names = ["id", "key", "term", "name"]
 
     // MARK: What a change did

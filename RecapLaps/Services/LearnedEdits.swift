@@ -117,6 +117,9 @@ extension MeetingStore {
         changeLearned { $0.settle(key) }
     }
 
+    /// "It's fine", or told: a place where the work doesn't match the order isn't raised again (0.35).
+    func settleOrder(_ key: String, label: String) { settle(key, label: label) }
+
     private func settle(_ key: String, until: Date? = nil, label: String) {
         let was = learned.settled.first { $0.key == key }
         changeLearned { $0.settle(key, until: until) }

@@ -676,6 +676,7 @@ final class MeetingStore: ObservableObject {
         forgetInKnowHow(id)
         changeLearned { $0.forget(id) }
         changeWork { $0.forget(id) }
+        if ranking.heard.contains(where: { $0.meetingID == id }) { var r = ranking; r.heard.removeAll { $0.meetingID == id }; saveRankingQuietly(r) }
         UndoJournal.shared.forget(id)
     }
 

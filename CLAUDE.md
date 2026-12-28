@@ -438,6 +438,12 @@ Merging anything else to `main` uploads and deploys nothing.
   Record floating above it; Liquid Glass (`.floating`) only on what floats over the page: that bar, the iPad's sidebar, Ask in a meeting. Cards and reading text stay solid. Before iOS 26 the same pieces are solid. The Geist fonts are out of the app.
 - **Quick after a change (0.34):** names, dates, sizes and project names read from the same words are kept in memory (`Kept`; never written, only for answers that depend on nothing but what was asked), scores are worked out once per sort, and
   new actions find their place among the user's own order in one walk of the list. Tests compare each with the slow way.
+- **The order of projects (0.35, drawings, storage and sending it to the AI approved 2026-12-28):** the user ranks their projects, no ties (Projects, Set order: drag, or tap a number; or by talking, `project_order`). Kept in
+  `ranking.json` (optional `projects`, names, found through a page's aliases; `projectsAt`; `heard`; older files load; tested; an older version that saves the file drops them, and a merge with a device that still has them puts them back). Rules in
+  `ProjectOrder`: a new project waits at the bottom; an action's payoff gains up to 3 for its project's place, less than being late or due today; only the top two give a reason ("Orion is your #1"); Today's headline, the lists, updates and the
+  morning follow it. With no order set, nothing differs from 0.34. **Only the user changes it:** a meeting that says otherwise (ORDER lines in the summary reply, never shown) becomes "Did the order change?" on Projects. A mismatch card on Today, at
+  most one a day and only for the top two: the biggest risk has nobody, or no meeting for two weeks while a lower one had one; "It's fine" settles it for good (`LearnedBook.settled`, "order:" keys). Someone wanted twice: choosing who comes first writes a
+  message to send and changes nothing else. The order goes to the AI with briefs, summaries, status updates and Ask; not to Drive.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,
