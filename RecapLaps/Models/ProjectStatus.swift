@@ -100,6 +100,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var stillTrueAt: Date? = nil
         /// The user said this is a risk when asked (0.25), so it isn't asked again.
         var riskSaid: Bool? = nil
+        /// What belongs to a risk's story: actions, meetings, decisions and Jira items (0.40, RiskTrail.swift).
+        var links: [RiskLink]? = nil
 
         static let firmAt = 3
         var firmness: Int { confirmed ? 3 : min(heardCount, 2) }
@@ -563,6 +565,7 @@ enum StatusBook {
             if one.roamOwner != nil, one.roam == nil, column == nil { one.roam = RiskBoard.Column.owned.stored }
             if one.outOfPlan == true, rest.contains(where: { $0.outOfPlan != true }) { one.outOfPlan = nil }
             one.roamSuggested = false
+            one.links = all.reduce(nil) { Item.mergedLinks($0, $1.links) }
         } else {
             one.reportUses = nil
         }
@@ -608,6 +611,7 @@ enum StatusBook {
                 s.items[i].versions?[j].source?.heard = nil
                 s.items[i].versions?[j].source?.meetingTitle = "A deleted meeting"
             }
+            s.items[i].links?.removeAll { $0.meetingID == meetingID }
         }
         s.proposals.removeAll { $0.meetingID == meetingID }
         s.needs.removeAll { $0.meetingID == meetingID && $0.state == .suggested }

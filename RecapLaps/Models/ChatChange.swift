@@ -293,7 +293,8 @@ enum ChatProposal {
     - If more than one item could be meant, list them and ask which one, with no CHANGE line. If they are only \
     wondering or asking a question, no CHANGE line. One exception: when they ask who has no team, offer a team line for \
     each person whose role on their people list names one, and say in one sentence that they can add them all at once. Name \
-    the others without a guess.
+    the others without a guess. Another: when your answer shows that a line on a project's page is out of step with what a later meeting \
+    said, offer that line's new wording (line_wording) in the same reply, and never only point it out.
     - Use ids exactly as given to you. Never make one up. Never show one outside a CHANGE line. At most 12 changes.
     What "do" can be:
     done, reopen, not_action: "id"

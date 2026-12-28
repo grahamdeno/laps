@@ -14,9 +14,7 @@ enum StartPrompt {
 
         """
 
-    private static let shape = """
-        Reply with one JSON object and nothing else: {"items": [ ... ]}. Each item has "kind", "title", "why" (one sentence, at most 25 words: who asked or what it \
-        holds up, with the reader's records behind it), and:
+    static let shapes = """
         - "ticket": "jira_project", "type", "parent", "component", "story", "done_when". Work that belongs in Jira and nothing in the list covers.
         - "better": "key", "changes" (one sentence: what's different and why), "title", "story", "done_when", all written out whole. The item in Jira is about this \
         but its words are missing, vague or out of date after what was said.
@@ -25,12 +23,25 @@ enum StartPrompt {
         Only when people have to decide something together.
         """
 
+    private static let shape = """
+        Reply with one JSON object and nothing else: {"items": [ ... ]}. Each item has "kind", "title", "why" (one sentence, at most 25 words: who asked or what it \
+        holds up, with the reader's records behind it), and:
+
+        """ + shapes
+
     /// Wire format of one item.
     struct Wire: Decodable {
         var kind: String?, title: String?, why: String?, key: String?, changes: String?, jira_project: String?, type: String?, parent: String?, component: String?, story: String?
-        var done_when: [String]?, to: [String]?, with: [String]?, subject: String?, body: String?, length: String?, purpose: String?, agenda: [String]?, action: String?, id: String?
+        var done_when: [String]?, to: [String]?, with: [String]?, subject: String?, body: String?, length: String?, purpose: String?, agenda: [String]?, action: String?, risk: String?, id: String?
     }
     private struct Reply: Decodable { let items: [Lossy<Wire>]? }
+    /// What the meeting did about a risk that was already there.
+    struct Tie: Decodable { let risk: String?; let to: String? }
+    private struct Ties: Decodable { let links: [Lossy<Tie>]? }
+    static func ties(_ reply: String) -> [Tie] {
+        guard let a = reply.firstIndex(of: "{"), let b = reply.lastIndex(of: "}"), a < b, let d = String(reply[a...b]).data(using: .utf8) else { return [] }
+        return ((try? JSONDecoder().decode(Ties.self, from: d))?.links ?? []).compactMap(\.value)
+    }
 
     static func items(_ reply: String) -> [Wire]? {
         guard let a = reply.firstIndex(of: "{"), let b = reply.lastIndex(of: "}"), a < b, let d = String(reply[a...b]).data(using: .utf8) else { return nil }
@@ -40,10 +51,10 @@ enum StartPrompt {
 
     // MARK: What it's asked
 
-    static func afterMeeting(_ m: Meeting, actions: [ActionItem], book: JiraBook, had: [Started], reader: String, following: String, standing: String) -> (request: BriefRequest, handles: [String: UUID]) {
+    static func afterMeeting(_ m: Meeting, actions: [ActionItem], book: JiraBook, had: [Started], risks: [String] = [], reader: String, following: String, standing: String) -> (request: BriefRequest, handles: [String: UUID]) {
         var handles: [String: UUID] = [:], s = "THE MEETING: \(m.title), \(m.startedAt.formatted(date: .abbreviated, time: .omitted))\n\(m.summary ?? "")\n"
         if let r = m.record {
-            if !r.decisions.isEmpty { s += "DECIDED:\n" + r.decisions.map { "- \($0)" }.joined(separator: "\n") + "\n" }
+            if !r.decisions.isEmpty { s += "DECIDED:\n" + r.decisions.enumerated().map { "D\($0 + 1) \($1)" }.joined(separator: "\n") + "\n" }
             if !r.openQuestions.isEmpty { s += "OPEN:\n" + r.openQuestions.map { "- \($0)" }.joined(separator: "\n") + "\n" }
             if !r.risks.isEmpty { s += "RISKS:\n" + r.risks.map { "- \($0)" }.joined(separator: "\n") + "\n" }
         }
@@ -52,12 +63,14 @@ enum StartPrompt {
             handles["A\(n + 1)"] = a.id
             s += "A\(n + 1) \(who(a)): \(a.text)\(a.due.map { ", due \($0)" } ?? "")\(a.isMaybe ? " (only an idea)" : "")\n"
         }
+        if !risks.isEmpty { s += "\nRISKS ALREADY ON THE PROJECT:\n" + risks.enumerated().map { "K\($0 + 1) \($1)" }.joined(separator: "\n") + "\n" }
         s += "\n" + jira(book, near: JiraFit.near(s, in: book, most: 25))
         if !had.isEmpty { s += "\nALREADY WRITTEN OR TURNED DOWN, never write these again:\n" + had.suffix(40).map { "- \($0.title)" }.joined(separator: "\n") + "\n" }
         let ask = """
             \(reader.isEmpty ? "" : "The reader is \(reader). ")Which of these can you start for the reader now? Write at most 4, the most useful first, and only what the reader would do or ask \
             for themselves. Add "action" with its handle (like "A2") when a piece finishes or starts one. Leave out anything that is only somebody else's work, already in Jira as it \
-            should be, or too thin to write well. Dates that moved are handled elsewhere. Return {"items": []} when nothing is worth starting.
+            should be, or too thin to write well. Dates that moved are handled elsewhere. Return {"items": []} when nothing is worth starting.\
+            \(risks.isEmpty ? "" : " Add \"risk\" with its handle (like \"K1\") to an item that moves one of the risks. And beside \"items\" give \"links\": [{\"risk\": \"K1\", \"to\": \"A2\"}] for each action (A) or decision (D) of this meeting that is really there because of a risk, or \"to\": \"M\" when the meeting itself worked on it. Sharing a word isn't enough.")
             """
         return (BriefRequest(instructions: rules + shape, background: [following, standing].filter { !$0.isEmpty }.joined(separator: "\n"), meetingSoFar: s, ask: ask, maxTokens: 5000, mustBeComplete: true), handles)
     }
@@ -165,10 +178,23 @@ final class Starter: ObservableObject {
         guard on.isEmpty || !actions.isEmpty || on.contains(where: { store.follow.level($0) != .nothing }) else { return }
         working.insert(id)
         defer { working.remove(id) }
-        let r = StartPrompt.afterMeeting(m, actions: actions, book: store.jira, had: store.work.started, reader: AppSettings.userName.isEmpty ? "" : TeamName.short(AppSettings.userName),
+        let known = on.compactMap { store.project(named: $0) }.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && store.follows($0, on: p) }.map { (page: p.name, item: $0) } }.prefix(25)
+        let r = StartPrompt.afterMeeting(m, actions: actions, book: store.jira, had: store.work.started, risks: known.map(\.item.text), reader: AppSettings.userName.isEmpty ? "" : TeamName.short(AppSettings.userName),
                                          following: store.followText, standing: store.standingText(about: m.title + " " + (m.summary ?? ""), projects: on, action: nil, area: nil))
         guard let reply = try? await client.send(r.request), let found = StartPrompt.items(reply), let still = store.meeting(id), !still.isDeleted else { return }
         store.used("started", calls: 1)
+        func risk(_ h: String?) -> (page: String, item: ProjectStatus.Item)? {
+            guard let h = h?.uppercased().trimmingCharacters(in: .whitespaces), h.hasPrefix("K"), let n = Int(h.dropFirst()), n >= 1, n <= known.count else { return nil }
+            return known[known.startIndex + n - 1]
+        }
+        for t in StartPrompt.ties(reply).prefix(20) {
+            guard let k = risk(t.risk), let to = t.to?.uppercased().trimmingCharacters(in: .whitespaces) else { continue }
+            var l: RiskLink?
+            if to == "M" { l = RiskLink(.meeting, id.uuidString, at: still.startedAt, meetingID: id) }
+            else if let a = r.handles[to] { l = RiskLink(.action, a.uuidString, text: still.actions?.first { $0.id == a }?.text ?? "", at: still.startedAt, meetingID: id) }
+            else if to.hasPrefix("D"), let n = Int(to.dropFirst()), let d = still.record?.decisions, n >= 1, n <= d.count { l = RiskLink(.decision, d[n - 1], text: d[n - 1], at: still.startedAt, meetingID: id) }
+            if let l { store.linkRisk(k.item.id, [l], in: k.page) }
+        }
         var made: [Started] = []
         for w in found.prefix(6) {
             guard made.count < 4, var s = StartPrompt.checked(w, book: store.jira, name: store.fullName), s.kind != .there else { continue }
@@ -176,6 +202,7 @@ final class Starter: ObservableObject {
             if s.kind == .ticket, store.jira.items.contains(where: { !$0.isDone && MeetingLibrary.key($0.summary) == MeetingLibrary.key(s.title) }) { continue }
             if (store.work.started + made).contains(where: { $0.kind == s.kind && GapMatch.similar($0.title, s.title) }) { continue }
             s.meetingID = id
+            s.riskID = risk(w.risk)?.item.id
             s.actionID = w.action.flatMap { r.handles[$0.uppercased().trimmingCharacters(in: .whitespaces)] }
             s.project = s.actionID.flatMap { a in still.actions?.first { $0.id == a } }?.projects(in: still).first ?? on.first
             made.append(s)
@@ -223,7 +250,7 @@ final class Starter: ObservableObject {
                 problem[it.id] = "That didn\u{2019}t come back right. Try again."
                 return false
             }
-            s.id = it.id; s.madeAt = it.madeAt; s.meetingID = it.meetingID; s.actionID = it.actionID; s.project = it.project
+            s.id = it.id; s.madeAt = it.madeAt; s.meetingID = it.meetingID; s.actionID = it.actionID; s.riskID = it.riskID; s.project = it.project
             if s.why.isEmpty { s.why = it.why }
             store.setStarted(s, label: "Changed \(it.title)")
             return true

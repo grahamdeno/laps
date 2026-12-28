@@ -169,7 +169,7 @@ final class Closer: ObservableObject {
             let made = found.stuck.compactMap { w -> Started? in
                 guard var s = StartPrompt.checked(w, book: store.jira, name: store.fullName), !s.isTicket, let o = open.items.first(where: { $0.handle == w.id?.uppercased() }) else { return nil }
                 if case .action(let m, let a) = o.ref { s.meetingID = m; s.actionID = a }
-                if case .risk(let p, _) = o.ref { s.project = p }
+                if case .risk(let p, let r) = o.ref { s.project = p; s.riskID = r }
                 // One already waiting isn't written twice.
                 return store.waitingStarted.contains { $0.kind == s.kind && GapMatch.similar($0.title, s.title) } ? nil : s
             }

@@ -621,6 +621,11 @@ Merging anything else to `main` uploads and deploys nothing.
   only those records and the second writes the sections. The app itself says when it heard nothing about someone. Copy, Email, Change it, Keep it: `KeptReport` in jobs.json (words, how often; never what
   it said), written fresh each time; one that's due is a card on Today; nothing runs by itself and nothing is sent. Data (approved 2026-12-28; older files load; tested): `WorkBook.reports`, and optional
   `ActionItem.doneAt`, the day it was marked done, set only in `updateAction`. An older version that saves the meeting or jobs.json drops these.
+- **From risk to done (0.40, drawing approved 2026-12-28):** a risk opens to its story (`Models/RiskTrail.swift`, `Views/RiskStoryViews.swift`): heard, met, decided, its actions, its ticket, work done, over;
+  only steps it really had are shown. What belongs to it is kept on the risk (`Item.links`, optional in projects.json; older pages load; approved 2026-12-28): found by the call after a meeting's summary
+  ("links"), or on a tap ("Work out the next step", `Services/RiskSteps.swift`, one AI call), or added by the user; "Not part of this risk" stands on every device. The AI writes the smallest step (message or
+  ticket before a meeting), kept as `Started.riskID`. A ticket's status is what the last Jira export says. When everything on it is done the user is asked whether it's over; it never closes itself. Work, Risks
+  lists them by where they stand (needs a next step, moving, accepted); the board by who has them, with dragging, is in Filter. An older version that saves a page drops the links.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

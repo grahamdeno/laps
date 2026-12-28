@@ -429,6 +429,7 @@ struct HeardContextSheet: View {
                     if let now {
                         Button { typed = now.text; wording = true } label: { Label("Change the wording", systemImage: "pencil") }
                             .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        if now.kind == .risk, let page = store.project(named: project) { RiskStory(risk: now, page: page) }
                         if now.kind == .risk { RiskEditor(it: now, project: project, moved: { dismiss() }) }
                     }
                     if item.kind == .risk { Text("WHAT WAS SAID").sectionLabel().padding(.top, 6) }
@@ -542,6 +543,7 @@ struct RiskEditor: View {
                     r.roamOwner = who
                     if RiskBoard.Column(stored: r.roam) == .notRoamed { r.roam = RiskBoard.Column.owned.stored }
                 }
+                store.linkHanded(it, in: project)
             }
             .environmentObject(store).sheetStyle()
         }

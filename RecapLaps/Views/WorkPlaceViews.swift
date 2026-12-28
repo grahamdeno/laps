@@ -127,6 +127,8 @@ struct RisksPlace: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var only: String?
     @State private var unfollowed = false
+    /// By where each one stands, or the board by who has them, which can be dragged (0.40).
+    @AppStorage("risksByWho") private var byWho = false
     /// iPad and Mac: the conversation beside the risks (0.17).
     @State private var talking = Demo.isOn && Demo.screen == "risktalk"
     @State private var said: Said?
@@ -181,7 +183,9 @@ struct RisksPlace: View {
                 if !store.projects.contains(where: { !$0.open(.risk).isEmpty }) {
                     Text("No open risks. New ones show up here after your next meeting.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
-                if stacked {
+                if !byWho {
+                    RisksByStep(list: sets.flatMap(\.cards).map { .init(item: $0.item, page: $0.page, trail: store.trail($0.item, on: $0.page)) }) { o in said = Said(item: o.item, project: o.page.name) }
+                } else if stacked {
                     ForEach(sets.filter { !$0.cards.isEmpty }, id: \.words) { s in column(s.col, s.words, s.cards) }
                 } else {
                     HStack(alignment: .top, spacing: 16) { ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards) } }
@@ -207,6 +211,9 @@ struct RisksPlace: View {
         Menu {
             Toggle("Every project", isOn: Binding(get: { only == nil }, set: { _ in only = nil }))
             ForEach(store.projects.filter { !$0.open(.risk).isEmpty }.map(\.name).sorted(), id: \.self) { n in Toggle(n, isOn: Binding(get: { only == n }, set: { only = $0 ? n : nil })) }
+            Divider()
+            Toggle("By where they stand", isOn: Binding(get: { !byWho }, set: { byWho = !$0 }))
+            Toggle("By who has them", isOn: Binding(get: { byWho }, set: { byWho = $0 }))
             if wide, talking { Button("Close the conversation") { withAnimation { talking = false } } }
         } label: { Text(only ?? "Filter") }
         .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
