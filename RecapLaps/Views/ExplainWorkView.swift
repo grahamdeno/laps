@@ -571,13 +571,14 @@ struct WorkCanvas: View {
 
     var body: some View {
         GeometryReader { geo in
-            let fit = min((geo.size.width - 28) / max(1, drawing.size.width), (geo.size.height - 28) / max(1, drawing.size.height))
-            let k = min(1.15, max(0.68, fit))
+            // Three teams side by side fit an iPhone; a wider organization scrolls.
+            let fit = min((geo.size.width - 20) / max(1, drawing.size.width), (geo.size.height - 20) / max(1, drawing.size.height))
+            let k = min(1.15, max(0.6, fit))
             ScrollView([.horizontal, .vertical]) {
                 WorkSheet(drawing: drawing, changed: changed, open: open, lead: lead, move: move)
                     .scaleEffect(k, anchor: .topLeading)
                     .frame(width: drawing.size.width * k, height: drawing.size.height * k, alignment: .topLeading)
-                    .padding(14)
+                    .padding(10)
                     .frame(minWidth: geo.size.width, minHeight: geo.size.height)
             }
             .scrollBounceBehavior(.basedOnSize, axes: [.horizontal, .vertical])
