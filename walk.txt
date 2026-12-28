@@ -1,0 +1,7 @@
+Test Case '-[RecapLapsUITests.WalkTests testC1]' started.
+WALK|a1|2|tapped|holds up the cutover|132pt
+WALK|a3|2|tapped|Add a note|44pt
+WALK|a6|1|DEAD END|More about
+WALK|a8|3|tapped|PowerPoint|53pt
+Test Case '-[RecapLapsUITests.WalkTests testC1]' passed (373.045 seconds).
+** TEST SUCCEEDED **
