@@ -638,6 +638,10 @@ struct DiscussionView: View {
         guard let j = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
         discussion.turns[j].answer = DiscussionReply.parse(r.text).answer
         discussion.turns[j].changes = r.changes
+        if Demo.screen == "asking-message" {
+            discussion.turns[j].changes = nil
+            discussion.turns[j].draft = MailDraft(kind: .email, to: ["Priya Shah"], subject: "Your team", body: "Priya, I have you leading Testing. Is that right, and who else is on the team?")
+        }
         store.saveDiscussion(discussion)
     }
 }

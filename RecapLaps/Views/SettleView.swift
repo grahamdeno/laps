@@ -31,7 +31,7 @@ struct SettleView: View {
     @State private var opened: Set<String> = []
     private var people: [TellAfter.Person] { TellAfter.people(touched.keys.sorted().flatMap { touched[$0] ?? [] }, isMe: { store.isMe($0) }).filter { !skipped.contains($0.id) } }
     /// The list of who to tell is open, and who was skipped on it (0.36).
-    @State private var telling = Demo.isOn && Demo.screen == "p-tell"
+    @State private var telling = false
     @State private var skipped: Set<String> = []
     private var untold: [TellAfter.Person] { people.filter { !opened.contains($0.id) } }
 

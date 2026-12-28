@@ -503,7 +503,7 @@ struct PlacesView: View {
         case "quiet": open(.quiet)
         case "triage", "triagenoplan": open(.triage, in: .projects)
         case "morning": open(.morning)
-        case "asking", "asking-answer", "asking-done": open(.discussion(Demo.askingID))
+        case "asking", "asking-answer", "asking-done", "asking-message": open(.discussion(Demo.askingID))
         case "askanywhere": if phone { open(.project("ORION"), in: .projects) } else { selection = Self.projectPrefix + "ORION" }
         case "cleanrisks": open(.cleanRisks)
         case "piplan": open(.piPlan, in: .projects)
