@@ -34,9 +34,10 @@ struct SetOrderPage: View {
                     BigTitle("Set the order", wide: wide)
                     Button("Done") { save(); done() }.buttonStyle(SmallButtonStyle(primary: true, compact: true)).fixedSize()
                 }
+                .padding(.top, wide ? 22 : 0)   // clear of Ask or find
                 Text("What matters most to you goes first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
             }
-            .listRowInsets(EdgeInsets(top: 4, leading: side, bottom: 6, trailing: side)).plainRow()
+            .listRowInsets(EdgeInsets(top: 4, leading: side, bottom: 6, trailing: edge)).plainRow()
             ForEach(Array(names.enumerated()), id: \.element) { i, n in row(n, i + 1) }
                 .onMove { from, to in names.move(fromOffsets: from, toOffset: to); moved = true }
             Text("Drag, or tap a number to move it up or down. You can also say it to Jonas: \u{201C}Put \(names.last ?? "Orion") first.\u{201D}")
@@ -55,6 +56,8 @@ struct SetOrderPage: View {
     }
 
     private var side: CGFloat { wide ? 28 : 18 }
+    /// The system puts the drag handle near the row's end, so the card reaches past it.
+    private let edge: CGFloat = 8
 
     private func row(_ name: String, _ n: Int) -> some View {
         let p = store.project(named: name), bad = p?.level == .atRisk || p?.level == .offTrack
@@ -79,7 +82,7 @@ struct SetOrderPage: View {
         .listRowSeparator(.hidden)
         .listRowBackground(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.surface)
             .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-            .padding(.horizontal, side).padding(.vertical, 5))
+            .padding(.leading, side).padding(.trailing, edge).padding(.vertical, 5))
     }
 
     @ViewBuilder private func moves(_ name: String, _ n: Int) -> some View {
