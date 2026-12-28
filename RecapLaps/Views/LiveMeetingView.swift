@@ -466,10 +466,11 @@ struct LiveMeetingView: View {
                 .accessibilityElement(children: .combine)
             }
             if let data = entry.data {
-                BriefView(data: data, wide: wide, onTerm: { openTerm = $0 }, leadLabel: entry.question == nil ? "What this is" : "Answer")
+                BriefView(data: data, wide: wide, onTerm: { openTerm = $0 }, leadLabel: entry.question == nil ? "What this is" : "Answer",
+                          thumbs: QuickThumbs(kind: entry.question == nil ? "brief" : "answer", target: entry.id.uuidString, text: data.plainText,
+                                              project: session.meeting.project, meetingID: session.meeting.id))
                 if let b = data.backTo { Text("Back to \(b)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 if let photos = data.photos, !photos.isEmpty { PhotoLines(notes: photos) }
-                // No thumbs while it records (product owner, 2026-12-27): they took a row above Brief me. The saved meeting has them on every brief.
             }
             if let c = entry.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: keepChange) }
             if let error = entry.error {

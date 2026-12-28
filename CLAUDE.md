@@ -536,7 +536,7 @@ Merging anything else to `main` uploads and deploys nothing.
   itself. "2 done, 1 for another day" opens to Undo all day: `TodayLog.Line.back` puts a change back after a restart or thirty newer changes, isn't offered once the thing was changed again, and ends
   at midnight (kept in UserDefaults on this device).
 - **After the reviewers' second look (0.31, his yes 2026-12-27):** Ready names its meeting on iPhone; a question's tick belongs to one meeting (`AskedHere`; a later one the same day says "Asked at
-  9:05"); what the user owes late is orange too; no thumbs while a meeting records (the saved meeting has them); "Open a new export" is on the Jira page itself; Teams or Mail is kept for each person (`TellWay`).
+  9:05"); what the user owes late is orange too; while a meeting records the thumbs are two small icons on the "What this is" line (`QuickThumbs`: a tap fills it, a second takes it back, nothing opens; the saved brief offers "What was off?"); "Open a new export" is on the Jira page itself; Teams or Mail is kept for each person (`TellWay`).
 - **Telling people, See all, the line by date, record first (0.31, five drawings approved 2026-12-27):** once the changes are right, `TellAfter` lists who they touch with the words ready
   (`TellList`; the user presses Send); "Ask me on Today" keeps them three days on this device (`TellLater`, UserDefaults). Changing someone else's action offers to tell them in the yellow bar. `PicLine.places` spaces a project's line by date, with a break before a far one. A new person records at once; `KeySheet` asks for the key, and says who
   receives what, at the first Brief me or Ask; `Starters` asks about reminders and words on Today after the first meeting.

@@ -10,6 +10,8 @@ struct BriefView: View {
     var onTerm: ((BriefData.Term) -> Void)? = nil
     /// "Answer" for a question the user asked (0.4).
     var leadLabel: String = "What this is"
+    /// Great or off, at the end of the first label's line (while recording; the saved meeting has them under each brief).
+    var thumbs: QuickThumbs? = nil
 
     var body: some View {
         let lead = data.lead
@@ -23,7 +25,7 @@ struct BriefView: View {
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.warning, lineWidth: 1.5))
                 .accessibilityElement(children: .combine)
             }
-            section(leadLabel) {
+            section(leadLabel, thumbs: thumbs) {
                 ReadingText(lead.what, wide ? .whatWide : .briefHeadline)
                 if !lead.how.isEmpty { ReadingText(lead.how, wide ? .howWide : .callout) }
             }
@@ -57,9 +59,17 @@ struct BriefView: View {
         } else { line }
     }
 
-    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+    private func section<C: View>(_ title: String, thumbs: QuickThumbs? = nil, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).sectionLabel().tracking(0.26)
+            HStack(spacing: 0) {
+                Text(title).sectionLabel().tracking(0.26)
+                if let thumbs {
+                    Spacer(minLength: 8)
+                    // 44 pt to tap, without making the line any taller.
+                    thumbs.padding(.vertical, -14).padding(.trailing, -8)
+                }
+            }
+            .zIndex(1)
             content()
         }
         .accessibilityElement(children: .contain)

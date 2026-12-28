@@ -9,8 +9,6 @@ struct ThumbBar: View {
     let text: String
     var project: String?
     var meetingID: UUID?
-    /// While recording, the question opens on a sheet, so the brief stays put.
-    var onSheet = false
     /// Asks Jonas to fix the records too, once the user said what's true.
     var fix: ((String) -> Void)?
     /// Other small buttons on the same line (0.27).
@@ -26,16 +24,15 @@ struct ThumbBar: View {
                 if let before { before.padding(.trailing, 10) }
                 button(true)
                 button(false)
+                // Marked off during the meeting, where nothing opens: the reason can be given here, or never.
+                if before == nil, !asking, let t = mine, !t.up, t.reasons.isEmpty, t.note == nil {
+                    Button("What was off?") { asking = true }.buttonStyle(SmallButtonStyle(primary: false))
+                }
                 if before == nil, let c = mine?.correction { Text("You corrected this: \(c)").font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(3) }
                 Spacer(minLength: 0)
             }
             if before != nil, let c = mine?.correction { Text("You corrected this: \(c)").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-            if asking, !onSheet, let t = mine { panel(t) }
-        }
-        .sheet(isPresented: Binding(get: { asking && onSheet && mine != nil }, set: { if !$0 { asking = false } })) {
-            if let t = mine {
-                ScrollView { panel(t).padding() }.screenBackground().environmentObject(store).sheetStyle().presentationDetents([.medium, .large])
-            }
+            if asking, let t = mine { panel(t) }
         }
     }
 
@@ -71,6 +68,39 @@ struct ThumbBar: View {
             asking = false
         })
         .id(t.up)
+    }
+}
+
+/// Great or off while a meeting records: one tap fills it, a second takes it back, and nothing opens (product owner, 2026-12-27).
+struct QuickThumbs: View {
+    let kind: String
+    let target: String
+    let text: String
+    var project: String?
+    var meetingID: UUID?
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button(true)
+            button(false)
+        }
+    }
+
+    private func button(_ up: Bool) -> some View {
+        let on = store.learned.thumb(kind, target)?.up == up
+        return Button {
+            store.setThumb(on ? nil : up, kind: kind, target: target, text: text, project: project, meetingID: meetingID, quiet: true)
+            Platform.announce(on ? "Taken back" : "Saved")
+        } label: {
+            Image(systemName: (up ? "hand.thumbsup" : "hand.thumbsdown") + (on ? ".fill" : ""))
+                .font(Theme.icon).foregroundStyle(on ? Theme.pink : Theme.inkSecondary)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(up ? "This was great" : "This was off")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

@@ -67,7 +67,7 @@ struct SoFar: View {
                     VStack(alignment: .leading, spacing: 12) {
                         ForEach(rows.reversed()) { r in
                             Button { if r.kind != .note { select(r.id) } } label: {
-                                PicRow(r.headline, r.at.formatted(date: .omitted, time: .shortened) + (r.kind == .note ? ", your note" : "")).opacity(selected == nil || r.id == selected || r.kind == .note ? 1 : 0.72).contentShape(Rectangle())
+                                PicRow(r.headline, r.at.clock + (r.kind == .note ? ", your note" : "")).opacity(selected == nil || r.id == selected || r.kind == .note ? 1 : 0.72).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain).accessibilityAddTraits(r.id == selected ? .isSelected : [])
                         }
