@@ -94,7 +94,7 @@ struct PeopleBook {
     private(set) var entries: [PersonEntry] = []
     private var at: [String: Int] = [:]
 
-    init(people: [Person] = [], teams: [FunctionalArea] = [], met: [String] = [], contacts: [Contact] = [], me: String = "") {
+    init(people: [Person] = [], teams: [FunctionalArea] = [], met: [String] = [], contacts: [Contact] = [], gone: Set<String> = [], me: String = "") {
         let mine = PersonName.key(me)
         func add(_ raw: String, _ detail: String, known: Bool, listed: Bool = false) {
             let name = PersonName.clean(raw), k = PersonName.key(raw)
@@ -109,7 +109,7 @@ struct PeopleBook {
         for p in people { add(p.name, p.role, known: true, listed: true) }
         for t in teams { for n in t.everyone { add(n, "", known: true) } }
         // A first name alone, or "Sam K.", isn't somebody new.
-        for n in met where PersonName.key(n).split(separator: " ").last.map({ $0.count > 1 }) == true && PersonName.key(n).contains(" ") { add(n, "", known: true) }
+        for n in met where PersonName.key(n).split(separator: " ").last.map({ $0.count > 1 }) == true && PersonName.key(n).contains(" ") && !gone.contains(PersonName.key(n)) { add(n, "", known: true) }
         for c in contacts { add(c.name, "", known: c.byUser) }
         for i in entries.indices { entries[i].teams = [] }
         for t in teams { for n in t.everyone { if let i = at[PersonName.key(n)], entries[i].teams?.contains(t.name) == false { entries[i].teams?.append(t.name) } } }

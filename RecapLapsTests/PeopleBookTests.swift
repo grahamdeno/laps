@@ -78,4 +78,32 @@ final class PeopleBookTests: XCTestCase {
         XCTAssertTrue(store.setAddress("lv@example.net", for: "Luis Vega"))
         XCTAssertEqual(store.knowHow.addresses(for: "Luis Vega"), ["lv@example.net"])
     }
+
+    /// 0.35: someone removed stays gone when they're on a later invite, until the user adds them again. Undo puts everything back.
+    @MainActor func testSomeoneRemovedStaysGone() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let store = MeetingStore(directory: dir)
+        store.addPeople([.init(name: "Owen Clark", email: "owen@example.com", role: "DevOps")])
+        store.setTeams(["Security"], for: "Owen Clark")
+        let e = store.peopleBook().person("Owen Clark")!
+        store.removePerson(e)
+        let k = MeetingStore(directory: dir).knowHow
+        XCTAssertEqual(k.gone, [PersonName.key("Owen Clark")])
+        XCTAssertTrue(k.areas.allSatisfy { $0.everyone.isEmpty })
+        XCTAssertTrue(store.people.isEmpty)
+        let met = ["Clark, Owen T CTR ORG (USA)", "Ortiz, Sam"]
+        XCTAssertEqual(PeopleBook(met: met, gone: Set(k.gone)).list().map(\.name), ["Sam Ortiz"])
+        XCTAssertEqual(PeopleBook(people: [Person(name: "Owen Clark", role: "")], met: met, gone: Set(k.gone)).list().count, 2, "added again, they're back")
+        if let u = UndoCenter.shared.recent.first { UndoCenter.shared.undo(u.id) }
+        XCTAssertTrue(store.knowHow.gone.isEmpty)
+        XCTAssertEqual(store.people.map(\.name), ["Owen Clark"])
+        XCTAssertEqual(store.knowHow.area(of: "Owen Clark").map(\.name), ["Security"])
+    }
+
+    func testRemovedPeopleJoinFromTwoDevicesAndOlderFilesLoad() throws {
+        var a = KnowHow(), b = KnowHow()
+        a.gone = ["owen clark"]; b.gone = ["sam ortiz"]
+        XCTAssertEqual(Set(KnowHow.merge(mine: a, theirs: b, base: KnowHow()).gone), ["owen clark", "sam ortiz"])
+        XCTAssertTrue(try JSONDecoder().decode(KnowHow.self, from: Data("{}".utf8)).gone.isEmpty)
+    }
 }

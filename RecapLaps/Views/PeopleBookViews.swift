@@ -5,7 +5,7 @@ extension MeetingStore {
     func peopleBook() -> PeopleBook {
         let since = Date().addingTimeInterval(-45 * 86_400)
         let met = keptMeetings.filter { $0.startedAt > since }.flatMap { $0.attendees ?? [] }
-        return PeopleBook(people: people, teams: knowHow.areas, met: met, contacts: knowHow.contacts, me: AppSettings.userName)
+        return PeopleBook(people: people, teams: knowHow.areas, met: met, contacts: knowHow.contacts, gone: Set(knowHow.gone), me: AppSettings.userName)
     }
 
     /// Adds people to the list and keeps their addresses, as one Undo. Returns the names kept.
@@ -36,8 +36,15 @@ extension MeetingStore {
         return names
     }
 
+    /// Off the list, their teams and what they cover, and a later invite doesn't bring them back (0.35). Meetings and actions keep their name.
     func removePerson(_ e: PersonEntry) {
         UndoCenter.shared.together("Removed \(e.name)") {
+            setTeams([], for: e.name)
+            for c in knowHow.covers where c.yes && PersonName.key(c.person) == e.id { removeCover(c) }
+            if !e.id.isEmpty, !knowHow.gone.contains(e.id) {
+                changeKnowHow { $0.gone.append(e.id) }
+                UndoCenter.shared.record("Removed \(e.name)") { [weak self] in self?.changeKnowHow { k in k.gone.removeAll { $0 == e.id } } }
+            }
             let left = people.filter { PersonName.key($0.name) != e.id }
             if left != people { changePeople("Removed \(e.name)", left) }
             forgetAddresses(of: e.name)
@@ -421,9 +428,10 @@ struct PersonEditSheet: View {
                     if name.trimmingCharacters(in: .whitespaces) != entry.name {
                         Text("Their new name goes on every action, team and risk that has the old one.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
-                    if entry.listed || !entry.emails.isEmpty {
+                    if entry.known || !entry.emails.isEmpty {
                         Button("Remove \(entry.name)", role: .destructive) { store.removePerson(entry); dismiss() }
                             .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.warning).frame(minHeight: 44)
+                        Text("Off the list and their teams, and a later invite won\u{2019}t bring them back. Meetings and actions keep their name.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
                 }
                 .padding(20).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)

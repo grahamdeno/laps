@@ -223,10 +223,10 @@ extension MeetingStore {
     /// Someone in several meetings lately who's in no team and on no map: one question on Today.
     var newWorkName: (name: String, meetings: Int)? {
         guard !knowHow.areas.isEmpty, UserDefaults.standard.bool(forKey: Self.workDoneKey) else { return nil }
-        let since = Date().addingTimeInterval(-30 * 86_400), aside = workAside
+        let since = Date().addingTimeInterval(-30 * 86_400), aside = workAside, gone = Set(knowHow.gone)
         var n: [String: (String, Int)] = [:]
         for m in keptMeetings where m.startedAt > since {
-            for a in Set(m.attendees ?? []) { let k = KnowHow.plain(a); if k.contains(" ") { n[k] = (n[k]?.0 ?? PersonName.clean(a), (n[k]?.1 ?? 0) + 1) } }
+            for a in Set(m.attendees ?? []) { let k = KnowHow.plain(a); if k.contains(" "), !gone.contains(PersonName.key(a)) { n[k] = (n[k]?.0 ?? PersonName.clean(a), (n[k]?.1 ?? 0) + 1) } }
         }
         let me = KnowHow.plain(AppSettings.userName), placed = Set(knowHow.areas.flatMap(\.everyone).map(KnowHow.plain) + (orgMap?.boxes.map { KnowHow.plain($0.title) } ?? []))
         return n.filter { $0.value.1 >= 3 && $0.key != me && !placed.contains($0.key) && !aside.contains("team:" + $0.key) }
