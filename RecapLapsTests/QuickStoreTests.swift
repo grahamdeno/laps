@@ -81,4 +81,19 @@ final class QuickStoreTests: XCTestCase {
         store.addProject("Shed")
         XCTAssertEqual(store.products.map(\.name), ["Shed"])
     }
+
+    /// Comparing only items that share a word finds the same ones as comparing every pair (0.33).
+    func testAlikeItemsAreTheSameAsComparingEveryPair() {
+        let pool = ["copy", "test", "vendor", "login", "date", "review", "data", "rollback"]
+        var n = 5
+        func rnd(_ m: Int) -> Int { n = (n &* 1103515245 &+ 12345) & 0x7fffffff; return (n >> 8) % m }
+        let sets = (0..<60).map { _ in (meeting: UUID(), words: Set((0..<rnd(5)).map { _ in pool[rnd(pool.count)] })) }
+        var holding: [String: [Int]] = [:]
+        for (i, s) in sets.enumerated() { for w in s.words { holding[w, default: []].append(i) } }
+        for k in sets.indices {
+            let mine = sets[k].words
+            let every = Set(sets.filter { !mine.isEmpty && !$0.words.isEmpty && Double($0.words.intersection(mine).count) / Double($0.words.union(mine).count) >= 0.5 }.map(\.meeting))
+            XCTAssertEqual(ActionRank.alikeIn(sets, holding: holding, k), every)
+        }
+    }
 }
