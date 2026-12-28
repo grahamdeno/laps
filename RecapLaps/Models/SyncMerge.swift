@@ -160,6 +160,8 @@ extension ProjectStatus {
             let ms = m.state != .suggested, ts = t.state != .suggested
             return SyncMerge.pick(m, t, b, preferMine: ms != ts ? ms : m.at >= t.at) { $0 }
         })
+        // With nothing to compare to, a name on one side beats nothing said on the other (0.32).
+        out.lead = base == nil && (mine.lead == nil) != (theirs.lead == nil) ? mine.lead ?? theirs.lead : SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.lead }
         // A risk moved off this page on either device is off it (0.10).
         let left = Set(out.movedAway.map(\.id))
         out.items.removeAll { left.contains($0.id) }
@@ -196,6 +198,7 @@ extension ProjectStatus {
         }
         s.movedAway += d.movedAway.filter { m in !s.movedAway.contains { $0.id == m.id } && !s.items.contains { $0.id == m.id } }
         s.needs = ProjectStatus.joined(s.needs, d.needs.filter { n in !(was?.needs.contains(n) ?? false) })
+        if (s.lead ?? "").isEmpty, let l = d.lead, !l.isEmpty { s.lead = l }
         s.meetingIDs += d.meetingIDs.filter { !s.meetingIDs.contains($0) }
         s.updatedAt = max(updatedAt, d.updatedAt)
         return s

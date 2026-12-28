@@ -105,6 +105,11 @@ enum Theme {
         /// Dates and words on a line, drawn at a fixed size so they keep their places.
         static let lineDate = Font.custom("Geist-SemiBold", fixedSize: 15)
         static let lineWord = Font.custom("Geist-Regular", fixedSize: 13)
+        /// A drawing of who does what (0.32): fixed, so a name stays in its box.
+        static let boxName = Font.custom("Geist-Bold", fixedSize: 15.5)
+        static let boxWords = Font.custom("Geist-Regular", fixedSize: 13)
+        static let boxLabel = Font.custom("Geist-Bold", fixedSize: 13)
+        static let boxProject = Font.custom("Geist-Bold", fixedSize: 19)
     }
     static let cardRadius: CGFloat = Radius.card
 

@@ -1906,6 +1906,7 @@ final class MeetingStore: ObservableObject {
         target.gaps = Array((target.gaps + source.gaps).prefix(3))
         target.meetingIDs = Array(Set(target.meetingIDs + source.meetingIDs))
         target.needs = ProjectStatus.joined(target.needs, source.needs)
+        if (target.lead ?? "").isEmpty, let l = source.lead, !l.isEmpty { target.lead = l }
         // The user's own words and choices come along (0.9.2, 0.9.3), and a status they set is never replaced.
         target.position += source.position.filter { n in !target.position.contains { $0.id == n.id } }
         target.gapStates += source.gapStates.filter { g in !target.gapStates.contains { $0.key == g.key } }

@@ -112,6 +112,7 @@ enum LivingDocs {
     static func project(_ s: ProjectStatus, meetings: [Meeting], examples: [String] = [], signals: [String] = []) -> LivingDoc {
         var out = ""
         if !s.aliases.isEmpty { out += p("Also called: " + s.aliases.joined(separator: ", ")) }
+        if let l = s.lead, !l.isEmpty { out += p("Led by: " + l) }
         out += h("Status")
         out += p(s.level.words + (s.level == .unknown ? "" : s.levelSetByUser == true ? " (set by the reader)" : " (the AI's reading of the meetings)"))
         if let why = StatusReport.reason(s, signals: signals) { out += p("Why: " + why) }

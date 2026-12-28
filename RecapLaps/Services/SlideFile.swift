@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 
 /// Writes slides as a PowerPoint file (0.21), on the device. The look (theme, master, one layout) is a fixed part of the app, `deck-base.json`;
@@ -76,6 +77,91 @@ enum SlideFile {
         return head + "<p:sld \(ns)><p:cSld>\(bg)<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>\(out)</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
     }
 
+    // MARK: A drawing as a slide (0.32)
+
+    /// One slide for each drawing, with real boxes the lines are tied to, so moving a box in PowerPoint moves its lines.
+    static func data(_ drawings: [WorkDrawing], footer: String) -> Data? {
+        guard let url = Bundle.main.url(forResource: "deck-base", withExtension: "json"), let raw = try? Data(contentsOf: url),
+              let base = try? JSONDecoder().decode([String: String].self, from: raw), !drawings.isEmpty else { return nil }
+        return Zip.data(files(drawings.enumerated().map { page($0.element, number: $0.offset + 1, footer: footer) }, base: base))
+    }
+
+    static func page(_ d: WorkDrawing, number: Int, footer: String) -> String {
+        let room = CGSize(width: CGFloat(width), height: 4_550_000), left = CGFloat(margin), top: CGFloat = 1_500_000
+        // Points on the drawing to the file's units, never larger than a 14 point name.
+        let k = min(room.width / max(d.size.width, 1), room.height / max(d.size.height, 1), 14_000)
+        let x0 = left + (room.width - d.size.width * k) / 2
+        func at(_ r: CGRect) -> (Int, Int, Int, Int) { (Int(x0 + r.minX * k), Int(top + r.minY * k), Int(r.width * k), Int(r.height * k)) }
+        /// Hundredths of a point, from the size on screen.
+        func size(_ onScreen: CGFloat) -> Int { max(500, Int(onScreen * k / 12_700 * 100)) }
+        func text(_ t: String, _ pt: CGFloat, _ color: String, bold: Bool = false) -> String {
+            "<a:r><a:rPr lang=\"en-US\" sz=\"\(size(pt))\"\(bold ? " b=\"1\"" : "") dirty=\"0\"><a:solidFill><a:srgbClr val=\"\(color)\"/></a:solidFill><a:latin typeface=\"Calibri\"/></a:rPr><a:t>\(esc(t))</a:t></a:r>"
+        }
+        var out = box(2, "Title", margin, 480_000, width, 800_000, para(run(d.title, 30, "17181A", bold: true)), title: true)
+        for (i, y) in d.rules.enumerated() {
+            let r = at(CGRect(x: 0, y: y, width: d.size.width, height: 0))
+            out += line(300 + i, "Rule \(i + 1)", "line", r.0, r.1, r.2, 0, color: "DFE1E5", weight: 9_525)
+        }
+        for (i, w) in d.words.enumerated() {
+            let r = at(w.rect), bold = w.kind == .label || w.kind == .name || w.kind == .warn
+            let color = w.kind == .name ? "17181A" : w.kind == .warn ? "A3471A" : "5D6066"
+            out += box(400 + i, "Label \(i + 1)", r.0, r.1, r.2, r.3, para(text(w.text, w.kind == .name ? 19 : w.kind == .label ? 13 : 14, color, bold: bold)))
+        }
+        var ids: [String: Int] = [:]
+        for (i, b) in d.boxes.enumerated() {
+            let r = at(b.rect), id = 10 + i, dark = b.style == .top
+            ids[b.id] = id
+            let edge = b.style == .top ? "4C0135" : b.style == .open ? "A3471A" : "8B8D93"
+            out += "<p:sp><p:nvSpPr><p:cNvPr id=\"\(id)\" name=\"\(esc(b.title))\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"\(r.0)\" y=\"\(r.1)\"/><a:ext cx=\"\(r.2)\" cy=\"\(r.3)\"/></a:xfrm><a:prstGeom prst=\"roundRect\"><a:avLst/></a:prstGeom>"
+                + "<a:solidFill><a:srgbClr val=\"\(dark ? "4C0135" : "FFFFFF")\"/></a:solidFill><a:ln w=\"15875\"><a:solidFill><a:srgbClr val=\"\(edge)\"/></a:solidFill>\(b.style == .open ? "<a:prstDash val=\"dash\"/>" : "")</a:ln></p:spPr>"
+                + "<p:txBody><a:bodyPr wrap=\"square\" lIns=\"45720\" tIns=\"0\" rIns=\"45720\" bIns=\"0\" anchor=\"ctr\"><a:normAutofit/></a:bodyPr><a:lstStyle/>"
+                + para(text(b.title, 15.5, dark ? "FFFFFF" : "17181A", bold: true), align: "ctr") + (b.sub.isEmpty ? "" : para(text(b.sub, 13, dark ? "E6D3DC" : b.style == .open ? "A3471A" : "5D6066"), align: "ctr")) + "</p:txBody></p:sp>"
+        }
+        for (i, l) in d.lines.enumerated() {
+            guard let a = d.box(l.from)?.rect, let b = d.box(l.to)?.rect, let ia = ids[l.from], let ib = ids[l.to] else { continue }
+            out += tied(200 + i, l, a, b, ia, ib, at)
+        }
+        out += box(500, "Footer", margin, 6_330_000, width, 260_000, para(run(footer, 12, "5D6066")))
+        return head + "<p:sld \(ns)><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"FFFFFF\"/></a:solidFill><a:effectLst/></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>\(out)</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+    }
+
+    private static func line(_ id: Int, _ name: String, _ kind: String, _ x: Int, _ y: Int, _ w: Int, _ h: Int, color: String, weight: Int, extra: String = "", ends: String = "", dash: Bool = false, arrow: Bool = false, adjust: Int? = nil) -> String {
+        "<p:cxnSp><p:nvCxnSpPr><p:cNvPr id=\"\(id)\" name=\"\(name)\"/><p:cNvCxnSpPr>\(ends)</p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr><a:xfrm\(extra)><a:off x=\"\(x)\" y=\"\(y)\"/><a:ext cx=\"\(w)\" cy=\"\(h)\"/></a:xfrm>"
+            + "<a:prstGeom prst=\"\(kind)\"><a:avLst>\(adjust.map { "<a:gd name=\"adj1\" fmla=\"val \($0)\"/>" } ?? "")</a:avLst></a:prstGeom><a:ln w=\"\(weight)\"><a:solidFill><a:srgbClr val=\"\(color)\"/></a:solidFill>\(dash ? "<a:prstDash val=\"dash\"/>" : "")\(arrow ? "<a:tailEnd type=\"triangle\"/>" : "")</a:ln></p:spPr></p:cxnSp>"
+    }
+
+    /// A connector tied to both boxes. A box's points are 0 top, 1 left, 2 bottom, 3 right.
+    private static func tied(_ id: Int, _ l: WorkDrawing.Line, _ a: CGRect, _ b: CGRect, _ ia: Int, _ ib: Int, _ at: (CGRect) -> (Int, Int, Int, Int)) -> String {
+        let color = l.arrow ? "4C0135" : "8B8D93", weight = l.arrow ? 28_575 : 15_875
+        func ends(_ x: Int, _ y: Int) -> String { "<a:stCxn id=\"\(ia)\" idx=\"\(x)\"/><a:endCxn id=\"\(ib)\" idx=\"\(y)\"/>" }
+        func span(_ p: CGPoint, _ q: CGPoint) -> (Int, Int, Int, Int) { at(CGRect(x: min(p.x, q.x), y: min(p.y, q.y), width: abs(p.x - q.x), height: abs(p.y - q.y))) }
+        func made(_ kind: String, _ r: (Int, Int, Int, Int), _ extra: String, _ e: String, _ adjust: Int? = nil) -> String {
+            line(id, "Line \(id)", kind, r.0, r.1, r.2, r.3, color: color, weight: weight, extra: extra, ends: e, dash: !l.sure, arrow: l.arrow, adjust: adjust)
+        }
+        if l.arrow {
+            if l.points.count == 2 {
+                let right = b.minX > a.minX
+                let r = span(CGPoint(x: right ? a.maxX : a.minX, y: a.midY), CGPoint(x: right ? b.minX : b.maxX, y: b.midY))
+                return made("straightConnector1", r, right ? "" : " flipH=\"1\"", right ? ends(3, 1) : ends(1, 3))
+            }
+            // Past the boxes between them: three plain lines, the last with the arrow.
+            return zip(l.points, l.points.dropFirst()).enumerated().map { i, s in
+                let r = span(s.0, s.1), flip = (s.1.x < s.0.x ? " flipH=\"1\"" : "") + (s.1.y < s.0.y ? " flipV=\"1\"" : "")
+                return line(1000 + id * 4 + i, "Line \(id) part \(i + 1)", "line", r.0, r.1, r.2, r.3, color: color, weight: weight, extra: flip, arrow: i == 2)
+            }.joined()
+        }
+        if l.hangs {
+            // Out to the left of the lead, down, and into the side of the person.
+            let r = span(CGPoint(x: a.minX, y: a.midY), CGPoint(x: b.minX, y: b.midY)), out = -Int(12 / max(1, b.minX - a.minX) * 100_000)
+            return made("bentConnector3", r, "", ends(1, 1), out)
+        }
+        let p = CGPoint(x: a.midX, y: a.maxY), q = CGPoint(x: b.midX, y: b.minY)
+        if abs(p.x - q.x) < 0.5 { return made("straightConnector1", span(p, q), "", ends(2, 0)) }
+        // Down, across, down: the plain bent connector turned a quarter, kept round its own middle.
+        let r = span(p, q), cx = r.0 + r.2 / 2, cy = r.1 + r.3 / 2
+        return made("bentConnector3", (cx - r.3 / 2, cy - r.2 / 2, r.3, r.2), q.x < p.x ? " rot=\"5400000\"" : " rot=\"16200000\" flipH=\"1\"", ends(2, 0))
+    }
+
     private static func rels(_ l: [(String, String, String)]) -> String {
         head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
             + l.map { "<Relationship Id=\"\($0.0)\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/\($0.1)\" Target=\"\($0.2)\"/>" }.joined() + "</Relationships>"
@@ -83,6 +169,10 @@ enum SlideFile {
 
     /// Every part of the file, the list of contents first.
     static func files(_ slides: [Slide], dates: [MakeDate], footer: String, base: [String: String]) -> [(name: String, text: String)] {
+        files(slides.enumerated().map { slide($0.element, number: $0.offset + 1, dates: dates, footer: footer) }, base: base)
+    }
+
+    static func files(_ slides: [String], base: [String: String]) -> [(name: String, text: String)] {
         let n = Array(1...max(1, slides.count)), ct = "application/vnd.openxmlformats-officedocument.presentationml."
         func part(_ name: String, _ type: String) -> String { "<Override PartName=\"\(name)\" ContentType=\"\(type)\"/>" }
         let contents = head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/>"
@@ -96,7 +186,7 @@ enum SlideFile {
         out.append((name: "ppt/presentation.xml", text: head + "<p:presentation \(ns) saveSubsetFonts=\"1\"><p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rId1\"/></p:sldMasterIdLst><p:sldIdLst>"
             + n.map { "<p:sldId id=\"\(255 + $0)\" r:id=\"rId\($0 + 2)\"/>" }.joined() + "</p:sldIdLst><p:sldSz cx=\"12192000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>"))
         for (i, s) in zip(n, slides) {
-            out.append((name: "ppt/slides/slide\(i).xml", text: slide(s, number: i, dates: dates, footer: footer)))
+            out.append((name: "ppt/slides/slide\(i).xml", text: s))
             out.append((name: "ppt/slides/_rels/slide\(i).xml.rels", text: rels([("rId1", "slideLayout", "../slideLayouts/slideLayout1.xml")])))
         }
         return out

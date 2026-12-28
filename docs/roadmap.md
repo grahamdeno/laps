@@ -570,6 +570,11 @@ As a program manager, I say what should change and confirm it, so my records sta
 - 0.30: the sounds are out; the haptics stay, with one switch.
 - 0.31: every screen as in the approved picture, checked side by side with the product owner before the test build. Later: a longer explanation in Brief me (to consider 2027-01-03).
 
+## 0.32: Explain my work (drawings approved 2026-12-27 and 2026-12-28)
+
+- One interview fills in the organization, the teams and the projects. It starts from what the app has and asks only what's missing.
+- Three drawings from the same answers, shared as a picture, a PDF, a PowerPoint slide with boxes that move, or Mermaid text.
+
 ## 0.20: Follow-ups and Gone quiet (approved 2026-12-26)
 
 - Gone quiet: what the user waits on, what they owe someone, and projects no meeting has touched. Worked out on the device.

@@ -74,20 +74,14 @@ struct MapsView: View {
     @State private var problem: String?
 
     var body: some View {
-        // The organization first, then the ones changed last.
-        let maps = store.mapBook.maps.sorted { a, b in a.kind != b.kind ? a.kind == .organization : a.updatedAt > b.updatedAt }
+        // The organization is in Explain my work (0.32); here are the pieces of work, the ones changed last first.
+        let maps = store.mapBook.maps.filter { $0.kind == .process }.sorted { $0.updatedAt > $1.updatedAt }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                deskTitle("Maps", "Jonas asks, you decide.")
+                deskTitle("How work runs", "Jonas asks, you decide.")
                 ForEach(maps) { m in
                     Button { push(.map(m.id)) } label: {
                         PlaceRow(title: m.title, detail: Self.line(m), symbol: m.kind == .organization ? "person.3" : "arrow.triangle.turn.up.right.diamond")
-                    }
-                    .buttonStyle(.plain)
-                }
-                if !maps.contains(where: { $0.kind == .organization }) {
-                    Button { if let id = store.startMap(.organization, title: "") { push(.map(id)) } } label: {
-                        PlaceRow(title: "Draw your organization", detail: store.knowHow.areas.isEmpty ? "Who works for whom" : "Starts from the teams you gave Jonas", symbol: "person.3")
                     }
                     .buttonStyle(.plain)
                 }
@@ -116,7 +110,7 @@ struct MapsView: View {
             .frame(maxWidth: .infinity)
         }
         .screenBackground()
-        .deskPageTitle("Maps")
+        .deskPageTitle("How work runs")
         .alert("What do you want to map?", isPresented: $naming) {
             TextField("Bringing on a customer", text: $typed)
             Button("Start") { start(typed) }
