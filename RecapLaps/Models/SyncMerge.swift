@@ -306,6 +306,9 @@ extension ProjectStatus.Item {
         out.jiraKey = keep { $0.jiraKey }
         out.reportUses = keep { $0.reportUses }
         out.area = keep { $0.area }
+        // A plan's start, length and where it came from go together, with whoever's date was set last.
+        let plan = SyncMerge.pick(mine, theirs, base, preferMine: later) { [$0.startsAt.map { "\($0.timeIntervalSince1970)" }, $0.days.map { "\($0)" }, $0.daysFrom] } == [mine.startsAt.map { "\($0.timeIntervalSince1970)" }, mine.days.map { "\($0)" }, mine.daysFrom] ? mine : theirs
+        out.startsAt = plan.startsAt; out.days = plan.days; out.daysFrom = plan.daysFrom
         out.links = mergedLinks(mine.links, theirs.links)
         out.versions = ItemHistory.merge(mine, theirs, base, into: out)
         out.mayReplace = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.mayReplace }

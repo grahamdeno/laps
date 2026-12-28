@@ -340,6 +340,8 @@ struct MilestonesCard: View {
             Button { adding = true } label: { Label("Add", systemImage: "plus").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }.buttonStyle(.plain).accessibilityLabel("Add a milestone"))) {
             if steps.isEmpty { Text("None yet. Meetings add them, or you can.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
             ForEach(shown) { s in row(s) }
+            NavigationLink { PlanBackPage(project: project) } label: { Text("Plan backwards from a date").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
+                .buttonStyle(.plain).accessibilityHint("Works out start and end dates")
             if steps.count > 8 {
                 Button(all ? "Show fewer" : "Show all \(steps.count)") { withAnimation { all.toggle() } }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
             }

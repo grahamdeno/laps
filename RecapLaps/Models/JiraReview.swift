@@ -101,7 +101,7 @@ struct JiraProof: Codable, Equatable {
 enum JiraMail {
     /// Columns an import can set. The rest (who has it, closing it, links, the PI) is done by hand: a person's name in an export isn't the name Jira
     /// imports by, and closing skips the workflow.
-    static let columns = ["Summary", "Description", "Priority", "Component/s", JiraBook.targetEnd, "Epic Link", "Parent Link", "Acceptance Criteria"]
+    static let columns = ["Summary", "Description", "Priority", "Component/s", JiraBook.targetStart, JiraBook.targetEnd, "Epic Link", "Parent Link", "Acceptance Criteria"]
 
     static func loads(_ c: JiraChange) -> Bool { c.kind == .update && columns.contains(c.field) }
 
@@ -115,7 +115,7 @@ enum JiraMail {
         var extra = columns.filter { f in !["Summary", "Priority", "Component/s"].contains(f) && changes.contains { $0.field == f } }
         let rows = keys.compactMap(book.item)
         // A new end goes with the start it has, so the start isn't lost.
-        if let i = extra.firstIndex(of: JiraBook.targetEnd), rows.contains(where: { $0.targetStart != nil }) { extra.insert(JiraBook.targetStart, at: i) }
+        if let i = extra.firstIndex(of: JiraBook.targetEnd), !extra.contains(JiraBook.targetStart), rows.contains(where: { $0.targetStart != nil }) { extra.insert(JiraBook.targetStart, at: i) }
         let parts = max(1, rows.map(\.components.count).max() ?? 1)
         let head = ["Issue Key", "Project Key", "Project Name", "Summary", "Issue Type", "Status", "Priority"] + Array(repeating: "Component/s", count: parts) + extra
         var out = [head.map(JiraExport.q).joined(separator: ",")]

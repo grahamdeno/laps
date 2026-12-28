@@ -117,6 +117,7 @@ extension MeetingStore {
             case "Status": from = item.status
             case "PI": from = item.pi ?? ""
             case JiraBook.targetEnd: from = JiraBook.dayText(item.targetEnd)
+            case JiraBook.targetStart: from = JiraBook.dayText(item.targetStart)
             default: continue
             }
             guard from != value else { continue }
