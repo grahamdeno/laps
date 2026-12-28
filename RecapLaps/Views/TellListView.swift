@@ -19,7 +19,7 @@ struct TellList: View {
             }
             .glassCard()
             if wide, let p = beside {
-                TellPanel(tell: tell(p), beside: true) { picked = nil }.id(p.id).frame(maxWidth: 420, minHeight: 400, maxHeight: 440)
+                TellPanel(tell: tell(p), beside: true, inPage: true) { picked = nil }.id(p.id).frame(maxWidth: 440)
                     .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
             }

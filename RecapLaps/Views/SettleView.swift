@@ -92,8 +92,11 @@ struct SettleView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if let step { page(step) } else { end }
-                if let meeting { VoicesRow(meeting: meeting) }
-                if meeting?.summary != nil { summary }
+                // Who to tell stands alone, as drawn: both were on the step before.
+                if step != nil || people.isEmpty {
+                    if let meeting { VoicesRow(meeting: meeting) }
+                    if meeting?.summary != nil { summary }
+                }
             }
             .padding(.horizontal, wide ? 44 : 18).padding(.top, wide ? 32 : 12).padding(.bottom, 14)
             .frame(maxWidth: 1140, alignment: .leading)
@@ -386,6 +389,15 @@ struct SettleView: View {
                     }
                 }
                 .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
+            } else if wide, !people.isEmpty {
+                HStack(spacing: 9) {
+                    if !untold.isEmpty {
+                        Button("Ask me on Today") { TellLater.shared.add(untold); done() }
+                            .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
+                    }
+                    Spacer()
+                    Button("Done", action: done).buttonStyle(SmallButtonStyle(primary: true)).keyboardShortcut(.return, modifiers: [])
+                }
             } else {
                 Button(action: done) { Text("Done").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
                 if !untold.isEmpty {

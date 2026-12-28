@@ -5,6 +5,8 @@ import SwiftUI
 struct TellPanel: View {
     let tell: Tell
     var beside = false
+    /// Part of a page about who to tell: as tall as its words, with nothing to close (0.31).
+    var inPage = false
     let close: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.openURL) private var openURL
@@ -22,9 +24,9 @@ struct TellPanel: View {
                 HStack {
                     PicLabel("TELL \(Tell.first(tell.who).uppercased())")
                     Spacer()
-                    Button("Close", action: close).font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44)
+                    if !inPage { Button("Close", action: close).font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
                 }
-                .padding(.vertical, -14)
+                .padding(.vertical, inPage ? 0 : -14)
             }
             HStack(spacing: 12) {
                 Text("To \(Tell.first(tell.who))").font(Theme.Pic.text).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
@@ -45,7 +47,7 @@ struct TellPanel: View {
                     Button("Save") { if !store.setAddress(typed, for: tell.who) { said = "That doesn\u{2019}t look like an address." } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).disabled(!typed.contains("@"))
                 }
             }
-            Spacer(minLength: 0)
+            if !inPage { Spacer(minLength: 0) }
             Button {
                 if teams { if let address, let u = TeamsLink.chat(to: address, message: words) { Platform.pasteboardString = words; openURL(u); tell.done?(); close() } }
                 else { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: tell.subject, body: words) }
@@ -53,9 +55,9 @@ struct TellPanel: View {
                 .buttonStyle(PrimaryButtonStyle()).disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || teams && address == nil)
             Text("You press Send").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
         }
-        .padding(.horizontal, 20).padding(.top, beside ? 28 : 26).padding(.bottom, 22)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background((beside ? Theme.surface : Theme.ground).ignoresSafeArea())
+        .padding(.horizontal, 20).padding(.top, inPage ? 20 : beside ? 28 : 26).padding(.bottom, 22)
+        .frame(maxWidth: .infinity, maxHeight: inPage ? nil : .infinity, alignment: .top)
+        .background((beside ? Theme.surface : Theme.ground).ignoresSafeArea(edges: inPage ? [] : .all))
         .onAppear { words = tell.words; teams = TellWay.byTeams(tell.who) }
         .mailing($mail, notice: { said = $0 }, outcome: { said = $0; if $0 == "Sent" || $0 == "Opened in Mail" { tell.done?() }; if $0 == "Sent" { close() } })
     }

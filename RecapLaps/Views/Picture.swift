@@ -152,7 +152,7 @@ struct PicFace: View {
         let side: CGFloat = large ? 62 : 38
         Group {
             if let name {
-                Text(name == "Me" ? "Me" : Self.initials(name)).foregroundStyle(Theme.onAccent).frame(width: side, height: side).background(Circle().fill(Theme.accent))
+                Text(name == "Me" ? "Me" : Self.initials(name)).foregroundStyle(Theme.onButton).frame(width: side, height: side).background(Circle().fill(Theme.button))
             } else {
                 Text("?").foregroundStyle(Theme.warning).frame(width: side, height: side)
                     .background(Circle().strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
