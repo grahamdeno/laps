@@ -46,7 +46,9 @@ enum MeetingLibrary {
 
     /// A project name, not a description: anything in brackets or after a dash or colon goes, and a name longer
     /// than 6 words or 40 characters is not a name (0.8.2: "Jira rollout and sprint reporting (Web, COMET, …)").
-    static func cleanProjectName(_ p: String) -> String {
+    private static let names = Kept<String, String>()
+    static func cleanProjectName(_ p: String) -> String { names.value(p) { workOutName(p) } }
+    private static func workOutName(_ p: String) -> String {
         var t = p.trimmingCharacters(in: .whitespacesAndNewlines)
         if let r = t.firstIndex(of: "(") { t = String(t[..<r]) }
         for sep in [" - ", " – ", ": "] { if let r = t.range(of: sep) { t = String(t[..<r.lowerBound]) } }

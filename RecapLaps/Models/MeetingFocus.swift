@@ -143,11 +143,15 @@ enum MeetingFocus {
         return Array(out.prefix(8))
     }
 
+    private static let lowered = Kept<String, (all: String, first: String?)>(most: 5_000)
+    private static func lower(_ name: String) -> (all: String, first: String?) {
+        lowered.value(name) { let l = name.lowercased(); return (l, l.split(separator: " ").first.map(String.init)) }
+    }
     /// The person a name refers to: exact, then by first name when only one person has it ("Dana" is Dana Hartwell).
     static func matchPerson(_ name: String, people: [Person]) -> Person? {
         let n = name.trimmingCharacters(in: .whitespaces).lowercased()
         guard !n.isEmpty else { return nil }
-        if let p = people.first(where: { $0.name.lowercased() == n }) { return p }
+        if let p = people.first(where: { lower($0.name).all == n }) { return p }
         let first = n.split(separator: " ").first.map(String.init) ?? n
         // Names come back from the AI as they were sent, "Sam K." (0.9.5).
         if n.hasSuffix("."), n.dropLast().dropLast().last == " " {
@@ -156,7 +160,7 @@ enum MeetingFocus {
             // Another last initial is another person ("Sam K." isn't Sam Ortiz).
             if !people.contains(where: { $0.name.lowercased() == first }) { return nil }
         }
-        let hits = people.filter { $0.name.lowercased().split(separator: " ").first.map(String.init) == first }
+        let hits = people.filter { lower($0.name).first == first }
         return hits.count == 1 ? hits[0] : nil
     }
 

@@ -436,6 +436,8 @@ Merging anything else to `main` uploads and deploys nothing.
   `MeetingStore` is split by what it looks after (`MeetingStore+….swift`); its lists can be set from those files only by convention: elsewhere, use its functions.
 - **Apple's look (0.34, approved 2026-12-28):** San Francisco at Apple's text styles, one set of sizes for every screen (`Theme.sf`; the smallest text went from 11 to 12 points); Apple's own tab bar on iPhone with the bar to ask in and
   Record floating above it; Liquid Glass (`.floating`) only on what floats over the page: that bar, the iPad's sidebar, Ask in a meeting. Cards and reading text stay solid. Before iOS 26 the same pieces are solid. The Geist fonts are out of the app.
+- **Quick after a change (0.34):** names, dates, sizes and project names read from the same words are kept in memory (`Kept`; never written, only for answers that depend on nothing but what was asked), scores are worked out once per sort, and
+  new actions find their place among the user's own order in one walk of the list. Tests compare each with the slow way.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,

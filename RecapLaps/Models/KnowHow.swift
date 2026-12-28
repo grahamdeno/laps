@@ -226,7 +226,9 @@ struct KnowHow: Codable, Equatable {
     }
 
     /// "Reyes, Dana (Contractor)" and "Dana Reyes" are the same person: lower case, first name first, letters only.
-    static func plain(_ raw: String) -> String {
+    private static let plainKept = Kept<String, String>()
+    static func plain(_ raw: String) -> String { plainKept.value(raw) { workOutPlain(raw) } }
+    private static func workOutPlain(_ raw: String) -> String {
         var s = raw.replacingOccurrences(of: "\\([^)]*\\)|<[^>]*>", with: " ", options: .regularExpression)
         if let comma = s.firstIndex(of: ",") {
             // After the comma, calendars add titles and offices; the first word there is the first name.
