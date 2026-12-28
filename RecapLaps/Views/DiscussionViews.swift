@@ -88,9 +88,7 @@ struct DiscussionView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if anywhere == nil { header } else {
-                        if beside { closeRow }
-                    }
+                    if anywhere == nil { header }
                     if discussion.turns.isEmpty {
                         if voice.phase == .idle, !risks, anywhere == nil { JonasWave().frame(height: 200) }
                         Text(risks ? "Say it your way, like \u{201C}merge the two about testing and give it to Dana\u{201D}. You confirm every change with a tap."
@@ -107,7 +105,7 @@ struct DiscussionView: View {
                             .padding(.top, 4)
                     }
                 }
-                .padding(.horizontal, anywhere == nil ? 16 : 20).padding(.top, anywhere == nil ? 16 : 26).padding(.bottom, 16)
+                .padding(.horizontal, anywhere == nil ? 16 : 20).padding(.top, anywhere == nil ? 16 : beside ? 8 : 26).padding(.bottom, 16)
                 .frame(maxWidth: 760, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
@@ -136,6 +134,7 @@ struct DiscussionView: View {
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { if beside { closeRow } }
         .safeAreaInset(edge: .bottom) { replyBar }
         // Another screen or device answered or changed this discussion: show the newer copy.
         .onChange(of: store.discussions) { _, list in
@@ -213,14 +212,18 @@ struct DiscussionView: View {
     }
 
 
-    /// iPad and Mac: puts the conversation away. On iPhone the page behind it, or a swipe down, does.
+    /// iPad and Mac: always at the top of the panel, however far down the conversation is (0.41). Aside keeps it in the bar; the X ends it. Both keep it in Discussions.
     private var closeRow: some View {
-        HStack {
-            Spacer()
-            Button { AskAnywhere.shared.putDown(store) } label: { Image(systemName: "xmark").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
-                .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Close").accessibilityHint("Keeps it, to go on with later")
+        HStack(spacing: 0) {
+            Text(anywhere.map { $0.isEverything ? "Your conversation" : "About \($0.title)" } ?? "").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Button { AskAnywhere.shared.putDown(store) } label: { Image(systemName: "minus").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Put it aside").accessibilityHint("Keeps it in the bar, to go on with later").help("Put it aside")
+            Button { AskAnywhere.shared.end() } label: { Image(systemName: "xmark").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .buttonStyle(.plain).accessibilityLabel("End it").accessibilityHint("Stays in Discussions").help("End it")
         }
-        .padding(.top, -20).padding(.trailing, -12).padding(.bottom, -14)
+        .padding(.leading, 20).padding(.trailing, 8).padding(.vertical, 4)
+        .background { Theme.surface.ignoresSafeArea(edges: .top) }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
     /// "About ORION \u{2715}": the page it was opened on; taking it off asks about everything. Said before the first question; the bar says it after.

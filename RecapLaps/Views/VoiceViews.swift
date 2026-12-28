@@ -112,7 +112,7 @@ struct VoiceStatus: View {
                 line("Speaking", button: "Stop") { voice.stopSpeaking() }
             }
             if let p = voice.problem {
-                Text(p).font(Theme.caption).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                Text(p).font(Theme.caption).foregroundStyle(p.hasPrefix("Getting Apple") ? Theme.inkSecondary : Theme.warning).fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(.horizontal, 16)
