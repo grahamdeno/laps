@@ -8,45 +8,6 @@ import UIKit
 /// A topic name, for opening its thread in a sheet.
 struct TopicRef: Identifiable { let name: String; var id: String { name } }
 
-/// The brief's topic tags. Tap one to see everything said on that topic. From 0.4.
-struct TopicChips: View {
-    let topics: [String]
-    var backTo: String?
-    let open: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let backTo {
-                Text("Back to \(backTo)")
-                    .font(Theme.caption.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { chips }
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { chips } }
-            }
-        }
-    }
-
-    private var chips: some View {
-        ForEach(topics, id: \.self) { t in
-            Button { open(t) } label: {
-                Text(t)
-                    .font(Theme.caption.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 30)
-                    .background(Capsule().fill(Theme.line.opacity(0.16)))
-                    .contentShape(Rectangle())
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Topic: \(t)")
-            .accessibilityHint("Shows everything said on this topic.")
-        }
-    }
-}
-
 /// "Photo 2 (sprint board): …" lines under a brief.
 struct PhotoLines: View {
     let notes: [BriefData.PhotoNote]

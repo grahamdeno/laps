@@ -136,20 +136,6 @@ struct TriagePage: View {
     }
 }
 
-/// On Today: only when new items wait.
-struct TriageRow: View {
-    let push: (DeskRoute) -> Void
-    @EnvironmentObject private var store: MeetingStore
-    @State private var waiting = 0
-    var body: some View {
-        // A stack, so the count is worked out even while there's nothing to show.
-        VStack(spacing: 0) {
-            if waiting > 0 { Button { push(.triage) } label: { PlaceRow(title: "Jira triage", detail: waiting == 1 ? "1 new item to sort" : "\(waiting) new items to sort", symbol: "arrow.up.arrow.down", count: waiting) }.buttonStyle(.plain) }
-        }
-        .task(id: store.triageStamp) { let n = await store.buildTriage().fresh.count; if !Task.isCancelled { waiting = n } }
-    }
-}
-
 /// One item, a suggested priority with its reason, and the answers.
 struct TriageCard: View {
     let look: TriageLook
