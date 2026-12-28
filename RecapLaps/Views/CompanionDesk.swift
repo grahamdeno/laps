@@ -359,7 +359,7 @@ struct CompanionDesk: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Ask about this meeting", text: $question, axis: .vertical).lineLimit(2...6).submitLabel(.send).focused($askTyping).onSubmit(askNow).returnSends($question, askNow)
+                    TextField("Ask about this meeting", text: $question, axis: .vertical).lineLimit(2...6).submitLabel(.send).focused($askTyping).returnSends($question, askNow)
                         .onAppear { askTyping = true }
                     if state.project != nil { Toggle("Include \(state.project ?? "the project")'s earlier meetings", isOn: $askProject) }
                 } footer: {

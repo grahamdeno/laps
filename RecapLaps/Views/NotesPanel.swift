@@ -66,7 +66,6 @@ struct NotesPanel: View {
                 TextField("Type a note", text: $text, axis: .vertical)
                     .lineLimit(1...4)
                     .focused($focused)
-                    .onSubmit(send)
                     .returnSends($text, send)
                     .padding(10)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))

@@ -645,6 +645,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Sort into teams (0.43, drawing approved 2026-12-28):** People, Sort: pick a team, tap everyone on it, one button and one Undo (`Models/TeamSort.swift`, `Views/TeamSortViews.swift`). Guesses are worked out on
   the device with their reason: work of one team, or 3 or more small meetings with one team's lead. "They aren't on my teams" is kept as a settled answer (`never:team:` in learned.json, synced, never ages) and
   folds them away. The Undo bar keeps clear of a panel beside the page (`UndoCenter.panels`).
+- **Return and Shift-Return (0.43):** in every box that sends, Return sends and Shift-Return starts a new line (`ReturnSends.swift`; the only way to do it, never a bare onSubmit on a box with several lines).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

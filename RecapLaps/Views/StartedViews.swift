@@ -146,7 +146,7 @@ struct StartedCard: View {
     private var change: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Say what to change", text: $words, axis: .vertical).lineLimit(1...4).textFieldStyle(.plain).font(Theme.Pic.plain).focused($typing)
-                .submitLabel(.send).onSubmit(rewrite).returnSends($words, rewrite)
+                .submitLabel(.send).returnSends($words, rewrite)
                 .padding(.horizontal, 15).padding(.vertical, 10).frame(minHeight: 52)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
             FlowButtons {

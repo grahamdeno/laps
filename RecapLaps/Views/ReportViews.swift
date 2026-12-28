@@ -39,7 +39,7 @@ struct ReportDesk: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Ask for a report").font(Theme.Pic.text).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
             TextField("The last 3 days on a project: work done, blockers, and milestones for the next month", text: $words, axis: .vertical).lineLimit(3...7).textFieldStyle(.plain).font(Theme.Pic.plain)
-                .focused($typing).submitLabel(.send).onSubmit(go).returnSends($words, go)
+                .focused($typing).submitLabel(.send).returnSends($words, go)
                 .padding(.horizontal, 15).padding(.vertical, 12)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                 .accessibilityLabel("What the report should cover")
@@ -182,7 +182,7 @@ private struct WrittenReportView: View {
 
     private var changer: some View {
         VStack(alignment: .leading, spacing: 10) {
-            TextField("Say what to change", text: $said, axis: .vertical).lineLimit(1...4).textFieldStyle(.plain).font(Theme.Pic.plain).submitLabel(.send).onSubmit(send).returnSends($said, send)
+            TextField("Say what to change", text: $said, axis: .vertical).lineLimit(1...4).textFieldStyle(.plain).font(Theme.Pic.plain).submitLabel(.send).returnSends($said, send)
                 .padding(.horizontal, 15).padding(.vertical, 10).frame(minHeight: 52)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
             Button("Write it again", action: send).buttonStyle(SmallButtonStyle(primary: true)).disabled(said.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

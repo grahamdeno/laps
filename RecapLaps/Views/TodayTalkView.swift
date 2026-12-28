@@ -817,7 +817,7 @@ struct TodayTalkView: View {
             HStack(spacing: 8) {
                 TextField("Or say it your way", text: Binding(get: { draft }, set: { draft = $0 }), axis: .vertical)
                     .lineLimit(1...4).focused($typing).submitLabel(.send)
-                    .onSubmit { send(draft) }
+                    .returnSends(Binding(get: { draft }, set: { draft = $0 })) { send(draft) }
                     .padding(.horizontal, 14).padding(.vertical, 12)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))

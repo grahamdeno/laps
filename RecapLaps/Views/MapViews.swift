@@ -301,7 +301,7 @@ struct MapPage: View {
 
     private var bar: some View {
         HStack(spacing: 8) {
-            TextField("Answer, or say what to change", text: $text, axis: .vertical).lineLimit(1...4).submitLabel(.send).onSubmit { send(text) }
+            TextField("Answer, or say what to change", text: $text, axis: .vertical).lineLimit(1...4).submitLabel(.send).returnSends($text) { send(text) }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
             TalkButton(voice: voice, terms: { store.people.map(\.name) + store.knowHow.areas.map(\.name) + store.products.map(\.name) }, send: { said in
