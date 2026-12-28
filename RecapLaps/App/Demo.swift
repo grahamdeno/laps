@@ -151,6 +151,7 @@ enum Demo {
                 s.note = "The copy test failed, so the cutover moves one week, to \(now.addingTimeInterval(20 * day).formatted(.dateTime.month(.wide).day()))."
                 s.items.append(.init(id: UUID(), kind: .ask, text: "approval for the new date by Friday", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now))
             }
+            if screen.hasPrefix("p-follow"), name != "Orion" { s.follow = name == "Lyra" ? "people" : "nothing" }
             for g in gaps where g.contains("copy test") { s.gapWhys[MeetingLibrary.key(g)] = "Ravi said the copy test failed once already. The cutover on Friday depends on it." }
             for g in gaps { s.gapAreas[MeetingLibrary.key(g)] = Subject.key(g.contains("downtime") || g.contains("approves") ? "Security" : "Database") }
             store.saveProject(s)
@@ -192,7 +193,7 @@ enum Demo {
                 m.endedAt = m.startedAt.addingTimeInterval(1800)
                 m.summary = "- \(name) moved along"
                 m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
-                if ["p-work", "p-action", "p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                if screen.hasPrefix("p-follow") || ["p-work", "p-action", "p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
                 else if n == 0, k == 0, !ended {
                     m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
                                  ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]

@@ -145,7 +145,7 @@ struct PlacesView: View {
                     root(p)
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
-                        .modifier(AskSpot(about: AskAbout(), phone: true))
+                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : AskAbout(), phone: true))
                         .navigationTitle("").inlineTitle()
                         #if os(iOS)
                         .toolbar(.hidden, for: .navigationBar)
@@ -177,9 +177,9 @@ struct PlacesView: View {
             if let about = ask.here, !ask.full {
                 HStack(spacing: 10) {
                     if let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: about.field) { if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } } talk: {
-                            if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) }
-                        }
+                        AskField(text: about.field, open: { if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                                 talk: { if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
+                                 say: about.explains ? nil : { said in ask.start(store, about: about, asking: said, spoken: true) })
                     }
                     Button(action: record) { RecordRound() }.buttonStyle(.plain)
                         .accessibilityLabel("Record").accessibilityHint("Starts listening at once. A meeting on your calendar now gives it its name.")
@@ -413,11 +413,12 @@ struct PlacesView: View {
     /// What the first page of a place is about.
     private var detailAbout: AskAbout? {
         if selection.hasPrefix(Self.projectPrefix) { return AskAbout.page(.project(String(selection.dropFirst(Self.projectPrefix.count))), store) }
+        if selection == Place.work.rawValue { return AskAbout.work(workPart) }
         return selection == Self.find ? nil : AskAbout()
     }
 
     private var topBar: some View {
-        Group { if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } } }.frame(maxWidth: 230)
+        Group { if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } say: { ask.start(store, about: AskAbout(), asking: $0, spoken: true) } } }.frame(maxWidth: 230)
     }
 
     @ViewBuilder private var detail: some View {
@@ -455,6 +456,8 @@ struct PlacesView: View {
         case "p-ready", "brief": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
         case "p-projects", "p-ranked", "p-ordering": selection = "projects"
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
+        case "p-follow": open(.follows)
+        case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
@@ -544,6 +547,8 @@ private struct PlaceRoutes: ViewModifier {
 
     @ViewBuilder private func page(_ route: DeskRoute) -> some View {
         switch route {
+        case .follows: FollowPage(wide: !phone)
+        case .notFollowed: NotFollowedPage(wide: !phone, push: push)
         case .tellLater: TellLaterPage(wide: !phone)
         case .ready(let id): ReadyPage(id: id, wide: !phone, push: push)
         case .meeting(let id): MeetingDetailView(meetingID: id)

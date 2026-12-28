@@ -15,8 +15,8 @@ extension MeetingStore {
                                       due: ActionDue.date(from: a.due, meetingDate: m.startedAt), done: a.done, projects: a.projects(in: m),
                                       people: who.people, group: who.group, team: team(of: a, who))
         }
-        let finished = keptMeetings.flatMap { m in (m.actions ?? []).filter { $0.done && done.contains($0.id) }.map { make($0, m) } }
-        return finished + r.list.compactMap { r.rows[$0] }.map { make($0.item, $0.meeting) }
+        let finished = keptMeetings.flatMap { m in (m.actions ?? []).filter { $0.done && done.contains($0.id) && follows($0, in: m) }.map { make($0, m) } }
+        return finished + r.list.compactMap { r.rows[$0] }.filter { follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }.map { make($0.item, $0.meeting) }
     }
 
     /// The update as it's on screen, for Ask (0.27), with everyone as first name and last initial.
@@ -137,7 +137,7 @@ struct UpdateView: View {
     }
 
     private var leftOut: Set<String> { Set(leftOutRaw.split(separator: "\n").map(String.init)) }
-    private var pages: [ProjectStatus] { store.projectsForUpdates }
+    private var pages: [ProjectStatus] { store.projectsForUpdates.filter { store.follow.level($0.name) != .nothing } }
     private var chosen: [ProjectStatus] { pages.filter { !leftOut.contains(MeetingLibrary.key($0.name)) } }
 
     private var view: DailyUpdate.View { DailyUpdate.View(rawValue: viewRaw) ?? .project }

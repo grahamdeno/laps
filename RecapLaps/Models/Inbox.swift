@@ -120,6 +120,25 @@ enum Inbox {
 
 extension MeetingStore {
     var inbox: [Inbox.Section] {
-        once("inbox") { Inbox.sections(meetings: keptMeetings, projects: projects, decided: Set(ranking.decided), jira: jiraNudges, handoffs: handoffs) }
+        once("inbox\(Self.tellsHoldups)") { followed(Inbox.sections(meetings: keptMeetings, projects: projects, decided: Set(ranking.decided), jira: jiraNudges, handoffs: handoffs)) }
+    }
+
+    /// Without what the user doesn't follow (0.37). It stays undecided, so following a project again brings it back.
+    private func followed(_ all: [Inbox.Section]) -> [Inbox.Section] {
+        guard follow.isOn else { return all }
+        return all.map { s in
+            var s = s
+            for i in s.groups.indices {
+                s.groups[i].entries.removeAll { e in
+                    switch e {
+                    case .action(let m, let a): return s.kind != .underway && meeting(m).map { !follows(a, in: $0) } == true
+                    case .project(let name, _): return follow.level(name) == .nothing
+                    case .jira: return false
+                    }
+                }
+            }
+            s.groups.removeAll { $0.entries.isEmpty }
+            return s
+        }.filter { !$0.groups.isEmpty }
     }
 }

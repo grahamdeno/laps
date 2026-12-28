@@ -582,6 +582,7 @@ struct JiraChatPanel: View {
                     .padding(10)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                     .onSubmit(send)
+                    .returnSends($text, send)
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(Theme.iconLarge).foregroundStyle(Theme.onAccent)
                         .frame(width: 44, height: 44).background(Circle().fill(Theme.accent))

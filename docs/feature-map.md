@@ -72,6 +72,9 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Decisions, position, snapshot, status report, discuss | Status page, desk page | A project's page |
 | Risks by project, bars | Projects, Today list | Work, Risks (by who has them); a project's risk board keeps its bar |
 | Reports: weekly, one line, leadership, edit, copy, share, leave out a project | Reports | Update (Today, Projects, Ask or find); new: morning and evening, by project or person |
+| New (0.37): What I follow: my people, and how much of each project | none | Settings; Explain my work; Today, what you don't follow |
+| New (0.37): Siri: ask Jonas, what needs me, my next meeting, add an action | none | "Hey Siri, ask Jonas"; Shortcuts |
+| New (0.37): hold the microphone in the Ask bar to talk about the page | a tap, then talk | every page |
 | New (0.16): People, everyone once with a clean name and address; find, add, paste from Outlook, remove for good (0.35) | none | Settings, People; Ask or find, People; Schedule it |
 | People, areas, who covers what, addresses, area notes | People | A person's circle, wherever their work is, opens their page (0.31); the list: the sidebar on iPad and Mac, Ask or find, People on iPhone |
 | Discussions, follow-ups, scope, delete | Discussions | Ask or find |

@@ -142,7 +142,7 @@ struct ShelfView: View {
         if let last = all.first {
             PicLabel("LAST TIME, \(Self.day(last.startedAt).uppercased())")
             card {
-                Text(BriefCard.markdown(last.summary.map { OneDay.dated($0, said: last.startedAt) } ?? "No summary yet.")).font(Theme.Pic.sub).foregroundStyle(Theme.ink)
+                Text(BriefCard.markdown((last.summary.map { OneDay.dated($0, said: last.startedAt) } ?? "No summary yet.").replacingOccurrences(of: "(?m)^- ", with: "\u{2022} ", options: .regularExpression))).font(Theme.Pic.sub).foregroundStyle(Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
             }
         }

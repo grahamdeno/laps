@@ -176,6 +176,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     var needs: [Need] = []
     /// Who leads the project (0.32, approved 2026-12-28): a name, "" when the user said nobody does yet, nil when nobody has said.
     var lead: String? = nil
+    /// How much of it the user follows (0.37, approved 2026-12-28): nil is everything, else a `Follow.Level`.
+    var follow: String? = nil
 
     struct Moved: Codable, Identifiable, Equatable {
         /// The risk's own id, the same on the page it went to.
@@ -239,7 +241,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name, aliases, level, note, previousLevel, levelChangedAt, items, proposals, gaps
         case lastMeetingID, lastMeetingTitle, lastMeetingDate, updatedAt, meetingIDs, position
-        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas, gapWhys, needs, lead
+        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas, gapWhys, needs, lead, follow
     }
 
     /// Reads every field that may be missing as its default, and skips any line it can't read (a kind or action a
@@ -269,6 +271,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         movedAway = (try? c.decodeIfPresent([Lossy<Moved>].self, forKey: .movedAway))?.compactMap(\.value) ?? []
         needs = (try? c.decodeIfPresent([Lossy<Need>].self, forKey: .needs))?.compactMap(\.value) ?? []
         lead = try? c.decodeIfPresent(String.self, forKey: .lead)
+        follow = try? c.decodeIfPresent(String.self, forKey: .follow)
     }
 
     /// The position as one block for a Claude call, marked as the reader's own decisions. Empty when there is none.

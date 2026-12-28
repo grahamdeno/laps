@@ -9,7 +9,8 @@ extension MeetingStore {
             m.attendees = u.attendees
             guard let name = MeetingFocus.project(m, projects: projects, past: keptMeetings), let page = project(named: name),
                   !page.openGaps.isEmpty else { return nil }
-            return TodayTalk.Ahead(title: u.title, start: u.start, project: page.name, questions: page.openGaps)
+            let gaps = page.openGaps.filter { follows(OpenQuestion(text: $0, projects: [page.name], meetingID: page.lastMeetingID, area: page.gapAreas[MeetingLibrary.key($0)])) }
+            return gaps.isEmpty ? nil : TodayTalk.Ahead(title: u.title, start: u.start, project: page.name, questions: gaps)
         }
     }
 
@@ -17,7 +18,7 @@ extension MeetingStore {
         let r = RankedActions(store: self, mineOnly: false)
         // Already handed off by email: Under way in the Inbox follows it.
         let handed = Set(handoffs.map(\.id))
-        let actions = r.list.compactMap { r.rows[$0] }.filter { !handed.contains($0.id) }.map {
+        let actions = r.list.compactMap { r.rows[$0] }.filter { !handed.contains($0.id) && follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }.map {
             TodayTalk.Action(item: $0.item, meetingID: $0.meeting.id, meetingTitle: $0.meeting.title, meetingDate: $0.meeting.startedAt,
                              due: $0.input.due, reason: ActionRank.reason($0.input, now: now))
         }
@@ -71,7 +72,7 @@ extension MeetingStore {
     func todayStack(now: Date, hasKey: Bool, triage: Int) -> [TodayCard] {
         let left = TodayLog.shared.left(now)
         // Everything it rests on that isn't the store's own (0.32): the tab bar asks for this on every page.
-        let rest: [String] = ["stack", "\(hasKey)", "\(triage)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
+        let rest: [String] = ["stack\(Self.tellsHoldups)", "\(hasKey)", "\(triage)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
                               UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", MeetingStore.mismatchToday, (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(UserDefaults.standard.bool(forKey: "nameAside"))", "\(CalendarReminders.shared.dayVersion)"]
         return once(rest.joined(separator: "|")) { workOutStack(now: now, hasKey: hasKey, triage: triage, left: left) }
     }
@@ -105,7 +106,7 @@ extension MeetingStore {
     }
 
     /// Open risks nobody has, over every project.
-    var risksWithNobody: Int { products.reduce(0) { n, p in n + p.open(.risk).filter { $0.outOfPlan != true && ($0.roamOwner ?? "").isEmpty }.count } }
+    var risksWithNobody: Int { products.reduce(0) { n, p in n + p.open(.risk).filter { $0.outOfPlan != true && self.follows($0, on: p) && ($0.roamOwner ?? "").isEmpty }.count } }
 }
 
 /// What a new person was once asked before their first meeting, asked after it instead (0.31): reminders, then the team's words. Each once.
@@ -231,6 +232,7 @@ struct TodayTalkView: View {
                 if wide { columns(plan, coming, lines, now) } else {
                     if !coming.isEmpty { dayCard(plan, now) }
                     if !plan.anyTime.isEmpty { anyTime(plan, now) }
+                    others
                     if !lines.isEmpty, plan.isEmpty || coming.isEmpty { projectLines(lines) }
                     explain
                     handled(now)
@@ -251,6 +253,7 @@ struct TodayTalkView: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             VStack(spacing: 16) {
                 if !coming.isEmpty, !plan.anyTime.isEmpty { anyTime(plan, now) }
+                others
                 if !lines.isEmpty { projectLines(lines) }
                 explain
                 handled(now)
@@ -362,6 +365,21 @@ struct TodayTalkView: View {
                 Text(more == 1 ? "1 more in the brief" : "\(more) more in the brief").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+        }
+    }
+
+    /// What the user chose not to follow, in one line (0.37).
+    @ViewBuilder private var others: some View {
+        let list = store.notFollowed
+        if !list.isEmpty {
+            let on = Dictionary(grouping: list.compactMap { $0.item.projects(in: $0.meeting).first }) { $0 }.sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key < $1.key }.prefix(2).map(\.key)
+            Button { push(.notFollowed) } label: {
+                PicRow(title: "\(list.count) more you don\u{2019}t follow", detail: on.isEmpty ? "" : "Mostly \(NextStep.list(on))") { EmptyView() } end: {
+                    Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).glassCard()
         }
     }
 

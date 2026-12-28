@@ -231,6 +231,13 @@ struct HowWorkRunsRow: View {
             .glassCard().contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        Button { push(.follows) } label: {
+            PicRow(title: "What I follow", detail: "Your people, and how much of each project") { EmptyView() } end: {
+                Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
+            }
+            .glassCard().contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -344,7 +351,7 @@ struct ExplainQuestions: View {
     private var bar: some View {
         HStack(spacing: 8) {
             TextField("Say it or type it", text: $text, axis: .vertical).textFieldStyle(.plain).font(Theme.Pic.plain).foregroundStyle(Theme.ink).lineLimit(1...4).focused($typing)
-                .submitLabel(.send).onSubmit(send)
+                .submitLabel(.send).onSubmit(send).returnSends($text, send)
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 TalkButton(voice: voice, terms: { terms }, send: { s in Task { await talk.send(s, store) } })
             } else {

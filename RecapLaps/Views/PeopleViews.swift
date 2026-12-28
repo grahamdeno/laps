@@ -750,7 +750,7 @@ extension MeetingStore {
         guard !knowHow.areas.isEmpty else { return [] }
         return projects.flatMap { p in
             p.open(.risk).compactMap { it in
-                guard it.outOfPlan != true, (it.roamOwner ?? "").isEmpty, (it.likelihood ?? 0) * (it.impact ?? 0) >= ChangeLines.serious,
+                guard it.outOfPlan != true, follows(it, on: p), (it.roamOwner ?? "").isEmpty, (it.likelihood ?? 0) * (it.impact ?? 0) >= ChangeLines.serious,
                       let area = knowHow.area(for: it.text, tagged: it.area) else { return nil }
                 let who = knowHow.whoToAsk(area, projects: [p.name])
                 return who.isEmpty ? nil : (project: p.name, item: it, area: area, who: who)

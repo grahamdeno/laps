@@ -35,6 +35,22 @@ struct RebriefIntent: AppIntent {
 
 struct RecapLapsShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: AskJonasIntent(),
+                    phrases: ["Ask \(.applicationName)", "Ask \(.applicationName) a question", "Talk to \(.applicationName)"],
+                    shortTitle: "Ask",
+                    systemImageName: "bubble.left.and.text.bubble.right")
+        AppShortcut(intent: NeedsMeIntent(),
+                    phrases: ["What needs me in \(.applicationName)", "What do I owe in \(.applicationName)", "My actions in \(.applicationName)"],
+                    shortTitle: "What needs me",
+                    systemImageName: "checklist")
+        AppShortcut(intent: NextMeetingIntent(),
+                    phrases: ["Get me ready with \(.applicationName)", "My next meeting in \(.applicationName)", "What's next in \(.applicationName)"],
+                    shortTitle: "Next meeting",
+                    systemImageName: "calendar")
+        AppShortcut(intent: AddActionIntent(),
+                    phrases: ["Add an action to \(.applicationName)", "Add an action in \(.applicationName)", "Tell \(.applicationName) to remember something"],
+                    shortTitle: "Add an action",
+                    systemImageName: "plus.circle")
         AppShortcut(intent: RecordMeetingIntent(),
                     phrases: ["Record a meeting in \(.applicationName)", "Record with \(.applicationName)"],
                     shortTitle: "Record",

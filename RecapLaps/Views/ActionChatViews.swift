@@ -257,6 +257,7 @@ struct ActionChatView: View {
                 .focused($typing)
                 .submitLabel(.send)
                 .onSubmit { send(text) }
+                .returnSends($text) { send(text) }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
             TalkButton(voice: voice, terms: heardTerms, send: spoke)
@@ -274,7 +275,18 @@ struct ActionChatView: View {
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {
+        // A plain yes or no answers the one change just read back (0.37).
+        if !busy, let answer = SpokenYes.read(said), let last = discussion.turns.indices.last, let c = SpokenYes.meant(discussion.turns[last], now: { store.chatChange($0) }) {
+            let keep: (ChatChange) -> Void = { keepChange($0); settledAloud($0, last) }
+            if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) }
+        }
         send(said, spoken: true)
+    }
+
+    /// The answer after it knows what happened, so it can go on to the next thing.
+    private func settledAloud(_ c: ChatChange, _ turn: Int) {
+        guard discussion.turns.indices.contains(turn), let j = discussion.turns[turn].changes?.firstIndex(where: { $0.id == c.id }) else { return }
+        discussion.turns[turn].changes?[j] = c
     }
 
     private func askQueued() {
@@ -384,6 +396,7 @@ struct ActionChatView: View {
                 let t = discussion.turns.first { $0.id == id }
                 let cards = !(t?.changes ?? []).isEmpty
                 var extra: String? = failure
+                if extra == nil, SpokenYes.meant(t, now: { store.chatChange($0) }) != nil { extra = "Say yes to do it." }
                 if extra == nil, cards { extra = "Tap the card to confirm." }
                 if extra == nil, t?.draft != nil { extra = "The draft is on your screen." }
                 voice.finish(aloud, extra: extra)

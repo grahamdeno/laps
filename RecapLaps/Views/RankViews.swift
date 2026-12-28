@@ -112,6 +112,8 @@ struct ActionItemsView: View {
     /// On iPad and Mac the PICK chart is beside the list and can be put away; iPhone has the list (0.12).
     @AppStorage("showPick") private var showPick = true
     @State private var filter = WorkFilter.all
+    /// Showing what the user doesn't follow too (0.37).
+    @State private var unfollowed = false
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -125,6 +127,20 @@ struct ActionItemsView: View {
     }
     private var mode: Mode { Mode(rawValue: modeRaw) ?? .ranked }
 
+    private func notFollowed(_ r: RankedActions) -> Int {
+        RankedActions(store: store, mineOnly: mineOnly, include: filter != .all ? { included($0) } : nil).list.count - r.list.count
+    }
+
+    /// The list as the reader sees it, with its numbers, for a question asked here (0.37).
+    private func onScreen(_ r: RankedActions) -> String {
+        let shown = r.list.compactMap { r.rows[$0] }
+        let lines = shown.prefix(60).enumerated().map { n, row -> String in
+            let a = row.item, who = a.mine == true ? "the reader" : a.owner.map { TeamName.owner($0) } ?? "nobody"
+            return "\(n + 1). \(a.text) | \(who)\(a.due.map { " | due \($0)" } ?? "")\(a.projects(in: row.meeting).first.map { " | \($0)" } ?? "") [id \(a.id.uuidString)]"
+        }
+        return "On screen, in the reader's order\(mineOnly ? ", only their own" : "")\(filter != .all ? ", filtered" : ""). The numbers are the ones on the chart. \(shown.count) open\(shown.count > 60 ? ", the first 60 here" : ""):\n" + lines.joined(separator: "\n")
+    }
+
     /// Whether an item is this person's and this area's.
     private func included(_ item: ActionItem) -> Bool {
         guard filter != .all else { return true }
@@ -132,7 +148,9 @@ struct ActionItemsView: View {
     }
 
     var body: some View {
-        let r = RankedActions(store: store, mineOnly: mineOnly, include: filter != .all ? { included($0) } : nil)
+        let whole = RankedActions(store: store, mineOnly: mineOnly, include: filter != .all ? { included($0) } : nil)
+        let kept = unfollowed || !store.follow.isOn ? nil : Set(whole.list.compactMap { whole.rows[$0] }.filter { store.follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }.map(\.id))
+        let r = kept == nil ? whole : RankedActions(store: store, mineOnly: mineOnly, include: { included($0) && kept!.contains($0.id) })
         Group {
             if isWide && !showPick && ranking == nil {
                 listPane(r)
@@ -148,6 +166,8 @@ struct ActionItemsView: View {
                 listPane(r)
             }
         }
+        .onChange(of: onScreen(r), initial: true) { _, now in AskAnywhere.shared.shows("actions", now) }
+        .onDisappear { AskAnywhere.shared.left("actions") }
         .screenBackground()
         .navigationTitle("Action items")
         .inlineTitle()
@@ -243,6 +263,7 @@ struct ActionItemsView: View {
                         if let list = groups[b], !list.isEmpty { card(b.heading.uppercased(), list.map { (meeting: $0.meeting, item: $0.item) }) }
                     }
                 } else if !r.list.isEmpty { rankedCard(r) }
+                if store.follow.isOn { NotFollowed(count: unfollowed ? 0 : notFollowed(r), open: $unfollowed) }
                 VStack(spacing: 0) {
                     if r.list.count > 1 {
                         Button { ranking = .list } label: { link("Sort with me") }.buttonStyle(.plain).disabled(ranking != nil)

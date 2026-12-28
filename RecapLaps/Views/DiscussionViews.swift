@@ -159,7 +159,7 @@ struct DiscussionView: View {
         }
         .onReceive(AskAnywhere.shared.$ready) { q in
             guard anywhere != nil, let q, !busy else { return }
-            Task { AskAnywhere.shared.ready = nil; send(q) }
+            Task { let out = AskAnywhere.shared.readySpoken; AskAnywhere.shared.ready = nil; if out { spoke(q) } else { send(q) } }
         }
         .background { if beside { Theme.surface.ignoresSafeArea() } }
         .screenBackground()
@@ -462,7 +462,7 @@ struct DiscussionView: View {
             Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18)
             let hint = busy ? "You can ask the next one" : quote != nil ? "Ask about this" : a.isEverything ? "Ask anything" : "Ask about \(a.title)"
             TextField(hint, text: $draft, prompt: Text(hint).foregroundStyle(Theme.inkSecondary), axis: .vertical)
-                .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...4).focused($typing).submitLabel(.send).onSubmit { send(draft) }.padding(.vertical, 14)
+                .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...4).focused($typing).submitLabel(.send).onSubmit { send(draft) }.returnSends($draft) { send(draft) }.padding(.vertical, 14)
             if empty, !busy { TalkButton(voice: voice, terms: heardTerms, send: spoke, plain: true) } else {
                 SendOrStop(busy: busy, empty: empty, label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop).scaleEffect(0.86).padding(.trailing, 2)
             }
@@ -481,6 +481,7 @@ struct DiscussionView: View {
                 .focused($typing)
                 .submitLabel(.send)
                 .onSubmit { send(draft) }
+                .returnSends($draft) { send(draft) }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))
@@ -500,7 +501,18 @@ struct DiscussionView: View {
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {
+        // A plain yes or no answers the one change just read back (0.37).
+        if !busy, let answer = SpokenYes.read(said), let last = discussion.turns.indices.last, let c = SpokenYes.meant(discussion.turns[last], now: { store.chatChange($0) }) {
+            let keep: (ChatChange) -> Void = { store.keepChange($0); answeredHere = true; settledAloud($0, last) }
+            if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) }
+        }
         send(said, spoken: true)
+    }
+
+    /// The answer after it knows what happened, so it can go on to the next thing.
+    private func settledAloud(_ c: ChatChange, _ turn: Int) {
+        guard discussion.turns.indices.contains(turn), let j = discussion.turns[turn].changes?.firstIndex(where: { $0.id == c.id }) else { return }
+        discussion.turns[turn].changes?[j] = c
     }
 
     private func askQueued() {
@@ -591,7 +603,7 @@ struct DiscussionView: View {
             var failure: String?
             do {
                 // Ask across all app data with lookups on the device (0.9.2).
-                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, viewing: anywhere?.viewing, spoken: spoken,
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, viewing: AskAnywhere.shared.viewing(anywhere), spoken: spoken,
                                                    onText: heard, onLooked: { progress.looked($0) })
             } catch { failure = ClaudeClient.message(for: error) }
             // Stopped, or asked again meanwhile: this one is over.
@@ -618,8 +630,8 @@ struct DiscussionView: View {
                 store.saveDiscussion(discussion)
             }
             if let aloud {
-                let cards = !(discussion.turns.first { $0.id == id }?.changes ?? []).isEmpty
-                voice.finish(aloud, extra: failure ?? (cards ? "Tap the card to confirm." : nil))
+                let done = discussion.turns.first { $0.id == id }, cards = !(done?.changes ?? []).isEmpty
+                voice.finish(aloud, extra: failure ?? (SpokenYes.meant(done, now: { store.chatChange($0) }) != nil ? "Say yes to do it." : cards ? "Tap the card to confirm." : nil))
             }
             if aloud == nil { Platform.announce(failure == nil ? "The answer is ready" : "It didn't work") }
             working = false

@@ -17,6 +17,8 @@ struct AskAbout: Equatable {
     var short: String? = nil
     /// My work (0.32): the bar opens the questions there instead of a conversation.
     var explains = false
+    /// The page that says what's on it (0.37).
+    var screen: String? = nil
     var field: String { explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
@@ -52,6 +54,16 @@ struct AskAbout: Equatable {
         case .map(let id):
             guard let m = store.mapBook.maps.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: m.title, viewing: "the map \u{201C}\(m.title)\u{201D}")
+        default: return AskAbout()
+        }
+    }
+
+    /// The lists in Work: a question there is about what's on screen, by its number too (0.37).
+    static func work(_ part: String) -> AskAbout {
+        switch part {
+        case "Actions": return AskAbout(title: "your actions", viewing: "the reader's list of open actions", screen: "actions")
+        case "Questions": return AskAbout(title: "your questions", viewing: "the reader's list of questions still to ask", screen: "questions")
+        case "Risks": return AskAbout(title: "your risks", viewing: "the reader's board of open risks", screen: "risks")
         default: return AskAbout()
         }
     }
@@ -94,6 +106,18 @@ final class AskAnywhere: ObservableObject {
     @Published var quote: AskQuote?
     /// A question to ask as soon as it opens (0.31: "Why?" on a project).
     @Published var ready: String?
+    /// It was said out loud on a page, so the answer is too (0.37).
+    private(set) var readySpoken = false
+    /// What's on the page right now, in words, for a question about it (0.37). Set by the page; sent only with a question asked there.
+    private var screen: (page: String, words: String)?
+    func shows(_ page: String, _ words: String) { screen = (page, words) }
+    func left(_ page: String) { if screen?.page == page { screen = nil } }
+    /// With what's on screen when the page says it. Nil: about everything.
+    func viewing(_ about: AskAbout?) -> String? {
+        guard let v = about?.viewing else { return nil }
+        guard let page = about?.screen, let s = screen, s.page == page else { return v }
+        return v + "\n" + s.words
+    }
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
 
@@ -106,8 +130,9 @@ final class AskAnywhere: ObservableObject {
     }
 
     /// Picks up the conversation that was put down, else starts one about the page.
-    func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil) {
+    func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil, spoken: Bool = false) {
         listening = listen
+        readySpoken = spoken
         ready = asking
         if about != nil || talk == nil { begin(about ?? here ?? AskAbout(), store) }
         open = true
@@ -199,7 +224,7 @@ extension AskSpot {
     private func bar(_ about: AskAbout) -> some View {
         Group {
             if let t = ask.talk { AskPutDown(talk: t) } else {
-                AskField(text: about.field, small: true) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) }
+                AskField(text: about.field, small: true) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
             }
         }
         .frame(width: 290)
