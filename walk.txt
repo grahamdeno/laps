@@ -1,0 +1,3 @@
+Test Case '-[RecapLapsUITests.WalkTests testC1]' started.
+Test Case '-[RecapLapsUITests.WalkTests testC1]' passed (64.345 seconds).
+** TEST SUCCEEDED **
