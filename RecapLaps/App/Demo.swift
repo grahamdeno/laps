@@ -177,7 +177,7 @@ enum Demo {
                 m.endedAt = m.startedAt.addingTimeInterval(1800)
                 m.summary = "- \(name) moved along"
                 m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
-                if ["p-work", "p-action", "p-person", "p-people"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                if ["p-work", "p-action", "p-person", "p-people", "p-projects"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
                 else if n == 0, k == 0, !ended {
                     m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
                                  ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]

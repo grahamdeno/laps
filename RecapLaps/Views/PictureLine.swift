@@ -16,7 +16,7 @@ struct PicLine: Equatable {
     var points: [Point]
     var moved: Bool { points.contains { $0.kind == .was } }
 
-    static func build(_ line: ProjectLine, page: ProjectStatus?, now: Date = Date(), calendar: Calendar = .current) -> PicLine {
+    static func build(_ line: ProjectLine, page: ProjectStatus?, afterMove: Int = 2, now: Date = Date(), calendar: Calendar = .current) -> PicLine {
         var out = line.past.suffix(2).map { Point(id: $0.id.uuidString, kind: .past, date: $0.date, word: $0.title, meetingID: $0.id) }
         out.append(Point(id: "now", kind: .now, date: now))
         let first = line.ahead.first
@@ -30,7 +30,7 @@ struct PicLine: Equatable {
         if let was { out.append(Point(id: "was", kind: .was, date: was)) }
         // The next date of a project in trouble is the one in doubt, until it's been moved.
         let doubt = was == nil && (page?.level == .atRisk || page?.level == .offTrack)
-        for (n, a) in line.ahead.prefix(was == nil ? 2 : 1).enumerated() { out.append(Point(id: a.id, kind: a.late || (doubt && n == 0) ? .late : .next, date: a.date, word: a.text, itemID: a.itemID, key: a.key)) }
+        for (n, a) in line.ahead.prefix(was == nil ? 2 : afterMove).enumerated() { out.append(Point(id: a.id, kind: a.late || (doubt && n == 0) ? .late : .next, date: a.date, word: a.text, itemID: a.itemID, key: a.key)) }
         return PicLine(points: out)
     }
 
@@ -94,7 +94,14 @@ struct PicLineView: View {
                         VStack(spacing: 1) {
                             Text(Self.words(p)).font(Theme.Pic.lineDate).strikethrough(p.kind == .was)
                                 .foregroundStyle(p.kind == .late ? Theme.warning : Theme.ink).opacity(p.kind == .was ? 0.7 : 1)
-                            if p.kind == .next || p.kind == .late { Text(p.word).font(Theme.Pic.lineWord).foregroundStyle(Theme.inkSecondary).lineLimit(1).frame(maxWidth: wordRoom) }
+                            if (p.kind == .next || p.kind == .late), i == line.points.count - 1, line.points.filter({ $0.kind == .next || $0.kind == .late }).count > 1 {
+                                // The second date's name whole, or not at all: it's in the list under the line.
+                                ViewThatFits(in: .horizontal) {
+                                    Text(p.word).font(Theme.Pic.lineWord).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                                    Color.clear.frame(width: 1, height: 1)
+                                }
+                                .frame(maxWidth: wordRoom)
+                            } else if p.kind == .next || p.kind == .late { Text(p.word).font(Theme.Pic.lineWord).foregroundStyle(Theme.inkSecondary).lineLimit(1).frame(maxWidth: wordRoom) }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(width: max(wordRoom, 72))

@@ -122,7 +122,7 @@ struct SettleView: View {
             Text(step.project ?? "Not about one project").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
             BigTitle(n == 0 ? "How is \(step.project ?? "it") doing?" : n == 1 ? "1 thing changed" : "\(n) things changed", wide: wide)
         }
-        if let name = step.project { SettledLine(line: PicLine.build(store.line(for: name), page: page), landed: settled) }
+        if let name = step.project { SettledLine(line: PicLine.build(store.line(for: name), page: page, afterMove: 1), landed: settled) }
         let shown = lines.first + (showSmaller ? lines.smaller : [])
         if wide {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3), alignment: .leading, spacing: 16) {

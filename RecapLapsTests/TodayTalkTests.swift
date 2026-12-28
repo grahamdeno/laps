@@ -267,6 +267,10 @@ final class PictureTests: XCTestCase {
         XCTAssertEqual(at.now, 128, accuracy: 0.5)
         XCTAssertEqual((at.at[1] - at.at[0]) / (at.at[2] - at.at[1]), 13.0 / 7, accuracy: 0.15, "thirteen days look longer than seven")
         XCTAssertNil(at.breakAt)
+        var two = ProjectLine.build(page, meetings: [], jira: [], now: now)
+        two.ahead.append(ProjectLine.Ahead(id: "z", text: "Training", date: now.addingTimeInterval(34 * 86_400), late: false))
+        XCTAssertEqual(PicLine.build(two, page: page, now: now).points.map(\.kind), [.now, .was, .next, .next], "the date after a moved one still shows")
+        XCTAssertEqual(PicLine.build(two, page: page, afterMove: 1, now: now).points.map(\.kind), [.now, .was, .next])
         page.items[0].previousText = nil
         XCTAssertEqual(PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now).points.map(\.kind), [.now, .late], "the next date of a project at risk is in doubt")
         page.level = .onTrack
