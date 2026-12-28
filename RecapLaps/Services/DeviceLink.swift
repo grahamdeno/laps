@@ -27,6 +27,8 @@ struct LinkState: Codable, Equatable {
     var readsAloud: Bool? = nil
     // 0.31: the same meeting screen on the other device.
     var startedAt: Date? = nil
+    /// The recording device: "iPhone". Sent only once linked.
+    var device: String? = nil
     /// Something wrong with what it's hearing ("Too quiet…"), in the recording device's words.
     var trouble: String? = nil
     var stops: [LinkStop]? = nil
@@ -120,6 +122,8 @@ enum LinkMessage: Codable, Equatable {
     case change(ChatChange)
     case retry(UUID)
     case end
+    /// The first thing a joining device says: "iPad".
+    case hello(String)
     /// From the recording device: it's over. The meeting, or nil when nothing was kept.
     case ended(UUID?)
 
@@ -141,7 +145,10 @@ struct LinkFile: Codable, Equatable {
 @MainActor
 final class DeviceLink: NSObject, ObservableObject {
     static let shared = DeviceLink()
-    nonisolated static let serviceType = "recaplaps"
+    /// What's announced says nothing: a label with no meaning, random letters for a name, and it stops once a device has joined (his call, 2026-12-27).
+    /// Info.plist lists the same label.
+    nonisolated static let serviceType = "nb7k2"
+    nonisolated static func newLetters() -> String { String((0..<3).map { _ in "ABCDEFGHJKLMNPQRSTUVWXYZ".randomElement() ?? "A" }) }
 
     /// Watching: looking for the user's own devices, with nothing on screen.
     enum Role { case idle, watching, hosting, joining, joined }
@@ -153,7 +160,16 @@ final class DeviceLink: NSObject, ObservableObject {
     @Published private(set) var state: LinkState?
     @Published var problem: String?
 
-    private let me = MCPeerID(displayName: Platform.deviceWord)
+    /// New letters for every recording and every search.
+    private var me = MCPeerID(displayName: DeviceLink.newLetters())
+    /// This device's letters, for someone picking it on a device that needs the code.
+    var letters: String { me.displayName }
+    /// The kind of device each one says it is, once linked.
+    private var words: [MCPeerID: String] = [:]
+    /// How long the signal runs with nobody joining. Nil: until a device that dropped is back.
+    private var quietAt: Date?
+    @Published private(set) var isSignalling = false
+    nonisolated static let signalFor: TimeInterval = 120
     private var mc: MCSession?
     private var advertiser: MCNearbyServiceAdvertiser?
     private var browser: MCNearbyServiceBrowser?
@@ -207,7 +223,7 @@ final class DeviceLink: NSObject, ObservableObject {
     /// Shows a new code and lets a companion with that code join this meeting.
     func host(_ session: MeetingSession) {
         // Already showing this meeting: keep the code and any device that's connected.
-        if role != .hosting || hostSession !== session { openTo(session) }
+        if role != .hosting || hostSession !== session { openTo(session) } else { signal(for: Self.signalFor) }
         if code.isEmpty { code = Self.newCode() }
     }
 
@@ -229,20 +245,35 @@ final class DeviceLink: NSObject, ObservableObject {
         hostSession = session
         if Self.findsOwn { secret = Keychain.ownDevicesSecret() }
         hostNumber = LinkPass.nonce()
-        let s = makeSession()
-        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: secret.map { LinkPass.announce(hostNumber, secret: $0) }, // never the meeting's title
-                                          serviceType: Self.serviceType)
-        a.delegate = self
-        a.startAdvertisingPeer()
-        advertiser = a
-        mc = s
+        me = MCPeerID(displayName: Self.newLetters())
+        mc = makeSession()
         role = .hosting
+        signal(for: Self.signalFor)
         pushTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
             Task { @MainActor in DeviceLink.shared.pushState() }
         }
     }
 
+    /// Lets other devices find this recording, for a while or until one that dropped is back.
+    private func signal(for time: TimeInterval?) {
+        quietAt = time.map { Date().addingTimeInterval($0) }
+        guard advertiser == nil else { return }
+        let a = MCNearbyServiceAdvertiser(peer: me, discoveryInfo: secret.map { LinkPass.announce(hostNumber, secret: $0) }, serviceType: Self.serviceType)
+        a.delegate = self
+        a.startAdvertisingPeer()
+        advertiser = a
+        isSignalling = true
+    }
+
+    private func goQuiet() {
+        advertiser?.stopAdvertisingPeer()
+        advertiser = nil
+        quietAt = nil
+        isSignalling = false
+    }
+
     private func pushState() {
+        if role == .hosting, let q = quietAt, Date() > q { goQuiet() }
         guard role == .hosting, let s = hostSession, let mc, !mc.connectedPeers.isEmpty else { return }
         ticks += 1
         // The light state every second (what's heard changes); the desk every 3 seconds, or at once after a change
@@ -297,6 +328,7 @@ final class DeviceLink: NSObject, ObservableObject {
                            working: !s.working.isEmpty, listening: s.isListening, notes: notes)
         st.notice = s.notice
         st.startedAt = s.meeting.startedAt
+        st.device = Platform.deviceWord
         st.trouble = trouble(s)
         #if os(iOS)
         st.readsAloud = AppSettings.speakBriefs ? true : nil
@@ -334,6 +366,7 @@ final class DeviceLink: NSObject, ObservableObject {
         st.talking = s.pendingSpeakers
         st.notice = s.notice
         st.startedAt = s.meeting.startedAt
+        st.device = Platform.deviceWord
         st.trouble = trouble(s)
         #if os(iOS)
         st.readsAloud = AppSettings.speakBriefs ? true : nil
@@ -408,6 +441,7 @@ final class DeviceLink: NSObject, ObservableObject {
         let keep = secret
         stop()
         secret = keep
+        me = MCPeerID(displayName: Self.newLetters())
         let s = makeSession()
         let b = MCNearbyServiceBrowser(peer: me, serviceType: Self.serviceType)
         b.delegate = self
@@ -551,7 +585,7 @@ final class DeviceLink: NSObject, ObservableObject {
 
     nonisolated static func keepsWhileApart(_ m: LinkMessage) -> Bool {
         switch m {
-        case .briefMe, .briefFrom, .retry, .end, .ended, .speaker, .state, .desk: return false
+        case .hello, .briefMe, .briefFrom, .retry, .end, .ended, .speaker, .state, .desk: return false
         default: return true
         }
     }
@@ -579,8 +613,8 @@ final class DeviceLink: NSObject, ObservableObject {
         hostPeer = nil
         invitedAt = .distantPast
         secret = nil
-        advertiser?.stopAdvertisingPeer()
-        advertiser = nil
+        goQuiet()
+        words = [:]
         browser?.stopBrowsingForPeers()
         browser = nil
         mc?.delegate = nil
@@ -634,6 +668,12 @@ final class DeviceLink: NSObject, ObservableObject {
         var plain: Data? = data
         if seals[peer] != nil { plain = seals[peer]?.open(data) } else if role == .hosting ? !byCode.contains(peer) : peer != hostPeer { plain = nil }
         guard let plain, let m = LinkMessage.decode(plain) else { return }
+        if case .hello(let w) = m {
+            guard role == .hosting else { return }
+            words[peer] = ["iPhone", "iPad", "Mac"].contains(w) ? w : "other device"
+            nameThem()
+            return
+        }
         handle(m)
     }
 
@@ -642,6 +682,7 @@ final class DeviceLink: NSObject, ObservableObject {
         case .state(let s):
             // A 0.9.1 host sends everything in one state; a 0.9.2 host sends the desk on its own.
             state = s.entries != nil ? s : s.with(desk)
+            if let d = s.device, connectedNames != [d] { connectedNames = [d] }
         case .desk(let d):
             desk = d
             state = state?.with(d)
@@ -698,6 +739,7 @@ final class DeviceLink: NSObject, ObservableObject {
         case .end:
             guard role == .hosting, let s = hostSession, s.isListening else { return }
             Task { await s.endFromAfar() }
+        case .hello: break
         case .ended(let id):
             guard role != .hosting else { return }
             let title = state?.title ?? ""
@@ -711,7 +753,11 @@ final class DeviceLink: NSObject, ObservableObject {
     fileprivate func peersChanged(_ peer: MCPeerID, _ change: MCSessionState) {
         if role == .hosting {
             // A device let in by neither the code nor the secret isn't one of these.
-            connectedNames = (mc?.connectedPeers ?? []).filter { seals[$0] != nil || byCode.contains($0) }.map(\.displayName)
+            let known = seals[peer] != nil || byCode.contains(peer)
+            nameThem()
+            if known, change == .connected { goQuiet() }
+            // One that was following dropped off: findable until it's back.
+            if known, change == .notConnected, words[peer] != nil { signal(for: nil) }
             // A new companion gets the full state and desk.
             lastSent = nil
             lastDesk = nil
@@ -720,7 +766,7 @@ final class DeviceLink: NSObject, ObservableObject {
         // Following: only the recording device counts, not others that follow it too.
         if change == .connected, peer == pendingHost, role != .joined {
             hostPeer = peer
-            connectedNames = [peer.displayName]
+            connectedNames = ["other device"]
             role = .joined
             problem = nil
             // The code worked: keep it for a rejoin after a drop.
@@ -728,6 +774,7 @@ final class DeviceLink: NSObject, ObservableObject {
             pendingHost = nil
             pendingCode = nil
             rejoinTried = false
+            send(.hello(Platform.deviceWord))
             flushWaiting()
         } else if change == .notConnected, role == .joining || role == .watching {
             inviteEnded(peer)
@@ -744,6 +791,10 @@ final class DeviceLink: NSObject, ObservableObject {
             rejoinTried = false
             search()
         }
+    }
+
+    private func nameThem() {
+        connectedNames = (mc?.connectedPeers ?? []).filter { seals[$0] != nil || byCode.contains($0) }.map { words[$0] ?? "other device" }
     }
 
     /// The meeting screen closed here. One of the user's own stays linked, so the bar can bring it back; a device that typed a code lets go.

@@ -526,7 +526,9 @@ final class LinkPassTests: XCTestCase {
 
     func testNewMessagesTravelAndANoteKnowsItsAction() {
         let id = UUID()
-        for m in [LinkMessage.briefFrom("last"), .thumb(id, true), .thumb(id, nil), .retry(id), .end, .ended(id), .ended(nil)] {
+        XCTAssertEqual(DeviceLink.newLetters().count, 3)
+        XCTAssertFalse(DeviceLink.serviceType.contains("lap") || DeviceLink.serviceType.contains("jonas"))
+        for m in [LinkMessage.hello("iPad"), .briefFrom("last"), .thumb(id, true), .thumb(id, nil), .retry(id), .end, .ended(id), .ended(nil)] {
             XCTAssertEqual(LinkMessage.decode(LinkMessage.encode(m)!), m)
         }
         XCTAssertFalse(DeviceLink.keepsWhileApart(.end), "a late End must never stop another meeting")

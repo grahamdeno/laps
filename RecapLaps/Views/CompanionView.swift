@@ -16,14 +16,15 @@ struct ShowOnDeviceSheet: View {
                     .foregroundStyle(Theme.ink)
                     .accessibilityLabel("Code \(link.code.map(String.init).joined(separator: " "))")
                 if link.connectedNames.isEmpty {
-                    Label("Waiting for a device", systemImage: "antenna.radiowaves.left.and.right")
-                        .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                    if link.isSignalling {
+                        Label("Waiting for a device", systemImage: "antenna.radiowaves.left.and.right").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                    } else { Text("It stopped looking after 2 minutes. Close this and open it again to keep going.").font(Theme.callout).foregroundStyle(Theme.warning).multilineTextAlignment(.center) }
                 } else {
                     Label("Connected: \(link.connectedNames.joined(separator: ", "))", systemImage: "checkmark.circle.fill")
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.live)
                 }
                 if let p = link.problem { Text(p).font(Theme.caption).foregroundStyle(Theme.warning).multilineTextAlignment(.center) }
-                Text("Devices connect directly over Wi-Fi or Bluetooth, with no server. The link ends when the meeting ends.")
+                Text("This one shows up there as Device \(link.letters). Devices connect directly over Wi-Fi or Bluetooth, with no server. The link ends when the meeting ends.")
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 Spacer()
             }
@@ -97,7 +98,7 @@ struct CompanionView: View {
                 ForEach(link.nearby, id: \.self) { peer in
                     Button { if link.isOwn(peer) { link.join(peer, code: "") } else { picked = peer } } label: {
                         HStack {
-                            Text(peer.displayName).foregroundStyle(Theme.ink)
+                            Text(link.isOwn(peer) ? "Your own device" : "Device \(peer.displayName)").foregroundStyle(Theme.ink)
                             Spacer()
                             if picked == peer { Image(systemName: "checkmark").foregroundStyle(Theme.accentText) }
                         }
@@ -110,7 +111,7 @@ struct CompanionView: View {
                 Text("Your own devices connect by themselves when they share an iCloud account and iCloud Keychain is on. For another one: on the recording device, open the ••• menu and tap Show on another device.")
             }
             if let peer = picked {
-                Section("Code shown on the \(peer.displayName)") {
+                Section("Code shown on device \(peer.displayName)") {
                     TextField("4 digits", text: $code)
                         .font(Theme.code(28))
                         #if os(iOS)
@@ -141,7 +142,7 @@ struct LinkSettings: View {
                         if v { DeviceLink.shared.watch() } else { DeviceLink.shared.stopWatching() }
                     }
             } footer: {
-                Text("While one of your devices records, a bar shows on your others nearby. Tap it to take notes, ask, get briefs and end the meeting there. They know each other through your iCloud Keychain, talk directly over Wi-Fi or Bluetooth, and seal everything they send. No server is used. While you record, other devices nearby can tell that a device here is using Jonas, but not the meeting or who's in it.")
+                Text("While one of your devices records, a bar shows on your others nearby. Tap it to take notes, ask, get briefs and end the meeting there. They know each other through your iCloud Keychain, talk directly over Wi-Fi or Bluetooth, and seal everything they send. No server is used. So they can find each other, the one recording sends a signal with no meaning to anyone else: no app name, no meeting, no person. It stops once a device joins, or after 2 minutes. To bring in another device later, open the ••• menu on the recording one and tap Show on another device. Apple may add this device's own name on Wi-Fi. Turned off, nothing is sent unless you tap Show on another device.")
             }
         }
         .scrollContentBackground(.hidden).screenBackground().navigationTitle("Link my devices").inlineTitle()
