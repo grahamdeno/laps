@@ -1,0 +1,3 @@
+Test Case '-[RecapLapsUITests.WalkTests testC1]' started.
+WALK|s5|2|tapped|Tell Ravi|44pt
+Test Case '-[RecapLapsUITests.WalkTests testC1]' passed (221.323 seconds).
