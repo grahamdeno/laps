@@ -4,7 +4,8 @@ extension MeetingStore {
     var hasSharedMeetings: Bool { activeMeetings.contains { MeetingLibrary.projects(of: $0).count > 1 } }
 
     /// Dated open work on every product, with whose it is.
-    func wanted() -> [AcrossProjects.Wanted] {
+    func wanted() -> [AcrossProjects.Wanted] { once("wanted") { workOutWanted() } }
+    private func workOutWanted() -> [AcrossProjects.Wanted] {
         products.flatMap { p -> [AcrossProjects.Wanted] in
             let w = work(for: p.name)
             var out: [AcrossProjects.Wanted] = []

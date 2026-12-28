@@ -21,7 +21,8 @@ extension MeetingStore {
         return out
     }
 
-    func myWork() -> MyWork {
+    func myWork() -> MyWork { once("myWork") { workOutMine() } }
+    private func workOutMine() -> MyWork {
         let org = (orgMap ?? WorkMap(kind: .organization, title: "Your organization")).filled(knowHow.areas, people: people)
         let me = AppSettings.userName.trimmingCharacters(in: .whitespacesAndNewlines)
         var out = MyWork(org: org, teams: knowHow.areas, people: people, me: MeetingFocus.matchPerson(me, people: people)?.name ?? me, aside: workAside)

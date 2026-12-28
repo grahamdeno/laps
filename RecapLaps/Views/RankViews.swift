@@ -22,15 +22,27 @@ struct RankedActions {
     let places: PickPlaces
     let rows: [UUID: Row]
 
+    private struct Base {
+        let all: [(input: RankInput, meeting: Meeting, item: ActionItem)]
+        let rows: [UUID: Row]
+        let payoff: [UUID], effort: [UUID], list: [UUID]
+        @MainActor init(_ store: MeetingStore) {
+            all = ActionRank.inputs(store: store, mineOnly: false)
+            var map: [UUID: Row] = [:]
+            for r in all { map[r.input.id] = Row(input: r.input, meeting: r.meeting, item: r.item) }
+            rows = map
+            let inputs = all.map { $0.input }
+            payoff = ActionRank.merge(stored: store.ranking.payoff, auto: ActionRank.autoPayoff(inputs))
+            effort = ActionRank.merge(stored: store.ranking.effort, auto: ActionRank.autoEffort(inputs))
+            list = ActionRank.merge(stored: store.ranking.list, auto: ActionRank.autoList(payoff: payoff, effort: effort))
+        }
+    }
+
     /// `include`: one person's or one area's (0.12).
     init(store: MeetingStore, mineOnly: Bool, include: ((ActionItem) -> Bool)? = nil) {
-        let all = ActionRank.inputs(store: store, mineOnly: false)
-        var map: [UUID: Row] = [:]
-        for r in all { map[r.input.id] = Row(input: r.input, meeting: r.meeting, item: r.item) }
-        let inputs = all.map { $0.input }
-        let p = ActionRank.merge(stored: store.ranking.payoff, auto: ActionRank.autoPayoff(inputs))
-        let e = ActionRank.merge(stored: store.ranking.effort, auto: ActionRank.autoEffort(inputs))
-        let l = ActionRank.merge(stored: store.ranking.list, auto: ActionRank.autoList(payoff: p, effort: e))
+        // The order of everything open is the same whoever asks, so it's worked out once per change (0.32).
+        let base = store.once("ranked") { Base(store) }
+        let all = base.all, map = base.rows, p = base.payoff, e = base.effort, l = base.list
         fullPayoff = p; fullEffort = e; fullList = l
         let shown = Set(all.filter { (!mineOnly || $0.item.mine == true) && (include?($0.item) ?? true) }.map { $0.input.id })
         payoff = p.filter(shown.contains)

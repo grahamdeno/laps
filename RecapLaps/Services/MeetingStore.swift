@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Meetings, the glossary and the people list, as JSON files: in Application Support/Meetings, or in the user's
@@ -88,6 +89,70 @@ final class MeetingStore: ObservableObject {
 
     private(set) var directory: URL
 
+    // MARK: Worked out once per change (0.32)
+
+    /// Goes up before anything the store holds changes.
+    private(set) var revision = 0
+    private var counting: AnyCancellable?
+    private var worked: [String: Any] = [:]
+    private var workedFor = ""
+
+    /// What several places on a page, or several pages, ask for between two changes is worked out once. It's worked out again after any change here, each minute
+    /// (late, today and "in 5 minutes" move on), and when a setting it can rest on changes. `key` holds everything else the answer depends on.
+    func once<T>(_ key: String, _ make: () -> T) -> T {
+        func stamp() -> String { "\(revision)|\(Int(Date().timeIntervalSince1970 / 60))|\(ActionLearning.version)|\(MeetingLibrary.notProjects.count)|\(AppSettings.userName)" }
+        let now = stamp(), was = revision
+        if now != workedFor { worked = [:]; workedFor = now }
+        if let have = worked[key] as? T { return have }
+        let made = make()
+        if workedFor == now, revision == was { worked[key] = made }
+        return made
+    }
+
+    // MARK: What's on disk (0.32)
+
+    /// A file as it was when this device last read or wrote it.
+    struct FileMark: Equatable { var size: Int; var changed: Date }
+    /// Meeting files whose content is what's in memory, by name.
+    private var marks: [String: FileMark] = [:]
+    /// Every file of ours after the last load, so news from iCloud about this device's own save isn't read all over again.
+    private var lastSeen: [String: FileMark] = [:]
+
+    private static func mark(_ url: URL) -> FileMark? {
+        var u = url
+        u.removeAllCachedResourceValues()
+        guard let v = try? u.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]), let s = v.fileSize, let d = v.contentModificationDate else { return nil }
+        return FileMark(size: s, changed: d)
+    }
+
+    /// After a write of this device's own. When the size isn't what was written, something else got there first: it's read at the next load.
+    private func wroteFile(_ url: URL, _ data: Data) {
+        let name = url.lastPathComponent
+        let now = Self.mark(url)
+        let mine = now?.size == data.count ? now : nil
+        if name.hasPrefix("meeting-") { marks[name] = mine }
+        lastSeen[name] = mine
+    }
+
+    /// Our files now: the JSON files, and which attachments have notes.
+    private func filesNow() -> [String: FileMark] {
+        var out: [String: FileMark] = [:]
+        for f in (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey])) ?? [] where f.pathExtension == "json" || f.pathExtension == "icloud" {
+            out[f.lastPathComponent] = Self.mark(f) ?? FileMark(size: -1, changed: .distantPast)
+        }
+        let notes = directory.appendingPathComponent("Attachments", isDirectory: true)
+        for n in (try? FileManager.default.contentsOfDirectory(atPath: notes.path)) ?? [] where n.hasSuffix(".meta.json") { out["Attachments/" + n] = FileMark(size: 0, changed: .distantPast) }
+        return out
+    }
+
+    /// Whether another device, or iCloud, changed anything since the last load. Anything unsure counts as yes.
+    var hasNews: Bool {
+        guard projectsLoaded, !stillArriving, unsaved.isEmpty, unsavedDiscussions.isEmpty, pendingForget.isEmpty, pendingCarry.isEmpty, !lastSeen.isEmpty else { return true }
+        let now = filesNow()
+        guard !now.keys.contains(where: { $0.hasSuffix(".icloud") }), now == lastSeen else { return true }
+        return [rankingURL, discussionsURL, jiraURL, knowHowURL, mapsURL, learnedURL, madeURL, workURL, triageURL, projectsURL].contains { !SyncConflicts.waiting($0).isEmpty }
+    }
+
     /// Each shared file as this device last read or wrote it (0.9.5). When the file on disk is no longer this, another
     /// device changed it, and a save merges instead of replacing.
     private var seen: [String: Data] = [:]
@@ -104,6 +169,7 @@ final class MeetingStore: ObservableObject {
         self.directory = directory
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         PhotoStore.attachments = directory.appendingPathComponent("Attachments", isDirectory: true)
+        counting = objectWillChange.sink { [weak self] _ in self?.revision += 1 }
         load()
         // A copy from an earlier folder switch that waited on iCloud downloads (data review 0.9.2 #4).
         if let from = UserDefaults.standard.string(forKey: Self.attachmentsPendingKey) {
@@ -148,7 +214,8 @@ final class MeetingStore: ObservableObject {
 
     func load() {
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-        var loaded: [Meeting] = []
+        var loaded: [Meeting] = [], read: [String: FileMark] = [:]
+        let have = Dictionary(meetings.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // iCloud keeps files it hasn't downloaded yet as ".name.icloud" placeholders: ask for them, show them later.
         var arriving = false
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
@@ -158,11 +225,18 @@ final class MeetingStore: ObservableObject {
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
+            // One this device just wrote, or already read, isn't read again: a few months of transcripts take long enough to feel (0.32).
+            let name = file.lastPathComponent, mark = Self.mark(file)
+            if let mark, marks[name] == mark, let id = UUID(uuidString: String(name.dropFirst(8).dropLast(5))), let m = have[id] { loaded.append(m); read[name] = mark; continue }
             guard let data = try? Data(contentsOf: file) else { arriving = true; continue }
             guard let m = try? Self.decoder.decode(Meeting.self, from: data) else { continue } // damaged: skip, keep the file
             loaded.append(m)
+            // Only when the file held still while it was read.
+            if let mark, mark.size == data.count, Self.mark(file) == mark { read[name] = mark }
         }
-        meetings = loaded.sorted { $0.startedAt > $1.startedAt }
+        marks = read
+        let sorted = loaded.sorted { $0.startedAt > $1.startedAt }
+        if sorted != meetings { meetings = sorted }
         purgeExpired()
         reconcileAttachments(folderFiles: files)
         // Photos still in the old place move beside the meetings in the background (data review 0.9.2 #8).
@@ -278,6 +352,7 @@ final class MeetingStore: ObservableObject {
             try? FileManager.default.startDownloadingUbiquitousItem(at: projectsURL)
         }
         Self.removeOldDamagedCopies(in: directory)
+        lastSeen = filesNow()
     }
 
     enum ProjectsRead: Equatable {
@@ -363,6 +438,8 @@ final class MeetingStore: ObservableObject {
         guard Self.hasAllMeetings(of: directory, in: newDirectory) else { return }
         directory = newDirectory
         seen = [:]
+        marks = [:]
+        lastSeen = [:]
         unsaved = []
         unsavedDiscussions = []
         // Nothing is shown or written for pages until the new folder's file is read.
@@ -557,7 +634,7 @@ final class MeetingStore: ObservableObject {
     func saveNew(_ list: [Meeting]) -> [UUID] {
         let have = Set(meetings.map(\.id))
         let new = list.filter { !have.contains($0.id) }
-        for m in new { if let data = try? Self.encoder.encode(m) { UndoJournal.shared.willWrite(url(for: m.id), data); try? data.write(to: url(for: m.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
+        for m in new { if let data = try? Self.encoder.encode(m) { UndoJournal.shared.willWrite(url(for: m.id), data); try? data.write(to: url(for: m.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); wroteFile(url(for: m.id), data) } }
         meetings = (meetings + new).sorted { $0.startedAt > $1.startedAt }
         return new.map(\.id)
     }
@@ -566,6 +643,7 @@ final class MeetingStore: ObservableObject {
         if let data = try? Self.encoder.encode(meeting) {
             UndoJournal.shared.willWrite(url(for: meeting.id), data)
             try? data.write(to: url(for: meeting.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            wroteFile(url(for: meeting.id), data)
         }
         if let i = meetings.firstIndex(where: { $0.id == meeting.id }) {
             meetings[i] = meeting
@@ -580,6 +658,8 @@ final class MeetingStore: ObservableObject {
         for p in meeting(id)?.laps.flatMap({ $0.photos ?? [] }) ?? [] { PhotoStore.delete(p.id) }
         for f in meeting(id)?.files ?? [] { FileStore.delete(f.id, ext: f.ext) }
         try? FileManager.default.removeItem(at: url(for: id))
+        marks[url(for: id).lastPathComponent] = nil
+        lastSeen[url(for: id).lastPathComponent] = nil
         meetings.removeAll { $0.id == id }
         if projectsLoaded { forgetInProjects(id) } else { pendingForget.append(id) }
         forgetInKnowHow(id)
@@ -816,6 +896,7 @@ final class MeetingStore: ObservableObject {
         }
         seen[name] = data
         unsaved.remove(name)
+        wroteFile(url, data)
         return true
     }
 
@@ -1542,6 +1623,7 @@ final class MeetingStore: ObservableObject {
         if let data = try? Self.encoder.encode(seriesNames) {
             UndoJournal.shared.willWrite(seriesURL, data)
             try? data.write(to: seriesURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            wroteFile(seriesURL, data)
         }
     }
 
@@ -1690,6 +1772,7 @@ final class MeetingStore: ObservableObject {
         if let data = try? Self.encoder.encode(glossary) {
             UndoJournal.shared.willWrite(glossaryURL, data)
             try? data.write(to: glossaryURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            wroteFile(glossaryURL, data)
         }
     }
 
@@ -1718,6 +1801,7 @@ final class MeetingStore: ObservableObject {
         if let data = try? Self.encoder.encode(people) {
             UndoJournal.shared.willWrite(peopleURL, data)
             try? data.write(to: peopleURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            wroteFile(peopleURL, data)
         }
     }
 
@@ -1995,7 +2079,8 @@ final class MeetingStore: ObservableObject {
     }
 
     /// Names meetings use that aren't one of the user's projects or areas yet, most heard first.
-    var newProjectNames: [(name: String, meetings: Int)] {
+    var newProjectNames: [(name: String, meetings: Int)] { once("newProjectNames") { workOutNewNames() } }
+    private func workOutNewNames() -> [(name: String, meetings: Int)] {
         var out: [String: (name: String, meetings: Int)] = [:]
         for m in keptMeetings {
             for n in MeetingLibrary.projects(of: m) where project(named: n) == nil && knowHow.area(named: n) == nil {

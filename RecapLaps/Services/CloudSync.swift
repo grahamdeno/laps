@@ -106,6 +106,8 @@ final class CloudSync: ObservableObject {
         reloadTask = Task {
             try? await Task.sleep(nanoseconds: 800_000_000)
             guard !Task.isCancelled else { return }
+            // iCloud also says so when it takes in this device's own save. Reading everything again after every tap made the app slow to answer (0.32).
+            guard gathered != listed || store?.hasNews != false else { return }
             listed = gathered   // before load, whose changes start a save to Drive
             store?.load()
         }

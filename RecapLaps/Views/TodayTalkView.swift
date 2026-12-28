@@ -57,6 +57,13 @@ extension MeetingStore {
     /// Everything waiting on the user, what matters most first. `triage`: new Jira items to sort, worked out by the page.
     func todayStack(now: Date, hasKey: Bool, triage: Int) -> [TodayCard] {
         let left = TodayLog.shared.left(now)
+        // Everything it rests on that isn't the store's own (0.32): the tab bar asks for this on every page.
+        let rest: [String] = ["stack", "\(hasKey)", "\(triage)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
+                              UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(CalendarReminders.shared.dayVersion)"]
+        return once(rest.joined(separator: "|")) { workOutStack(now: now, hasKey: hasKey, triage: triage, left: left) }
+    }
+
+    private func workOutStack(now: Date, hasKey: Bool, triage: Int, left: Set<String>) -> [TodayCard] {
         let quietAll = FollowUps.shared.items
         // One with a follow-up already written is on that card.
         let written = quietAll.filter { FollowUps.ready($0, self) != nil }

@@ -732,7 +732,8 @@ struct InboxPrompts: View {
 
 extension MeetingStore {
     /// Serious open risks nobody owns, whose area has someone to ask.
-    var risksToOwn: [(project: String, item: ProjectStatus.Item, area: FunctionalArea, who: [KnowHow.Ask])] {
+    var risksToOwn: [(project: String, item: ProjectStatus.Item, area: FunctionalArea, who: [KnowHow.Ask])] { once("risksToOwn") { findRisksToOwn() } }
+    private func findRisksToOwn() -> [(project: String, item: ProjectStatus.Item, area: FunctionalArea, who: [KnowHow.Ask])] {
         guard !knowHow.areas.isEmpty else { return [] }
         return projects.flatMap { p in
             p.open(.risk).compactMap { it in

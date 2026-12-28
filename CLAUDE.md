@@ -425,6 +425,9 @@ Merging anything else to `main` uploads and deploys nothing.
   Drive). `UndoJournal` watches what a tap writes, `KeptUndo` keeps only the parts that differ and takes them out again, all files or none, and only while each part is still what the change left; what changed since stays and
   the list says it can't be undone. The AI's and other devices' writes aren't recorded. A meeting deleted for good is forgotten there too. Shaking undoes only what was done since the app opened. "Everything about" a project and the rest of
   a meeting's brief start folded each time. "Not ROAMed" reads "Not handled yet". Ask or find knows the app's own pages by name (`FindPlace.doors`).
+- **Answering a tap quickly (0.32, 2026-12-28):** three things kept the main thread busy. The store's `once(_:)` works out what pages share (the ranked list, a project's line and work, what waits on Today, the inbox) one time per change;
+  use it for anything worked out from the whole store in a view's body, with everything else the answer rests on in the key. `CloudSync` reloads only when `MeetingStore.hasNews`: iCloud also reports this device's own saves, and reading every
+  transcript again after each tap was the slowest part. A load reads only meeting files whose size or date changed since this device read or wrote them; anything unsure is read. `todaysMeetings` reads the calendar at most every 30 seconds, and at once when it changes.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,

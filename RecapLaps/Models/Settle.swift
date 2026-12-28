@@ -62,6 +62,10 @@ enum Settle {
 extension MeetingStore {
     /// What's left to go through. For a meeting, all its actions; otherwise the user's own, as the Inbox counts them.
     func settleSteps(_ source: Settle.Source) -> [Settle.Step] {
+        if case .all = source { return once("settle") { workOutSteps(source) } }
+        return workOutSteps(source)
+    }
+    private func workOutSteps(_ source: Settle.Source) -> [Settle.Step] {
         let decided = Set(ranking.decided)
         func waiting(_ a: ActionItem) -> Bool { !a.done && !a.isDismissed && !a.isMaybe && !decided.contains(a.id) }
         var list: [(meeting: Meeting, item: ActionItem)] = []

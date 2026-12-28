@@ -71,7 +71,7 @@ extension MeetingStore {
 
     // MARK: Quick checks
 
-    var everyCheck: [QuickCheck] { QuickCheck.find(projects, book: learned, rules: ruleIdeas) }
+    var everyCheck: [QuickCheck] { once("checks") { QuickCheck.find(projects, book: learned, rules: ruleIdeas) } }
 
     /// Up to three a day, on Today.
     var checksToday: [QuickCheck] { Array(everyCheck.prefix(max(0, QuickCheck.aDay - learned.answeredToday()))) }

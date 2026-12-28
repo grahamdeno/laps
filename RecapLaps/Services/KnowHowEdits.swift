@@ -259,7 +259,7 @@ extension MeetingStore {
 
     // MARK: Handed off
 
-    var handoffs: [Handoff] { Handoff.all(discussions, meetings: keptMeetings) }
+    var handoffs: [Handoff] { once("handoffs") { Handoff.all(discussions, meetings: keptMeetings) } }
 
     /// Meetings the user asked for details of that are on the calendar now: their actions are done, with the usual Undo.
     func finishScheduled() {
