@@ -30,6 +30,15 @@ final class OneDayTests: XCTestCase {
         XCTAssertEqual(m.record?.decisions.count, 2)
     }
 
+    func testWhatWasDismissedOrAnsweredIsntStillOpen() {
+        var m = Meeting(title: "Stand-up", startedAt: day(12, 22)), later = Meeting(title: "Stand-up", startedAt: day(12, 23))
+        m.record = MeetingRecord(decisions: [], openQuestions: ["Does the shed need a permit?", "Who has the key?"], risks: [], projects: [])
+        var a = ActionItem(text: "Paint the door"); a.dismissed = "discussion"
+        m.actions = [a, ActionItem(text: "Order the paint")]
+        later.answeredOpen = ["Who has the key?"]
+        XCTAssertEqual(Set(MeetingLibrary.stillOpen([m, later]).map(\.text)), ["Does the shed need a permit?", "Order the paint"])
+    }
+
     func testTomorrowReadOnAnotherDayIsItsDate() {
         XCTAssertEqual(OneDay.dated("Quick call; tomorrow's meeting is canceled.", said: day(12, 23), now: day(12, 28)), "Quick call; Dec 24's meeting is canceled.")
         XCTAssertEqual(OneDay.dated("See you tomorrow", said: day(12, 23), now: day(12, 23)), "See you tomorrow")
