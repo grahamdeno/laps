@@ -571,7 +571,7 @@ enum StatusBook {
             if one.roamOwner != nil, one.roam == nil, column == nil { one.roam = RiskBoard.Column.owned.stored }
             if one.outOfPlan == true, rest.contains(where: { $0.outOfPlan != true }) { one.outOfPlan = nil }
             one.roamSuggested = false
-            one.links = all.reduce(nil) { Item.mergedLinks($0, $1.links) }
+            one.links = all.reduce(nil) { ProjectStatus.Item.mergedLinks($0, $1.links) }
         } else {
             one.reportUses = nil
         }

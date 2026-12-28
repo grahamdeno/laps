@@ -62,6 +62,10 @@ extension MeetingStore {
                 }
             }
         }
+        // A name with no action still came from somewhere: a risk it has, or an invite (0.41).
+        func place(_ n: String, _ words: String) { let k = KnowHow.plain(n); if !k.isEmpty, (out.seen[k]?.count ?? 0) < 3 { out.seen[k, default: []].append(words) } }
+        for p in products { for r in p.open(.risk) { if let o = r.holder { place(o, "Has a risk on \(p.name): \(r.text)") } } }
+        for m in keptMeetings where !m.isOwn { for n in m.attendees ?? [] { place(n, "On the invite to \(m.title), \(ShelfView.day(m.startedAt))") } }
         return out
     }
 

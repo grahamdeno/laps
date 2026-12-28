@@ -160,6 +160,8 @@ struct MyWork: Equatable {
         var all: [String] = [], had = Set([KnowHow.plain(me), "you", ""])
         for n in org.boxes.map(\.title) + teams.flatMap(\.everyone) + projects.flatMap(\.people) + people.map(\.name) where had.insert(KnowHow.plain(n)).inserted { all.append(n) }
         func words(_ n: String) -> [String] { KnowHow.plain(n).split(separator: " ").map(String.init) }
+        // "Ravi and Marcus" is two people, never an answer to "which Ravi".
+        all.removeAll { Tell.several($0) }
         let full = all.filter { words($0).count > 1 }
         var out: [(name: String, could: [String], spelling: Bool)] = []
         for n in all where words(n).count == 1 {
@@ -194,6 +196,8 @@ struct MyWork: Equatable {
             guard !aside.contains(id) else { continue }
             unsettled.insert(KnowHow.plain(d.name))
             let hint = seen[KnowHow.plain(d.name)]?.first ?? ""
+            // Nothing says where the name came up, so nobody could answer it (0.41).
+            if !d.spelling, hint.isEmpty, !seen.isEmpty { continue }
             if d.spelling, let other = d.could.first {
                 ask(id, .organization, "Are \(d.name) and \(other) the same person?", [C(words: "Yes, \(other)", facts: [.same(d.name, other)]), C(words: "Yes, \(d.name)", facts: [.same(other, d.name)])], last: C(words: "No, two people", facts: []), hint: hint)
             } else {
