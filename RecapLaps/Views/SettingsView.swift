@@ -158,11 +158,18 @@ struct KeySettings: View {
     @State private var keyField = ""
     @State private var hasKey = Keychain.readAPIKey() != nil
     @State private var removing = false
+    @State private var replacing = false
     var body: some View {
         DetailPage(title: "AI key") {
             Section {
                 if hasKey {
                     Label("Key saved", systemImage: "checkmark.seal")
+                    if let words = Keychain.keyWords { Text(words).font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                    if replacing {
+                        SecureField("sk-ant-…", text: $keyField).noAutoCaps().autocorrectionDisabled()
+                        Button("Use this key") { if Keychain.saveAPIKey(keyField) { keyField = ""; replacing = false } }
+                            .disabled(keyField.trimmingCharacters(in: .whitespaces).isEmpty)
+                    } else { Button("Use a different key") { replacing = true } }
                     Button("Remove key", role: .destructive) { removing = true }
                         .confirmationDialog("Remove the key from all your devices?", isPresented: $removing, titleVisibility: .visible) {
                             Button("Remove key", role: .destructive) { Keychain.deleteAPIKey(); hasKey = false }

@@ -20,6 +20,7 @@ enum ClaudeError: Error, Equatable {
             default: return "Claude sent back no text (\(reason)). Try again."
             }
         case .http(let status, let message):
+            if let why = Self.account(message) { return why }
             switch status {
             case 401, 403: return "Claude refused the key. Check it in Settings."
             case 429: return "Too many requests right now. Try again in a minute."
@@ -27,6 +28,14 @@ enum ClaudeError: Error, Equatable {
             default: return message.isEmpty ? "Claude returned error \(status)." : message
             }
         }
+    }
+
+    /// The user's Claude account is what stopped it, not Jonas, the key or the meeting: say so, and what fixes it (0.35).
+    static func account(_ message: String) -> String? {
+        let m = message.lowercased()
+        if m.contains("usage limit") { return "Your Claude account has reached its monthly spending limit. Raise it at platform.claude.com/settings/spend-limits, then try again. Jonas keeps recording without it." }
+        if m.contains("credit balance") { return "Your Claude account is out of credit. Add some at platform.claude.com/settings/billing, then try again. Jonas keeps recording without it." }
+        return nil
     }
 }
 

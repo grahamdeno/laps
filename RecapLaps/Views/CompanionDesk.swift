@@ -129,8 +129,14 @@ struct CompanionDesk: View {
         }
     }
 
+    /// What the menu's items depend on; not the words as they arrive.
+    private var menuKey: [String] {
+        let face = [wide.description, roomy.description, shown?.id.uuidString ?? "", state.suggested ?? "", state.project ?? ""]
+        return face + (state.speakers ?? []) + ["-"] + (state.talking ?? []) + ["-"] + toSay + ["-"] + (state.saved ?? []) + ["-"] + stops.map(\.title) + ["-"] + entries.map(\.id.uuidString)
+    }
+
     private var menu: some View {
-        Menu {
+        CalmMenu(key: menuKey) {
             Section {
                 if !wide { Button { showNotes = true } label: { Label("Notes", systemImage: "pencil") } }
                 Button { showTools = true } label: { Label("Add a photo or file", systemImage: "paperclip") }
@@ -162,13 +168,13 @@ struct CompanionDesk: View {
                 Button { showHeard = true } label: { Label("What it's hearing", systemImage: "waveform") }
             }
             Section { Button(action: leave) { Label("Close here, keep recording", systemImage: "xmark") } }
-        } label: {
+        } face: {
             Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                 .overlay(alignment: .topTrailing) { if state.suggested != nil { Circle().fill(Theme.pink).frame(width: 12, height: 12).offset(x: 3, y: -3) } }
                 .contentShape(Rectangle().inset(by: -3))
         }
-        .menuOrder(.fixed)
+        .equatable()
         .accessibilityLabel(state.suggested != nil ? "More. Something here has a question for you" : "More")
     }
 
