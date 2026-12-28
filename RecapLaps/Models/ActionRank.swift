@@ -390,6 +390,15 @@ enum ActionRank {
         return nil
     }
 
+    /// The meetings with an item at least half the same as this one, by words.
+    static func alikeIn(_ sets: [(meeting: UUID, words: Set<String>)], holding: [String: [Int]], _ k: Int) -> Set<UUID> {
+        let mine = sets[k].words
+        var shared: [Int: Int] = [:]
+        for w in mine { for i in holding[w] ?? [] { shared[i, default: 0] += 1 } }
+        // Half the same: twice what's shared is at least everything the two hold between them.
+        return Set(shared.filter { i, n in 2 * n >= mine.count + sets[i].words.count - n }.map { sets[$0.key].meeting })
+    }
+
     /// Builds the inputs for every open action shown as an action (not Maybe, not dismissed, not done).
     @MainActor
     static func inputs(store: MeetingStore, mineOnly: Bool) -> [(input: RankInput, meeting: Meeting, item: ActionItem)] {
@@ -409,20 +418,16 @@ enum ActionRank {
             Set(s.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init).filter { $0.count > 3 })
         }
         let sets = open.map { (meeting: $0.meeting.id, words: words($0.item.text)) }
+        // Which items hold a word, so an item is compared only with the ones it shares a word with (0.33): every pair took over half a second with a few months of meetings.
+        var holding: [String: [Int]] = [:]
+        for (i, s) in sets.enumerated() { for w in s.words { holding[w, default: []].append(i) } }
         return open.enumerated().map { k, p -> (input: RankInput, meeting: Meeting, item: ActionItem) in
             var worst: ProjectStatus?
             for name in p.item.projects(in: p.meeting) {
                 guard let page = store.project(named: name), page.level == .atRisk || page.level == .offTrack else { continue }
                 if worst == nil || page.level == .offTrack { worst = page }
             }
-            let mine = sets[k].words
-            var meetings = Set<UUID>()
-            if !mine.isEmpty {
-                for o in sets where !o.words.isEmpty {
-                    let sim = Double(o.words.intersection(mine).count) / Double(o.words.union(mine).count)
-                    if sim >= 0.5 { meetings.insert(o.meeting) }
-                }
-            }
+            let meetings = alikeIn(sets, holding: holding, k)
             let input = RankInput(
                 id: p.item.id, text: p.item.text,
                 due: ActionDue.date(from: p.item.due, meetingDate: p.meeting.startedAt),
