@@ -262,6 +262,15 @@ struct LiveMeetingView: View {
     /// Photos and files that go with the next brief.
     private var waitingToGo: Int { session.pendingPhotos.count + (session.meeting.files ?? []).filter { $0.seen != true }.count }
 
+    /// What the menu's items depend on; not the words as they arrive.
+    private var menuKey: [String] {
+        let m = session.meeting, data = shown?.data
+        return [wide.description, roomy.description, asking.description, "\(waitingToGo)", shown?.id.uuidString ?? "", session.unnamedVoice.map { "\($0)" } ?? "",
+                session.suggestedProject ?? "", session.focusProject ?? "", (m.voices ?? []).isEmpty.description]
+            + session.speakerChoices + ["-"] + session.pendingSpeakers + ["-"] + session.stops.map { "\($0.at.timeIntervalSince1970)" } + ["-"]
+            + finished.map(\.id.uuidString) + ["-"] + (data?.toSay ?? []) + ["-"] + (m.savedForLater ?? []) + ["-"] + (data?.topics ?? [])
+    }
+
     private var topRow: some View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 0) {
@@ -278,11 +287,12 @@ struct LiveMeetingView: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel("Add a note")
             }
-            Menu {
+            CalmMenu(key: menuKey) {
                 Section {
                     // One tap from here, as it was on the screen itself: a photo of a slide, or who's talking, can't wait.
                     if PhotoButton.hasCamera { Button { adding = .camera } label: { Label("Take a photo", systemImage: "camera") } }
                     Menu { AddChoices(adding: $adding) } label: { Label(waitingToGo == 0 ? "Add a photo or file" : "Add a photo or file, \(waitingToGo) waiting", systemImage: "paperclip") }
+                    Button { DeviceLink.shared.host(session); showLink = true } label: { Label("Show on another device", systemImage: "ipad.and.iphone") }   // in sight without scrolling (0.35)
                     if (session.meeting.voices ?? []).isEmpty, !session.speakerChoices.isEmpty {
                         Menu {
                             ForEach(session.speakerChoices, id: \.self) { n in
@@ -326,15 +336,14 @@ struct LiveMeetingView: View {
                 Section {
                     Button { showCueSettings = true } label: { Label("When to tap you", systemImage: "bell.badge") }
                     Button { nameText = session.meeting.title; showRename = true } label: { Label("Rename meeting", systemImage: "character.cursor.ibeam") }
-                    Button { DeviceLink.shared.host(session); showLink = true } label: { Label("Show on another device", systemImage: "ipad.and.iphone") }
                 }
-            } label: {
+            } face: {
                 Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                     .overlay(alignment: .topTrailing) { if asking { Circle().fill(Theme.pink).frame(width: 12, height: 12).offset(x: 3, y: -3) } }
                     .contentShape(Rectangle().inset(by: -3))
             }
-            .menuOrder(.fixed)
+            .equatable()
             .accessibilityLabel(asking ? "More. Something here has a question for you" : "More")
             // End sits in plain sight (0.7): quiet warning text, and it still asks first.
             // For the first 30 seconds it reads Discard instead: one tap, nothing kept (0.8.1, mistaken starts).
