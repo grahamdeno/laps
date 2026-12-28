@@ -186,8 +186,8 @@ enum JiraMail {
     static func short(_ book: JiraBook, admin: Bool) -> [String] {
         let f = files(book, admin: admin)
         if f.updates != nil || (admin && f.new != nil) {
-            return ["Open Jira, System, External System Import", "Choose \(f.updates != nil ? Name.updates : Name.new)", f.updates != nil ? "Match \u{201C}Issue Key\u{201D}" : "Match each column to its field"]
-                + (f.trial != nil ? ["Try 2 items first, then all"] : f.updates != nil && f.new != nil ? ["Then the same with \(Name.new)"] : ["Export again and open it in Jonas"])
+            return ["Open Jira, System, External System Import", "Choose \(f.trial != nil ? Name.trial : f.updates != nil ? Name.updates : Name.new)", f.updates != nil ? "Match \u{201C}Issue Key\u{201D}" : "Match each column to its field"]
+                + (f.trial != nil ? ["If those 2 are right, do it again with \(Name.updates)"] : f.updates != nil && f.new != nil ? ["Then the same with \(Name.new)"] : ["Export again and open it in Jonas"])
         }
         var out: [String] = []
         if f.new != nil { out += ["Open Jira, Issues, Import issues from CSV", "Choose \(Name.new)"] }
