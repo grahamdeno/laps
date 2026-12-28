@@ -1,0 +1,6 @@
+Test Case '-[RecapLapsUITests.WalkTests testB1]' started.
+WALK|s2|2|tapped|Asked: Did the copy test pass|45pt
+WALK|s2|4|tapped|The plan, who|44pt
+WALK|s7|2|tapped|Ask about|46pt
+Test Case '-[RecapLapsUITests.WalkTests testB1]' passed (462.091 seconds).
+** TEST SUCCEEDED **
