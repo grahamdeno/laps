@@ -48,6 +48,19 @@ enum Platform {
 
     /// Puts Geist on the system pieces SwiftUI doesn't style: screen titles, segmented switches, search fields
     /// (0.5 design system). Sizes follow Dynamic Type.
+    @MainActor static var isPad: Bool {
+        #if os(iOS)
+        return UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        return false
+        #endif
+    }
+
+    #if os(iOS)
+    /// The font of a note being written, which is a system text view of its own.
+    @MainActor static func noteFont() -> UIFont { UIFontMetrics(forTextStyle: .callout).scaledFont(for: UIFont(name: "Geist-Regular", size: 16) ?? .systemFont(ofSize: 16)) }
+    #endif
+
     @MainActor static func applyTypeface() {
         #if os(iOS)
         func geist(_ name: String, _ style: UIFont.TextStyle, _ size: CGFloat) -> UIFont {

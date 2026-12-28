@@ -74,6 +74,22 @@ extension MeetingStore {
         return jira.items.filter { $0.project == p }
     }
 
+    /// The user's own name (0.33). Actions already heard for them become theirs; one Undo for all of it.
+    func nameYou(_ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines), was = AppSettings.userName
+        guard !n.isEmpty, n != was else { return }
+        let full = KnowHow.plain(n), first = full.split(separator: " ").first.map(String.init) ?? full
+        // A first name alone is only theirs when nobody else on the people list has it.
+        let shared = people.contains { let p = KnowHow.plain($0.name); return p != full && p.split(separator: " ").first.map(String.init) == first }
+        func theirs(_ owner: String?) -> Bool { let o = KnowHow.plain(owner ?? ""); return !o.isEmpty && (o == full || (o == first && !shared)) }
+        UndoCenter.shared.together("You\u{2019}re \(n)") {
+            for m in keptMeetings { for a in m.actions ?? [] where a.mine != true && theirs(a.owner) { updateAction(meetingID: m.id, actionID: a.id, label: "Yours: \(a.text)", offer: false) { $0.mine = true } } }
+            UndoCenter.shared.record("You\u{2019}re \(n)") { [weak self] in AppSettings.userName = was; self?.objectWillChange.send() }
+        }
+        AppSettings.userName = n
+        objectWillChange.send()
+    }
+
     // MARK: Telling someone (0.31)
 
     func isMe(_ name: String) -> Bool {

@@ -270,7 +270,7 @@ struct CompanionDesk: View {
         VStack(alignment: .leading, spacing: 12) {
             PicLabel("STILL OPEN")
             openRows(all: false)
-            PicLabel("YOUR NOTES")
+            NotesHead { link.addFile(name: "Sketch.jpg", type: "public.jpeg", data: $0) }
             notes
         }
     }

@@ -340,7 +340,7 @@ struct MeetingDetailView: View {
         let photos = MeetingTopics.photos(m)
         if !photos.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("PHOTOS").sectionLabel()
+                Text("PHOTOS AND SKETCHES").sectionLabel()
                 ForEach(photos) { p in
                     VStack(alignment: .leading, spacing: 4) {
                         PhotoThumb(id: p.id)

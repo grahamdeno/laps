@@ -151,7 +151,7 @@ struct LiveMeetingView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     PicLabel("STILL OPEN")
                     openRows
-                    PicLabel("YOUR NOTES")
+                    NotesHead { session.addPhoto($0) }
                     NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
                 }
                 .frame(width: roomy ? 250 : 280)
