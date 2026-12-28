@@ -13,7 +13,9 @@ struct AskAbout: Equatable {
 
     var isEverything: Bool { title.isEmpty }
     /// What the bar says on this page.
-    var field: String { isEverything ? "Ask or find" : "Ask about \(title)" }
+    /// A person goes by their first name in the field.
+    var short: String? = nil
+    var field: String { isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
     @MainActor static func page(_ r: DeskRoute, _ store: MeetingStore) -> AskAbout? {
@@ -35,7 +37,7 @@ struct AskAbout: Equatable {
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
             return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
-        case .person(let n): return AskAbout(title: n, viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for")
+        case .person(let n): return AskAbout(title: n, viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for", short: MeetingBrief.first(n))
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: a.name, viewing: "the page about the \(a.name) team")
