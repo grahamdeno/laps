@@ -87,6 +87,24 @@ extension MeetingStore {
         return "Asked at \(st.at.clock)"
     }
 
+    /// The question behind a line, for why it's worth asking.
+    func openQuestion(_ l: MeetingBrief.Line, _ b: MeetingBrief) -> OpenQuestion? {
+        if let g = gap(for: l.text, b) { return OpenQuestion(text: g.text, projects: [g.page.name], meetingID: g.page.lastMeetingID) }
+        return l.from.map { OpenQuestion(text: l.text, projects: [], meetingID: $0, unasked: true) }
+    }
+
+    /// Someone else's to ask (0.36): it leaves this page and isn't raised again. With Undo.
+    func notMine(_ l: MeetingBrief.Line, _ b: MeetingBrief) {
+        UndoCenter.shared.together("Not mine to ask") {
+            if AskAt.questions(b.id).contains(l.text) {
+                AskAt.set(l.text, b.id, false)
+                UndoCenter.shared.record("Not mine to ask") { [weak self] in AskAt.set(l.text, b.id, true); self?.objectWillChange.send() }
+            }
+            if let q = openQuestion(l, b) { answerQuestion(q, .notNeeded) }
+        }
+        objectWillChange.send()
+    }
+
     /// Ticks a question for this meeting, or takes the tick off. Every kind answers the tap, with Undo.
     func setAsked(_ l: MeetingBrief.Line, _ b: MeetingBrief, _ on: Bool) {
         let before = UndoCenter.shared.recent.first?.id
@@ -137,6 +155,7 @@ struct MeetingBriefView: View {
     @State private var chosen: String?
     /// Each meeting starts folded (0.32).
     @State private var everything = false
+    @State private var why: OpenQuestion?
 
     var body: some View {
         let b = store.meetingBrief(meeting, project: chosen, now: now)
@@ -166,6 +185,7 @@ struct MeetingBriefView: View {
             Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
         .onChange(of: b.id) { _, _ in everything = false }
+        .sheet(item: $why) { q in WhySheet(q: q) { push(.newDiscussion(WhyAsk.explain(q.text), (q.projects.first.map { DiscussionScope.project($0) } ?? .all).raw)) }.environmentObject(store).sheetStyle() }
         .task(id: b.id + b.projects.joined()) { await leads.write(b) }
     }
 
@@ -176,7 +196,13 @@ struct MeetingBriefView: View {
                 let on = store.wasAsked(l, b)
                 Button { store.setAsked(l, b, !on) } label: { PicBox(done: on).padding(10).contentShape(Rectangle()) }.buttonStyle(.plain).padding(-10)
                     .accessibilityLabel("Asked: \(l.text)").accessibilityAddTraits(on ? .isSelected : [])
-            } end: { EmptyView() }
+            } end: {
+                Menu {
+                    Button { store.notMine(l, b) } label: { Label("Not mine to ask", systemImage: "person.slash") }
+                    if let q = store.openQuestion(l, b) { Button { why = q } label: { Label("Why ask it", systemImage: "questionmark.bubble") } }
+                } label: { Image(systemName: "ellipsis").font(Theme.icon).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .accessibilityLabel("More about: \(l.text)")
+            }
         }
     }
 

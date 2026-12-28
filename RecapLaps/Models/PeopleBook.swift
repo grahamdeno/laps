@@ -32,6 +32,8 @@ enum PersonName {
         if trimmed.contains("("), !trimmed.contains(","), !s.contains(" "), !s.isEmpty, !s.contains("@") { return trimmed }
         if s.isEmpty { s = trimmed.trimmingCharacters(in: CharacterSet(charactersIn: "<> ")) }
         if let at = s.firstIndex(of: "@"), !s.contains(" ") { return fromAddress(String(s[..<at])) ?? s }
+        // The front of an address with nothing after it: "dana.m.reyes.ctr" (0.36).
+        if !s.contains(" "), s == s.lowercased(), s.contains("."), let name = fromAddress(s) { return name }
         if let comma = s.firstIndex(of: ",") {
             let before = words(String(s[..<comma])), rest = words(String(s[s.index(after: comma)...]))
             // "Dana Reyes, PMP": what's after the comma is a title.

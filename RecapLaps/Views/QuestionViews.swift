@@ -143,7 +143,7 @@ struct QuestionsHome: View {
             if beside, let q = current(list) {
                 Rectangle().fill(Theme.hairline).frame(width: 0.5)
                 ScrollView {
-                    QuestionPage(q: q, pick: first.first { $0.id == q.id }, next: { next(after: q, in: list) }, discuss: { discuss(q) }).id(q.id)
+                    QuestionPage(q: q, pick: first.first { $0.id == q.id }, next: { next(after: q, in: list) }, discuss: { discuss(q) }, explain: { var a = q; a.text = WhyAsk.explain(q.text); discuss(a) }).id(q.id)
                         .padding(28).frame(maxWidth: 620).frame(maxWidth: .infinity)
                 }
             }
@@ -167,7 +167,7 @@ struct QuestionsHome: View {
         let left = run.isEmpty ? list : list.filter { run.contains($0.id) }
         ScrollView {
             if let q = left.first(where: { $0.id == chosen }) ?? left.first {
-                QuestionPage(q: q, pick: first.first { $0.id == q.id }, next: { next(after: q, in: list) }, discuss: { discuss(q) }).id(q.id).padding(20)
+                QuestionPage(q: q, pick: first.first { $0.id == q.id }, next: { next(after: q, in: list) }, discuss: { discuss(q) }, explain: { var a = q; a.text = WhyAsk.explain(q.text); discuss(a) }).id(q.id).padding(20)
             } else {
                 Text(list.isEmpty ? "All done. New questions show up after your next meeting." : "Those are done. The rest can wait.")
                     .font(Theme.callout).foregroundStyle(Theme.ink).padding(20)
@@ -284,6 +284,7 @@ struct QuestionPage: View {
     var pick: AskFirst.Pick? = nil
     let next: () -> Void
     let discuss: () -> Void
+    var explain: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
     @State private var answer = ""
     @State private var asking: Bool?
@@ -303,6 +304,7 @@ struct QuestionPage: View {
                     Text(why + ".").font(Theme.callout.weight(.medium)).foregroundStyle(pick?.urgent == true && why == pick?.reasons.first ? Theme.warning : Theme.ink)
                 }
             }
+            WhyCard(q: q, explain: explain)
             if page != nil {
                 DeskCard(title: "WHAT'S THE ANSWER?") {
                     TextField("Type or dictate it. Add who told you, if it helps.", text: $answer, axis: .vertical)
@@ -335,6 +337,7 @@ struct QuestionPage: View {
                 Text("Came up in \(meeting.title), \(meeting.startedAt.formatted(.dateTime.month(.abbreviated).day()))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             FlowButtons {
+                Button("Not mine to ask") { finish(.notNeeded) }.buttonStyle(SmallButtonStyle(primary: false))
                 Button("Not needed") { finish(.notNeeded) }.buttonStyle(SmallButtonStyle(primary: false))
                 Button("Skip for now", action: next).buttonStyle(SmallButtonStyle(primary: false))
                 Menu {

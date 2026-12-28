@@ -119,6 +119,7 @@ struct ShelfView: View {
                 Button("Ask \(MeetingBrief.first(who))") { UndoCenter.shared.telling = Tell.question(q.text, who: who, project: store.answerProject(for: q.text, in: all)) }.buttonStyle(SmallButtonStyle(primary: false))
             }
             Button("Not needed") { store.settleQuestion(q.text, in: all, answer: nil); opened = nil }.buttonStyle(SmallButtonStyle(primary: false))
+            Button("Not mine to ask") { store.settleQuestion(q.text, in: all, answer: nil); opened = nil }.buttonStyle(SmallButtonStyle(primary: false))
         }
     }
 

@@ -39,6 +39,19 @@ import XCTest
         for n in ["Dana Reyes", "Ravi", "Priya Shah"] { XCTAssertTrue(TellAfter.isSomeone(KnowHow.plain(n)), n) }
     }
 
+    func testWhySaysWhereAQuestionCameFromAndWhatDependsOnIt() {
+        var m = Meeting(title: "Orion sync", startedAt: Date())
+        let at = m.startedAt
+        m.laps = [Lap(id: UUID(), number: 1, startedAt: at, endedAt: at.addingTimeInterval(60), transcript: "Good morning. Nobody has said whether the vendor needs a second license for staging. Dana will check.")]
+        var p = ProjectStatus(name: "Orion", updatedAt: Date())
+        p.items = [ProjectStatus.Item(id: UUID(), kind: .risk, text: "The staging license could run out before the copy test", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: Date())]
+        let w = WhyAsk.work(OpenQuestion(text: "Does the vendor need a second license for staging?", projects: ["Orion"]), pages: [p], meetings: [m])
+        XCTAssertEqual(w.said?.title, "Orion sync")
+        XCTAssertTrue(w.said?.words?.contains("second license") == true)
+        XCTAssertEqual(w.ties.map(\.detail), ["A risk on Orion"])
+        XCTAssertEqual(WhyAsk.work(OpenQuestion(text: "Who paints the fence?", projects: ["Orion"]), pages: [p], meetings: [m]), WhyAsk())
+    }
+
     func testFixingADecisionsWordsAndUndo() {
         let (s, m) = store()
         s.reword(decision: "One database for both teams", to: "One database for each team", in: m)
