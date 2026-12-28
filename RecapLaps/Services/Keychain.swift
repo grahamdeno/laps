@@ -109,25 +109,6 @@ enum Keychain {
         SecItemDelete(query(account, synced: false) as CFDictionary)
     }
 
-    // MARK: The user's own devices finding each other (0.31): a random secret in iCloud Keychain, and which kinds of device have the app.
-
-    private static let linkSecret = "own-devices-secret"
-    private static func linkMark(_ word: String) -> String { "own-device-" + word }
-
-    /// Says this kind of device has the app, and returns the others that do. With iCloud Keychain off there are none, and the code is used.
-    static func otherDevices(than word: String) -> [String] {
-        _ = store("1", linkMark(word), synced: true, replace: false)
-        return ["iPhone", "iPad", "Mac"].filter { $0 != word && value(linkMark($0), synced: true) != nil }
-    }
-
-    /// The shared secret, made once. Adding never replaces one another device made first.
-    static func ownDevicesSecret() -> Data? {
-        if let s = value(linkSecret, synced: true).flatMap({ Data(base64Encoded: $0) }), s.count == 32 { return s }
-        let made = Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }).base64EncodedString()
-        guard store(made, linkSecret, synced: true, replace: false) else { return nil }
-        return value(linkSecret, synced: true).flatMap { Data(base64Encoded: $0) }
-    }
-
     // MARK: Other secrets (Google Drive sign-in): this device only, never synced.
 
     static func read(_ account: String) -> String? { value(account, synced: false) }

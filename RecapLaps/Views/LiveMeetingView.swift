@@ -226,7 +226,6 @@ struct LiveMeetingView: View {
         .task {
             guard !started else { return }
             started = await session.start()
-            if started { DeviceLink.shared.hostForOwn(session) }
             if Demo.isOn {
                 switch Demo.screen {
                 case "questions": showQuestions = true

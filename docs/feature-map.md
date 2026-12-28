@@ -38,7 +38,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.27): the question at the top, what is being looked at, the answer as it is written, Stop, and a next question while waiting | none | Every conversation: Ask, the panel beside a page, an action's chat |
 | New (0.28): select words on a page and ask about them | none | Hold (Mac: drag, right-click) on text to read, Ask Jonas |
 | New (0.29): talk with Jonas in the car | none | Jonas on the CarPlay screen |
-| New (0.31): your own devices link by themselves; the whole meeting screen on the other one, with End | Follow a meeting, with a code | A bar on every page while another device records; Meetings, Follow a meeting (with a code, for other devices) |
+| New (0.31): the whole meeting screen on the other device, with End | Follow a meeting, with a code | The same, with a code |
 | New (0.31): Meetings as a place of its own, with what's coming | Ask or find | Meetings |
 | New (0.31): tell the person a change touches | none | The yellow bar after a change |
 | New (0.31): Share, for a boss, the team, a customer or yourself, as words, one page, slides or a story | A project's page, the Share menu | A project's page, Share |

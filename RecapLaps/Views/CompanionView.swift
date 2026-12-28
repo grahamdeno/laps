@@ -9,22 +9,21 @@ struct ShowOnDeviceSheet: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 20) {
-                Text("Your own iPhone, iPad and Mac need no code: a bar shows there by itself. On any other device, open Jonas, Meetings, tap Follow a meeting on another device, and type this code.")
+                Text("On your other device, open Jonas and tap Follow a meeting on another device. Then type this code.")
                     .font(Theme.body).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 Text(link.code)
                     .font(Theme.code(56))
                     .foregroundStyle(Theme.ink)
                     .accessibilityLabel("Code \(link.code.map(String.init).joined(separator: " "))")
                 if link.connectedNames.isEmpty {
-                    if link.isSignalling {
-                        Label("Waiting for a device", systemImage: "antenna.radiowaves.left.and.right").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                    } else { Text("It stopped looking after 2 minutes. Close this and open it again to keep going.").font(Theme.callout).foregroundStyle(Theme.warning).multilineTextAlignment(.center) }
+                    Label("Waiting for a device", systemImage: "antenna.radiowaves.left.and.right")
+                        .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 } else {
                     Label("Connected: \(link.connectedNames.joined(separator: ", "))", systemImage: "checkmark.circle.fill")
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.live)
                 }
                 if let p = link.problem { Text(p).font(Theme.caption).foregroundStyle(Theme.warning).multilineTextAlignment(.center) }
-                Text("This one shows up there as Device \(link.letters). Devices connect directly over Wi-Fi or Bluetooth, with no server. The link ends when the meeting ends.")
+                Text("Devices connect directly over Wi-Fi or Bluetooth, with no server. The link ends when the meeting ends.")
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.center)
                 Spacer()
             }
@@ -38,19 +37,22 @@ struct ShowOnDeviceSheet: View {
     }
 }
 
-/// On the other device: the meeting, once linked. The user's own devices link by themselves; for any other, pick the recording device and type its code.
+/// On the other device: type the code shown on the recording one, then the meeting is here.
 struct CompanionView: View {
     @ObservedObject private var link = DeviceLink.shared
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var picked: MCPeerID?
     @State private var code = ""
+    @FocusState private var typing: Bool
+    /// The only one recording nearby needs no picking.
+    private var chosen: MCPeerID? { picked.flatMap { link.nearby.contains($0) ? $0 : nil } ?? (link.nearby.count == 1 ? link.nearby.first : nil) }
 
     var body: some View {
         Group {
             if let e = link.ended {
                 over(e)
-            } else if let s = link.state, link.role == .joined || link.role == .joining {
+            } else if let s = link.state, !link.needsCode, link.role == .joined || link.role == .joining {
                 // Once joined, the meeting stays on screen through a drop while it reconnects (0.9.2).
                 CompanionDesk(state: s, link: link, leave: close)
             } else {
@@ -60,8 +62,8 @@ struct CompanionView: View {
                 }
             }
         }
-        .onAppear { link.ended = nil; link.isOpen = true; if !Demo.isOn { link.browse() } }
-        .onDisappear { link.ended = nil; link.putDown() }
+        .onAppear { link.ended = nil; if !Demo.isOn { link.browse() } }
+        .onDisappear { link.ended = nil; link.stop() }
     }
 
     private func close() { dismiss() }
@@ -104,11 +106,11 @@ struct CompanionView: View {
                     }
                 }
                 ForEach(link.nearby, id: \.self) { peer in
-                    Button { if link.isOwn(peer) { link.join(peer, code: "") } else { picked = peer } } label: {
+                    Button { picked = peer } label: {
                         HStack {
-                            Text(link.isOwn(peer) ? "Your own device" : "Device \(peer.displayName)").foregroundStyle(Theme.ink)
+                            Text(peer.displayName).foregroundStyle(Theme.ink)
                             Spacer()
-                            if picked == peer { Image(systemName: "checkmark").foregroundStyle(Theme.accentText) }
+                            if chosen == peer { Image(systemName: "checkmark").foregroundStyle(Theme.accentText) }
                         }
                         .frame(minHeight: 44)
                     }
@@ -116,15 +118,20 @@ struct CompanionView: View {
             } header: {
                 Text("Recording nearby")
             } footer: {
-                Text("Your own devices connect by themselves when they share an iCloud account and iCloud Keychain is on. For another one: on the recording device, open the ••• menu and tap Show on another device.")
+                Text("On the recording device, open the ••• menu and tap Show on another device.")
             }
-            if let peer = picked {
-                Section("Code shown on device \(peer.displayName)") {
+            if let peer = chosen {
+                Section("Code shown on the \(peer.displayName)") {
                     TextField("4 digits", text: $code)
                         .font(Theme.code(28))
                         #if os(iOS)
                         .keyboardType(.numberPad)
                         #endif
+                        .focused($typing)
+                        .onAppear { typing = true }
+                        // The fourth digit joins.
+                        .onChange(of: code) { _, c in if c.count == 4 { link.join(peer, code: c) } }
+                        .onChange(of: link.problem) { _, p in if p != nil, link.state == nil || link.needsCode { code = ""; typing = true } }
                     Button("Join") { link.join(peer, code: code) }
                         .font(Theme.body.weight(.semibold))
                         .disabled(code.count != 4)
@@ -135,24 +142,5 @@ struct CompanionView: View {
             }
         }
         .scrollContentBackground(.hidden)
-    }
-}
-
-/// Settings, Meetings, Link my devices.
-struct LinkSettings: View {
-    @State private var on = DeviceLink.findsOwn
-    var body: some View {
-        Form {
-            Section {
-                Toggle("Link my devices", isOn: $on).tint(Theme.switchOn)
-                    .onChange(of: on) { _, v in
-                        DeviceLink.findsOwn = v
-                        if v { DeviceLink.shared.watch() } else { DeviceLink.shared.stopWatching() }
-                    }
-            } footer: {
-                Text("While one of your devices records, a bar shows on your others nearby. Tap it to take notes, ask, get briefs and end the meeting there. They know each other through your iCloud Keychain, talk directly over Wi-Fi or Bluetooth, and seal everything they send. No server is used. So they can find each other, the one recording sends a signal with no meaning to anyone else: no app name, no meeting, no person. It stops once you open the meeting on another device, once all your devices have joined, or after 2 minutes. To bring in another device later, open the ••• menu on the recording one and tap Show on another device. Apple may add this device's own name on Wi-Fi. Turned off, nothing is sent unless you tap Show on another device.")
-            }
-        }
-        .scrollContentBackground(.hidden).screenBackground().navigationTitle("Link my devices").inlineTitle()
     }
 }

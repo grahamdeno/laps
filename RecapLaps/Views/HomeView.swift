@@ -78,7 +78,7 @@ struct HomeView: View {
                 switch Demo.screen {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
-                case "p-day-follow", "p-desk":
+                case "p-desk":
                     // As if the user's iPhone were recording.
                     Task {
                         let s = MeetingSession(store: store)
@@ -86,7 +86,7 @@ struct HomeView: View {
                         s.addNote("Ask Dana about the form")
                         s.makeAction(fromNote: "Ask Dana about the form")
                         DeviceLink.shared.pretend(s)
-                        if Demo.screen == "p-desk" { showJoin = true }
+                        showJoin = true
                     }
                 case "schedule", "peoplebook", "addpeople": sample = true
                 case let s where Self.overHome.contains(s): session = MeetingSession(store: store)

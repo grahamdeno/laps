@@ -29,7 +29,6 @@ struct PlacesView: View {
     @StateObject private var jira = JiraChat()
     @ObservedObject private var ask = AskAnywhere.shared
     @ObservedObject private var undo = UndoCenter.shared
-    @ObservedObject private var link = DeviceLink.shared
     /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
@@ -69,8 +68,7 @@ struct PlacesView: View {
     private func open(_ r: DeskRoute, in place: Place = .today) { selection = place.rawValue; paths[place.rawValue] = NavigationPath([r]) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            if phone { FollowBar(phone: true, open: follow) }
+        Group {
             if phone { tabs } else {
                 #if os(iOS)
                 // Beside the whole split view: the system's inspector doesn't show on a page opened from another (0.28).
@@ -92,8 +90,6 @@ struct PlacesView: View {
                 #endif
             }
         }
-            .background(Theme.ground.ignoresSafeArea())
-            .animation(.snappy(duration: 0.25), value: link.role == .joined && link.state?.listening == true)
             .environmentObject(jira)
             #if os(iOS)
             .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
@@ -248,7 +244,7 @@ struct PlacesView: View {
 
     private var pages: some View {
         NavigationStack(path: path(selection)) {
-            detail.modifier(FollowSpot(on: true, open: follow)).modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Self.people || selection == Place.work.rawValue && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Self.people || selection == Place.work.rawValue && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif
@@ -521,9 +517,9 @@ private struct PlaceRoutes: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(FollowSpot(on: !phone, open: follow)).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
+            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(AskSpot(about: AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: HomeView.Route.self) { route in
-                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(FollowSpot(on: !phone, open: follow)).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
+                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
             }
     }
 
