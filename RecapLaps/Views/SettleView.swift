@@ -67,7 +67,7 @@ struct SettleView: View {
                 SummaryFailed(meetingID: id, why: why)
                 Spacer()
             } else if Keychain.readAPIKey() == nil {
-                Text("Add your Claude key in Settings to get a summary. The meeting is saved.").font(Theme.callout).foregroundStyle(Theme.ink)
+                Text("Add your AI key in Settings to get a summary. The meeting is saved.").font(Theme.callout).foregroundStyle(Theme.ink)
                 Spacer()
             } else {
                 Spacer()

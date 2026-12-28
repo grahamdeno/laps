@@ -193,7 +193,7 @@ struct RiskBoardView: View {
 
     @ViewBuilder private func board(_ s: ProjectStatus) -> some View {
         let cards = RiskBoard.cards(s)
-        Text("Drag a card to another column, or use its menu. Claude suggests a column after each meeting; yours stick.")
+        Text("Drag a card to another column, or use its menu. The AI suggests a column after each meeting; yours stick.")
             .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .top, spacing: 10) {
@@ -407,13 +407,17 @@ struct HeardContextSheet: View {
     let item: ProjectStatus.Item
     let project: String
     @EnvironmentObject private var store: MeetingStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var leave
+    @Environment(\.closeDetail) private var closeDetail
     @State private var before = 4
     @State private var after = 4
     @State private var wording = false
     @State private var typed = ""
 
     private var source: ProjectStatus.Source? { item.sources.last(where: { $0.heard != nil }) ?? item.sources.last }
+
+    /// In the panel beside the page there's nothing to dismiss: the panel closes (0.33).
+    private func dismiss() { if let closeDetail { closeDetail() } else { leave() } }
 
     var body: some View {
         NavigationStack {

@@ -8,45 +8,6 @@ import UIKit
 /// A topic name, for opening its thread in a sheet.
 struct TopicRef: Identifiable { let name: String; var id: String { name } }
 
-/// The brief's topic tags. Tap one to see everything said on that topic. From 0.4.
-struct TopicChips: View {
-    let topics: [String]
-    var backTo: String?
-    let open: (String) -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if let backTo {
-                Text("Back to \(backTo)")
-                    .font(Theme.caption.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-            }
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { chips }
-                ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { chips } }
-            }
-        }
-    }
-
-    private var chips: some View {
-        ForEach(topics, id: \.self) { t in
-            Button { open(t) } label: {
-                Text(t)
-                    .font(Theme.caption.weight(.semibold))
-                    .foregroundStyle(Theme.accentText)
-                    .padding(.horizontal, 10)
-                    .frame(minHeight: 30)
-                    .background(Capsule().fill(Theme.line.opacity(0.16)))
-                    .contentShape(Rectangle())
-                    .frame(minHeight: 44)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Topic: \(t)")
-            .accessibilityHint("Shows everything said on this topic.")
-        }
-    }
-}
-
 /// "Photo 2 (sprint board): …" lines under a brief.
 struct PhotoLines: View {
     let notes: [BriefData.PhotoNote]
@@ -80,7 +41,7 @@ struct QuestionsView: View {
         NavigationStack {
             List {
                 if groups.isEmpty && session.projectGaps.isEmpty {
-                    Text("Questions appear here as Claude writes briefs. Tap Brief me to get the first ones.")
+                    Text("Questions appear here as the AI writes briefs. Tap Brief me to get the first ones.")
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
                 ForEach(groups) { g in
@@ -253,7 +214,7 @@ struct PhotoButton: View {
         }
         .accessibilityLabel(Self.hasCamera ? "Take a photo" : "Add a photo")
         .accessibilityValue(waiting == 0 ? "" : "\(waiting) waiting for the next brief")
-        .accessibilityHint("Claude sees it with the next brief.")
+        .accessibilityHint("The AI sees it with the next brief.")
         .alert("That picture couldn't be read.", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 
@@ -351,7 +312,7 @@ struct AddButton: View {
         Menu { AddChoices(adding: $adding) } label: { if let words { Text(words).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) } else { face } }
             .accessibilityLabel(words ?? "Add a photo or file")
             .accessibilityValue(waiting == 0 ? "" : "\(waiting) waiting for the next brief")
-            .accessibilityHint(words == nil ? "Claude sees it with the next brief. Recording carries on." : "")
+            .accessibilityHint(words == nil ? "The AI sees it with the next brief. Recording carries on." : "")
             .adding($adding, photo: addPhoto, file: addFile)
     }
 
@@ -458,7 +419,7 @@ struct AskSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Label("Still recording. Claude reads everything up to now.", systemImage: "waveform")
+                    Label("Still recording. The AI reads everything up to now.", systemImage: "waveform")
                         .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     if let last = lastAnswered {
                         Toggle(isOn: $followUp) {

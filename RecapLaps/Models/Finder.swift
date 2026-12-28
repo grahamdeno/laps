@@ -11,6 +11,8 @@ enum Finder {
         /// Where it opens: a project's name, a person's name, a Jira key.
         var name = ""
         var meetingID: UUID?
+        /// What was said that matches, to open the meeting at (0.33).
+        var said: String?
     }
 
     /// The first sentence that holds every word looked for, else the first with the whole phrase's first word.

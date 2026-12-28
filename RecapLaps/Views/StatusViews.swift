@@ -178,7 +178,7 @@ struct ProjectStatusView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(building)
-                    Text("Each meeting's record goes to Claude with the status so far, oldest first.")
+                    Text("Each meeting's record goes to the AI with the status so far, oldest first.")
                         .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
             }

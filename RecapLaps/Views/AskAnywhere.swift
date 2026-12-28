@@ -82,6 +82,8 @@ final class AskAnywhere: ObservableObject {
         static func == (a: Talk, b: Talk) -> Bool { a.discussion.id == b.discussion.id && a.about == b.about }
     }
 
+    /// A page to open in place of the conversation (0.33).
+    @Published var go: DeskRoute?
     @Published private(set) var talk: Talk?
     @Published var open = false
     /// The page on screen. Nil: it has no button.

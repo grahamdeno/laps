@@ -236,29 +236,11 @@ struct AskField: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens a conversation")
             Button(action: talk) { Pic(.mic, 20, color: Theme.inkSecondary).frame(width: 50).frame(maxHeight: .infinity).contentShape(Rectangle()) }
-                .buttonStyle(.plain).accessibilityLabel("Talk to Jonas")
+                .buttonStyle(.plain).accessibilityLabel("Ask Jonas out loud")
         }
         .frame(height: small ? 46 : 54)
         .background(Capsule().fill(Theme.surface))
         .overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
-    }
-}
-
-/// The card on top of the others, with the next one showing behind it.
-struct PicStack<Content: View>: View {
-    var more: Int
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) { content }
-            .padding(22).frame(maxWidth: .infinity, alignment: .leading)
-            .background(under(0).shadow(color: Theme.scrim.opacity(0.18), radius: 9, y: 6))
-            .background(alignment: .bottom) { if more > 0 { under(14).frame(height: 60).offset(y: 10) } }
-            .padding(.bottom, more > 0 ? 18 : 0)
-    }
-    private func under(_ inset: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface)
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
-            .padding(.horizontal, inset)
     }
 }
 

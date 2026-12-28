@@ -15,6 +15,7 @@ struct LiveMeetingView: View {
     /// The time End's Discard label was last worked out (0.8.1).
     @State private var discardTick = Date()
     @State private var showNote = false
+    @FocusState private var noting: Bool
     @State private var noteText = ""
     @State private var showRename = false
     @State private var openTerm: BriefData.Term?
@@ -151,7 +152,7 @@ struct LiveMeetingView: View {
                 VStack(alignment: .leading, spacing: 12) {
                     PicLabel("STILL OPEN")
                     openRows
-                    PicLabel("YOUR NOTES")
+                    NotesHead { session.addPhoto($0) }
                     NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
                 }
                 .frame(width: roomy ? 250 : 280)
@@ -270,9 +271,15 @@ struct LiveMeetingView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             if back > 0 { Button(newWaiting ? "New brief" : "Latest") { showLatest() }.buttonStyle(SmallButtonStyle(primary: newWaiting, compact: true)).fixedSize() }
+            // One tap to a note on iPhone (0.33): it was inside the menu.
+            if !wide {
+                Button { noteText = ""; showNote = true } label: {
+                    Image(systemName: "square.and.pencil").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("Add a note")
+            }
             Menu {
                 Section {
-                    if !wide { Button { noteText = ""; showNote = true } label: { Label("Add a note", systemImage: "pencil") } }
                     // One tap from here, as it was on the screen itself: a photo of a slide, or who's talking, can't wait.
                     if PhotoButton.hasCamera { Button { adding = .camera } label: { Label("Take a photo", systemImage: "camera") } }
                     Menu { AddChoices(adding: $adding) } label: { Label(waitingToGo == 0 ? "Add a photo or file" : "Add a photo or file, \(waitingToGo) waiting", systemImage: "paperclip") }
@@ -632,14 +639,23 @@ struct LiveMeetingView: View {
                 }
             }
             Spacer(minLength: 0)
-            Button { cue = nil; briefMe() } label: {
+            if named {
+                Button { cue = nil; sayWhat() } label: {
+                    Text("What do I say?").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.onAccent).lineLimit(1)
+                        .padding(.horizontal, 12).frame(minHeight: 36)
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.accent))
+                        .platinumRail(cornerRadius: Theme.Radius.small)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain).fixedSize().accessibilityHint("One sentence you can say out loud, from what was just said")
+            } else { Button { cue = nil; briefMe() } label: {
                 Text("Brief me").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).frame(minHeight: 36)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.accent))
                     .platinumRail(cornerRadius: Theme.Radius.small)
                     .frame(minHeight: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain) }
             Button { cue = nil } label: {
                 Image(systemName: "xmark").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                     .frame(width: 32, height: 44)
@@ -665,6 +681,12 @@ struct LiveMeetingView: View {
     private func briefMe(from stop: MeetingSession.Stop? = nil) {
         if keyMissing { needsKey = stop.map(KeyFor.from) ?? .now; return }
         Task { if let stop { await session.brief(from: stop) } else { await session.lap() } }
+    }
+
+    /// Their name came up: one sentence to say, not only what it's about (0.33). Brief me stays where it always is.
+    private func sayWhat() {
+        if keyMissing { needsKey = .ask; return }
+        session.ask("My name was just said. What is one sentence I can say out loud right now?", includePast: false)
     }
 
     private func askNow() { if keyMissing { needsKey = .ask } else { showAsk = true } }
@@ -809,10 +831,12 @@ struct LiveMeetingView: View {
     private var noteSheet: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Your note goes with the next brief. If it's a question, Claude answers it.")
+                Text("Your note goes with the next brief. If it's a question, the AI answers it.")
                     .font(Theme.callout)
                     .foregroundStyle(Theme.inkSecondary)
                 TextField("Ask who owns the rollback plan", text: $noteText, axis: .vertical)
+                    .focused($noting)
+                    .onAppear { noting = true }
                     .lineLimit(2...6)
                     .padding(12)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))

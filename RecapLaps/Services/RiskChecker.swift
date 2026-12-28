@@ -143,9 +143,9 @@ extension MeetingStore {
             if home == nil { home = projectMeetings(page.name).first ?? keptMeetings.first }
             guard home != nil else { return "An action is kept with a meeting, and there's none on this \(Platform.deviceWord) yet." }
         }
-        UndoCenter.shared.together(kind.moved) {
+        UndoCenter.shared.together(UndoWords.named(kind.moved, it.text)) {
             if let home { addFromRisk(words.isEmpty ? it.text : words, to: home, owner: owner, mine: mine, due: due, project: page.name) }
-            editProject(page.name, label: kind.moved) { $0 = StatusBook.notARisk(id, is: kind, text: words, holds: holds, leaves: leaves, in: $0) }
+            editProject(page.name, label: UndoWords.named(kind.moved, it.text)) { $0 = StatusBook.notARisk(id, is: kind, text: words, holds: holds, leaves: leaves, in: $0) }
         }
         Platform.announce(kind.moved)
         return nil

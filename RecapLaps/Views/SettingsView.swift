@@ -33,7 +33,7 @@ struct DriveSettings: View {
     @State private var savedCount: Int?
 
     var body: some View {
-        DetailPage(title: "Your meetings in Claude") {
+        DetailPage(title: "Your meetings in Google Drive") {
             Section {
                 Text("Jonas saves each meeting as a Google Doc in a Jonas folder in your Google Drive. It also keeps one Doc per project, a list of everything open now and your people and glossary, and updates them as things change. Discussions and chats about an action are saved too. Then, in the Claude app, turn on the Google Drive connector, and Claude can look up your meetings in any chat, on any device. Nothing starts a chat by itself.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -62,7 +62,7 @@ struct DriveSettings: View {
                             if v { Task { await drive.saveCurrent(store) } }
                         }
                 } footer: {
-                    Text("Project Docs hold the status and why, your position, milestones, risks with owners and scores, decisions, open actions and what isn't known yet. Each meeting's Doc holds the summary, decisions, actions with owners, open questions, risks, projects, who was invited and new terms. Full transcripts are included so Claude can quote what was said; turn them off to keep the Docs short. The PI plan, finished jobs, stories and maps each go in a Doc of their own. Your ratings, practice and how you use Jonas never go to Drive.")
+                    Text("Project Docs hold the status and why, your position, milestones, risks with owners and scores, decisions, open actions and what isn't known yet. Each meeting's Doc holds the summary, decisions, actions with owners, open questions, risks, projects, who was invited and new terms. Full transcripts are included so the AI can quote what was said; turn them off to keep the Docs short. The PI plan, finished jobs, stories and maps each go in a Doc of their own. Your ratings, practice and how you use Jonas never go to Drive.")
                 }
                 Section {
                     Button(savingPast ? "Saving…" : "Save everything now") {
@@ -112,7 +112,7 @@ struct ModelSettings: View {
     @State private var model = AppSettings.model
     @State private var opus = AppSettings.opusForSummaries
     var body: some View {
-        DetailPage(title: "Claude model") {
+        DetailPage(title: "AI model") {
             Section("Live briefs") {
                 ForEach(BriefModel.allCases) { m in
                     Button { model = m; AppSettings.model = m } label: {
@@ -159,7 +159,7 @@ struct KeySettings: View {
     @State private var hasKey = Keychain.readAPIKey() != nil
     @State private var removing = false
     var body: some View {
-        DetailPage(title: "Claude key") {
+        DetailPage(title: "AI key") {
             Section {
                 if hasKey {
                     Label("Key saved", systemImage: "checkmark.seal")
@@ -236,7 +236,7 @@ struct SyncSettings: View {
                 Toggle("Sync with iCloud", isOn: $syncOn)
                     .onChange(of: syncOn) { _, on in Task { await CloudSync.shared.setOn(on, store: store) } }
             } footer: {
-                Text(sync.statusText + " Your Claude key syncs separately, through iCloud Keychain.")
+                Text(sync.statusText + " Your AI key syncs separately, through iCloud Keychain.")
             }
         }
     }
@@ -378,13 +378,13 @@ struct PrivacyNote: View {
                 Text("When you talk to Jonas, your words are turned into text the same way and sent like a typed question; the sound isn't kept. Answers are spoken by Apple's voices on this \(Platform.deviceWord).")
                 Text("Voices are told apart on this \(Platform.deviceWord). The transcript then goes to the AI with a first name and last initial before each line, or \u{201C}Voice 2\u{201D} for someone without a name. What a voice sounds like never leaves your own devices.")
                 Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
-                Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so Claude can suggest status changes.")
+                Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so the AI can suggest status changes.")
                 Text("In a discussion with your meetings, each follow-up question goes to the AI with the earlier questions and answers of that discussion and the meetings' records. Discussions are kept on this \(Platform.deviceWord) and in your own iCloud.")
                 Text("Asking about an action sends the action, its meeting's record and matching transcript, your glossary, people list and name to the AI, like a discussion. Drafts open in Mail or Teams for you to finish; the app never sends either. A Teams chat opens with the person's work address and your words, through Microsoft's own link. Your work email stays on this \(Platform.deviceWord).")
-                Text("A Jira export you import stays on this \(Platform.deviceWord) and in your own iCloud; the app never reaches Jira. Jira items go to the AI only when you draft acceptance criteria, check a meeting against Jira, use Talk it through, have briefs in a meeting about that project (its open epics and sprint items, unless you leave Jira out), or ask a question Claude looks them up for, and then only the items involved.")
+                Text("A Jira export you import stays on this \(Platform.deviceWord) and in your own iCloud; the app never reaches Jira. Jira items go to the AI only when you draft acceptance criteria, check a meeting against Jira, ask about Jira, have briefs in a meeting about that project (its open epics and sprint items, unless you leave Jira out), or ask a question the AI looks them up for, and then only the items involved.")
                 Text("Ranking, the Inbox, Prep and reports are worked out on this \(Platform.deviceWord); nothing is sent for them.")
-                Text("Photos and files (PDFs, pictures, plain text) you add during a meeting go to the AI with the next brief, and with a question about the meeting, so Claude can read them. They're kept beside your meetings: with sync on, in your own private iCloud and on your other devices, and with Google Drive connected, in your Jonas Drive folder.")
-                Text("Asking your meetings lets Claude look things up in the app (meetings and their transcripts, project pages, actions, Jira, earlier discussions and action chats with their drafts, the glossary and people); only what it looks up goes to the AI, and it can't change anything: it can only suggest a change, which happens when you tap to confirm.")
+                Text("Photos and files (PDFs, pictures, plain text) you add during a meeting go to the AI with the next brief, and with a question about the meeting, so the AI can read them. They're kept beside your meetings: with sync on, in your own private iCloud and on your other devices, and with Google Drive connected, in your Jonas Drive folder.")
+                Text("Asking your meetings lets the AI look things up in the app (meetings and their transcripts, project pages, actions, Jira, earlier discussions and action chats with their drafts, the glossary and people); only what it looks up goes to the AI, and it can't change anything: it can only suggest a change, which happens when you tap to confirm.")
                 Text("Your position on a project goes to the AI with every brief, summary, status update and question about that project, so it reads your view first. Risk columns, owners and scores go with the project's status.")
                 Text("After a summary, the status update also gets how many of that project's Jira items are late and not started (a count, no keys), your answers to its open questions, and your reason for a status you set.")
                 Text("From the calendar invite of a meeting you record, the first name and last initial of who's invited, their role from your people list, and the invite's description go to the AI with briefs, questions during the meeting and the summary. Links, phone numbers and meeting IDs are removed first. Turn either off in Settings, Meetings, Use the invite. A name you tap as who's talking goes the same way.")
@@ -403,7 +403,7 @@ struct PrivacyNote: View {
                 Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names and Prep.")
                 Text("With sync on, meetings, your glossary, people list, notes, email addresses and project status pages are also kept in your own private iCloud, which only you can see.")
-                Text("Your Claude key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")
+                Text("Your AI key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")
                 Text("No account, no analytics.")
             }
             .font(Theme.callout)
@@ -421,7 +421,7 @@ struct GlossaryView: View {
     @State private var showPaste = false
 
     enum Filter: String, CaseIterable, Identifiable {
-        case all = "All", toCheck = "To check", byClaude = "Added by Claude"
+        case all = "All", toCheck = "To check", byClaude = "Added by the AI"
         var id: String { rawValue }
     }
 
@@ -443,7 +443,7 @@ struct GlossaryView: View {
             }
             Section {
                 if shown.isEmpty {
-                    Text(store.glossary.isEmpty ? "No terms yet. Claude adds them as it meets them, or paste a list." : "No terms match.")
+                    Text(store.glossary.isEmpty ? "No terms yet. The AI adds them as it meets them, or paste a list." : "No terms match.")
                         .foregroundStyle(Theme.inkSecondary)
                 }
                 ForEach(shown) { t in
@@ -499,7 +499,7 @@ struct TermEditView: View {
         Form {
             if let o = original, let from = o.addedFrom {
                 Section {
-                    Text(o.needsCheck ? "Claude added this from \(from). Is the meaning right for your team?" : "Claude added this from \(from).")
+                    Text(o.needsCheck ? "The AI added this from \(from). Is the meaning right for your team?" : "The AI added this from \(from).")
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
             }
@@ -724,7 +724,7 @@ struct ProjectsSettings: View {
                     }
                 }
             } footer: {
-                Text("Writes the summary of each of your \(meetings.count) meetings again, then builds every status page from them, oldest first. About two Claude calls per meeting, from your key. The pages as they are now are kept, so you can put them back.")
+                Text("Writes the summary of each of your \(meetings.count) meetings again, then builds every status page from them, oldest first. About two AI calls per meeting, from your key. The pages as they are now are kept, so you can put them back.")
             }
         }
         .confirmationDialog("Rebuild projects from scratch?", isPresented: $confirm, titleVisibility: .visible) {
@@ -799,7 +799,7 @@ struct ActionSettings: View {
                 TextField("For example: only when a person says they'll do it", text: $rule, axis: .vertical)
                     .onChange(of: rule) { _, v in AppSettings.actionRule = v }
             } header: { Text("What counts as an action") } footer: {
-                Text("Goes to Claude with each summary. It only decides Actions or Maybe; Claude still lists everything.")
+                Text("Goes to the AI with each summary. It only decides Actions or Maybe; the AI still lists everything.")
             }
             Section {
                 if examples.isEmpty {
@@ -817,7 +817,7 @@ struct ActionSettings: View {
                     Button("Clear all", role: .destructive) { ActionLearning.examples = []; examples = [] }
                 }
             } header: { Text("What the app has learned") } footer: {
-                Text("Items like these show under Maybe instead of Actions. Nothing is hidden or sent to Claude. Swipe to remove one.")
+                Text("Items like these show under Maybe instead of Actions. Nothing is hidden or sent to the AI. Swipe to remove one.")
             }
             Section {
                 Toggle("Remind me on the day", isOn: $reminders)

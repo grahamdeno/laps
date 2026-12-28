@@ -33,11 +33,12 @@ extension MeetingStore {
 
 /// What waits on Today, each once, with one count and a true end (0.31).
 enum TodayCard: Identifiable, Equatable {
-    case key, tell([String]), remind, terms, followUp, topic(TodayTalk.Topic), names, prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
+    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
     var id: String {
         switch self {
         case .key: return "c-key"
         case .tell: return "c-tell"
+        case .name: return "c-name"
         case .remind: return "c-remind"
         case .terms: return "c-terms"
         case .followUp: return "c-followup"
@@ -59,7 +60,7 @@ extension MeetingStore {
         let left = TodayLog.shared.left(now)
         // Everything it rests on that isn't the store's own (0.32): the tab bar asks for this on every page.
         let rest: [String] = ["stack", "\(hasKey)", "\(triage)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
-                              UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(CalendarReminders.shared.dayVersion)"]
+                              UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(UserDefaults.standard.bool(forKey: "nameAside"))", "\(CalendarReminders.shared.dayVersion)"]
         return once(rest.joined(separator: "|")) { workOutStack(now: now, hasKey: hasKey, triage: triage, left: left) }
     }
 
@@ -99,10 +100,12 @@ enum Starters {
     static func begin() { UserDefaults.standard.set(["remind", "terms"], forKey: "starters") }
     static func done(_ k: String) { UserDefaults.standard.set((UserDefaults.standard.stringArray(forKey: "starters") ?? []).filter { $0 != k }, forKey: "starters") }
     static func cards(_ store: MeetingStore) -> [TodayCard] {
-        if Demo.isOn { return Demo.screen == "p-first" ? [.remind, .terms] : [] }
+        if Demo.isOn { return Demo.screen == "p-first" ? [.name, .remind, .terms] : [] }
         let left = UserDefaults.standard.stringArray(forKey: "starters") ?? []
-        guard !left.isEmpty, !store.keptMeetings.isEmpty else { return [] }
+        guard store.keptMeetings.contains(where: { !$0.isOwn }) else { return [] }
         var out: [TodayCard] = []
+        // Asked of anyone who hasn't said, once (0.33): it decides which actions are theirs, and when their name is heard.
+        if AppSettings.userName.isEmpty, !UserDefaults.standard.bool(forKey: "nameAside") { out.append(.name) }
         if left.contains("remind"), !(CalendarReminders.isOn && CalendarReminders.shared.hasCalendarAccess) { out.append(.remind) }
         if left.contains("terms"), store.glossary.isEmpty { out.append(.terms) }
         return out
@@ -127,6 +130,7 @@ struct TodayTalkView: View {
     @State private var briefs: [String: MeetingBrief] = [:]
     private static let folded = "-"
     @State private var addTerms = false
+    @State private var typedName = ""
     /// Changes when a first-days card is answered, so the page looks again.
     @State private var starters = 0
     @ObservedObject private var later = TellLater.shared
@@ -176,7 +180,7 @@ struct TodayTalkView: View {
         let plan = TodayPlan.build(cards: cards, coming: coming, briefs: briefs) { l, b in hidden(l, b, left) }
         let lines = store.products.filter { $0.level != .unknown || !store.projectMeetings($0.name).isEmpty }
             .sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
-        let headline = store.keptMeetings.count == 1 && store.products.isEmpty ? "Your first meeting is in." : TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
+        let headline = store.keptMeetings.filter { !$0.isOwn }.count == 1 && store.products.isEmpty ? "Your first meeting is in." : TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
         return page(plan, coming, todays, lines, headline, cards.first, now)
         .sheet(isPresented: $addTerms, onDismiss: { if !store.glossary.isEmpty { Starters.done("terms") }; starters += 1 }) { GlossaryPasteView().environmentObject(store).sheetStyle() }
         .asksWhoCovers(store)
@@ -198,7 +202,9 @@ struct TodayTalkView: View {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if plan.isEmpty, !wide { ended(now, more: !coming.isEmpty) } else {
                     HStack(alignment: .top, spacing: 12) {
-                        BigTitle(headline, wide: wide)
+                        if let to = opens(headline, now) {
+                            Button { push(to) } label: { BigTitle(headline, wide: wide).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what this is about")
+                        } else { BigTitle(headline, wide: wide) }
                         listen(headline, first, now)
                     }
                     if coming.isEmpty, Demo.isOn || CalendarReminders.shared.hasCalendarAccess {
@@ -422,6 +428,13 @@ struct TodayTalkView: View {
         }
     }
 
+    /// What the headline is about: the project in doubt, or the meeting that just ended (0.33).
+    private func opens(_ headline: String, _ now: Date) -> DeskRoute? {
+        if let p = store.products.first(where: { ($0.level == .atRisk || $0.level == .offTrack) && headline.contains($0.name) }) { return .project(p.name) }
+        guard headline == TodayTalk.justEnded(store.keptMeetings, now: now) else { return nil }
+        return store.keptMeetings.filter { $0.summary != nil && $0.endedAt != nil && headline.hasPrefix($0.title) }.max { $0.startedAt < $1.startedAt }.map { .meeting($0.id) }
+    }
+
     /// The round play button: the morning out loud while it's morning, else this page read aloud.
     private func listen(_ headline: String, _ card: TodayCard?, _ now: Date) -> some View {
         let morning = !store.projects.isEmpty && (Calendar.current.component(.hour, from: now) < 13 || store.morningShow() != nil)
@@ -460,6 +473,16 @@ struct TodayTalkView: View {
         case .prompts: InboxPrompts()
         case .key: opener(c, w, "Add it") { settings() }
         case .tell: opener(c, w, "Tell them") { push(.tellLater) }
+        case .name:
+            words(c, w)
+            TextField("First and last name", text: $typedName).textFieldStyle(.plain).font(Theme.Pic.plain).nameContent().submitLabel(.done).onSubmit(saveName)
+                .padding(.horizontal, 15).frame(minHeight: 52)
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5)).padding(.top, 4)
+            FlowButtons {
+                Button("Save", action: saveName).buttonStyle(SmallButtonStyle(primary: true, compact: true)).disabled(typedName.trimmingCharacters(in: .whitespaces).isEmpty)
+                reply("Not now") { UserDefaults.standard.set(true, forKey: "nameAside"); starters += 1 }
+            }
+            .padding(.top, 4)
         case .remind:
             words(c, w)
             FlowButtons {
@@ -480,6 +503,13 @@ struct TodayTalkView: View {
         case .quiet: opener(c, w, "Look") { push(.quiet) }
         case .rest: opener(c, w, "Look") { push(.inbox) }
         }
+    }
+
+    private func saveName() {
+        let n = typedName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        store.nameYou(n)
+        starters += 1
     }
 
     private func turnOnReminders() {
@@ -529,6 +559,7 @@ struct TodayTalkView: View {
         case .tell(let who):
             let one = who.count == 1
             return (one ? "Tell \(Tell.first(who[0]))?" : "Tell \(who.count) people?", one ? "Something of theirs changed" : NextStep.list(who.prefix(4).map(Tell.first)))
+        case .name: return ("What\u{2019}s your name?", "So Jonas knows which actions are yours, and when someone says your name.")
         case .remind: return ("Remind you before meetings?", "A tap starts it with the meeting\u{2019}s name")
         case .terms: return ("Add your team\u{2019}s words?", "So briefs get your acronyms right")
         case .followUp: return ("A follow-up is ready to send", "Something went quiet")

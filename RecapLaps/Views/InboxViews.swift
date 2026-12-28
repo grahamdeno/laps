@@ -238,12 +238,12 @@ struct DeskInboxView: View {
             store.updateAction(meetingID: mid, actionID: a.id, label: a.isMaybe ? "Moved to Actions" : "Moved to Maybe") {
                 $0.kind = a.isMaybe ? "action" : "maybe"
             }
-            store.decide([a.id], label: "Decided")
+            store.decide([a.id], label: "Decided: \(UndoWords.short(a.text))")
         case (.action(let mid, let a), .mine):
             store.updateAction(meetingID: mid, actionID: a.id, label: a.mine == true ? "Not mine" : "This is mine") {
                 $0.mine = !(a.mine == true)
             }
-            store.decide([a.id], label: "Decided")
+            store.decide([a.id], label: "Decided: \(UndoWords.short(a.text))")
         case (.action(let mid, let a), .notAction):
             store.dismissAction(meetingID: mid, actionID: a.id, reason: "discussion")
         case (.action(let mid, let a), .edit):

@@ -11,8 +11,9 @@ struct ProjectHead: View {
     @State private var ask: DateAsk?
     @ObservedObject private var talk = AskAnywhere.shared
     @ObservedObject private var undo = UndoCenter.shared
+    @ObservedObject private var panel = BesidePage.shared
     /// Something is open beside the page: only its line and what's next.
-    private var beside: Bool { wide && (talk.open || undo.telling != nil) }
+    private var beside: Bool { wide && (talk.open || undo.telling != nil || panel.page != nil) }
     /// A date was just moved here: the warning and its buttons step aside, as drawn, and stay away until the page is left or the move is undone,
     /// so nothing jumps when the yellow bar goes.
     @State private var movedEntry: UUID?

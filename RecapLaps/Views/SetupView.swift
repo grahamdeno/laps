@@ -6,6 +6,11 @@ struct SetupView: View {
     let record: () -> Void
     let look: () -> Void
     @State private var roomy = true
+    /// How much of the sample has played (0.33): each thing said, then the brief.
+    @State private var played = 0
+    @Environment(\.accessibilityReduceMotion) private var still
+    private static let heard = [("Ravi", "The copy test failed last night, so I don\u{2019}t trust January 9."), ("Marcus", "Security needs a week\u{2019}s notice for any new date."), ("Ravi", "Then let\u{2019}s say January 16, if the next copy is clean.")]
+    private var done: Bool { played > Self.heard.count }
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var wide: Bool { sizeClass == .regular }
@@ -27,7 +32,7 @@ struct SetupView: View {
     /// `BriefView`, so what a new person sees is what they get.
     private var welcome: some View {
         HStack(alignment: .top, spacing: 34) {
-            if wide, roomy {
+            if wide, roomy, done {
                 VStack(alignment: .leading, spacing: 12) {
                     PicLabel("SO FAR")
                     PicRow("Copy test failed", "9:09"); PicRow("Legal is waiting", "9:05"); PicRow("Downtime is fine", "9:02")
@@ -37,7 +42,24 @@ struct SetupView: View {
             VStack(alignment: .leading, spacing: wide ? 15 : 13) {
                 Text("A sample meeting").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.vertical, 6).overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
                 PicWave().frame(height: wide ? 60 : 54)
-                ScrollView { BriefView(data: Self.sample, wide: wide).fixedSize(horizontal: false, vertical: true) }.scrollBounceBehavior(.basedOnSize)
+                ScrollView {
+                    if done { BriefView(data: Self.sample, wide: wide).fixedSize(horizontal: false, vertical: true).transition(.opacity) } else {
+                        VStack(alignment: .leading, spacing: 14) {
+                            PicLabel("LISTENING")
+                            ForEach(Array(Self.heard.prefix(played).enumerated()), id: \.offset) { _, l in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(l.0).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                                    Text(l.1).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                                }
+                                .accessibilityElement(children: .combine).transition(.opacity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .contentShape(Rectangle()).onTapGesture { withAnimation { played = Self.heard.count + 1 } }
+                .task { await play() }
                 VStack(spacing: 2) {
                     Button(action: record) { Text("Record your own").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).accessibilityHint("Starts listening at once")
                     // Nobody has to record to get in.
@@ -58,6 +80,16 @@ struct SetupView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 1012 } action: { roomy = $0 }
+    }
+
+    /// Three things said, then what Jonas makes of them. A tap skips ahead; with Reduce Motion or VoiceOver the brief is there at once.
+    private func play() async {
+        guard !still, !Platform.voiceOverOn, !Demo.isOn else { played = Self.heard.count + 1; return }
+        while !done {
+            try? await Task.sleep(nanoseconds: played == 0 ? 700_000_000 : 2_300_000_000)
+            guard !Task.isCancelled else { return }
+            if !done { withAnimation(.easeOut(duration: 0.4)) { played += 1 } }
+        }
     }
 
     private static let sample = BriefData(

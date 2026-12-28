@@ -188,7 +188,11 @@ struct Meeting: Codable, Identifiable, Equatable {
     var voices: [MeetingVoice]? = nil
     /// Another recorder it was brought in from ("Plaud"). From 0.30.
     var cameFrom: String? = nil
+    /// Not a meeting: it only holds one action the user added by themselves, on no project (0.33). One file for each, so two devices adding
+    /// at the same time never write over each other. Left out of every list of meetings; an older version shows it as a meeting with that one action.
+    var own: Bool? = nil
 
+    var isOwn: Bool { own == true }
     var isArchived: Bool { archived ?? false }
     var isDeleted: Bool { deletedAt != nil }
 
@@ -201,6 +205,16 @@ struct Meeting: Codable, Identifiable, Equatable {
                 laps: [],
                 rebriefs: [],
                 summary: nil)
+    }
+
+    /// Holds one action of the user's own.
+    static func holding(_ a: ActionItem, at: Date = Date()) -> Meeting {
+        var m = new(startedAt: at)
+        m.title = "Added by you"
+        m.endedAt = at
+        m.actions = [a]
+        m.own = true
+        return m
     }
 
     static func defaultTitle(for date: Date) -> String {
