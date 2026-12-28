@@ -141,7 +141,7 @@ struct FindPlace: View {
             door("Who is on what", "Everyone, by project and team", "person.3", "cover covers people assignments", .whoOnWhat),
             door("Across projects", "People two projects need at once", "arrow.triangle.branch", "shared capacity conflicts", .across),
             door("To check", "Everything your meetings produced that has no place yet", "tray.and.arrow.down", "inbox maybe", .inbox),
-            door("Updates", "Morning, evening, weekly or for leaders", "doc.plaintext", "report reports status brief leadership boss", .update("")),
+            door("Reports", "Ask for any report, or morning, evening, weekly, 2 weeks", "doc.plaintext", "update updates biweekly report reports status brief leadership boss", .update("")),
             door("Meetings", "By series, date or project", "waveform", "recordings history past transcripts series", .allMeetings),
             door("Gone quiet", "What nobody has answered", "clock.badge.questionmark", "follow ups followups waiting nudge", .quiet),
             door("What Jonas has learned", "Your rules, and what you corrected", "lightbulb", "rules notes thumbs teach", .learned),
@@ -184,7 +184,7 @@ struct FindPlace: View {
         go("People", "Who covers what, and how to reach them", "person.2", .people)
         go("Explain my work", "Your organization, teams and projects, drawn as you talk", "point.3.connected.trianglepath.dotted", .explain)
         go("To check", "Everything your meetings produced that has no place yet", "tray.and.arrow.down", .inbox)
-        go("Updates", "Morning, evening, weekly or for leaders", "doc.plaintext", .update(""))
+        go("Reports", "Ask for any report, or morning, evening, weekly, 2 weeks", "doc.plaintext", .update(""))
         Button(action: follow) { PlaceRow(title: "Follow a meeting", detail: "One being recorded on another device", symbol: "ipad.and.iphone") }.buttonStyle(.plain)
         Button { adding = true } label: { PlaceRow(title: "Add a Teams transcript", detail: "For a call you didn't record, or to get exact names", symbol: "doc.text") }.buttonStyle(.plain)
             .sheet(isPresented: $adding) { TranscriptImportView { push(.meeting($0)) }.environmentObject(store).sheetStyle() }

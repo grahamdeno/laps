@@ -99,3 +99,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.35): put projects in order; what doesn't match it | none | Projects, Set order; Today; Projects ("Did the order change?", someone wanted twice) |
 | First run: key, reminders, terms | three steps before anything | Record at once; the key at the first Brief me or Ask; reminders and terms on Today after the first meeting; all in Settings too |
 | Put it on my calendar (new in 0.39) | none; details went by email only | An action's chat, Started for you, Schedule it |
+| Ask for any report, 2 weeks, reports to keep (new in 0.39) | none | Reports (was Updates): Projects, Ask or find; one that is due is on Today |

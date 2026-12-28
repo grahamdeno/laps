@@ -616,6 +616,11 @@ Merging anything else to `main` uploads and deploys nothing.
   length, agenda, repeats and the first time open on the user's calendar (`Models/OpenTime.swift`: workdays 9 to 5, or the day and time the user said). The user adds it; the app never
   saves an event. It starts on the calendar most of their meetings are on. Apple lets no app fill in invitees, so known addresses are copied to paste. Email it to me stays. An action's chat
   can also change the other open actions near it. Data: optional `MailDraft.repeats` and `when` (older files load; tested). Guard rule 4 allows the calendar in that file too.
+- **Reports (0.39, drawing approved 2026-12-28):** the Updates page is now Reports: "Your own" (ask in words) beside Morning, Evening, Weekly, 2 weeks, Leaders and One line, which are as they were.
+  A request takes two AI calls (`Services/ReportWriter.swift`): one turns the words into dates, projects, people and sections, checked against the app's own lists and shown as chips; the app then gathers
+  only those records and the second writes the sections. The app itself says when it heard nothing about someone. Copy, Email, Change it, Keep it: `KeptReport` in jobs.json (words, how often; never what
+  it said), written fresh each time; one that's due is a card on Today; nothing runs by itself and nothing is sent. Data (approved 2026-12-28; older files load; tested): `WorkBook.reports`, and optional
+  `ActionItem.doneAt`, the day it was marked done, set only in `updateAction`. An older version that saves the meeting or jobs.json drops these.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

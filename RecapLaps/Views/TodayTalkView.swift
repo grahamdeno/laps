@@ -46,7 +46,7 @@ extension MeetingStore {
 
 /// What waits on Today, each once, with one count and a true end (0.31).
 enum TodayCard: Identifiable, Equatable {
-    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, mismatch(ProjectOrder.Mismatch), prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int), started(Int)
+    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, mismatch(ProjectOrder.Mismatch), prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int), started(Int), report(UUID, String)
     var id: String {
         switch self {
         case .key: return "c-key"
@@ -65,6 +65,7 @@ enum TodayCard: Identifiable, Equatable {
         case .quiet: return "c-quiet"
         case .rest: return "c-rest"
         case .started: return "c-started"
+        case .report(let id, _): return "c-report-\(id.uuidString)"
         }
     }
 }
@@ -74,7 +75,7 @@ extension MeetingStore {
     func todayStack(now: Date, hasKey: Bool, triage: Int) -> [TodayCard] {
         let left = TodayLog.shared.left(now)
         // Everything it rests on that isn't the store's own (0.32): the tab bar asks for this on every page.
-        let rest: [String] = ["stack\(Self.tellsHoldups)", "\(hasKey)", "\(triage)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
+        let rest: [String] = ["stack\(Self.tellsHoldups)", "\(hasKey)", "\(triage)", "\(dueReports(now).count)", left.sorted().joined(separator: ","), FollowUps.shared.items.map { $0.id }.joined(separator: ","), TellLater.shared.people.map { $0.who }.joined(separator: ","),
                               UserDefaults.standard.string(forKey: "inviteChecksDone") ?? "", MeetingStore.mismatchToday, (UserDefaults.standard.stringArray(forKey: "starters") ?? []).joined(separator: ","), "\(UserDefaults.standard.bool(forKey: "nameAside"))", "\(CalendarReminders.shared.dayVersion)"]
         return once(rest.joined(separator: "|")) { workOutStack(now: now, hasKey: hasKey, triage: triage, left: left) }
     }
@@ -86,6 +87,7 @@ extension MeetingStore {
         var out = todayTopics(now: now, left: left.union(written.map { "a-" + $0.id })).map(TodayCard.topic)
         // One that's already a card of its own isn't counted again.
         let cards = Set(out.map(\.id)), quiet = quietAll.filter { !cards.contains("a-" + $0.id) && !left.contains("a-" + $0.id) }
+        for r in dueReports(now).reversed() { out.insert(.report(r.id, r.title), at: 0) }
         let made = waitingStarted.count
         if made > 0 { out.insert(.started(made), at: 0) }
         let untold = TellLater.shared.people.map(\.who)
@@ -552,6 +554,7 @@ struct TodayTalkView: View {
         case .quiet: opener(c, w, "Look") { push(.quiet) }
         case .rest: opener(c, w, "Look") { push(.inbox) }
         case .started: opener(c, w, "Look") { push(.started) }
+        case .report(let id, _): opener(c, w, "Write it") { push(.report(id)) }
         }
     }
 
@@ -622,6 +625,7 @@ struct TodayTalkView: View {
         case .quiet(let n): return ("\(n == 1 ? "1 thing" : "\(n) things") went quiet", "Nobody has mentioned \(n == 1 ? "it" : "them") for a while")
         case .rest(let n): return ("\(n) to look over", "Ideas, other people's actions and dates")
         case .started(let n): return (StartedPage.title(n), "Written and waiting for you. Nothing has been sent")
+        case .report(_, let t): return (t, "Your report is due. It\u{2019}s written when you open it")
         }
     }
 

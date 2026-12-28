@@ -61,7 +61,7 @@ struct ProjectsPlace: View {
                 }
                 VStack(spacing: 0) {
                     word("New project") { typed = ""; adding = true }
-                    if !pages.isEmpty { word("Write an update") { push(.update("")) } }
+                    if !pages.isEmpty { word("Reports") { push(.update("")) } }
                     if store.hasSharedMeetings { word("Across projects") { push(.across) } }
                     if !pages.isEmpty, !store.knowHow.areas.isEmpty { word("Who is on what") { push(.whoOnWhat) } }
                     word(store.jira.isEmpty ? "Bring in Jira" : "Jira") { push(.jira) }

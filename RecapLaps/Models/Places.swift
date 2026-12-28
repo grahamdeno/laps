@@ -109,11 +109,11 @@ enum DoneLog {
 /// makes possible, by project, by team or by person. Written on the device from what's stored. It never says nothing was done, only that nothing was heard.
 enum DailyUpdate {
     enum Kind: String, CaseIterable, Identifiable {
-        case morning = "Morning", evening = "Evening", weekly = "Weekly", leadership = "Leaders", oneLine = "One line"
+        case morning = "Morning", evening = "Evening", weekly = "Weekly", twoWeeks = "2 weeks", leadership = "Leaders", oneLine = "One line"
         var id: String { rawValue }
         var isDaily: Bool { self == .morning || self == .evening }
         /// Can be looked at by project, by team or by person.
-        var hasViews: Bool { isDaily || self == .weekly }
+        var hasViews: Bool { isDaily || self == .weekly || self == .twoWeeks }
         var format: StatusReport.Format { self == .leadership ? .leadership : self == .oneLine ? .oneLine : .weekly }
     }
 
@@ -129,6 +129,8 @@ enum DailyUpdate {
         var group: String? = nil
         /// The functional area's name.
         var team: String? = nil
+        /// The day it was finished, when that's known (0.39).
+        var doneAt: Date? = nil
         var who: [String] { !people.isEmpty ? people : group != nil || owner.isEmpty ? [] : [owner] }
         func has(_ person: String) -> Bool { who.contains { OwnerNames.key($0) == OwnerNames.key(person) } }
         func isTeam(_ id: String?) -> Bool { id == nil || team.map(Subject.key) == id }
@@ -161,6 +163,7 @@ enum DailyUpdate {
     /// The start of the stretch it covers: since the last workday's start in the morning, today in the evening.
     static func start(_ kind: Kind, now: Date, calendar: Calendar = .current) -> Date {
         let today = calendar.startOfDay(for: now)
+        if kind == .twoWeeks { return calendar.date(byAdding: .day, value: -14, to: today) ?? today }
         if kind == .weekly { return calendar.date(byAdding: .day, value: -7, to: today) ?? today }
         guard kind == .morning else { return today }
         var d = calendar.date(byAdding: .day, value: -1, to: today) ?? today
@@ -278,7 +281,7 @@ enum DailyUpdate {
     }
 
     static func text(_ kind: Kind, parts: [Part], filter: String? = nil, now: Date = Date()) -> String {
-        var out = "\(kind.rawValue) update\(filter.map { ", \($0)" } ?? ""), \(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))\n"
+        var out = "\(kind == .twoWeeks ? "Two-week" : kind.rawValue) update\(filter.map { ", \($0)" } ?? ""), \(now.formatted(.dateTime.weekday(.wide).month(.wide).day()))\n"
         for p in parts {
             out += "\n\(p.name)\(p.under.isEmpty ? "" : " (\(p.under))")\n"
             if p.rows.isEmpty { out += "- Nothing heard\n"; continue }

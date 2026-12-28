@@ -211,6 +211,8 @@ extension MeetingStore {
               let i = actions.firstIndex(where: { $0.id == actionID }) else { return }
         let before = actions[i]
         change(&actions[i])
+        // The day it was finished, kept with it (0.39).
+        if actions[i].done != before.done { actions[i].doneAt = actions[i].done ? Date() : nil }
         let after = actions[i]
         guard after != before else { return }
         m.actions = actions

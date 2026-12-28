@@ -48,7 +48,7 @@ enum AppLookup {
          {"name": "list_actions", "description": "Open actions, optionally for one project or only the reader's own.",
           "input_schema": {"type": "object", "properties": {"project": {"type": "string"}, "mine": {"type": "boolean"}}}},
          {"name": "daily_update", "description": "The app's own update as the reader sees it on screen.",
-          "input_schema": {"type": "object", "properties": {"when": {"type": "string", "enum": ["morning", "evening", "weekly"]}, "by": {"type": "string", "enum": ["project", "team", "person"]}, "team": {"type": "string", "description": "Only this team, as the screen's filter does"}}, "required": ["when", "by"]}},
+          "input_schema": {"type": "object", "properties": {"when": {"type": "string", "enum": ["morning", "evening", "weekly", "two weeks"]}, "by": {"type": "string", "enum": ["project", "team", "person"]}, "team": {"type": "string", "description": "Only this team, as the screen's filter does"}}, "required": ["when", "by"]}},
          {"name": "search_jira", "description": "Find imported Jira items by words.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "search_discussions", "description": "Find earlier discussions and action chats by words.",
