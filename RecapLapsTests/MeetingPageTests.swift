@@ -34,6 +34,11 @@ import XCTest
         XCTAssertEqual(MeetingLibrary.openAsks(after).count, 2)
     }
 
+    func testAGroupOrAnUnnamedVoiceIsNobodyToTell() {
+        for n in ["Voice", "voice 2", "Contractors", "the security team", "speaker b"] { XCTAssertFalse(TellAfter.isSomeone(KnowHow.plain(n)), n) }
+        for n in ["Dana Reyes", "Ravi", "Priya Shah"] { XCTAssertTrue(TellAfter.isSomeone(KnowHow.plain(n)), n) }
+    }
+
     func testFixingADecisionsWordsAndUndo() {
         let (s, m) = store()
         s.reword(decision: "One database for both teams", to: "One database for each team", in: m)

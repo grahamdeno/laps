@@ -13,8 +13,12 @@ struct ShelfView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var opened: String?
     @State private var asked: Set<String> = []
-    @State private var allActions = false, allAsks = false, allDecided = false
-    @State private var renaming = false, answering = false, rewording = false
+    @State private var allActions = false
+    @State private var allAsks = false
+    @State private var allDecided = false
+    @State private var renaming = false
+    @State private var answering = false
+    @State private var rewording = false
     @State private var typed = ""
     /// The question or decision the words are for.
     @State private var about = ""
