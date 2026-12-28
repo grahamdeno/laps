@@ -76,7 +76,7 @@ enum TodayTalk {
     private static func quoted(_ s: String) -> String {
         "\u{201C}" + s.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")) + "\u{201D}"
     }
-    private static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+    static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
     private static func source(_ a: Action) -> String { "\(a.meetingTitle), \(day(a.meetingDate))" }
 
     private static func yours(_ a: Action, _ b: ActionDue.Bucket, _ now: Date) -> Topic {

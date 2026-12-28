@@ -26,6 +26,11 @@ struct SettleView: View {
     @State private var setting: ProjectStatus?
     @State private var editing: Settle.Act?
     @State private var said: Said?
+    /// What was settled here that touches someone else, by step, so Undo takes it back out (0.31).
+    @State private var touched: [String: [TellAfter.Change]] = [:]
+    @State private var opened: Set<String> = []
+    private var people: [TellAfter.Person] { TellAfter.people(touched.keys.sorted().flatMap { touched[$0] ?? [] }, isMe: { store.isMe($0) }) }
+    private var untold: [TellAfter.Person] { people.filter { !opened.contains($0.id) } }
 
     struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
 
@@ -48,6 +53,7 @@ struct SettleView: View {
         .environment(\.colorScheme, .dark)
         .sheet(item: $setting) { SetStatusSheet(status: $0).environmentObject(store).sheetStyle() }
         .sheet(item: $editing) { ActionEditSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
+        .onDisappear { if Demo.isOn { TellLater.shared.clear() } }
         .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
     }
 
@@ -196,12 +202,16 @@ struct SettleView: View {
     private func title(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> String { moved(l, page)?.title ?? l.main.text }
 
     private func moved(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> (title: String, was: String)? {
+        dates(l, page).map { ("\($0.name) moves to \(ShelfView.day($0.to))", "Was \(ShelfView.day($0.from))") }
+    }
+
+    private func dates(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> (name: String, from: Date, to: Date, owner: String?)? {
         guard l.main.action == .update, l.main.kind == .milestone, let it = page?.items.first(where: { $0.id == l.main.itemID }), let before = it.previousText else { return nil }
         let name = ProjectLine.title(it.text)
         var old = it
         old.text = before
         guard name == ProjectLine.title(before), let to = MilestoneOrder.rows([it]).first?.due, let from = MilestoneOrder.rows([old]).first?.due else { return nil }
-        return ("\(name) moves to \(ShelfView.day(to))", "Was \(ShelfView.day(from))")
+        return (name, from, to, it.roamOwner)
     }
 
     private func about(_ l: ChangeLines.Line, _ page: ProjectStatus?) -> String {
@@ -288,6 +298,14 @@ struct SettleView: View {
     }
 
     @ViewBuilder private var end: some View {
+        let tell = people
+        if !tell.isEmpty {
+            VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+                if !finished.isEmpty { Text("\(NextStep.list(finished)) \(finished.count == 1 ? "is" : "are") up to date").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                BigTitle(TellList.title(untold.count), wide: wide)
+            }
+            TellList(people: tell, opened: $opened, wide: wide)
+        }
         if updating {
             PicWave().frame(height: 130)
             Text("Updating the projects this meeting was about. You can leave; the changes will be on Today.").font(Theme.callout).foregroundStyle(Theme.ink)
@@ -312,7 +330,7 @@ struct SettleView: View {
                     if loose.count > 6 { Text("\(loose.count - 6) more are in To check.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                 }
             }
-            VStack(alignment: .leading, spacing: 8) {
+            if tell.isEmpty { VStack(alignment: .leading, spacing: 8) {
                 Label(!loose.isEmpty ? (finished.isEmpty ? "No project changed" : "Almost done") : finished.isEmpty ? "Nothing to go through" : "That's everything",
                       systemImage: loose.isEmpty ? "checkmark.circle" : "person.crop.circle.badge.questionmark").font(Theme.title()).foregroundStyle(Theme.ink)
                 Text(finished.isEmpty ? (meeting == nil ? "New changes show up here after your next meeting." : loose.isEmpty ? "No project changed and no action came out of this one." : "Only what nobody has is left.")
@@ -323,15 +341,19 @@ struct SettleView: View {
                     Text(ideas == 1 ? "1 idea nobody took on is in To check." : "\(ideas) ideas nobody took on are in To check.")
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
-            }
+            } }
         }
     }
 
     private func give(_ a: Settle.Act, _ name: String?) {
-        store.updateAction(meetingID: a.meetingID, actionID: a.item.id, label: "\(name ?? "You") \(name == nil ? "have" : "has") it") { i in
+        store.updateAction(meetingID: a.meetingID, actionID: a.item.id, label: "\(name ?? "You") \(name == nil ? "have" : "has") it", offer: false) { i in
             i.owner = name ?? "you"
             i.mine = name == nil
         }
+        guard let name, let made = UndoCenter.shared.recent.first?.id else { return }
+        let c = TellAfter.Change.gave(text: a.item.text, due: due(a), who: name, project: store.meeting(a.meetingID).flatMap { a.item.projects(in: $0).first } ?? "")
+        touched["given", default: []].append(c)
+        UndoCenter.shared.whenUndone(made) { touched["given"]?.removeAll { $0 == c } }
     }
 
     // MARK: Answering
@@ -353,15 +375,23 @@ struct SettleView: View {
                     Button { right(step) } label: { Text("That\u{2019}s right").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.return, modifiers: [])
                         .accessibilityHint(step.status == nil ? "" : "The status is answered by itself")
                 }
+                // Later skips this project; Stop here leaves the rest for Today. With one project they'd be the same, so there's one (0.31).
                 HStack {
-                    Button("Later") { next(step, finished: false) }
-                    Spacer()
-                    if count > 1 { Text("\(count - 1) more after this").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary); Spacer() }
-                    Button("Close", action: done)
+                    Button("Later") { next(step, finished: false) }.frame(minHeight: 44)
+                    if count > 1 {
+                        Spacer()
+                        Text("\(count - 1) more after this").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                        Spacer()
+                        Button("Stop here") { TellLater.shared.add(untold); done() }.frame(minHeight: 44).accessibilityHint("The rest waits on Today")
+                    }
                 }
                 .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
             } else {
                 Button(action: done) { Text("Done").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                if !untold.isEmpty {
+                    Button("Ask me on Today") { TellLater.shared.add(untold); done() }
+                        .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
+                }
             }
         }
         .padding(.horizontal, wide ? 44 : 18).padding(.top, 10).padding(.bottom, wide ? 14 : 4)
@@ -375,17 +405,37 @@ struct SettleView: View {
         let lines = ChangeLines(step.others, on: page)
         // Only what was in sight: folded lines wait for their own yes.
         let before = UndoCenter.shared.recent.first?.id
+        let news = changes(step, lines, page)
         store.settle(step, lines: lines.first + (showSmaller ? lines.smaller : []), dropping: dropped)
+        touched[step.id] = news
         next(step, finished: true)
         // Undone: the project is back to go through, not "up to date" (0.12.1).
         guard let made = UndoCenter.shared.recent.first?.id, made != before else { return }
         UndoCenter.shared.whenUndone(made) {
             withAnimation(.easeOut(duration: 0.25)) {
                 passed.remove(step.id)
+                touched[step.id] = nil
                 finished.removeAll { $0 == (step.project ?? "Your actions") }
             }
         }
     }
+
+    /// Dates that moved and work somebody has, out of what was in sight.
+    private func changes(_ step: Settle.Step, _ lines: ChangeLines, _ page: ProjectStatus?) -> [TellAfter.Change] {
+        let project = step.project ?? ""
+        var out: [TellAfter.Change] = []
+        for l in lines.first + (showSmaller ? lines.smaller : []) {
+            guard let d = dates(l, page) else { continue }
+            let open = store.keptMeetings.flatMap { m in (m.actions ?? []).filter { !$0.done && !$0.isDismissed && !$0.isMaybe && $0.mine != true && $0.counts(toward: project, in: m) } }
+            out.append(.moved(title: d.name, from: d.from, to: d.to, who: TellAfter.touched(owner: d.owner, project: page, actions: open), project: project))
+        }
+        for a in step.actions where !dropped.contains(a.id) && a.item.mine != true && !nobody(a) {
+            out.append(.gave(text: a.item.text, due: due(a), who: a.item.owner ?? "", project: project))
+        }
+        return out
+    }
+
+    private func due(_ a: Settle.Act) -> Date? { store.meeting(a.meetingID).flatMap { ActionDue.date(from: a.item.due, meetingDate: $0.startedAt) } }
 
     private func next(_ step: Settle.Step, finished did: Bool) {
         withAnimation(.easeOut(duration: 0.25)) {

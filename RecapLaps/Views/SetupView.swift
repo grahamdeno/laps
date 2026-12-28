@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// First run, once: welcome, then three single-decision steps (key, reminders, terms), each skippable.
+/// First run, once (0.31, product owner 2026-12-27): a sample meeting, then recording at once. The key is asked for at the first Brief me (`KeySheet`),
+/// reminders and the team's words on Today after the first meeting (`Starters`).
 struct SetupView: View {
-    @EnvironmentObject private var store: MeetingStore
-    let finish: () -> Void
-    @State private var step = 0
+    let record: () -> Void
+    let look: () -> Void
     @State private var roomy = true
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -12,33 +12,16 @@ struct SetupView: View {
     #else
     private let wide = true
     #endif
-    @State private var keyField = ""
-    @State private var keyError: String?
-    @State private var pasted = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if step > 0 {
-                Text("STEP \(step) OF 3").sectionLabel().kerning(1)
-                    .padding(.bottom, 16)
-            }
-            switch step {
-            case 0: welcome
-            case 1: key
-            case 2: reminders
-            default: terms
-            }
-        }
-        .padding(.horizontal, step == 0 && wide ? 44 : 18).padding(.vertical, step == 0 && !wide ? 12 : 24)
-        .padding(.top, step == 0 ? 0 : 8)
-        .frame(maxWidth: step == 0 ? 1300 : 560, maxHeight: .infinity, alignment: .topLeading)
-        .frame(maxWidth: .infinity)
-        .screenBackground()
-        .environment(\.colorScheme, .dark)
-        .interactiveDismissDisabled()
+        welcome
+            .padding(.horizontal, wide ? 44 : 18).padding(.vertical, wide ? 24 : 12)
+            .frame(maxWidth: 1300, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity)
+            .screenBackground()
+            .environment(\.colorScheme, .dark)
+            .interactiveDismissDisabled()
     }
-
-    // MARK: Steps
 
     /// A sample meeting before anything is asked for (0.31, approved 2026-12-27): the meeting screen itself, with a real-looking brief drawn by the same
     /// `BriefView`, so what a new person sees is what they get.
@@ -55,7 +38,11 @@ struct SetupView: View {
                 Text("A sample meeting").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).padding(.horizontal, 14).padding(.vertical, 6).overlay(Capsule().strokeBorder(Theme.outline, lineWidth: 1.5))
                 PicWave().frame(height: wide ? 60 : 54)
                 ScrollView { BriefView(data: Self.sample, wide: wide).fixedSize(horizontal: false, vertical: true) }.scrollBounceBehavior(.basedOnSize)
-                Button { step = 1 } label: { Text("Record your own").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                VStack(spacing: 2) {
+                    Button(action: record) { Text("Record your own").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).accessibilityHint("Starts listening at once")
+                    // Nobody has to record to get in.
+                    Button("Look around first", action: look).buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
+                }
             }
             .frame(maxWidth: 640)
             if wide {
@@ -79,89 +66,50 @@ struct SetupView: View {
         value: ["Does January 16 work for security?", "What has to be true before we try the copy again?"],
         terms: [.init(term: "Rollback", meaning: "going back to the old database if the night goes wrong."), .init(term: "Downtime", meaning: "how long nobody can log in.")],
         askedOfYou: nil, headline: "Copy test failed", facts: [], why: "", worthAsking: nil)
+}
 
-    private var key: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Paste your Claude key").font(Theme.Pic.big).foregroundStyle(Theme.ink)
-            Text("Briefs are written by Claude with your own key. It's kept in your Keychain. With iCloud Keychain on, your other devices get it too, encrypted by Apple.")
-                .font(Theme.body).foregroundStyle(Theme.inkSecondary)
-            SecureField("sk-ant-…", text: $keyField)
-                .noAutoCaps()
-                .autocorrectionDisabled()
-                .padding(14)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-                .padding(.top, 12)
-                .accessibilityLabel("Claude API key")
-            if let keyError { Text(keyError).font(Theme.caption).foregroundStyle(Theme.warning) }
-            if Keychain.readAPIKey() != nil {
-                Label("Your key is already here.", systemImage: "checkmark.seal").font(Theme.callout).foregroundStyle(Theme.live)
-            }
-            Text("Get a key at console.anthropic.com.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-            Spacer()
-            primary("Continue") {
-                let k = keyField.trimmingCharacters(in: .whitespacesAndNewlines)
-                if k.isEmpty { step = 2; return }
-                if Keychain.saveAPIKey(k) { keyField = ""; step = 2 } else { keyError = "That key couldn't be saved. Try pasting it again." }
-            }
-            secondary("Skip for now") { step = 2 }
-        }
-    }
+/// The AI key, asked for when it's first needed: at Brief me or Ask, while the meeting keeps recording (0.31).
+struct KeySheet: View {
+    /// What the user had tapped: "brief me" or "ask".
+    let then: String
+    let added: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var typed = ""
+    @State private var how = false
+    @State private var problem: String?
 
-    private var reminders: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Remind you to record?").font(Theme.Pic.big).foregroundStyle(Theme.ink)
-            Text("A few minutes before each meeting on your calendar, a tap starts recording with the meeting's name. When you record, who's invited (first name and last initial) and the invite's agenda go with your briefs; you can turn that off in Settings, Meetings.")
-                .font(Theme.body).foregroundStyle(Theme.inkSecondary)
-            Spacer()
-            primary("Turn on reminders") {
-                Task {
-                    if await CalendarReminders.shared.requestAccess() {
-                        CalendarReminders.isOn = true
-                        await CalendarReminders.shared.reschedule()
-                    }
-                    step = 3
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                BigTitle("Add your AI key")
+                Text("It writes your briefs. The meeting is still recording.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                SecureField("Paste your key", text: $typed).noAutoCaps().autocorrectionDisabled().textFieldStyle(.plain).font(Theme.Pic.plain).padding(.horizontal, 16).frame(minHeight: 54)
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+                    .accessibilityLabel("AI key")
+                if let problem { Text(problem).font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
+                Button(action: save) { Text("Add it and \(then)").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }
+                    .buttonStyle(PrimaryButtonStyle()).disabled(typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                HStack {
+                    Button("Get a key") { withAnimation { how.toggle() } }.frame(minHeight: 44)
+                    Spacer()
+                    Button("Not now") { dismiss() }.frame(minHeight: 44)
                 }
+                .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
+                if how { Text("Sign up at console.anthropic.com, make a key, and paste it here.").font(Theme.Pic.sub).foregroundStyle(Theme.ink).textSelection(.enabled) }
+                // Said before anything is sent, as Apple asks.
+                Text("Briefs and answers send the meeting\u{2019}s words to the AI (Claude, made by Anthropic) with your key. The key stays in your Keychain.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
-            secondary("Not now") { step = 3 }
+            .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 22)
         }
+        .screenBackground()
+        .environment(\.colorScheme, .dark)
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
     }
 
-    private var terms: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Paste your team's terms").font(Theme.Pic.big).foregroundStyle(Theme.ink)
-            Text("One per line, like \u{201C}CAB: Change Advisory Board\u{201D}. Briefs get your acronyms right from the first meeting. People can be added later in Settings.")
-                .font(Theme.body).foregroundStyle(Theme.inkSecondary)
-            TextEditor(text: $pasted)
-                .font(Theme.callout)
-                .scrollContentBackground(.hidden)
-                .padding(10)
-                .frame(minHeight: 140, maxHeight: 240)
-                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-                .accessibilityLabel("Terms, one per line")
-            let found = Glossary.parse(pasted)
-            if !found.isEmpty {
-                Text(found.count == 1 ? "1 term found" : "\(found.count) terms found").font(Theme.caption).foregroundStyle(Theme.live)
-            }
-            Spacer()
-            primary(found.isEmpty ? "Finish" : "Add \(found.count) and finish") {
-                store.importTerms(found)
-                finish()
-            }
-            secondary("Skip for now") { finish() }
-        }
-    }
-
-    // MARK: Buttons
-
-    private func primary(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
-    }
-
-    private func secondary(_ title: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
-                .frame(maxWidth: .infinity, minHeight: 44)
-        }
-        .buttonStyle(.plain)
+    private func save() {
+        guard Keychain.saveAPIKey(typed.trimmingCharacters(in: .whitespacesAndNewlines)) else { problem = "That key couldn\u{2019}t be saved. Try pasting it again."; return }
+        typed = ""
+        dismiss()
+        added()
     }
 }

@@ -79,3 +79,6 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Today as a list: top 3, since yesterday, discussions | Today (iPad, Mac) | **Left (approved)**; its parts are in Work, Projects and Ask or find |
 | Keys ⌘1 to ⌘0, ⇧⌘R, ⌘, | Desk | The same keys open the same things; new: ⌘F Ask or find, ⌘N New action in Work |
 | Glossary, people list, briefs, voice, reminders, Drive, sync, key, recent changes | Settings | Settings |
+| New (0.31): tell people after a meeting; put off, it waits three days | none | After "That's right"; Today, "Tell 3 people?" |
+| New (0.31): see everything waiting and pick any | none | Today, See all on the card |
+| First run: key, reminders, terms | three steps before anything | Record at once; the key at the first Brief me or Ask; reminders and terms on Today after the first meeting; all in Settings too |

@@ -220,6 +220,7 @@ struct AreaEditSheet: View {
 
 /// Functional areas, or everyone. On the desk the chosen area opens beside the list; on iPhone it's pushed.
 struct OrgView: View {
+    @State private var names = false
     var beside = false
     let openArea: (String) -> Void
     let openPerson: (String) -> Void
@@ -266,8 +267,11 @@ struct OrgView: View {
                     } else { ForEach(list, id: \.id) { card($0) } }
                     NoticedCards()
                     ComponentsAsAreas()
-                    Button(action: openMaps) { PlaceRow(title: "Maps", detail: "Your organization, and how work runs, drawn by talking it through", symbol: "point.3.connected.trianglepath.dotted") }.buttonStyle(.plain)
-                    NavigationLink { PeopleView().environmentObject(store) } label: { PlaceRow(title: "Names, roles and addresses", detail: "Everyone in one list", symbol: "person.text.rectangle") }.buttonStyle(.plain)
+                    Menu {
+                        Button("Maps", systemImage: "point.3.connected.trianglepath.dotted", action: openMaps)
+                        Button("Names, roles and addresses", systemImage: "person.text.rectangle") { names = true }
+                    } label: { Text("Maps, names and addresses").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, beside ? 28 : 18).padding(.top, beside ? 22 : 12).padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -279,6 +283,7 @@ struct OrgView: View {
         }
         .screenBackground()
         .navigationTitle(beside ? "People" : "").inlineTitle()
+        .navigationDestination(isPresented: $names) { PeopleView().environmentObject(store) }
         .task { await store.refreshAddresses() }
         .sheet(isPresented: $setup) { OrgSetupView().environmentObject(store).sheetStyle() }
     }

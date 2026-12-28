@@ -92,7 +92,7 @@ struct PlacesView: View {
         }
             .environmentObject(jira)
             #if os(iOS)
-            .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen == "p-settle" ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
+            .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
             #endif
             .onAppear {
                 jira.open = { key in push(.jiraItem(key)) }
@@ -448,7 +448,7 @@ struct PlacesView: View {
             if phone { open(Demo.screen == "p-jiramail" ? .jiraSend : .jiraReview, in: .work) } else { selection = "work" }
         case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         case "p-share": if phone { open(.share("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion"; paths[selection] = NavigationPath([DeskRoute.share("Orion")]) }
-        case "p-settle": settling = true
+        case "p-settle", "p-settle-tell": settling = true
         case "p-project", "p-ask", "p-tell":
             if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
             if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
@@ -525,6 +525,7 @@ private struct PlaceRoutes: ViewModifier {
 
     @ViewBuilder private func page(_ route: DeskRoute) -> some View {
         switch route {
+        case .tellLater: TellLaterPage(wide: !phone)
         case .ready(let id): ReadyPage(id: id, wide: !phone, push: push)
         case .meeting(let id): MeetingDetailView(meetingID: id)
         case .status(let name): ProjectStatusView(name: name)

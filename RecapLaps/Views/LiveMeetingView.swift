@@ -25,6 +25,7 @@ struct LiveMeetingView: View {
     /// What the brief uses, who's talking, photos and files, and what's still open (0.31).
     @State private var showTools = false
     @State private var adding: AddKind?
+    @State private var needsKey: KeyFor?
     @State private var moreBelow = false
     /// While holding Brief me and sliding up: which stop is chosen (0 = the newest), nil when not sliding (0.6).
     @State private var slideIndex: Int?
@@ -176,6 +177,7 @@ struct LiveMeetingView: View {
 
         .sheet(isPresented: $showTools) { MeetingTools(session: session, transcriber: transcriber).environmentObject(store).sheetStyle() }
         .adding($adding, photo: { session.addPhoto($0) }, file: { session.addFile(name: $0, type: $1, data: $2) })
+        .sheet(item: $needsKey) { k in KeySheet(then: k.id == "ask" ? "ask" : "brief me") { keyAdded(k) }.sheetStyle() }
         .sheet(isPresented: $showNote) { noteSheet.sheetStyle() }
         .sheet(item: $openTerm) { t in TermSheet(term: t).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showLink) { ShowOnDeviceSheet().sheetStyle() }
@@ -202,7 +204,7 @@ struct LiveMeetingView: View {
         .sheet(isPresented: $showAsk) { AskSheet(session: session, quote: askQuote) { showLatest() }.sheetStyle() }
         .onChange(of: showAsk) { _, on in if !on { askQuote = nil } }
         // Words selected in a brief are asked about in this meeting's own Ask (0.28).
-        .environment(\.askSelected, { words in askQuote = AskQuote(words, from: "this meeting"); showAsk = true })
+        .environment(\.askSelected, { words in askQuote = AskQuote(words, from: "this meeting"); askNow() })
         .sheet(item: $openTopic) { t in TopicThreadView(meeting: session.meeting, topic: t.name).sheetStyle() }
         .alert("Meeting name", isPresented: $showRename) {
             TextField("Meeting name", text: $nameText)
@@ -292,7 +294,7 @@ struct LiveMeetingView: View {
                 }
                 Section {
                     Menu {
-                        ForEach(session.stops) { stop in Button(stopTitle(stop)) { Task { await session.brief(from: stop) } } }
+                        ForEach(session.stops) { stop in Button(stopTitle(stop)) { briefMe(from: stop) } }
                     } label: { Label("Brief a longer stretch", systemImage: "clock.arrow.circlepath") }
                     if !roomy, finished.count > 1 {
                         Menu {
@@ -595,7 +597,7 @@ struct LiveMeetingView: View {
         let minutes = Int(Date().timeIntervalSince(session.lastBriefAt) / 60)
         let auto = Features.paused ? 0 : SpeakUpCue.autoBriefMinutes
         if auto > 0, minutes >= auto, session.working.isEmpty, !session.closingLap {
-            Task { await session.lap() }
+            briefMe()
             return
         }
         let nudge = SpeakUpCue.nudgeMinutes
@@ -630,7 +632,7 @@ struct LiveMeetingView: View {
                 }
             }
             Spacer(minLength: 0)
-            Button { cue = nil; Task { await session.lap() } } label: {
+            Button { cue = nil; briefMe() } label: {
                 Text("Brief me").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.onAccent)
                     .padding(.horizontal, 12).frame(minHeight: 36)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.small).fill(Theme.accent))
@@ -649,6 +651,35 @@ struct LiveMeetingView: View {
         .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(named ? Theme.warning.opacity(0.14) : Theme.surfaceRaised).background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.ground)))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).strokeBorder(named ? Theme.warning.opacity(0.5) : Theme.hairline, lineWidth: 0.5))
         .accessibilityElement(children: .contain)
+    }
+
+    // MARK: The key, when it's first needed (0.31)
+
+    enum KeyFor: Identifiable {
+        case now, from(MeetingSession.Stop), ask
+        var id: String { switch self { case .now: return "now"; case .from: return "from"; case .ask: return "ask" } }
+    }
+
+    private var keyMissing: Bool { Demo.isOn ? Demo.screen == "p-key" : Keychain.readAPIKey() == nil }
+
+    private func briefMe(from stop: MeetingSession.Stop? = nil) {
+        if keyMissing { needsKey = stop.map(KeyFor.from) ?? .now; return }
+        Task { if let stop { await session.brief(from: stop) } else { await session.lap() } }
+    }
+
+    private func askNow() { if keyMissing { needsKey = .ask } else { showAsk = true } }
+
+    /// The key is in: what was tapped goes ahead.
+    private func keyAdded(_ k: KeyFor) {
+        Task {
+            // Once the sheet has gone.
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            switch k {
+            case .now: await session.lap()
+            case .from(let stop): await session.brief(from: stop)
+            case .ask: showAsk = true
+            }
+        }
     }
 
     // MARK: Brief me: tap for now, hold and slide up to reach back (0.6)
@@ -680,9 +711,9 @@ struct LiveMeetingView: View {
                         slideIndex = nil
                         slideTipSeen = true
                         let stop = stops[min(k, stops.count - 1)]
-                        Task { await session.brief(from: stop) }
+                        briefMe(from: stop)
                     } else if abs(g.translation.height) < 24 && abs(g.translation.width) < 40 {
-                        Task { await session.lap() }
+                        briefMe()
                     }
                 }
         )
@@ -691,10 +722,10 @@ struct LiveMeetingView: View {
         .accessibilityLabel("Brief me")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Briefs what's being said now. Use the actions to reach further back.")
-        .accessibilityAction { Task { await session.lap() } }
+        .accessibilityAction { briefMe() }
         .accessibilityActions {
             ForEach(stops) { stop in
-                Button("Brief \(stopTitle(stop).lowercased())") { Task { await session.brief(from: stop) } }
+                Button("Brief \(stopTitle(stop).lowercased())") { briefMe(from: stop) }
             }
         }
     }
@@ -764,7 +795,7 @@ struct LiveMeetingView: View {
     private var controlBar: some View {
         HStack(spacing: 10) {
             briefMeControl
-            Button { showAsk = true } label: {
+            Button { askNow() } label: {
                 Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, 24).frame(minHeight: 58)
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                     .contentShape(Rectangle())

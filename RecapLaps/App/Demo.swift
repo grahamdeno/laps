@@ -120,6 +120,14 @@ enum Demo {
     @MainActor
     static func seedPicture(_ store: MeetingStore) {
         let day: TimeInterval = 86_400, now = Date(), cal = Calendar.current
+        if screen == "p-first" {
+            var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
+            m.title = "Your meeting"
+            m.endedAt = now.addingTimeInterval(-1800)
+            m.summary = "- The date is still open"
+            store.save(m)
+            return
+        }
         let short = Date.FormatStyle.dateTime.month(.abbreviated).day()
         func back(_ weekday: Int) -> Date { cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: weekday), matchingPolicy: .nextTime, direction: .backward) ?? now }
         store.setPeople([Person(name: "Ravi Shah", role: "Leads Database"), Person(name: "Kim Park", role: "Database"), Person(name: "Marcus Lee", role: "Leads Security"),
@@ -201,13 +209,17 @@ enum Demo {
     @MainActor private static func pictureChanges(_ store: MeetingStore, _ now: Date) {
         let day: TimeInterval = 86_400, short = Date.FormatStyle.dateTime.month(.abbreviated).day()
         guard var p = store.project(named: "Orion") else { return }
-        if screen == "p-settle" {
+        if screen.hasPrefix("p-settle") {
             var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
             m.title = "Orion sync"
             m.endedAt = now.addingTimeInterval(-1800)
             m.summary = "- The cutover moves a week"
             m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"])
             m.actions = [ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: now.addingTimeInterval(4 * day).formatted(short))]
+            if screen == "p-settle-tell" {
+                m.actions?.append(ActionItem(id: UUID(), text: "Get the legal date", done: false, owner: "Dana Reyes"))
+                m.actions?.append(ActionItem(id: UUID(), text: "Update the test script", done: false, owner: "Priya Shah"))
+            }
             store.save(m)
             p.level = .onTrack
             var refs: [String: UUID] = [:]

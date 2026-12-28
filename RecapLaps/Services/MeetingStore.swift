@@ -1567,7 +1567,7 @@ final class MeetingStore: ObservableObject {
     }
 
     /// Changes one action item and records how to put it back (0.8.3).
-    func updateAction(meetingID: UUID, actionID: UUID, label: String, _ change: (inout ActionItem) -> Void) {
+    func updateAction(meetingID: UUID, actionID: UUID, label: String, offer: Bool = true, _ change: (inout ActionItem) -> Void) {
         guard var m = meeting(meetingID), var actions = m.actions,
               let i = actions.firstIndex(where: { $0.id == actionID }) else { return }
         let before = actions[i]
@@ -1592,6 +1592,13 @@ final class MeetingStore: ObservableObject {
             list[j].takeOut(after, before: before)
             back.actions = list
             self?.save(back)
+        }
+        // Someone else's work changed: offer to tell them, beside Undo (0.31).
+        guard offer, let who = after.owner, after.mine != true, !after.done, !after.isDismissed, !after.isMaybe, !isMe(who) else { return }
+        let project = after.projects(in: m).first ?? m.title
+        if KnowHow.plain(who) != KnowHow.plain(before.owner ?? "") { UndoCenter.shared.offer(.given(after.text, who: who, project: project, risk: false)) }
+        else if after.due != before.due, let to = ActionDue.date(from: after.due, meetingDate: m.startedAt) {
+            UndoCenter.shared.offer(.moved(Tell.thing(after.text), from: ActionDue.date(from: before.due, meetingDate: m.startedAt), to: to, who: who, project: project))
         }
     }
 

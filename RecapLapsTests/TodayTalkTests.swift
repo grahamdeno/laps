@@ -195,6 +195,42 @@ final class PictureTests: XCTestCase {
         XCTAssertEqual(Tell.thing("Finish onboarding"), "Finish onboarding")
     }
 
+    func testAFarDateIsBrokenOffAndCloseOnesStayReadable() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func p(_ id: String, _ k: PicLine.Point.Kind, _ days: Double) -> PicLine.Point { .init(id: id, kind: k, date: now.addingTimeInterval(days * 86_400)) }
+        let far = PicLine.places([p("a", .past, -14), p("b", .past, -7), p("now", .now, 0), p("c", .next, 20), p("d", .next, 160)], width: 830)
+        XCTAssertNotNil(far.breakAt)
+        XCTAssertTrue(far.breakAt! > far.at[3] && far.breakAt! < far.at[4])
+        for w: CGFloat in [322, 830] {
+            let close = PicLine.places([p("a", .past, -40), p("b", .past, -1), p("now", .now, 0), p("c", .next, 1), p("d", .next, 2)], width: w)
+            XCTAssertEqual(close.at, close.at.sorted())
+            for (x, y) in zip(close.at, close.at.dropFirst()) { XCTAssertGreaterThanOrEqual(y - x, 27, "at \(w)") }
+            XCTAssertLessThanOrEqual(close.at.last!, w * 0.94)
+        }
+        let late = PicLine.places([p("a", .past, -14), p("now", .now, 0), p("c", .late, -3), p("d", .next, 9)], width: 830)
+        XCTAssertLessThan(late.at[2], late.now, "a date that has passed is behind today")
+    }
+
+    func testOneLinePerPersonAfterAMeeting() {
+        let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 10))!
+        func day(_ n: Int) -> Date { Calendar.current.date(byAdding: .day, value: n, to: now)! }
+        let list = TellAfter.people([.moved(title: "Cutover", from: day(13), to: day(20), who: ["Ravi Shah", "Priya Shah", "you"], project: "Orion"),
+                                     .gave(text: "Write the rollback plan", due: day(4), who: "Ravi Shah", project: "Orion"),
+                                     .gave(text: "Run load tests", due: nil, who: "Dana Reyes", project: "Orion")], isMe: { $0 == "you" }, now: now)
+        XCTAssertEqual(list.map(\.who), ["Ravi Shah", "Priya Shah", "Dana Reyes"])
+        XCTAssertEqual(list[0].why, "Cutover moves to Jan 16. Has the rollback plan")
+        XCTAssertEqual(list[0].words, "Ravi, the cutover moves from January 9 to January 16. You have the rollback plan, due Thursday. Does that still work for you?")
+        XCTAssertEqual(list[2].words, "Dana, you have this one: run load tests. Does that still work for you?")
+    }
+
+    @MainActor func testPeopleToTellWaitForTodayThreeDays() {
+        let saved = UserDefaults(suiteName: UUID().uuidString)!
+        let p = TellAfter.people([.gave(text: "Run load tests", due: nil, who: "Dana Reyes", project: "Orion")], isMe: { _ in false })
+        TellLater(saved: saved).add(p)
+        XCTAssertEqual(TellLater(saved: saved).people.map(\.who), ["Dana Reyes"])
+        XCTAssertTrue(TellLater(saved: saved, now: Date().addingTimeInterval(4 * 86_400)).people.isEmpty)
+    }
+
     func testTheLineShowsWhereADateWas() {
         let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 27, hour: 10))!
         var item = ProjectStatus.Item(id: UUID(), kind: .milestone, text: "Cutover Jan 16", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now)
@@ -203,7 +239,10 @@ final class PictureTests: XCTestCase {
         page.items = [item]
         let line = PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now)
         XCTAssertEqual(line.points.map(\.kind), [.now, .was, .next])
-        XCTAssertEqual(PicLine.places(line.points), [0.4, 0.6, 0.8])
+        let at = PicLine.places(line.points, width: 800)
+        XCTAssertEqual(at.now, 128, accuracy: 0.5)
+        XCTAssertEqual((at.at[1] - at.at[0]) / (at.at[2] - at.at[1]), 13.0 / 7, accuracy: 0.15, "thirteen days look longer than seven")
+        XCTAssertNil(at.breakAt)
         page.items[0].previousText = nil
         XCTAssertEqual(PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now).points.map(\.kind), [.now, .late], "the next date of a project at risk is in doubt")
         page.level = .onTrack

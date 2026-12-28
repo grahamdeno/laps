@@ -9,6 +9,7 @@ struct HomeView: View {
     @State private var hasKey = Keychain.readAPIKey() != nil
     @AppStorage("setupDone") private var setupDone = false
     @State private var showSetup = false
+    @State private var startAfterSetup = false
     @State private var showJoin = false
     @State private var sample = false
     #if os(iOS)
@@ -23,7 +24,14 @@ struct HomeView: View {
         #endif
     }
     /// Sample screens shown over the places; the others are opened there.
-    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-away", "p-asked"]
+    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-key", "p-away", "p-asked"]
+
+    private func finishSetup() {
+        setupDone = true
+        Starters.begin()
+        hasKey = Keychain.readAPIKey() != nil
+        showSetup = false
+    }
 
     enum Route: Hashable { case meeting(UUID) }
 
@@ -49,14 +57,20 @@ struct HomeView: View {
             startRequest.title = nil
             session = MeetingSession(store: store, title: title)
         }
+        .onChange(of: showSetup) { _, on in
+            // Once the first screen has gone, so one cover doesn't fight the other.
+            guard !on, startAfterSetup else { return }
+            startAfterSetup = false
+            Task {
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                if session == nil { session = MeetingSession(store: store) }
+            }
+        }
+        .onChange(of: session != nil) { _, on in if !on { hasKey = Keychain.readAPIKey() != nil } }
         .sheet(isPresented: $sample) { samples.environmentObject(store).sheetStyle() }
         .coverOrSheet(isPresented: $showJoin) { CompanionView() }
         .coverOrSheet(isPresented: $showSetup) {
-            SetupView {
-                setupDone = true
-                hasKey = Keychain.readAPIKey() != nil
-                showSetup = false
-            }
+            SetupView(record: { finishSetup(); startAfterSetup = true }, look: finishSetup)
             .environmentObject(store)
         }
         .onAppear {

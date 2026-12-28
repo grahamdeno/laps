@@ -33,10 +33,13 @@ extension MeetingStore {
 
 /// What waits on Today, one card at a time, with one count and a true end (0.31).
 enum TodayCard: Identifiable, Equatable {
-    case key, followUp, topic(TodayTalk.Topic), names, prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
+    case key, tell([String]), remind, terms, followUp, topic(TodayTalk.Topic), names, prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
     var id: String {
         switch self {
         case .key: return "c-key"
+        case .tell: return "c-tell"
+        case .remind: return "c-remind"
+        case .terms: return "c-terms"
         case .followUp: return "c-followup"
         case .topic(let t): return t.id
         case .names: return "c-names"
@@ -60,7 +63,10 @@ extension MeetingStore {
         var out = todayTopics(now: now, left: left.union(written.map { "a-" + $0.id })).map(TodayCard.topic)
         // One that's already a card of its own isn't counted again.
         let cards = Set(out.map(\.id)), quiet = quietAll.filter { !cards.contains("a-" + $0.id) && !left.contains("a-" + $0.id) }
+        let untold = TellLater.shared.people.map(\.who)
+        if !untold.isEmpty { out.insert(.tell(untold), at: 0) }
         if !hasKey, !Demo.isOn { out.insert(.key, at: 0) }
+        out += Starters.cards(self)
         if written.contains(where: { !left.contains("f-" + $0.id) }) { out.append(.followUp) }
         if !newProjectNames.isEmpty { out.append(.names) }
         let answered = UserDefaults.standard.string(forKey: "inviteChecksDone") ?? ""
@@ -80,6 +86,22 @@ extension MeetingStore {
     var risksWithNobody: Int { products.reduce(0) { n, p in n + p.open(.risk).filter { $0.outOfPlan != true && ($0.roamOwner ?? "").isEmpty }.count } }
 }
 
+/// What a new person was once asked before their first meeting, asked after it instead (0.31): reminders, then the team's words. Each once.
+@MainActor
+enum Starters {
+    static func begin() { UserDefaults.standard.set(["remind", "terms"], forKey: "starters") }
+    static func done(_ k: String) { UserDefaults.standard.set((UserDefaults.standard.stringArray(forKey: "starters") ?? []).filter { $0 != k }, forKey: "starters") }
+    static func cards(_ store: MeetingStore) -> [TodayCard] {
+        if Demo.isOn { return Demo.screen == "p-first" ? [.remind, .terms] : [] }
+        let left = UserDefaults.standard.stringArray(forKey: "starters") ?? []
+        guard !left.isEmpty, !store.keptMeetings.isEmpty else { return [] }
+        var out: [TodayCard] = []
+        if left.contains("remind"), !(CalendarReminders.isOn && CalendarReminders.shared.hasCalendarAccess) { out.append(.remind) }
+        if left.contains("terms"), store.glossary.isEmpty { out.append(.terms) }
+        return out
+    }
+}
+
 /// Today, talking with the user (0.11): the point of the day, one thing at a time, and answers that do the work.
 struct TodayTalkView: View {
     /// iPad and Mac: what it rests on and what's ahead sit beside the conversation.
@@ -91,6 +113,13 @@ struct TodayTalkView: View {
     var settings: () -> Void = {}
     @State private var triage = 0
     @State private var saying: String?
+    /// "See all": the list beside the page or over it, and the card the user picked from it, shown first (0.31).
+    @State private var showAll = Demo.isOn && Demo.screen == "p-all"
+    @State private var picked: String?
+    @State private var addTerms = false
+    /// Changes when a first-days card is answered, so the page looks again.
+    @State private var starters = 0
+    @ObservedObject private var later = TellLater.shared
     @State private var showHandled = Demo.isOn && Demo.screen == "p-day-open"
     @State private var showMeetings = Demo.isOn && Demo.screen == "p-day-open"
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -127,13 +156,39 @@ struct TodayTalkView: View {
     }
 
     private func day(now: Date) -> some View {
-        let cards = store.todayStack(now: now, hasKey: hasKey, triage: triage)
+        let all = store.todayStack(now: now, hasKey: hasKey, triage: triage)
+        let cards = all.filter { $0.id == picked } + all.filter { $0.id != picked }
         // Still to come, and one that started in the last ten minutes.
         let coming = TodayTalk.coming(CalendarReminders.shared.todaysMeetings(now: now), now: now)
         let lines = store.products.filter { $0.level != .unknown || !store.projectMeetings($0.name).isEmpty }
             .sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
-        let headline = TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
-        return ScrollView {
+        let headline = store.keptMeetings.count == 1 && store.products.isEmpty ? "Your first meeting is in." : TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
+        let beside = wide && showAll && cards.count > 1
+        return HStack(spacing: 0) {
+            page(cards, coming, lines, headline, beside, now)
+            if beside {
+                Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
+                ScrollView { allList(cards).padding(.horizontal, 20).padding(.top, 28).padding(.bottom, 22) }.frame(width: 356).background(Theme.surface.ignoresSafeArea())
+            }
+        }
+        .sheet(isPresented: Binding(get: { showAll && !wide }, set: { showAll = $0 })) {
+            ScrollView { allList(cards).padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 22) }
+                .presentationDetents([.medium, .large]).presentationDragIndicator(.visible).sheetStyle()
+        }
+        .sheet(isPresented: $addTerms, onDismiss: { if !store.glossary.isEmpty { Starters.done("terms") }; starters += 1 }) { GlossaryPasteView().environmentObject(store).sheetStyle() }
+        .asksWhoCovers(store)
+        .task { store.finishScheduled() }
+        // Written here, whether or not one is on top of the stack.
+        .onChange(of: store.quietStamp, initial: true) { _, _ in follow.refresh(store) }
+        .task(id: store.triageStamp) {
+            guard !store.jira.isEmpty else { triage = 0; return }
+            let n = await store.buildTriage().fresh.count
+            if !Task.isCancelled { triage = n }
+        }
+    }
+
+    private func page(_ cards: [TodayCard], _ coming: [UpcomingMeeting], _ lines: [ProjectStatus], _ headline: String, _ beside: Bool, _ now: Date) -> some View {
+        ScrollView {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if cards.isEmpty, !wide {
                     ended(now, more: !coming.isEmpty)
@@ -144,7 +199,12 @@ struct TodayTalkView: View {
                         BigTitle(headline, wide: wide)
                         listen(headline, cards.first, now)
                     }
-                    if wide {
+                    if beside {
+                        if let c = cards.first { stack(c, cards.count, now) }
+                        handled(now)
+                        if !coming.isEmpty { meetingRow(coming, now) }
+                        if !lines.isEmpty { projectLines(lines) }
+                    } else if wide {
                         HStack(alignment: .top, spacing: 18) {
                             VStack(spacing: 6) {
                                 if let c = cards.first { stack(c, cards.count, now) } else { ended(now, more: !coming.isEmpty).glassCard() }
@@ -163,15 +223,6 @@ struct TodayTalkView: View {
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .asksWhoCovers(store)
-        .task { store.finishScheduled() }
-        // Written here, whether or not one is on top of the stack.
-        .onChange(of: store.quietStamp, initial: true) { _, _ in follow.refresh(store) }
-        .task(id: store.triageStamp) {
-            guard !store.jira.isEmpty else { triage = 0; return }
-            let n = await store.buildTriage().fresh.count
-            if !Task.isCancelled { triage = n }
         }
     }
 
@@ -201,7 +252,14 @@ struct TodayTalkView: View {
     private func stack(_ c: TodayCard, _ count: Int, _ now: Date) -> some View {
         let at = log.shown(now).count + 1, of = log.shown(now).count + count
         return PicStack(more: count - 1) {
-            Text("\(at) of \(of)").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
+            HStack {
+                Text("\(at) of \(of)").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
+                Spacer()
+                if count > 1 {
+                    Button("See all \(count)") { showAll.toggle() }.buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.link)
+                        .contentShape(Rectangle().inset(by: -14)).accessibilityLabel("See all \(count) waiting")
+                }
+            }
             cardBody(c, now)
         }
         .id(c.id)
@@ -218,13 +276,104 @@ struct TodayTalkView: View {
         case .followUp: FollowUpToday(wide: wide, push: push)
         case .names: NewProjectNames()
         case .prompts: InboxPrompts()
-        case .key: opener("Add your AI key?", "For briefs, summaries and answers", "Add it", c) { settings() }
-        case .settle(let names): opener("Is this right?", "Changes on " + NextStep.list(Array(names.prefix(3))), "Look", c) { push(.settle) }
-        case .checks(let n): opener(n == 1 ? "One quick check?" : "\(n) quick checks?", "So what Jonas knows stays true", "Start", c) { push(.checks) }
-        case .triage(let n): opener("Sort \(n == 1 ? "1 new Jira item" : "\(n) new Jira items")?", "Each comes with a suggested priority", "Start", c) { push(.triage) }
-        case .quiet(let n): opener("\(n == 1 ? "1 thing" : "\(n) things") went quiet", "Nobody has mentioned \(n == 1 ? "it" : "them") for a while", "Look", c) { push(.quiet) }
-        case .rest(let n): opener("\(n) to look over", "Ideas, other people's actions and dates", "Look", c) { push(.inbox) }
+        case .key: opener(c, "Add it") { settings() }
+        case .tell: opener(c, "Tell them") { push(.tellLater) }
+        case .remind:
+            words(said(c).0, said(c).1)
+            FlowButtons {
+                Button("Turn on") { turnOnReminders() }.buttonStyle(SmallButtonStyle(primary: true))
+                reply("Not now") { Starters.done("remind"); starters += 1 }
+            }
+            .padding(.top, 4)
+        case .terms:
+            words(said(c).0, said(c).1)
+            FlowButtons {
+                Button("Add them") { addTerms = true }.buttonStyle(SmallButtonStyle(primary: true))
+                reply("Not now") { Starters.done("terms"); starters += 1 }
+            }
+            .padding(.top, 4)
+        case .settle: opener(c, "Look") { push(.settle) }
+        case .checks: opener(c, "Start") { push(.checks) }
+        case .triage: opener(c, "Start") { push(.triage) }
+        case .quiet: opener(c, "Look") { push(.quiet) }
+        case .rest: opener(c, "Look") { push(.inbox) }
         }
+    }
+
+    private func turnOnReminders() {
+        Task {
+            if await CalendarReminders.shared.requestAccess() { CalendarReminders.isOn = true; await CalendarReminders.shared.reschedule() }
+            Starters.done("remind")
+            starters += 1
+        }
+    }
+
+    /// A card's question and the line under it, on the card and in the list of all of them.
+    private func said(_ c: TodayCard) -> (String, String) {
+        switch c {
+        case .topic(let t): return (t.ask.isEmpty ? t.say : t.ask, t.under)
+        case .key: return ("Add your AI key?", "For briefs, summaries and answers")
+        case .tell(let who):
+            let one = who.count == 1
+            return (one ? "Tell \(Tell.first(who[0]))?" : "Tell \(who.count) people?", one ? "Something of theirs changed" : NextStep.list(who.prefix(4).map(Tell.first)))
+        case .remind: return ("Remind you before meetings?", "A tap starts it with the meeting\u{2019}s name")
+        case .terms: return ("Add your team\u{2019}s words?", "So briefs get your acronyms right")
+        case .followUp: return ("A follow-up is ready to send", "Something went quiet")
+        case .names: return ("Is this a new project?", "A name came up in a meeting")
+        case .prompts: return ("A question about your projects", "Something doesn\u{2019}t match, or nobody has it")
+        case .settle(let names): return ("Is this right?", "Changes on " + NextStep.list(Array(names.prefix(3))))
+        case .checks(let n): return (n == 1 ? "One quick check?" : "\(n) quick checks?", "So what Jonas knows stays true")
+        case .triage(let n): return ("Sort \(n == 1 ? "1 new Jira item" : "\(n) new Jira items")?", "Each comes with a suggested priority")
+        case .quiet(let n): return ("\(n == 1 ? "1 thing" : "\(n) things") went quiet", "Nobody has mentioned \(n == 1 ? "it" : "them") for a while")
+        case .rest(let n): return ("\(n) to look over", "Ideas, other people's actions and dates")
+        }
+    }
+
+    /// Everything waiting, to pick from in any order.
+    private func allList(_ cards: [TodayCard]) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if wide {
+                HStack {
+                    PicLabel("\(cards.count) WAITING")
+                    Spacer()
+                    Button("Close") { showAll = false }.buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44)
+                }
+                .padding(.vertical, -14)
+                allRows(cards)
+            } else {
+                BigTitle("\(cards.count) waiting")
+                allRows(cards).glassCard()
+            }
+            Text("Tap one to do it now").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: wide ? .leading : .center)
+        }
+    }
+
+    private func allRows(_ cards: [TodayCard]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(cards.enumerated()), id: \.element.id) { n, c in
+                if n > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                Button { pick(c) } label: { allRow(said(c)) }.buttonStyle(.plain).accessibilityHint("Shows this one now")
+            }
+        }
+    }
+
+    private func allRow(_ t: (String, String)) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(t.0).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                if !t.1.isEmpty { Text(t.1).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            }
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true)
+        }
+        .padding(.vertical, 8).frame(minHeight: 62).contentShape(Rectangle())
+    }
+
+    private func pick(_ c: TodayCard) {
+        picked = c.id
+        saying = nil
+        answering = nil
+        if !wide { showAll = false }
     }
 
     private func words(_ ask: String, _ under: String) -> some View {
@@ -235,8 +384,9 @@ struct TodayTalkView: View {
         .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder private func opener(_ title: String, _ under: String, _ go: String, _ c: TodayCard, _ action: @escaping () -> Void) -> some View {
-        words(title, under)
+    @ViewBuilder private func opener(_ c: TodayCard, _ go: String, _ action: @escaping () -> Void) -> some View {
+        let title = said(c).0
+        words(title, said(c).1)
         FlowButtons {
             Button(go, action: action).buttonStyle(SmallButtonStyle(primary: true))
             if c != .key { reply("Tomorrow") { log.leave(c.id, "For tomorrow: \(title)") } }
