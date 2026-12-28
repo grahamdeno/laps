@@ -41,6 +41,8 @@ enum DeskRoute: Hashable {
     case explain
     /// What the user follows (0.37).
     case follows, notFollowed
+    /// What Jonas wrote after a meeting, and what can close (0.38).
+    case started, closeOut
     case myWork(String)
     case find
     case askAbout(String)

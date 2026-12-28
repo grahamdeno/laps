@@ -65,6 +65,13 @@ extension WorkPlace {
         VStack(alignment: .leading, spacing: wide ? 16 : 14) {
             HStack(alignment: .top, spacing: 12) { BigTitle("Work", wide: wide); end }
             PicSegments(choices: Part.allCases.map(\.rawValue), picked: $partRaw, wide: wide)
+            if partRaw != Part.jira.rawValue {
+                Button { push(.closeOut) } label: {
+                    PicRow(title: "What can we close?", detail: "I\u{2019}ll go through everything open") { Pic(.check, 22) } end: { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).glassCard()
+            }
         }
     }
 }

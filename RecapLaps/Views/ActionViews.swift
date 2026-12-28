@@ -72,11 +72,12 @@ struct ActionRow: View {
     var moves: RankMoves? = nil
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var pendingDone = PendingDone.shared
-    @State private var opened = Demo.isOn && Demo.screen == "p-action"
+    @State private var opened = Demo.isOn && ["p-action", "p-tojira"].contains(Demo.screen)
     @State private var editing = false
     @State private var chatting = false
     @State private var noting = false
     @State private var scheduling = false
+    @State private var toJira = false
 
     /// Shown as done: done, or checked in the last 4 seconds.
     private var showsDone: Bool { item.done || pendingDone.isPending(item.id) }
@@ -132,6 +133,7 @@ struct ActionRow: View {
         .accessibilityAction(named: "Ask about this") { chatting = true }
         .accessibilityAction(named: "Add a note") { noting = true }
         .accessibilityAction(named: "Schedule a meeting") { scheduling = true }
+        .accessibilityAction(named: "Add to Jira") { toJira = true }
         .accessibilityActions {
             if let moves {
                 Button("Move to the top") { moves.top() }
@@ -143,6 +145,7 @@ struct ActionRow: View {
         .sheet(isPresented: $editing) { ActionEditSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $noting) { NoteSheet(action: item, meetingID: meeting.id, moves: isMaybe).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $toJira) { ToJiraSheet(actionID: item.id, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $chatting) {
             ActionChatView(actionID: item.id, meetingID: meeting.id,
                            existing: store.discussions.first { $0.actionID == item.id })
@@ -206,6 +209,7 @@ struct ActionRow: View {
         Button { chatting = true } label: { Label("Ask about this", systemImage: "bubble.left.and.text.bubble.right") }
         Button { noting = true } label: { Label("Add a note", systemImage: "note.text.badge.plus") }
         Button { scheduling = true } label: { Label("Schedule a meeting", systemImage: "calendar.badge.plus") }
+        Button { toJira = true } label: { Label("Add to Jira", systemImage: "list.bullet.rectangle") }
         Button { editing = true } label: { Label("Edit", systemImage: "pencil") }
         if let moves {
             Divider()
@@ -235,6 +239,7 @@ struct ActionPage: View {
     @State private var telling: Tell?
     @State private var scheduling = false
     @State private var editing = false
+    @State private var toJira = Demo.isOn && Demo.screen == "p-tojira"
 
     struct Chat: Identifiable { let id = UUID(); var start: String? }
 
@@ -254,7 +259,7 @@ struct ActionPage: View {
 
     private func page(_ a: ActionItem, _ m: Meeting) -> some View {
         let due = ActionDue.date(from: a.due, meetingDate: m.startedAt)
-        let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "Nobody has it" : "\(a.owner ?? "") has it"
+        let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "Nobody has it" : "\(a.owner ?? "") \(Tell.several(a.owner ?? "") ? "have" : "has") it"
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 BigTitle(a.text)
@@ -264,6 +269,10 @@ struct ActionPage: View {
                     PicRow("\(m.title), \(ShelfView.day(m.startedAt))", [reason, a.due.map { "Said: \u{201C}\($0)\u{201D}" }, a.project.map { "On \($0)" }].compactMap { $0 }.joined(separator: ". "))
                 }
                 .glassCard()
+                if let t = store.ticket(for: a.id) {
+                    let words = t.key != nil && t.started.state == .done ? "In Jira as \(t.key ?? "")" : t.started.state == .done ? "Jira ticket written. \(t.started.outcome ?? "")" : "A Jira ticket is ready to look at"
+                    Button { toJira = true } label: { Label(words, systemImage: "list.bullet.rectangle").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+                }
                 ForEach(store.notes(on: a.id)) { NoteRow(note: $0) }
                 FlowButtons {
                     Button(a.done ? "Not done" : "Done") {
@@ -277,6 +286,7 @@ struct ActionPage: View {
                         Button("Ask \(MeetingBrief.first(who))") { telling = .status(a.text, who: who, project: a.project ?? m.title, due: due) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Asks how it's going, in Teams or Mail")
                     }
                     Button("Email") { chat = Chat(start: a.mine == true ? "Draft the email for this." : "Draft a short, friendly email about this to whoever has it.") }.buttonStyle(SmallButtonStyle(primary: false))
+                    Button("Add to Jira") { toJira = true }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Change") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
                     if hasMenu { Menu { menu } label: { Text("More") }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false)) }
                 }
@@ -289,6 +299,7 @@ struct ActionPage: View {
         }
         .sheet(item: $telling) { t in TellPanel(tell: t) { telling = nil }.environmentObject(store).presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).sheetStyle() }
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $toJira) { ToJiraSheet(actionID: a.id, meetingID: m.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $editing) { ActionEditSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
     }
 }
@@ -340,7 +351,7 @@ struct OwnerPicker: View {
                 .buttonStyle(.plain)
                 .accessibilityHint("Makes \(p.name) the owner")
             }
-            if !typed.isEmpty, known == nil {
+            if !typed.isEmpty, known == nil, !Tell.several(typed) {
                 TextField("Role, like \"Platform lead\"", text: $role)
                     .accessibilityLabel("Role for \(typed)")
                 Button {
@@ -402,7 +413,8 @@ struct ActionEditSheet: View {
                             if a.originalText == nil, a.text != text { a.originalText = a.text }
                             a.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
                             a.owner = owner.isEmpty ? nil : owner
-                            a.due = due.isEmpty ? nil : due
+                            let said = store.meeting(meetingID)?.startedAt ?? Date()
+                            if due != (item.due ?? "") { a.due = due.isEmpty ? nil : ActionDue.typed(due, meetingDate: said) }
                         }
                         dismiss()
                     }

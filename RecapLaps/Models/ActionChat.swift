@@ -181,7 +181,7 @@ enum ActionChatPrompt {
     """
 
     static func request(action: ActionItem, meeting: Meeting, question: String, earlier: [Discussion.Turn],
-                        glossary: [GlossaryTerm], people: [Person], readerName: String, standing: String = "") -> BriefRequest {
+                        glossary: [GlossaryTerm], people: [Person], readerName: String, standing: String = "", others: String = "") -> BriefRequest {
         var a = "THE ACTION (its id is \"this\"\(action.done ? "; marked done" : "")): \(action.text)"
         if let o = action.owner { a += "\nOwner: \(TeamName.owner(o))" }
         if let d = action.due { a += "\nDue, as said: \(d)" }
@@ -204,13 +204,15 @@ enum ActionChatPrompt {
         }
         return BriefRequest(
             instructions: instructions + "\n" + ChatProposal.instructions
-                + "\nHere you know only this action's id, \"this\". For another item, tell the reader to use Ask.",
+                + (others.isEmpty ? "\nHere you know only this action's id, \"this\". For another item, tell the reader to use Ask."
+                    : "\nThis action's id is \"this\". The other open actions near it are listed with their ids: when what the reader says finishes or changes one of those too, "
+                    + "propose that change as well, each on its own CHANGE line. Never send the reader to another screen for one of them. For anything not listed, tell the reader to use Ask."),
             background: BriefPrompt.background(past: [], glossary: glossary, people: people, readerName: readerName,
                                                about: BriefPrompt.records([meeting], query: action.text + " " + question)
                                                    + " " + a + " " + thread + " " + question)
                 + (standing.isEmpty ? "" : "\n" + standing),
             meetingSoFar: BriefPrompt.records([meeting], query: action.text + " " + question),
-            ask: a + "\n" + (thread.isEmpty ? "" : "\nEARLIER IN THIS CHAT:\(thread)") + "\nREADER NOW:\n\(question)",
+            ask: a + "\n" + (others.isEmpty ? "" : "\nOTHER OPEN ACTIONS NEAR IT:\n\(others)\n") + (thread.isEmpty ? "" : "\nEARLIER IN THIS CHAT:\(thread)") + "\nREADER NOW:\n\(question)",
             maxTokens: 3000)
     }
 }

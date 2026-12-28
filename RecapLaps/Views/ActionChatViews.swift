@@ -358,7 +358,8 @@ struct ActionChatView: View {
                                                earlier: Array(discussion.turns[..<i]), glossary: store.glossary,
                                                people: store.people, readerName: AppSettings.userName,
                                                standing: store.standingText(about: action.text + " " + discussion.turns[i].question,
-                                                                            projects: action.projects(in: meeting), action: action.id, area: action.area) + store.learned.styleText("draft"))
+                                                                            projects: action.projects(in: meeting), action: action.id, area: action.area) + store.learned.styleText("draft"),
+                                               others: store.actionsNear(action, in: meeting))
         if spoken { asked.instructions += VoicePrompt.text }
         let request = asked
         working = true

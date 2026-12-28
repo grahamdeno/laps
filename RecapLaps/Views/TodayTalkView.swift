@@ -17,7 +17,8 @@ extension MeetingStore {
     func todayTopics(now: Date, left: Set<String>) -> [TodayTalk.Topic] {
         let r = RankedActions(store: self, mineOnly: false)
         // Already handed off by email: Under way in the Inbox follows it.
-        let handed = Set(handoffs.map(\.id))
+        // One Jonas already wrote something for is on that card, not asked about (0.38).
+        let handed = Set(handoffs.map(\.id)).union(waitingStarted.compactMap(\.actionID))
         let actions = r.list.compactMap { r.rows[$0] }.filter { !handed.contains($0.id) && follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }.map {
             TodayTalk.Action(item: $0.item, meetingID: $0.meeting.id, meetingTitle: $0.meeting.title, meetingDate: $0.meeting.startedAt,
                              due: $0.input.due, reason: ActionRank.reason($0.input, now: now))
@@ -45,7 +46,7 @@ extension MeetingStore {
 
 /// What waits on Today, each once, with one count and a true end (0.31).
 enum TodayCard: Identifiable, Equatable {
-    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, mismatch(ProjectOrder.Mismatch), prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int)
+    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, mismatch(ProjectOrder.Mismatch), prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int), started(Int)
     var id: String {
         switch self {
         case .key: return "c-key"
@@ -63,6 +64,7 @@ enum TodayCard: Identifiable, Equatable {
         case .triage: return "c-triage"
         case .quiet: return "c-quiet"
         case .rest: return "c-rest"
+        case .started: return "c-started"
         }
     }
 }
@@ -84,6 +86,8 @@ extension MeetingStore {
         var out = todayTopics(now: now, left: left.union(written.map { "a-" + $0.id })).map(TodayCard.topic)
         // One that's already a card of its own isn't counted again.
         let cards = Set(out.map(\.id)), quiet = quietAll.filter { !cards.contains("a-" + $0.id) && !left.contains("a-" + $0.id) }
+        let made = waitingStarted.count
+        if made > 0 { out.insert(.started(made), at: 0) }
         let untold = TellLater.shared.people.map(\.who)
         if !untold.isEmpty { out.insert(.tell(untold), at: 0) }
         if !hasKey, !Demo.isOn { out.insert(.key, at: 0) }
@@ -547,6 +551,7 @@ struct TodayTalkView: View {
         case .triage: opener(c, w, "Start") { push(.triage) }
         case .quiet: opener(c, w, "Look") { push(.quiet) }
         case .rest: opener(c, w, "Look") { push(.inbox) }
+        case .started: opener(c, w, "Look") { push(.started) }
         }
     }
 
@@ -616,6 +621,7 @@ struct TodayTalkView: View {
         case .triage(let n): return ("Sort \(n == 1 ? "1 new Jira item" : "\(n) new Jira items")?", "Each comes with a suggested priority")
         case .quiet(let n): return ("\(n == 1 ? "1 thing" : "\(n) things") went quiet", "Nobody has mentioned \(n == 1 ? "it" : "them") for a while")
         case .rest(let n): return ("\(n) to look over", "Ideas, other people's actions and dates")
+        case .started(let n): return (StartedPage.title(n), "Written and waiting for you. Nothing has been sent")
         }
     }
 
