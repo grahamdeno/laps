@@ -36,11 +36,11 @@ final class BackPlanTests: XCTestCase {
 
     func testTheReplyKeepsOnlyWhatsReal() throws {
         let id = UUID()
-        let p = try XCTUnwrap(PlanPrompt.read(#"{"goal": "L1", "steps": [{"id": "L1", "days": 1, "from": "said", "waits_on": ["S1", "L9", "L1"]}, {"id": "S1", "title": "Order it", "days": 9.5, "from": "guess", "owner": "Ravi S."}, {"id": "L9", "title": "Made up", "days": 2}], "questions": [{"step": "S1", "question": "How long?", "choices": ["soon"], "ask": "Ravi S."}, {"step": "L9", "question": "x"}]}"#,
+        let p = try XCTUnwrap(BackPlanPrompt.read(#"{"goal": "L1", "steps": [{"id": "L1", "days": 1, "from": "said", "waits_on": ["S1", "L9", "L1"]}, {"id": "S1", "title": "Order it", "days": 9.5, "from": "guess", "owner": "Ravi S."}, {"id": "L9", "title": "Made up", "days": 2}], "questions": [{"step": "S1", "question": "How long?", "choices": ["soon"], "ask": "Ravi S."}, {"step": "L9", "question": "x"}]}"#,
                                               handles: ["L1": id], titles: [id: "Cutover"], date: at(1, 15), full: { $0.replacingOccurrences(of: "Ravi S.", with: "Ravi Shah") }))
         XCTAssertEqual(p.steps.map(\.id), ["L1", "S1"]); XCTAssertEqual(p.steps[0].title, "Cutover"); XCTAssertEqual(p.steps[0].waitsOn, ["S1"]); XCTAssertEqual(p.steps[1].days, 10)
         XCTAssertEqual(p.questions.count, 1); XCTAssertEqual(p.questions[0].choices, ["3 days", "1 week", "2 weeks"]); XCTAssertEqual(p.questions[0].ask, "Ravi Shah")
-        XCTAssertNil(PlanPrompt.read(#"{"goal": "L5", "steps": []}"#, handles: [:], titles: [:], date: at(1, 15), full: { $0 }))
+        XCTAssertNil(BackPlanPrompt.read(#"{"goal": "L5", "steps": []}"#, handles: [:], titles: [:], date: at(1, 15), full: { $0 }))
     }
 }
 

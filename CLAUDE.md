@@ -626,7 +626,7 @@ Merging anything else to `main` uploads and deploys nothing.
   ("links"), or on a tap ("Work out the next step", `Services/RiskSteps.swift`, one AI call), or added by the user; "Not part of this risk" stands on every device. The AI writes the smallest step (message or
   ticket before a meeting), kept as `Started.riskID`. A ticket's status is what the last Jira export says. When everything on it is done the user is asked whether it's over; it never closes itself. Work, Risks
   lists them by where they stand (needs a next step, moving, accepted); the board by who has them, with dragging, is in Filter. An older version that saves a page drops the links.
-- **Plan backwards (0.41, drawing approved 2026-12-28):** from a project's milestones, the user picks what has to be ready and by when. One AI call (`Services/PlanPrompt.swift`) says the steps, how many
+- **Plan backwards (0.41, drawing approved 2026-12-28):** from a project's milestones, the user picks what has to be ready and by when. One AI call (`Services/BackPlanPrompt.swift`) says the steps, how many
   working days each takes, where that came from (said, Jira, its guess) and what waits on what, and asks at most three things it can't find; the app works out every date (`Models/BackPlan.swift`; weekends out,
   holidays unknown), says when it doesn't fit and offers to move the goal, shorten a step or ask for another way. Nothing changes until Use these dates: milestones take their end in their words as before and
   optional `Item.startsAt`, `days`, `daysFrom` (projects.json; older pages load; approved 2026-12-28), new steps join the plan, waits are kept as the user's yes, and linked Jira items get Target start and end on
