@@ -41,14 +41,14 @@ struct RoamBar: View {
             }
             .frame(height: 12)
             if showCount {
-                Text(c.notRoamed > 0 ? "\(c.notRoamed) not handled yet" : total == 0 ? "No open risks" : "All handled")
+                Text(c.notRoamed > 0 ? "\(c.notRoamed) nobody has" : total == 0 ? "No open risks" : "Every one has someone")
                     .font(Theme.caption.weight(.semibold))
                     .foregroundStyle(c.notRoamed > 0 ? Theme.warning : Theme.inkSecondary)
                     .fixedSize()
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(total) open risks: \(c.notRoamed) not handled yet, \(c.owned) owned, \(c.mitigated) mitigated, \(c.accepted) accepted")
+        .accessibilityLabel("\(total) open risks: \(c.notRoamed) nobody has, \(c.owned) someone has, \(c.mitigated) made smaller, \(c.accepted) we\u{2019}re living with")
     }
 }
 
@@ -60,7 +60,7 @@ struct RiskSection: View {
     }
 
     static func metaLine(_ it: ProjectStatus.Item) -> String {
-        let parts: [String?] = [it.column.words, it.roamOwner, openFor(it)]
+        let parts: [String?] = [it.column == .owned && !(it.roamOwner ?? "").isEmpty ? nil : it.column.plain, it.roamOwner, openFor(it)]
         let line = parts.compactMap { $0 }.joined(separator: " · ")
         return it.roamSuggested == true ? line + " · suggested" : line
     }
@@ -78,7 +78,7 @@ struct RiskSection: View {
             HStack {
                 Text("RISKS · \(inPlan.count)").sectionLabel()
                 Spacer()
-                Button("ROAM board") { showBoard = true }.buttonStyle(SmallButtonStyle(primary: false))
+                Button("Risk board") { showBoard = true }.buttonStyle(SmallButtonStyle(primary: false))
             }
             RoamBar(status: status)
             ForEach(inPlan) { it in
@@ -215,8 +215,9 @@ struct RiskBoardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(col.color).frame(width: 10, height: 10).accessibilityHidden(true)
-                Text("\(col.words.uppercased()) · \(items.count)").sectionLabel()
+                Text("\(col.plain.uppercased()) · \(items.count)").sectionLabel()
             }
+            Text(col.meaning).font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             ForEach(items) { it in card(it, s) }
             if items.isEmpty {
                 Text("Drop a risk here").font(Theme.caption).foregroundStyle(Theme.inkFaint)
@@ -233,7 +234,7 @@ struct RiskBoardView: View {
             return true
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(col.words), \(items.count) risks")
+        .accessibilityLabel("\(col.plain), \(items.count) risks")
     }
 
     private func card(_ it: ProjectStatus.Item, _ s: ProjectStatus) -> some View { RiskCard(it: it, s: s) { context = it } }
@@ -255,7 +256,7 @@ struct RiskCard: View {
             Button(action: said) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(it.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    Text(([showProject ? s.name : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), it.column == .accepted ? "Accepted" : nil].compactMap { $0 }.joined(separator: ". ")))
+                    Text(([showProject ? s.name : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), it.column == .accepted ? "Living with it" : nil].compactMap { $0 }.joined(separator: ". ")))
                         .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -273,15 +274,16 @@ struct RiskCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityActions {
             ForEach(RiskBoard.Column.allCases) { c in
-                Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
+                Button("Move to \(c.plain)") { store.moveRisk(it.id, to: c, in: s.name) }
             }
         }
     }
 
     @ViewBuilder private var menu: some View {
         ForEach(RiskBoard.Column.allCases) { c in
-            if c != (it.closed ? .resolved : it.column) {
-                Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
+            // With nobody on it, "Someone has it" is said by choosing who, under Owner.
+            if c != (it.closed ? .resolved : it.column), c != .owned || !(it.roamOwner ?? "").isEmpty {
+                Button { store.moveRisk(it.id, to: c, in: s.name) } label: { Text(c.plain); Text(c.meaning) }
             }
         }
         Menu("Owner") {
@@ -511,8 +513,8 @@ struct RiskEditor: View {
                     ForEach(store.everyone, id: \.self) { n in Button(n) { owner(n) } }
                     if it.roamOwner != nil { Divider(); Button("Nobody") { owner(nil) } }
                 }
-                row("How it's handled", (it.closed ? RiskBoard.Column.resolved : it.column).words) {
-                    ForEach(RiskBoard.Column.allCases) { c in Button(c.words) { store.moveRisk(it.id, to: c, in: project) } }
+                row("Where it stands", (it.closed ? RiskBoard.Column.resolved : it.column).plain) {
+                    ForEach(RiskBoard.Column.allCases.filter { $0 != .owned || !(it.roamOwner ?? "").isEmpty }) { c in Button { store.moveRisk(it.id, to: c, in: project) } label: { Text(c.plain); Text(c.meaning) } }
                 }
                 if !store.knowHow.areas.isEmpty {
                     row("Team", area?.name ?? "Not set") {

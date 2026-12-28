@@ -952,6 +952,26 @@ enum RiskBoard {
             case .resolved: return "Resolved"
             }
         }
+        /// On screen (0.41): words that say what they mean, so nothing needs an explanation. `words` stays for the AI and Drive.
+        var plain: String {
+            switch self {
+            case .notRoamed: return "Nobody has it"
+            case .owned: return "Someone has it"
+            case .mitigated: return "Made smaller"
+            case .accepted: return "Living with it"
+            case .resolved: return "It\u{2019}s over"
+            }
+        }
+        /// One line under it where it's chosen, with the ROAM word for people who use it.
+        var meaning: String {
+            switch self {
+            case .notRoamed: return "No name on it yet"
+            case .owned: return "They\u{2019}re working out what to do (Owned)"
+            case .mitigated: return "We did something, so it\u{2019}s less likely or hurts less (Mitigated)"
+            case .accepted: return "We know, and we\u{2019}re not doing more (Accepted)"
+            case .resolved: return "It can\u{2019}t hurt us any more (Resolved)"
+            }
+        }
         /// The stored value; nil for Not ROAMed.
         var stored: String? { self == .notRoamed ? nil : rawValue }
         init(stored: String?) { self = stored.flatMap { Column(rawValue: $0.lowercased()) } ?? .notRoamed }

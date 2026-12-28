@@ -637,6 +637,9 @@ Merging anything else to `main` uploads and deploys nothing.
   the sidebar and what's suggested first; the portfolio's orders the Leaders update and is told to the AI as leadership's. Projects shows both side by side, and one card when a project near the top for the
   portfolio is well down the user's list with something waiting on them ("That's right" settles that gap). Data (approved 2026-12-28; older files load): `RankFile.portfolio`, `portfolioAt`, `portfolioBy`,
   `portfolioFine` in ranking.json. An older version that saves the ranking drops these. Like the user's order, it never goes to Drive.
+- **Words that need no explaining (0.41, product owner, 2026-12-28):** on screen a risk stands at Nobody has it, Someone has it, Made smaller, Living with it or It's over (`RiskBoard.Column.plain`), each with one
+  line saying what it means and the ROAM word (`meaning`) where it's chosen. `words` (Owned, Mitigated...) stays for the AI, Drive and what's stored. A risk with a name on it counts as Someone has it even when
+  its column was never set (`Item.column`); use that, never the stored value, to count or sort. Prefer a plain word over a term with an info button anywhere in the app.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

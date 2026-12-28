@@ -122,7 +122,7 @@ struct RiskTrail: Equatable {
             t.reached = 5
             t.steps.append(.init(id: "over", title: "Risk over", detail: day(r.updatedAt), state: .done))
         } else if accepted {
-            t.steps.append(.init(id: "accepted", title: "Accepted", detail: "Nothing more to do unless it changes", state: .done))
+            t.steps.append(.init(id: "accepted", title: "Living with it", detail: "Nothing more to do unless it changes", state: .done))
         } else {
             if finished > 0, open.isEmpty, !t.steps.contains(where: { $0.started != nil }) {
                 t.reached = 5; t.askOver = true
@@ -134,7 +134,7 @@ struct RiskTrail: Equatable {
         }
         if t.askOver { t.next = "Everything on it is done. Is it over?" }
         else if let o = open.first { t.next = t.next.isEmpty ? o : t.next }
-        else if t.next.isEmpty { t.next = accepted ? "Accepted" : who.map { "\($0) has it, with no next step" } ?? "Nobody has it" }
+        else if t.next.isEmpty { t.next = accepted ? "Living with it" : who.map { "\($0) has it, with no next step" } ?? "Nobody has it" }
         return t
     }
 }

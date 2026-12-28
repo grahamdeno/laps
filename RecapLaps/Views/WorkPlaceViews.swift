@@ -136,7 +136,7 @@ struct RisksPlace: View {
     struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
     private struct Card: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let page: ProjectStatus }
 
-    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody owns it"), (.owned, "Owned"), (.mitigated, "Handled")]
+    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody has it"), (.owned, "Someone has it"), (.mitigated, "Dealt with")]
 
     private func cards(_ col: RiskBoard.Column) -> [Card] {
         store.projects.filter { only == nil || $0.name == only }.flatMap { p in (RiskBoard.cards(p)[col] ?? []).filter { unfollowed || store.follows($0, on: p) }.map { Card(item: $0, page: p) } }
@@ -225,6 +225,7 @@ struct RisksPlace: View {
             VStack(alignment: .leading, spacing: 10) {
                 Rectangle().fill(col.color).frame(height: 5).accessibilityHidden(true)
                 Text(words).font(Theme.Pic.buttonWide.weight(.bold)).foregroundStyle(Theme.ink).accessibilityLabel("\(words), \(list.count)")
+                Text(col == .mitigated ? "Made smaller, or we\u{2019}re living with it" : col == .owned ? "They\u{2019}re working out what to do" : col.meaning).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(list) { c in RiskCard(it: c.item, s: c.page, showProject: true) { said = Said(item: c.item, project: c.page.name) } }
             if list.isEmpty { Text("None").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }

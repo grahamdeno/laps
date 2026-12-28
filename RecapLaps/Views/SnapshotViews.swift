@@ -97,8 +97,8 @@ struct SnapshotView: View {
 
     /// "1 with no owner · 2 owned": words, with a dot of colour beside each.
     private func riskWords(_ c: [Int]) -> some View {
-        let parts: [(Int, String, Color)] = [(c[0], "not handled yet", Theme.riskRed), (c[1], "owned", Theme.riskYellow),
-                                             (c[2], "mitigated", Theme.riskBlue), (c[3], "accepted", Theme.riskGrey)]
+        let parts: [(Int, String, Color)] = [(c[0], "nobody has", Theme.riskRed), (c[1], "someone has", Theme.riskYellow),
+                                             (c[2], "made smaller", Theme.riskBlue), (c[3], "living with", Theme.riskGrey)]
         return HStack(spacing: 10) {
             ForEach(parts.filter { $0.0 > 0 }, id: \.1) { p in
                 HStack(spacing: 4) {

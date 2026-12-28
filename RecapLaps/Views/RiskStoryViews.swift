@@ -102,7 +102,7 @@ struct RisksByStep: View {
         let needs = list.filter { !$0.trail.moving }, moving = list.filter { $0.trail.moving && $0.item.column != .accepted }, accepted = list.filter { $0.item.column == .accepted }
         group("NEEDS A NEXT STEP", needs)
         group("MOVING", moving)
-        group("ACCEPTED", accepted)
+        group("LIVING WITH IT", accepted)
     }
 
     @ViewBuilder private func group(_ title: String, _ l: [One]) -> some View {
@@ -126,7 +126,7 @@ struct RisksByStep: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).accessibilityHint("Opens its story")
-                    .contextMenu { ForEach(RiskBoard.Column.allCases) { c in RiskColumnButton(item: o.item, project: o.page.name, column: c) } }
+                    .contextMenu { ForEach(RiskBoard.Column.allCases.filter { $0 != .owned || !(o.item.roamOwner ?? "").isEmpty }) { c in RiskColumnButton(item: o.item, project: o.page.name, column: c) } }
                 }
             }
             .glassCard()
@@ -137,5 +137,5 @@ struct RisksByStep: View {
 private struct RiskColumnButton: View {
     let item: ProjectStatus.Item, project: String, column: RiskBoard.Column
     @EnvironmentObject private var store: MeetingStore
-    var body: some View { Button("Move to \(column.words)") { store.moveRisk(item.id, to: column, in: project) } }
+    var body: some View { Button {  store.moveRisk(item.id, to: column, in: project) } label: { Text(column.plain); Text(column.meaning) } }
 }

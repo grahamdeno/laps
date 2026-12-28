@@ -33,9 +33,9 @@ final class RiskTrailTests: XCTestCase {
         var r = risk(owner: "Ravi Shah"); r.roam = nil; r.likelihood = 3; r.impact = 3
         XCTAssertEqual(r.column, .owned)
         var p = ProjectStatus(name: "Orion", updatedAt: day); p.items = [r]
-        XCTAssertFalse(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody owns") })
+        XCTAssertFalse(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody has") })
         p.items[0].roamOwner = nil
-        XCTAssertTrue(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody owns") })
+        XCTAssertTrue(StatusSignals.reasons(p, jira: [], now: day).contains { $0.contains("nobody has") })
         r.roam = "accepted"
         XCTAssertEqual(r.column, .accepted)
     }

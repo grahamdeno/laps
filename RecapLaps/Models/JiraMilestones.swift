@@ -129,7 +129,7 @@ enum StatusSignals {
         if let o = overdue.first { out.append(overdue.count == 1 ? "Overdue: \(o.item.text)" : "\(overdue.count) milestones overdue") }
         let risks = page.open(.risk).filter { $0.outOfPlan != true }
         let red = risks.filter { $0.column == .notRoamed && ($0.likelihood ?? 0) >= 3 && ($0.impact ?? 0) >= 3 }
-        if !red.isEmpty { out.append("\(red.count) likely, high-impact risk\(red.count == 1 ? "" : "s") nobody owns") }
+        if !red.isEmpty { out.append("\(red.count) likely, high-impact risk\(red.count == 1 ? "" : "s") nobody has") }
         let lateEpics = jira.filter { ($0.isEpic || $0.isMilestone) && !$0.isDone && ($0.targetEnd ?? .distantFuture) < now && JiraMilestones.notStarted($0) }
         if !lateEpics.isEmpty { out.append(lateEpics.count == 1 ? "1 Jira item is late and not started" : "\(lateEpics.count) Jira items late and not started") }
         return out

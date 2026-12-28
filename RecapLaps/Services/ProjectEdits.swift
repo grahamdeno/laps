@@ -53,7 +53,7 @@ extension MeetingStore {
     }
 
     func moveRisk(_ id: UUID, to column: RiskBoard.Column, in project: String) {
-        editRisk(id, in: project, label: "Moved to \(column.words)") { it in
+        editRisk(id, in: project, label: column.plain) { it in
             if column == .resolved { it.closed = true }
             else {
                 it.closed = false

@@ -167,7 +167,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .mergePeople: return "Becomes \(value), everywhere"
         case .projectOrder: return "\(was.map { "#\($0)" } ?? "No order yet") → #\(value)"
         case .riskOwner: return "\(was ?? "Nobody") → \(value)"
-        case .riskBoard: return "\(was ?? "Nobody owns it") → \(Self.columnWords(value))"
+        case .riskBoard: return "\(was ?? "Nobody has it") → \(Self.columnWords(value))"
         case .riskScore: return "\(was ?? "Not scored") → \(Self.scoreWords(value))"
         case .person: return value
         case .term: return (was.map { "\($0) → " } ?? "") + value
@@ -184,7 +184,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
 
     static func columnWords(_ raw: String) -> String {
         let c = RiskBoard.Column(stored: raw)
-        return c == .notRoamed ? "Nobody owns it" : c.words
+        return c.plain
     }
 
     /// "3,2" is "Likely, medium impact".
@@ -574,8 +574,8 @@ enum ChatProposal {
             c.value = who(value, r)
             if c.value == it.roamOwner { return .problem("\(value) already has \u{201C}\(it.text)\u{201D}.") }
         case .riskBoard:
-            guard let to = column(value) else { return .problem("Say where on the board it goes: owned, mitigated, accepted or resolved.") }
-            c.was = it.closed ? "Resolved" : ChatChange.columnWords(it.roam ?? "")
+            guard let to = column(value) else { return .problem("Say where it stands: someone has it, made smaller, living with it, or it\u{2019}s over.") }
+            c.was = it.closed ? RiskBoard.Column.resolved.plain : it.column.plain
             c.value = to
             if ChatChange.columnWords(to) == c.was { return .problem("\u{201C}\(it.text)\u{201D} is already there.") }
         case .riskScore:

@@ -363,7 +363,7 @@ struct ProjectPlace: View {
                                 Circle().fill(r.column.color).frame(width: 8, height: 8).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.text).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                                    Text(r.roamOwner.map { "\($0) has it" } ?? "Nobody owns it").font(Theme.caption)
+                                    Text(r.roamOwner.map { "\($0) has it" } ?? "Nobody has it").font(Theme.caption)
                                         .foregroundStyle(r.roamOwner == nil ? Theme.warning : Theme.inkSecondary)
                                 }
                                 Spacer(minLength: 0)
