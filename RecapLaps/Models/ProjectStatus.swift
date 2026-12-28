@@ -60,6 +60,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     }
 
     struct Item: Codable, Identifiable, Equatable {
+        /// A decision about one day that has passed ("the Dec 24 stand-up is canceled"): kept, no longer shown as current (0.35).
+        var isPast: Bool { kind == .decision && OneDay.isOver(text, said: sources.map(\.date).min() ?? updatedAt) }
         var id: UUID
         var kind: Kind
         var text: String
@@ -299,7 +301,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         return Self.key(self.name) == k || aliases.contains { Self.key($0) == k }
     }
 
-    func open(_ kind: Kind) -> [Item] { items.filter { $0.kind == kind && !$0.closed } }
+    func open(_ kind: Kind) -> [Item] { items.filter { $0.kind == kind && !$0.closed && !$0.isPast } }
 }
 
 /// Decodes one element of a list, or nothing if it can't be read, so one bad element doesn't fail the list.

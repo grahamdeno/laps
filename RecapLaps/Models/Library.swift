@@ -125,10 +125,10 @@ enum MeetingLibrary {
         return out.values.filter { !decided.contains(key($0.text)) }.sorted { $0.since > $1.since }
     }
 
-    static func decided(_ meetings: [Meeting]) -> [Dated] {
+    static func decided(_ meetings: [Meeting], now: Date = Date()) -> [Dated] {
         var seen = Set<String>()
         return meetings.sorted { $0.startedAt > $1.startedAt }.flatMap { m in
-            (m.record?.decisions ?? []).compactMap { d in seen.insert(key(d)).inserted ? Dated(text: d, since: m.startedAt) : nil }
+            (m.record?.decisions ?? []).filter { !OneDay.isOver($0, said: m.startedAt, now: now) }.compactMap { d in seen.insert(key(d)).inserted ? Dated(text: OneDay.dated(d, said: m.startedAt, now: now), since: m.startedAt) : nil }
         }
     }
 

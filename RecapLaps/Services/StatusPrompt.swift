@@ -21,6 +21,8 @@ extension BriefPrompt {
     "update" only when the date, owner, number or outcome of that same line changed. When yours is about a different \
     person, team, part or date, or you are not sure, use "add".
 
+    Never add something true for one day only, such as a canceled stand-up or who is out. Write dates, never "tomorrow".
+
     Propose only what this meeting's record supports. Never invent dates, owners or numbers. Keep every line at \
     most 15 words, in plain words a leader would understand.
 

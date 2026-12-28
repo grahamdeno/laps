@@ -174,7 +174,7 @@ final class MyWorkTests: XCTestCase {
         m.link("a", "b", sure: true); m.link("b", "d", sure: true)
         m.join("Chris Vale", into: "Christopher Vale")
         XCTAssertEqual(m.boxes.map(\.id), ["a", "c", "d"])
-        XCTAssertEqual(Set(m.links.map(\.id)), ["a>c", "c>d"].reduce(into: Set<String>()) { $0.insert($1) })
+        XCTAssertEqual(Set(m.links.map(\.id)), ["a>c", "c>d"] as Set<String>)
     }
 
     @MainActor func testPeopleAreMergedByTalking() {

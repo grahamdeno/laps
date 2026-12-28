@@ -185,7 +185,7 @@ enum AppLookup {
             guard let p = store.project(named: s("name")) ?? store.projects.first(where: { MeetingLibrary.key($0.name).contains(MeetingLibrary.key(s("name"))) })
             else { return "No project by that name. Use list_projects." }
             var out = p.positionText + "\(p.name): \(p.level.words). \(p.note)\n"
-            for i in p.items where !i.closed && i.outOfPlan != true {
+            for i in p.items where !i.closed && i.outOfPlan != true && !i.isPast {
                 var line = "- \(i.kind.single.capitalized): \(i.text)"
                 if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }

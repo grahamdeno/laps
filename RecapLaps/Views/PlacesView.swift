@@ -356,6 +356,8 @@ struct PlacesView: View {
             }
             sideLine
             side("People", Self.people) { Pic(.people, 22) }
+            // In sight, not only in the list under Ask or find (0.35).
+            side("Settings", Self.settingsPage) { Pic(.gear, 22) }
             Spacer(minLength: 12)
             Button(action: record) {
                 HStack(spacing: 10) {

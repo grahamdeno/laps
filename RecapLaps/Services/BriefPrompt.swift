@@ -121,7 +121,8 @@ enum BriefPrompt {
     SUMMARY:
     three to six short lines covering topics, decisions and open questions
     DECISIONS:
-    one line per thing the group decided, saying who decided when clear
+    one line per thing the group decided, saying who decided when clear. Something true for one day only (a canceled
+    stand-up, who is out) goes in SUMMARY, never here
     ACTIONS:
     one line per thing someone clearly committed to do ("I'll…", "Ravi will…"), as: owner | what | due | size
     (owner is a name or role, or "you" for the reader, or "other speaker" when only two people talk and the other one
@@ -141,6 +142,8 @@ enum BriefPrompt {
     (not Grafana, Jira, a database, a dashboard). The reader names the projects: use the name from
     PAST PROJECTS whenever the work belongs to one of them, whatever people call it in passing. Give another name only when
     it is clearly none of them.
+    In SUMMARY, DECISIONS, OPEN QUESTIONS and RISKS write the date itself ("Dec 24"), never "today", "tomorrow" or "next week":
+    the record is read later. Work it out from the MEETING DATE.
     Questions the reader never got to ask are listed after the meeting; put any still unanswered under OPEN QUESTIONS.
     """
 
@@ -421,7 +424,7 @@ enum BriefPrompt {
         return BriefRequest(
             instructions: summaryInstructions,
             background: bg,
-            meetingSoFar: MeetingInvite.text(meeting, people: people) + "THE WHOLE MEETING:\n" + lapsText(meeting.laps),
+            meetingSoFar: MeetingInvite.text(meeting, people: people) + "MEETING DATE: \(meeting.startedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))\n" + "THE WHOLE MEETING:\n" + lapsText(meeting.laps),
             ask: unaskedLine(meeting) + "Write the meeting record in the format.",
             maxTokens: 6000,
             mustBeComplete: true)

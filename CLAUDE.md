@@ -448,6 +448,8 @@ Merging anything else to `main` uploads and deploys nothing.
   (`StatusBook.movable`; its panel's Project row, or by talking with `risk_move`), and the page it left doesn't take it back; a long name under a date near an end of the line stays on the card.
 - **Two names, one person (0.35):** Explain my work asks who's who before anything else (`MyWork.doubles`: a first name alone, or two spellings), says where a name came from (`WorkQuestion.hint`), asks about people by how often they come up and not
   about a name heard once, and answers when the user asks something back. Ask can propose `merge_people`. Both use `sameName`, which now also changes who leads a project and the organization (`WorkMap.join`). One Undo.
+- **True for one day (0.35, approved 2026-12-28):** "Tomorrow's stand-up is canceled" leaves the lists of what was decided, and stops going to the AI as current, once its day has passed (`OneDay`; only a meeting that's off or moved, or who's out, with a
+  day named). Nothing is deleted: the meeting's summary keeps it. Summaries are told to write dates, never "tomorrow"; an older "tomorrow" is shown as its date.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,

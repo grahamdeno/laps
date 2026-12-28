@@ -68,7 +68,7 @@ struct ShelfView: View {
                 if let last = meetings.first {
                     section("LAST TIME · \(last.title.uppercased()), \(Self.day(last.startedAt).uppercased())") {
                         Button { open(last.id) } label: {
-                            Text(BriefCard.markdown(last.summary ?? "No summary yet."))
+                            Text(BriefCard.markdown(last.summary.map { OneDay.dated($0, said: last.startedAt) } ?? "No summary yet."))
                                 .font(Theme.callout).foregroundStyle(Theme.ink)
                                 .multilineTextAlignment(.leading)
                                 .glassCard()
