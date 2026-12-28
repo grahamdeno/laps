@@ -68,17 +68,18 @@ private struct PutOut: ViewModifier {
             }
             #if os(iOS)
             .sheet(item: $showing) { p in
-                EventForm(put: p) { added in
-                    showing = nil
-                    if added { outcome("On your calendar") }
-                }
-                .ignoresSafeArea()
-                .safeAreaInset(edge: .top, spacing: 0) {
+                // The note sits above Apple's form, never over its Cancel and Add buttons (0.43).
+                VStack(spacing: 0) {
                     if !p.hint.isEmpty {
-                        Text(p.hint).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 16)
-                            .background(Theme.selected)
+                        Text(p.hint).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(.top, 18).padding(.bottom, 10).padding(.horizontal, 24)
                     }
+                    EventForm(put: p) { added in
+                        showing = nil
+                        if added { outcome("On your calendar") }
+                    }
+                    .ignoresSafeArea(edges: .bottom)
                 }
+                .background(Theme.selected.ignoresSafeArea())
             }
             #endif
     }
