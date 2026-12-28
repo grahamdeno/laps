@@ -17,7 +17,7 @@ final class UndoJournal {
 
     var isOn: Bool { file != nil }
 
-    static func defaultFile() -> URL {
+    nonisolated static func defaultFile() -> URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("recent-changes.json")
     }
 
