@@ -335,6 +335,7 @@ struct JiraBook: Codable, Equatable {
         case "Status": item.status = c.to
         case "PI": item.pi = c.to.isEmpty ? nil : c.to
         case targetEnd: item.targetEnd = day(c.to)
+        case targetStart: item.targetStart = day(c.to)
         default: break
         }
     }

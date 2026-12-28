@@ -122,6 +122,7 @@ final class LiveTranscriber: ObservableObject {
         if #available(iOS 26.0, macOS 26.0, *), await ModernEngine.supportedLocale() != nil {
             let engine = ModernEngine()
             engine.microphoneOnly = forVoice
+            if forVoice { engine.terms = contextualStrings }
             heard = nil
             if !forVoice, AppSettings.tellVoices {
                 let f = VoiceFollower()

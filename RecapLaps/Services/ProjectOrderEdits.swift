@@ -13,7 +13,7 @@ extension MeetingStore {
     func place(of name: String) -> Int? { ranking.projects.isEmpty ? nil : project(named: name).flatMap { places[$0.id] } }
 
     /// For briefs, summaries, status updates and Ask. Empty with no order.
-    var projectOrderText: String { ProjectOrder.text(placedProjects.map(\.name)) + followText }
+    var projectOrderText: String { ProjectOrder.text(placedProjects.map(\.name)) + ProjectOrder.portfolioText(portfolioPlaced.map(\.name)) + followText }
 
     func orderProjects(_ names: [String], label: String = "Set the order of your projects") {
         guard names.count > 1 else { return }
@@ -25,6 +25,30 @@ extension MeetingStore {
         guard let p = project(named: name) else { return }
         orderProjects(ProjectOrder.moving(p.name, to: place, in: productsInOrder.map(\.name)), label: "\(p.name) is now #\(place)")
     }
+
+    // MARK: The portfolio's order (0.41)
+
+    /// The pages the portfolio's order places. Empty until the user sets one.
+    var portfolioPlaced: [ProjectStatus] { once("portfolioPlaced") { ProjectOrder.placed(products, order: ranking.portfolio) } }
+    func portfolioPlace(of name: String) -> Int? { project(named: name).flatMap { p in portfolioPlaced.firstIndex { $0.id == p.id }.map { $0 + 1 } } }
+    /// For leaders: the order they care about when there is one, else the user's.
+    var projectsForLeaders: [ProjectStatus] { ranking.portfolio.isEmpty ? projectsForUpdates : ProjectOrder.sorted(projects, order: ranking.portfolio, byName: true) }
+
+    func orderPortfolio(_ names: [String], by who: String?) {
+        guard names.count > 1 else { return }
+        let who = who?.trimmingCharacters(in: .whitespacesAndNewlines)
+        changeRanking("Set the portfolio\u{2019}s order") { $0.portfolio = names; $0.portfolioBy = who?.isEmpty == false ? who : nil }
+    }
+    func clearPortfolio() { changeRanking("Removed the portfolio\u{2019}s order") { $0.portfolio = []; $0.portfolioBy = nil } }
+
+    var portfolioGap: ProjectOrder.Gap? {
+        guard !ranking.portfolio.isEmpty, !ranking.projects.isEmpty else { return nil }
+        return ProjectOrder.gap(mine: placedProjects.map(\.name), portfolio: portfolioPlaced.map(\.name), waiting: { n in
+            let mine = keptMeetings.flatMap { m in (m.actions ?? []).filter { !$0.done && !$0.isDismissed && !$0.isMaybe && $0.mine == true && $0.counts(toward: n, in: m) }.map { _ in m.startedAt } }
+            return (mine.count, mine.min().map { max(0, Int(Date().timeIntervalSince($0) / 86_400)) } ?? 0)
+        }, fine: Set(ranking.portfolioFine))
+    }
+    func gapIsFine(_ g: ProjectOrder.Gap) { changeRanking("Kept your order") { $0.portfolioFine.append(g.id) } }
 
     var rankingSaved: Bool { !unsaved.contains("ranking") }
 

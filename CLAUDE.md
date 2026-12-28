@@ -611,6 +611,44 @@ Merging anything else to `main` uploads and deploys nothing.
   with "> " (`AnswerLines.quote`). **Settings** (`SettingsHome.swift`): what's wrong first, five groups with their switches, a search; a sheet on iPhone, a page on iPad and Mac; opened from Ask or find and
   the sidebar's menu. The New features page and "Keep it?" are gone: what was tried since 0.18 is always on, except Without asking, follow-ups and haptics, and Pause stays. If something should look
   different from an approved picture, show a new picture first.
+- **Put it on my calendar (0.39, approved 2026-12-28; replaces "the app never picks a time or touches the calendar" in the 0.9.1 and 0.10 notes):** meeting details in an
+  action's chat, in Started for you and in Schedule it open Apple's own event form (`Services/PutOnCalendar.swift`; Mac: an .ics file the calendar app opens), filled in with title,
+  length, agenda, repeats and the first time open on the user's calendar (`Models/OpenTime.swift`: workdays 9 to 5, or the day and time the user said). The user adds it; the app never
+  saves an event. It starts on the calendar most of their meetings are on. Apple lets no app fill in invitees, so known addresses are copied to paste. Email it to me stays. An action's chat
+  can also change the other open actions near it. Data: optional `MailDraft.repeats` and `when` (older files load; tested). Guard rule 4 allows the calendar in that file too.
+- **Reports (0.39, drawing approved 2026-12-28):** the Updates page is now Reports: "Your own" (ask in words) beside Morning, Evening, Weekly, 2 weeks, Leaders and One line, which are as they were.
+  A request takes two AI calls (`Services/ReportWriter.swift`): one turns the words into dates, projects, people and sections, checked against the app's own lists and shown as chips; the app then gathers
+  only those records and the second writes the sections. The app itself says when it heard nothing about someone. Copy, Email, Change it, Keep it: `KeptReport` in jobs.json (words, how often; never what
+  it said), written fresh each time; one that's due is a card on Today; nothing runs by itself and nothing is sent. Data (approved 2026-12-28; older files load; tested): `WorkBook.reports`, and optional
+  `ActionItem.doneAt`, the day it was marked done, set only in `updateAction`. An older version that saves the meeting or jobs.json drops these.
+- **From risk to done (0.40, drawing approved 2026-12-28):** a risk opens to its story (`Models/RiskTrail.swift`, `Views/RiskStoryViews.swift`): heard, met, decided, its actions, its ticket, work done, over;
+  only steps it really had are shown. What belongs to it is kept on the risk (`Item.links`, optional in projects.json; older pages load; approved 2026-12-28): found by the call after a meeting's summary
+  ("links"), or on a tap ("Work out the next step", `Services/RiskSteps.swift`, one AI call), or added by the user; "Not part of this risk" stands on every device. The AI writes the smallest step (message or
+  ticket before a meeting), kept as `Started.riskID`. A ticket's status is what the last Jira export says. When everything on it is done the user is asked whether it's over; it never closes itself. Work, Risks
+  lists them by where they stand (needs a next step, moving, accepted); the board by who has them, with dragging, is in Filter. An older version that saves a page drops the links.
+- **Plan backwards (0.41, drawing approved 2026-12-28):** from a project's milestones, the user picks what has to be ready and by when. One AI call (`Services/BackPlanPrompt.swift`) says the steps, how many
+  working days each takes, where that came from (said, Jira, its guess) and what waits on what, and asks at most three things it can't find; the app works out every date (`Models/BackPlan.swift`; weekends out,
+  holidays unknown), says when it doesn't fit and offers to move the goal, shorten a step or ask for another way. Nothing changes until Use these dates: milestones take their end in their words as before and
+  optional `Item.startsAt`, `days`, `daysFrom` (projects.json; older pages load; approved 2026-12-28), new steps join the plan, waits are kept as the user's yes, and linked Jira items get Target start and end on
+  the list the user emails. One Undo.
+- **Talking uses the dictation model (0.41):** on iOS and macOS 26 and later, talking to Jonas (Ask, practice, notes said out loud) uses Apple's `DictationTranscriber` with up to 100 names and words from the
+  user's people, projects and glossary (`ModernEngine.terms`), because `SpeechTranscriber`, which meetings use, takes none (Apple). Anything that fails falls back to the meeting model. On the device, as before.
+- **The portfolio's order (0.41, drawing approved 2026-12-28):** a second order of projects beside the user's own (Projects, Set order, The portfolio's), with who set it and when. The user's own still runs Today, Work,
+  the sidebar and what's suggested first; the portfolio's orders the Leaders update and is told to the AI as leadership's. Projects shows both side by side, and one card when a project near the top for the
+  portfolio is well down the user's list with something waiting on them ("That's right" settles that gap). Data (approved 2026-12-28; older files load): `RankFile.portfolio`, `portfolioAt`, `portfolioBy`,
+  `portfolioFine` in ranking.json. An older version that saves the ranking drops these. Like the user's order, it never goes to Drive.
+- **Words that need no explaining (0.41, product owner, 2026-12-28):** on screen a risk stands at Nobody has it, Someone has it, Made smaller, Living with it or It's over (`RiskBoard.Column.plain`), each with one
+  line saying what it means and the ROAM word (`meaning`) where it's chosen. `words` (Owned, Mitigated...) stays for the AI, Drive and what's stored. A risk with a name on it counts as Someone has it even when
+  its column was never set (`Item.column`); use that, never the stored value, to count or sort. Prefer a plain word over a term with an info button anywhere in the app.
+- **A risk two projects share (0.42, approved 2026-12-28):** the same words from the same meeting on two pages show once in Work, Risks, with both names (`Models/SharedRisks.swift`, worked out on the device);
+  each page still has it. The user's changes to one (`editRisk`, wording, its story) go to both as one Undo. "They're separate" keeps them apart (optional `Item.apart` in projects.json; older pages load).
+- **Sort into teams (0.43, drawing approved 2026-12-28):** People, Sort: pick a team, tap everyone on it, one button and one Undo (`Models/TeamSort.swift`, `Views/TeamSortViews.swift`). Guesses are worked out on
+  the device with their reason: work of one team, or 3 or more small meetings with one team's lead. "They aren't on my teams" is kept as a settled answer (`never:team:` in learned.json, synced, never ages) and
+  folds them away. The Undo bar keeps clear of a panel beside the page (`UndoCenter.panels`).
+- **Return and Shift-Return (0.43):** in every box that sends, Return sends and Shift-Return starts a new line (`ReturnSends.swift`; the only way to do it, never a bare onSubmit on a box with several lines).
+- **A chat does what it says (0.43):** a chat can propose a new project (`new_project`, done before anything moved into it in the same reply), move any line on a page (`risk_move`) and move a question (`question_move`).
+  A reply that says it made a change with no card and no receipt gets "Nothing has changed yet" under it (`ChatProposal.claimsChange`).
+- **An action's place (0.43):** a new due date takes that one action out of the user's stored order, so it lands where it now belongs; the rest stays. A chat can move one first, last, above or below another (`action_order`).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

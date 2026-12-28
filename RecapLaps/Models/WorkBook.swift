@@ -141,8 +141,10 @@ struct WorkBook: Codable, Equatable {
     var marks: [WorkMark] = []
     /// What Jonas wrote after a meeting, or for an action, and what the user did with it (0.38).
     var started: [Started] = []
+    /// Reports the user keeps (0.39).
+    var reports: [KeptReport] = []
     var updatedAt: Date = .distantPast
-    var isEmpty: Bool { runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty }
+    var isEmpty: Bool { runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -152,6 +154,7 @@ struct WorkBook: Codable, Equatable {
         uses = ((try? c.decodeIfPresent([Lossy<UseDay>].self, forKey: .uses)) ?? []).compactMap(\.value)
         marks = ((try? c.decodeIfPresent([Lossy<WorkMark>].self, forKey: .marks)) ?? []).compactMap(\.value)
         started = ((try? c.decodeIfPresent([Lossy<Started>].self, forKey: .started)) ?? []).compactMap(\.value)
+        reports = ((try? c.decodeIfPresent([Lossy<KeptReport>].self, forKey: .reports)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -171,6 +174,7 @@ struct WorkBook: Codable, Equatable {
             // First seen is the earlier one; a switch is the later one.
             m.key.hasPrefix("since:") ? (m.at <= t.at ? m : t) : (m.at >= t.at ? m : t)
         })
+        out.reports = SyncMerge.list(mine.reports, theirs.reports, base?.reports, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.started = SyncMerge.list(mine.started, theirs.started, base?.started, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()

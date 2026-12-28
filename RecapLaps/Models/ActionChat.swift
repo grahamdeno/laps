@@ -18,6 +18,9 @@ struct MailDraft: Codable, Equatable {
     /// Meetings: why meet.
     var purpose: String?
     var agenda: [String]?
+    /// Meetings: how often and when, only as the reader said it ("every 2 weeks", "Thursday at 2"; 0.39).
+    var repeats: String?
+    var when: String?
     /// When it was opened in Mail, and what Mail said came of it ("Sent", "Saved as a draft", "Not sent",
     /// "Mail couldn't send it", or on Mac "Opened in Mail").
     var openedAt: Date?
@@ -40,6 +43,8 @@ struct MailDraft: Codable, Equatable {
     var meetingDetails: String {
         var out = "Title: \(subject)\n"
         if let length { out += "Length: \(length)\n" }
+        if let repeats { out += "Repeats: \(repeats)\n" }
+        if let when { out += "When: \(when)\n" }
         if !to.isEmpty { out += "Who: \(to.joined(separator: ", "))\n" }
         if let purpose, !purpose.isEmpty { out += "\nPurpose:\n\(purpose)\n" }
         if let agenda, !agenda.isEmpty { out += "\nAgenda:\n" + agenda.map { "- \($0)" }.joined(separator: "\n") + "\n" }
@@ -95,6 +100,12 @@ enum ActionChatReply {
                 if upper.hasPrefix("SUBJECT:") { d.subject = value("SUBJECT:"); section = nil; continue }
                 if upper.hasPrefix("TITLE:") { d.subject = value("TITLE:"); section = nil; continue }
                 if upper.hasPrefix("LENGTH:") { d.length = value("LENGTH:"); section = nil; continue }
+                if kind == .meeting, upper.hasPrefix("REPEATS:") || upper.hasPrefix("WHEN:") {
+                    let every = upper.hasPrefix("REPEATS:"), v = value(every ? "REPEATS:" : "WHEN:")
+                    let said = ["", "none", "no", "n/a", "not said", "once"].contains(v.lowercased()) ? nil : v
+                    if every { d.repeats = said } else { d.when = said }
+                    section = nil; continue
+                }
                 if upper.hasPrefix("PURPOSE:") {
                     let v = value("PURPOSE:"); if !v.isEmpty { purpose.append(v) }
                     section = "PURPOSE"; continue
@@ -156,8 +167,9 @@ enum ActionChatPrompt {
     - Use only what the records and the reader say. Put anything you don't know in [square brackets] for the reader \
     to fill in. Never invent names, dates, numbers or commitments.
     - Emails: plain text, no markdown, short paragraphs, a clear ask, signed with the reader's name when known.
-    - Meetings: the reader will find a time with their calendar's scheduler, so write the title, a suggested length, \
-    who is needed, the purpose in one or two sentences and a short agenda. Never pick a date or time.
+    - Meetings: write the title, a suggested length, who is needed, the purpose in one or two sentences and a short agenda. \
+    Never pick a date or time yourself; pass on what the reader said about when and how often. Under the details the reader has a button that \
+    puts it on their calendar at an open time, so never say you can't add it, and never tell them to paste it anywhere.
     - When the reader asks for changes, write the whole draft again with the changes.
 
     When you write or rewrite a draft, put it at the end of your reply in exactly one of these forms:
@@ -172,6 +184,8 @@ enum ActionChatPrompt {
     DRAFT MEETING
     TITLE: the meeting title
     LENGTH: 30 minutes
+    REPEATS: every 2 weeks (this line only when the reader wants it to repeat)
+    WHEN: Thursday at 2 (this line only when the reader said a day or time, in their words)
     WHO: names, comma separated
     PURPOSE: one or two sentences
     AGENDA:

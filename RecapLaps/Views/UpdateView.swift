@@ -13,15 +13,15 @@ extension MeetingStore {
             if a.mine == true, !who.people.contains(updateName) { who.people.insert(updateName, at: 0) }
             return DailyUpdate.Action(text: a.text, owner: a.mine == true ? updateName : (a.owner ?? "").trimmingCharacters(in: .whitespaces),
                                       due: ActionDue.date(from: a.due, meetingDate: m.startedAt), done: a.done, projects: a.projects(in: m),
-                                      people: who.people, group: who.group, team: team(of: a, who))
+                                      people: who.people, group: who.group, team: team(of: a, who), doneAt: a.doneAt)
         }
-        let finished = keptMeetings.flatMap { m in (m.actions ?? []).filter { $0.done && done.contains($0.id) && follows($0, in: m) }.map { make($0, m) } }
+        let finished = keptMeetings.flatMap { m in (m.actions ?? []).filter { $0.done && ($0.doneAt.map { $0 >= from } ?? done.contains($0.id)) && follows($0, in: m) }.map { make($0, m) } }
         return finished + r.list.compactMap { r.rows[$0] }.filter { follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }.map { make($0.item, $0.meeting) }
     }
 
     /// The update as it's on screen, for Ask (0.27), with everyone as first name and last initial.
     func updateForTheAI(when: String, by: String, team: String) -> String {
-        let kind: DailyUpdate.Kind = when == "morning" ? .morning : when == "weekly" ? .weekly : .evening
+        let kind: DailyUpdate.Kind = when == "morning" ? .morning : when == "weekly" ? .weekly : when == "two weeks" ? .twoWeeks : .evening
         let area = team.isEmpty ? nil : knowHow.area(named: team)
         if !team.isEmpty, area == nil { return "There's no team called \(team)." }
         let all = updateActions(since: DailyUpdate.start(kind, now: Date()))
@@ -131,13 +131,21 @@ struct UpdateView: View {
     @State private var text = ""
     @State private var copied = false
 
-    init(kind: DailyUpdate.Kind? = nil) {
+    /// Asking for one in words, instead of a ready-made kind (0.39).
+    @State private var asking: Bool
+    private let report: UUID?
+    private let wide: Bool
+
+    init(kind: DailyUpdate.Kind? = nil, report: UUID? = nil, wide: Bool = false) {
+        _asking = State(initialValue: kind == nil)
+        self.report = report
+        self.wide = wide
         let hour = Calendar.current.component(.hour, from: Date())
         _kind = State(initialValue: kind ?? (hour < 13 ? .morning : .evening))
     }
 
     private var leftOut: Set<String> { Set(leftOutRaw.split(separator: "\n").map(String.init)) }
-    private var pages: [ProjectStatus] { store.projectsForUpdates.filter { store.follow.level($0.name) != .nothing } }
+    private var pages: [ProjectStatus] { (kind == .leadership ? store.projectsForLeaders : store.projectsForUpdates).filter { store.follow.level($0.name) != .nothing } }
     private var chosen: [ProjectStatus] { pages.filter { !leftOut.contains(MeetingLibrary.key($0.name)) } }
 
     private var view: DailyUpdate.View { DailyUpdate.View(rawValue: viewRaw) ?? .project }
@@ -159,14 +167,14 @@ struct UpdateView: View {
     }
 
     var body: some View {
-        let all = asReport ? [] : parts
-        let written = write(all)
+        let all = asking || asReport ? [] : parts
+        let written = asking ? "" : write(all)
         let now = editing ? text : written
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                deskTitle("Update")
-                Picker("Kind", selection: $kind) { ForEach(DailyUpdate.Kind.allCases) { Text($0.rawValue).tag($0) } }
-                    .pickerStyle(.segmented)
+                deskTitle("Reports")
+                kinds
+                if asking { ReportDesk(wide: wide, start: report) } else {
                 if kind.hasViews {
                     Picker("By", selection: $viewRaw) { ForEach(DailyUpdate.View.allCases) { Text($0.rawValue).accessibilityLabel("By \($0.rawValue.lowercased())").tag($0.rawValue) } }
                         .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
@@ -187,13 +195,14 @@ struct UpdateView: View {
                         DeskCard(title: "CAN'T SAY YET · \(gaps.count)") { ForEach(gaps.prefix(6), id: \.self) { Text($0).font(Theme.caption).foregroundStyle(Theme.ink) } }
                     }
                 }
+                }
             }
             .padding(20)
-            .frame(maxWidth: asReport ? 760 : 1040, alignment: .leading)
+            .frame(maxWidth: asReport && !asking ? 760 : 1140, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom) {
-            HStack(spacing: 10) {
+            if !asking { HStack(spacing: 10) {
                 Button(editing ? "Start over" : "Change words") {
                     if editing { editing = false } else { text = written; editing = true }
                 }
@@ -206,16 +215,31 @@ struct UpdateView: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
             .frame(maxWidth: asReport ? 760 : 1040).frame(maxWidth: .infinity)
-            .background(Theme.surface)
+            .background(Theme.surface) }
         }
         .screenBackground()
-        .deskPageTitle("Update")
+        .deskPageTitle("Reports")
         .onChange(of: now) { _, _ in copied = false }
         // Another kind is another update: words changed for one don't carry over.
         .onChange(of: kind) { _, _ in editing = false }
         .onChange(of: viewRaw) { _, _ in editing = false }
         .onChange(of: teamRaw) { _, _ in editing = false }
         .sheet(isPresented: $checking) { NamesToCheck(settledRaw: $settledRaw).environmentObject(store).sheetStyle() }
+    }
+
+    private var kinds: some View {
+        FlowButtons {
+            capsule("Your own", on: asking) { asking = true }
+            ForEach(DailyUpdate.Kind.allCases) { k in capsule(k.rawValue, on: !asking && kind == k) { kind = k; asking = false } }
+        }
+    }
+
+    private func capsule(_ words: String, on: Bool, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            Text(words).font(Theme.callout.weight(.semibold)).foregroundStyle(on ? Theme.onAccent : Theme.ink).padding(.horizontal, 14).frame(minHeight: 44)
+                .background(Capsule().fill(on ? Theme.accent : Theme.surfaceRaised))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var projectMenu: some View {

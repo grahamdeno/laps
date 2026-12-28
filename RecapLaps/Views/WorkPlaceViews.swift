@@ -127,6 +127,8 @@ struct RisksPlace: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var only: String?
     @State private var unfollowed = false
+    /// By where each one stands, or the board by who has them, which can be dragged (0.40).
+    @AppStorage("risksByWho") private var byWho = false
     /// iPad and Mac: the conversation beside the risks (0.17).
     @State private var talking = Demo.isOn && Demo.screen == "risktalk"
     @State private var said: Said?
@@ -134,10 +136,13 @@ struct RisksPlace: View {
     struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
     private struct Card: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let page: ProjectStatus }
 
-    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody owns it"), (.owned, "Owned"), (.mitigated, "Handled")]
+    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody has it"), (.owned, "Someone has it"), (.mitigated, "Dealt with")]
 
     private func cards(_ col: RiskBoard.Column) -> [Card] {
-        store.projects.filter { only == nil || $0.name == only }.flatMap { p in (RiskBoard.cards(p)[col] ?? []).filter { unfollowed || store.follows($0, on: p) }.map { Card(item: $0, page: p) } }
+        let pages = store.projects.filter { only == nil || $0.name == only }
+        // One risk two projects share is one card, with both names on it (0.42).
+        let again = store.repeatedRisks(among: pages.map(\.name))
+        return pages.flatMap { p in (RiskBoard.cards(p)[col] ?? []).filter { !again.contains($0.id) && (unfollowed || store.follows($0, on: p)) }.map { Card(item: $0, page: p) } }
             .sorted { a, b in
                 func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
                 return weight(a.item) != weight(b.item) ? weight(a.item) > weight(b.item) : MilestoneOrder.firstHeard(a.item) < MilestoneOrder.firstHeard(b.item)
@@ -181,7 +186,9 @@ struct RisksPlace: View {
                 if !store.projects.contains(where: { !$0.open(.risk).isEmpty }) {
                     Text("No open risks. New ones show up here after your next meeting.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
-                if stacked {
+                if !byWho {
+                    RisksByStep(list: sets.flatMap(\.cards).map { .init(item: $0.item, page: $0.page, trail: store.trail($0.item, on: $0.page)) }) { o in said = Said(item: o.item, project: o.page.name) }
+                } else if stacked {
                     ForEach(sets.filter { !$0.cards.isEmpty }, id: \.words) { s in column(s.col, s.words, s.cards) }
                 } else {
                     HStack(alignment: .top, spacing: 16) { ForEach(sets, id: \.words) { s in column(s.col, s.words, s.cards) } }
@@ -207,6 +214,9 @@ struct RisksPlace: View {
         Menu {
             Toggle("Every project", isOn: Binding(get: { only == nil }, set: { _ in only = nil }))
             ForEach(store.projects.filter { !$0.open(.risk).isEmpty }.map(\.name).sorted(), id: \.self) { n in Toggle(n, isOn: Binding(get: { only == n }, set: { only = $0 ? n : nil })) }
+            Divider()
+            Toggle("By where they stand", isOn: Binding(get: { !byWho }, set: { byWho = !$0 }))
+            Toggle("By who has them", isOn: Binding(get: { byWho }, set: { byWho = $0 }))
             if wide, talking { Button("Close the conversation") { withAnimation { talking = false } } }
         } label: { Text(only ?? "Filter") }
         .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
@@ -218,6 +228,7 @@ struct RisksPlace: View {
             VStack(alignment: .leading, spacing: 10) {
                 Rectangle().fill(col.color).frame(height: 5).accessibilityHidden(true)
                 Text(words).font(Theme.Pic.buttonWide.weight(.bold)).foregroundStyle(Theme.ink).accessibilityLabel("\(words), \(list.count)")
+                Text(col == .mitigated ? "Made smaller, or we\u{2019}re living with it" : col == .owned ? "They\u{2019}re working out what to do" : col.meaning).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
             ForEach(list) { c in RiskCard(it: c.item, s: c.page, showProject: true) { said = Said(item: c.item, project: c.page.name) } }
             if list.isEmpty { Text("None").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }

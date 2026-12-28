@@ -458,6 +458,8 @@ struct PlacesView: View {
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-follow": open(.follows)
         case "p-started": open(.started)
+        case "p-planned", "p-planback": open(.planBack("Orion"))
+        case "p-report", "p-reported": open(.update(""))
         case "p-close": open(.closeOut, in: .work)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-people": if phone { open(.people) } else { selection = Self.people }
@@ -592,7 +594,9 @@ private struct PlaceRoutes: ViewModifier {
         case .inbox:
             if phone { PhoneInboxView(openArea: { push(.area($0)) }, openStatus: { push(.project($0)) }) } else { DeskInboxView(push: push) }
         case .settle: SettlePage()
-        case .update(let k): UpdateView(kind: DailyUpdate.Kind(rawValue: k))
+        case .update(let k): UpdateView(kind: DailyUpdate.Kind(rawValue: k), wide: !phone)
+        case .planBack(let p): PlanBackPage(project: p, wide: !phone)
+        case .report(let id): UpdateView(report: id, wide: !phone)
         case .allMeetings: AllMeetingsView(push: push)
         case .shelf(let k, let name):
             ShelfView(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: name, wide: !phone, open: { push(.meeting($0)) },

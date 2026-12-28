@@ -206,13 +206,43 @@ extension MeetingStore {
     }
 
     /// Changes one action item and records how to put it back (0.8.3).
+    /// A new date moves that one action to where it now belongs; the rest of the user's order stays (0.43).
+    private func placeAgain(_ id: UUID) -> (before: RankFile, after: RankFile)? {
+        guard ranking.list.contains(id) || ranking.payoff.contains(id) else { return nil }
+        let before = ranking
+        var r = ranking
+        r.list.removeAll { $0 == id }
+        r.payoff.removeAll { $0 == id }
+        saveRankingQuietly(r)
+        return (before, ranking)
+    }
+
+    /// First, last, or above or below another action, as said in a chat (0.43).
+    func placeAction(_ id: UUID, _ to: String, by other: UUID? = nil) {
+        let full = RankedActions(store: self, mineOnly: false).fullList
+        guard full.contains(id) else { return }
+        var out = full.filter { $0 != id }
+        switch to {
+        case "first": out.insert(id, at: 0)
+        case "last": out.append(id)
+        default:
+            guard let other, let at = out.firstIndex(of: other) else { return }
+            out.insert(id, at: to == "above" ? at : at + 1)
+        }
+        guard out != full else { return }
+        changeRanking("Moved an action") { $0.list = out }
+    }
+
     func updateAction(meetingID: UUID, actionID: UUID, label: String, offer: Bool = true, _ change: (inout ActionItem) -> Void) {
         guard var m = meeting(meetingID), var actions = m.actions,
               let i = actions.firstIndex(where: { $0.id == actionID }) else { return }
         let before = actions[i]
         change(&actions[i])
+        // The day it was finished, kept with it (0.39).
+        if actions[i].done != before.done { actions[i].doneAt = actions[i].done ? Date() : nil }
         let after = actions[i]
         guard after != before else { return }
+        let order = after.due != before.due ? placeAgain(actionID) : nil
         m.actions = actions
         save(m)
         DueReminders.refresh(keptMeetings)
@@ -231,6 +261,12 @@ extension MeetingStore {
             list[j].takeOut(after, before: before)
             back.actions = list
             self?.save(back)
+            // Its old place comes back with its old date, unless the order was changed since (0.43).
+            if let self, let order, self.ranking.list == order.after.list, self.ranking.payoff == order.after.payoff {
+                var r = self.ranking
+                r.list = order.before.list; r.payoff = order.before.payoff
+                self.saveRankingQuietly(r)
+            }
         }
         // Someone else's work changed: offer to tell them, beside Undo (0.31).
         guard offer, let who = after.owner, after.mine != true, !after.done, !after.isDismissed, !after.isMaybe, !isMe(who) else { return }

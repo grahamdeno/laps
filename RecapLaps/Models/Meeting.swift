@@ -259,6 +259,8 @@ struct ActionItem: Codable, Identifiable, Equatable {
     var project: String? = nil
     /// The functional area whose work it is: the AI's reading, or the user's correction. From 0.10.
     var area: String? = nil
+    /// The day it was marked done (0.39, approved 2026-12-28), for reports. Nil on one finished before, and on one that's open.
+    var doneAt: Date? = nil
 
     var isMaybe: Bool { kind == "maybe" }
 
@@ -285,6 +287,7 @@ struct ActionItem: Codable, Identifiable, Equatable {
         }
         back(\.text, &self)
         back(\.done, &self)
+        back(\.doneAt, &self)
         back(\.owner, &self)
         back(\.due, &self)
         back(\.mine, &self)

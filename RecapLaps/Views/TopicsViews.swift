@@ -464,7 +464,6 @@ struct AskSheet: View {
                         .lineLimit(1...3)
                         .focused($typing)
                         .submitLabel(.send)
-                        .onSubmit { send(text) }
                         .returnSends($text) { send(text) }
                         .padding(.horizontal, 14).padding(.vertical, 12)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))

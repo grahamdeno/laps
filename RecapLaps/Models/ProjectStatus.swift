@@ -100,6 +100,14 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var stillTrueAt: Date? = nil
         /// The user said this is a risk when asked (0.25), so it isn't asked again.
         var riskSaid: Bool? = nil
+        /// What belongs to a risk's story: actions, meetings, decisions and Jira items (0.40, RiskTrail.swift).
+        var links: [RiskLink]? = nil
+        /// The user said it isn't the same risk as one like it on another page (0.42).
+        var apart: Bool? = nil
+        /// Milestones planned back from a date (0.41, approved 2026-12-28): the first day, the working days it takes, and where that came from ("said", "jira", "guess", "you").
+        var startsAt: Date? = nil
+        var days: Int? = nil
+        var daysFrom: String? = nil
 
         static let firmAt = 3
         var firmness: Int { confirmed ? 3 : min(heardCount, 2) }
@@ -397,7 +405,7 @@ enum StatusBook {
             if let r = c.roam.map({ $0.lowercased() }), r != "resolved", RiskBoard.Column(rawValue: r) != nil || r == "not_roamed" {
                 s.items[i].roam = RiskBoard.Column(stored: r).stored; any = true
             }
-            if let o = c.owner, !o.isEmpty { s.items[i].roamOwner = o; any = true }
+            if let o = c.owner, !o.isEmpty, !ProjectStatus.Item.isVoice(o) { s.items[i].roamOwner = o; any = true }
             if let l = c.likelihood, (1...3).contains(l) { s.items[i].likelihood = l; any = true }
             if let m = c.impact, (1...3).contains(m) { s.items[i].impact = m; any = true }
             if any { s.items[i].roamSuggested = true }
@@ -410,8 +418,8 @@ enum StatusBook {
             switch c.action {
             case .add:
                 guard !text.isEmpty, let kind = c.kind else { continue }
-                // The user said this risk belongs to another project.
-                if kind == .risk, s.movedAway.contains(where: { sameRisk($0.text, text) }) { continue }
+                // The user said this line belongs to another project.
+                if s.movedAway.contains(where: { (kind == .risk || $0.became == nil) && sameRisk($0.text, text) }) { continue }
                 // Finished or taken off the plan by the user (0.26).
                 if kind == .milestone, MilestoneEdit.isSettled(text, on: s, now: date) { continue }
                 // Already there in the same words: count it as heard again instead.
@@ -513,7 +521,7 @@ enum StatusBook {
     /// Risks the user says belong to another project (0.10): everything about them goes along, their waiting changes here
     /// are settled, and the page they leave remembers it. Joined to the same risk when the other page already has it.
     /// Milestones too from 0.34.1.
-    static let movable: Set<ProjectStatus.Kind> = [.risk, .milestone]
+    static let movable: Set<ProjectStatus.Kind> = Set(ProjectStatus.Kind.allCases)
     static func move(_ ids: Set<UUID>, from: ProjectStatus, to: ProjectStatus, at now: Date) -> (from: ProjectStatus, to: ProjectStatus) {
         var a = from, b = to
         for it in from.items where movable.contains(it.kind) && ids.contains(it.id) {
@@ -563,6 +571,7 @@ enum StatusBook {
             if one.roamOwner != nil, one.roam == nil, column == nil { one.roam = RiskBoard.Column.owned.stored }
             if one.outOfPlan == true, rest.contains(where: { $0.outOfPlan != true }) { one.outOfPlan = nil }
             one.roamSuggested = false
+            one.links = all.reduce(nil) { ProjectStatus.Item.mergedLinks($0, $1.links) }
         } else {
             one.reportUses = nil
         }
@@ -608,6 +617,7 @@ enum StatusBook {
                 s.items[i].versions?[j].source?.heard = nil
                 s.items[i].versions?[j].source?.meetingTitle = "A deleted meeting"
             }
+            s.items[i].links?.removeAll { $0.meetingID == meetingID }
         }
         s.proposals.removeAll { $0.meetingID == meetingID }
         s.needs.removeAll { $0.meetingID == meetingID && $0.state == .suggested }
@@ -773,7 +783,7 @@ enum StatusReport {
     /// when none has both scores.
     static func topRisk(_ s: ProjectStatus) -> ProjectStatus.Item? {
         func weight(_ i: ProjectStatus.Item) -> Int { (i.likelihood ?? 0) * (i.impact ?? 0) }
-        let risks = s.open(.risk).filter { $0.outOfPlan != true && RiskBoard.Column(stored: $0.roam) != .resolved }
+        let risks = s.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved }
         guard let top = risks.map(weight).max(), top > 0 else { return nil }
         return risks.first { weight($0) == top }
     }
@@ -923,6 +933,24 @@ enum DecisionFlow {
 
 /// Risks managed with ROAM (Resolved, Owned, Accepted, Mitigated) and scored by likelihood and impact (0.9.2).
 /// Worked out on the device from the status page.
+extension ProjectStatus.Item {
+    /// Where a risk stands. One with a name on it is owned, even when the column was never set (0.41: it was counted as nobody's).
+    var column: RiskBoard.Column {
+        let c = RiskBoard.Column(stored: roam)
+        if c == .notRoamed { return holder == nil ? c : .owned }
+        // "Voice 2 has it" is nobody anyone can ask.
+        return c == .owned && holder == nil && !(roamOwner ?? "").isEmpty ? .notRoamed : c
+    }
+    /// Who has it: a name, never a voice nobody has named ("Voice", "Speaker 2").
+    var holder: String? {
+        guard let o = roamOwner?.trimmingCharacters(in: .whitespacesAndNewlines), !o.isEmpty, !Self.isVoice(o) else { return nil }
+        return o
+    }
+    static func isVoice(_ name: String) -> Bool {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).range(of: #"^(the )?(other )?(voice|speaker|unknown|someone)( ?([0-9]+|[a-z]))?$"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+}
+
 enum RiskBoard {
     enum Column: String, CaseIterable, Identifiable {
         case notRoamed, owned, mitigated, accepted, resolved
@@ -936,6 +964,26 @@ enum RiskBoard {
             case .resolved: return "Resolved"
             }
         }
+        /// On screen (0.41): words that say what they mean, so nothing needs an explanation. `words` stays for the AI and Drive.
+        var plain: String {
+            switch self {
+            case .notRoamed: return "Nobody has it"
+            case .owned: return "Someone has it"
+            case .mitigated: return "Made smaller"
+            case .accepted: return "Living with it"
+            case .resolved: return "It\u{2019}s over"
+            }
+        }
+        /// One line under it where it's chosen, with the ROAM word for people who use it.
+        var meaning: String {
+            switch self {
+            case .notRoamed: return "No name on it yet"
+            case .owned: return "They\u{2019}re working out what to do (Owned)"
+            case .mitigated: return "We did something, so it\u{2019}s less likely or hurts less (Mitigated)"
+            case .accepted: return "We know, and we\u{2019}re not doing more (Accepted)"
+            case .resolved: return "It can\u{2019}t hurt us any more (Resolved)"
+            }
+        }
         /// The stored value; nil for Not ROAMed.
         var stored: String? { self == .notRoamed ? nil : rawValue }
         init(stored: String?) { self = stored.flatMap { Column(rawValue: $0.lowercased()) } ?? .notRoamed }
@@ -945,7 +993,7 @@ enum RiskBoard {
     static func cards(_ s: ProjectStatus) -> [Column: [ProjectStatus.Item]] {
         var out: [Column: [ProjectStatus.Item]] = [:]
         for it in s.items where it.kind == .risk && it.outOfPlan != true {
-            let col: Column = it.closed ? .resolved : Column(stored: it.roam)
+            let col: Column = it.closed ? .resolved : it.column
             out[col, default: []].append(it)
         }
         for k in out.keys { out[k]?.sort { MilestoneOrder.firstHeard($0) < MilestoneOrder.firstHeard($1) } }

@@ -48,7 +48,7 @@ enum AppLookup {
          {"name": "list_actions", "description": "Open actions, optionally for one project or only the reader's own.",
           "input_schema": {"type": "object", "properties": {"project": {"type": "string"}, "mine": {"type": "boolean"}}}},
          {"name": "daily_update", "description": "The app's own update as the reader sees it on screen.",
-          "input_schema": {"type": "object", "properties": {"when": {"type": "string", "enum": ["morning", "evening", "weekly"]}, "by": {"type": "string", "enum": ["project", "team", "person"]}, "team": {"type": "string", "description": "Only this team, as the screen's filter does"}}, "required": ["when", "by"]}},
+          "input_schema": {"type": "object", "properties": {"when": {"type": "string", "enum": ["morning", "evening", "weekly", "two weeks"]}, "by": {"type": "string", "enum": ["project", "team", "person"]}, "team": {"type": "string", "description": "Only this team, as the screen's filter does"}}, "required": ["when", "by"]}},
          {"name": "search_jira", "description": "Find imported Jira items by words.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "search_discussions", "description": "Find earlier discussions and action chats by words.",
@@ -188,7 +188,7 @@ enum AppLookup {
             var out = p.positionText + "\(p.name): \(p.level.words). \(p.note)\n"
             for i in p.items where !i.closed && i.outOfPlan != true && !i.isPast {
                 var line = "- \(i.kind.single.capitalized): \(i.text)"
-                if i.kind == .risk { line += " [\(RiskBoard.Column(stored: i.roam).words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
+                if i.kind == .risk { line += " [\(i.column.words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }
                 line += " [id \(i.id.uuidString)]"
                 if let past = ItemHistory.line(i, day: { f.string(from: $0) }) { line += "\n  How it changed: " + past }

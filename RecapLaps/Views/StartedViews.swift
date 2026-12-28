@@ -21,6 +21,7 @@ struct StartedCard: View {
     @State private var changing = false
     @State private var words = ""
     @State private var mail: OutgoingMail?
+    @State private var put: CalendarPut?
     @State private var telling: Tell?
     @State private var askingEmail = false
     @State private var typed = ""
@@ -46,6 +47,11 @@ struct StartedCard: View {
             store.finishStarted(item.id, said == "Sent" ? "Emailed to you" : said)
             finished()
         })
+        .puttingOnCalendar($put) { said in
+            if said.hasPrefix("Your calendar app") { notice = said + "."; return }
+            store.finishStarted(item.id, said)
+            finished()
+        }
         .sheet(item: $telling) { t in
             TellPanel(tell: t) { telling = nil }.environmentObject(store).presentationDetents([.height(480), .large]).presentationDragIndicator(.visible).sheetStyle()
         }
@@ -122,7 +128,10 @@ struct StartedCard: View {
                 }
                 rest
             default:
-                Button("Email it to me") { email() }.buttonStyle(SmallButtonStyle(primary: true))
+                if let d = item.draft, d.kind == .meeting {
+                    Button("Put it on my calendar") { put = CalendarPut(d, addresses: d.to.filter { !store.isMe($0) }.compactMap { store.knowHow.address(for: $0) }) }.buttonStyle(SmallButtonStyle(primary: true))
+                }
+                Button("Email it to me") { email() }.buttonStyle(SmallButtonStyle(primary: item.isTicket))
                 if item.kind == .better { Button("Not that one") { again() }.buttonStyle(SmallButtonStyle(primary: false)) }
                 rest
             }
@@ -137,7 +146,7 @@ struct StartedCard: View {
     private var change: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Say what to change", text: $words, axis: .vertical).lineLimit(1...4).textFieldStyle(.plain).font(Theme.Pic.plain).focused($typing)
-                .submitLabel(.send).onSubmit(rewrite).returnSends($words, rewrite)
+                .submitLabel(.send).returnSends($words, rewrite)
                 .padding(.horizontal, 15).padding(.vertical, 10).frame(minHeight: 52)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
             FlowButtons {

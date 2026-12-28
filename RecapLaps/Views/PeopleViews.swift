@@ -241,12 +241,14 @@ struct OrgView: View {
             (a.id, a.name, a.everyone.map { n in (n, a.lead.map(KnowHow.plain) == KnowHow.plain(n) ? "Leads" : "") })
         }
         let placed = Set(areas.flatMap(\.everyone).map(KnowHow.plain))
-        let loose = store.everyone.filter { !placed.contains(KnowHow.plain($0)) }
+        let loose = store.everyone.filter { !placed.contains(KnowHow.plain($0)) && !store.isOffTeams($0) }, off = store.everyone.filter { !placed.contains(KnowHow.plain($0)) && store.isOffTeams($0) }
         if !loose.isEmpty {
             out.append(("", areas.isEmpty ? "Everyone" : "No team yet", loose.map { n in (n, store.people.first { PersonName.key($0.name) == PersonName.key(n) }?.role ?? "") }))
         }
+        if !off.isEmpty { out.append(("off", "Not on my teams", showOff ? off.map { ($0, "") } : [])) }
         return out
     }
+    @State private var showOff = false
 
     var body: some View {
         let list = groups
@@ -258,7 +260,18 @@ struct OrgView: View {
                         if beside, let bar { bar }
                         Button("Add") { setup = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Add or update people")
                     }
-                    if store.knowHow.areas.isEmpty { intro }
+                    if store.knowHow.areas.isEmpty { intro } else {
+                        let left = store.peopleWithNoTeam.count
+                        if left > 1 {
+                            NavigationLink { TeamSortPage(wide: beside) } label: {
+                                PicRow(title: "Sort \(left) people into teams", detail: "Pick a team, then tap everyone on it") {
+                                    Image(systemName: "person.2.badge.plus").font(Theme.callout).foregroundStyle(Theme.link).frame(width: 26)
+                                } end: { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain).glassCard()
+                        }
+                    }
                     if beside {
                         HStack(alignment: .top, spacing: 18) {
                             VStack(spacing: 18) { ForEach(Array(list.enumerated()).filter { $0.offset % 2 == 0 }.map(\.element), id: \.id) { card($0) } }.frame(maxWidth: .infinity)
@@ -282,6 +295,8 @@ struct OrgView: View {
             }
         }
         .screenBackground()
+        .onAppear { if beside { UndoCenter.shared.panels["people"] = 356 } }
+        .onDisappear { UndoCenter.shared.panels["people"] = nil }
         .navigationTitle(beside ? "People" : "").inlineTitle()
         .navigationDestination(isPresented: $names) { PeopleView().environmentObject(store) }
         .task { await store.refreshAddresses() }
@@ -290,10 +305,15 @@ struct OrgView: View {
 
     private func card(_ g: (id: String, title: String, people: [(name: String, role: String)])) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            if g.id.isEmpty { PicLabel(g.title.uppercased()) } else {
+            if g.id == "off" {
+                Button { withAnimation(.easeOut(duration: 0.2)) { showOff.toggle() } } label: {
+                    HStack { PicLabel(g.title.uppercased()); Spacer(); Image(systemName: showOff ? "chevron.up" : "chevron.down").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }.frame(minHeight: 30).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else if g.id.isEmpty { PicLabel(g.title.uppercased()) } else {
                 Button { openArea(g.id) } label: { PicLabel(g.title.uppercased()).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle().inset(by: -12)) }.buttonStyle(.plain).accessibilityHint("Opens the team")
             }
-            if g.people.isEmpty { Text("Nobody listed").font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
+            if g.people.isEmpty, g.id != "off" { Text("Nobody listed").font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
             ForEach(Array(g.people.enumerated()), id: \.offset) { i, p in
                 Button { if beside { chosen = p.name } else { openPerson(p.name) } } label: {
                     PicRow(title: p.name, detail: p.role, first: i == 0) { EmptyView() } end: { PicFace(name: p.name) }.contentShape(Rectangle())

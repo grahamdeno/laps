@@ -161,7 +161,7 @@ enum Demo {
         }
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
-        defer { if ["p-started", "p-startedday", "p-close", "p-tojira"].contains(screen) { seedStarted(store, now) } }
+        defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
@@ -232,6 +232,30 @@ enum Demo {
             for m in store.keptMeetings { for x in m.actions ?? [] { var c = t; c.id = UUID(); c.meetingID = m.id; c.actionID = x.id; all.append(c) } }
         }
         store.changeWork { $0.started = screen == "p-close" ? [a, b] : all }
+        if screen == "p-planned" {
+            func at(_ n: Int) -> Date { Calendar.current.date(byAdding: .day, value: n, to: now) ?? now }
+            Planner.shared.pretend(BackPlan(goal: "L1", goalDate: at(20), steps: [
+                .init(id: "L2", title: "Training is done", days: 5, from: .said, why: "Dana said 1 week", waitsOn: ["L1"], owner: "Dana Reyes"),
+                .init(id: "L1", title: "Cutover", days: 1, from: .you, why: "Your date", waitsOn: ["L3"]),
+                .init(id: "L3", title: "Rollback plan approved", days: 3, from: .guess, why: "My guess", waitsOn: ["L4"]),
+                .init(id: "L4", title: "Copy test passes", days: 5, from: .said, why: "The last one took 5 days", waitsOn: ["S1"]),
+                .init(id: "S1", title: "Order the test database", days: 10, from: .said, why: "Ravi said 2 weeks", waitsOn: [], owner: "Ravi Shah")],
+                questions: [.init(step: "L3", text: "How long does the approval take?", choices: ["3 days", "1 week", "2 weeks"], ask: "Marcus Lee")]), "Orion")
+            return
+        }
+        if screen.hasPrefix("p-report") {
+            var due = KeptReport(title: "Orion, every 2 weeks", ask: "Orion, the last 2 weeks", everyWeeks: 2, now: now)
+            due.nextAt = now.addingTimeInterval(11 * 86_400)
+            store.changeWork { $0.started = []; $0.reports = [due, KeptReport(title: "Ravi and Priya, last 3 days", ask: "Ravi and Priya, the last 3 days", everyWeeks: nil, now: now)] }
+            guard screen == "p-reported" else { return }
+            var plan = ReportPlan(title: "Orion, last 3 days", from: Calendar.current.startOfDay(for: now.addingTimeInterval(-2 * 86_400)), to: Calendar.current.startOfDay(for: now.addingTimeInterval(86_400)))
+            plan.ahead = now.addingTimeInterval(31 * 86_400); plan.projects = ["Orion"]; plan.people = ["Ravi Shah", "Priya Patel"]
+            ReportWriter.shared.out = WrittenReport(plan: plan, sections: [
+                .init(head: "Work done", lines: [.init(text: "Test database opened", note: "Ravi Shah"), .init(text: "Vendor list sent", note: "Priya Patel")]),
+                .init(head: "Blockers", lines: [.init(text: "The copy test failed twice", note: "Ravi Shah has it"), .init(text: "Security review has no owner", note: "")]),
+                .init(head: "Milestones, next month", lines: [.init(text: "Cutover", note: "moved a week"), .init(text: "Training starts", note: "")])], quiet: ["I heard nothing about Priya Patel on Orion in those days."])
+            return
+        }
         guard screen == "p-close" else { return }
         var o = CloseOut()
         let any = CloseOut.Ref.question("none")

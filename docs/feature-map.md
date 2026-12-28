@@ -98,3 +98,9 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.33): a date, risk or action opens beside the page | a sheet over it | iPad (a sheet still on iPhone and Mac) |
 | New (0.35): put projects in order; what doesn't match it | none | Projects, Set order; Today; Projects ("Did the order change?", someone wanted twice) |
 | First run: key, reminders, terms | three steps before anything | Record at once; the key at the first Brief me or Ask; reminders and terms on Today after the first meeting; all in Settings too |
+| Put it on my calendar (new in 0.39) | none; details went by email only | An action's chat, Started for you, Schedule it |
+| Ask for any report, 2 weeks, reports to keep (new in 0.39) | none | Reports (was Updates): Projects, Ask or find; one that is due is on Today |
+| A risk's story and next step (new in 0.40) | none | Work, Risks; tap a risk anywhere. The board by who has them: Work, Risks, Filter |
+| Plan backwards from a date (new in 0.41) | none | A project's page, Milestones |
+| The portfolio's order beside yours (new in 0.41) | none | Projects, Set order; Projects; the Leaders update |
+| Sort people into teams (new in 0.43) | one at a time on a person's page | People, Sort |

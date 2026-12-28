@@ -165,6 +165,11 @@ struct RankFile: Codable, Equatable {
     /// The user's projects, most important first, by name (0.35). Empty: they haven't set an order.
     var projects: [String] = []
     var projectsAt: Date?
+    /// The portfolio's order, beside the user's own (0.41, approved 2026-12-28): what leadership put first, who said so and when, and the gaps the user said are right.
+    var portfolio: [String] = []
+    var portfolioAt: Date?
+    var portfolioBy: String?
+    var portfolioFine: [String] = []
     /// What a meeting said about that order, waiting for the user's answer (0.35).
     var heard: [Heard] = []
     var updatedAt: Date = .distantPast
@@ -193,6 +198,10 @@ struct RankFile: Codable, Equatable {
         decided = (try? c.decodeIfPresent([UUID].self, forKey: .decided)) ?? []
         projects = (try? c.decodeIfPresent([String].self, forKey: .projects)) ?? []
         projectsAt = (try? c.decodeIfPresent(Date.self, forKey: .projectsAt)) ?? nil
+        portfolio = (try? c.decodeIfPresent([String].self, forKey: .portfolio)) ?? []
+        portfolioAt = (try? c.decodeIfPresent(Date.self, forKey: .portfolioAt)) ?? nil
+        portfolioBy = (try? c.decodeIfPresent(String.self, forKey: .portfolioBy)) ?? nil
+        portfolioFine = (try? c.decodeIfPresent([String].self, forKey: .portfolioFine)) ?? []
         heard = (try? c.decodeIfPresent([Heard].self, forKey: .heard)) ?? []
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
         listAt = (try? c.decodeIfPresent(Date.self, forKey: .listAt)) ?? nil

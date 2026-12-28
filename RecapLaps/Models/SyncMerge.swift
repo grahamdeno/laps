@@ -66,6 +66,7 @@ extension RankFile {
         if payoff != before.payoff { payoffAt = now }
         if effort != before.effort { effortAt = now }
         if projects != before.projects { projectsAt = now }
+        if portfolio != before.portfolio || portfolioBy != before.portfolioBy { portfolioAt = now }
     }
 
     /// Each order on its own: ranking payoff on the iPad and the list on the iPhone keeps both. Inbox decisions join.
@@ -90,6 +91,10 @@ extension RankFile {
             let v = SyncMerge.pick(mine, theirs, base, preferMine: (mine.projectsAt ?? .distantPast) >= (theirs.projectsAt ?? .distantPast)) { $0.projects }
             (out.projects, out.projectsAt) = (v, v == mine.projects ? mine.projectsAt : theirs.projectsAt)
         }
+        // The portfolio's order the same way: the later change, with who said it.
+        let mineOrder = theirs.portfolioAt == nil || (mine.portfolioAt ?? .distantPast) >= (theirs.portfolioAt ?? .distantPast) ? mine : theirs
+        out.portfolio = mineOrder.portfolio; out.portfolioAt = mineOrder.portfolioAt; out.portfolioBy = mineOrder.portfolioBy
+        out.portfolioFine = Array(SyncMerge.list(mine.portfolioFine, theirs.portfolioFine, base?.portfolioFine, preferMine: true, key: { $0 }, both: { a, _, _ in a }).suffix(60))
         for h in mine.heard + theirs.heard {
             if let i = out.heard.firstIndex(where: { $0.id == h.id }) { out.heard[i].answered = out.heard[i].answered || h.answered } else { out.heard.append(h) }
         }
@@ -306,6 +311,11 @@ extension ProjectStatus.Item {
         out.jiraKey = keep { $0.jiraKey }
         out.reportUses = keep { $0.reportUses }
         out.area = keep { $0.area }
+        // A plan's start, length and where it came from go together, with whoever's date was set last.
+        let plan = SyncMerge.pick(mine, theirs, base, preferMine: later) { [$0.startsAt.map { "\($0.timeIntervalSince1970)" }, $0.days.map { "\($0)" }, $0.daysFrom] } == [mine.startsAt.map { "\($0.timeIntervalSince1970)" }, mine.days.map { "\($0)" }, mine.daysFrom] ? mine : theirs
+        out.startsAt = plan.startsAt; out.days = plan.days; out.daysFrom = plan.daysFrom
+        out.apart = mine.apart == true || theirs.apart == true ? true : nil
+        out.links = mergedLinks(mine.links, theirs.links)
         out.versions = ItemHistory.merge(mine, theirs, base, into: out)
         out.mayReplace = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.mayReplace }
         out.stillTrueAt = [mine.stillTrueAt, theirs.stillTrueAt].compactMap { $0 }.max()

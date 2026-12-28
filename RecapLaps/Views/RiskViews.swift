@@ -41,14 +41,14 @@ struct RoamBar: View {
             }
             .frame(height: 12)
             if showCount {
-                Text(c.notRoamed > 0 ? "\(c.notRoamed) not handled yet" : total == 0 ? "No open risks" : "All handled")
+                Text(c.notRoamed > 0 ? "\(c.notRoamed) nobody has" : total == 0 ? "No open risks" : "Every one has someone")
                     .font(Theme.caption.weight(.semibold))
                     .foregroundStyle(c.notRoamed > 0 ? Theme.warning : Theme.inkSecondary)
                     .fixedSize()
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(total) open risks: \(c.notRoamed) not handled yet, \(c.owned) owned, \(c.mitigated) mitigated, \(c.accepted) accepted")
+        .accessibilityLabel("\(total) open risks: \(c.notRoamed) nobody has, \(c.owned) someone has, \(c.mitigated) made smaller, \(c.accepted) we\u{2019}re living with")
     }
 }
 
@@ -60,7 +60,7 @@ struct RiskSection: View {
     }
 
     static func metaLine(_ it: ProjectStatus.Item) -> String {
-        let parts: [String?] = [RiskBoard.Column(stored: it.roam).words, it.roamOwner, openFor(it)]
+        let parts: [String?] = [it.column == .owned && it.holder != nil ? nil : it.column.plain, it.holder, openFor(it)]
         let line = parts.compactMap { $0 }.joined(separator: " · ")
         return it.roamSuggested == true ? line + " · suggested" : line
     }
@@ -78,13 +78,13 @@ struct RiskSection: View {
             HStack {
                 Text("RISKS · \(inPlan.count)").sectionLabel()
                 Spacer()
-                Button("ROAM board") { showBoard = true }.buttonStyle(SmallButtonStyle(primary: false))
+                Button("Risk board") { showBoard = true }.buttonStyle(SmallButtonStyle(primary: false))
             }
             RoamBar(status: status)
             ForEach(inPlan) { it in
                 Button { context = it } label: {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Circle().fill(RiskBoard.Column(stored: it.roam).color).frame(width: 8, height: 8).accessibilityHidden(true)
+                        Circle().fill(it.column.color).frame(width: 8, height: 8).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(it.text).font(Theme.subheadline).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
                             Text(Self.metaLine(it))
@@ -215,8 +215,9 @@ struct RiskBoardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Circle().fill(col.color).frame(width: 10, height: 10).accessibilityHidden(true)
-                Text("\(col.words.uppercased()) · \(items.count)").sectionLabel()
+                Text("\(col.plain.uppercased()) · \(items.count)").sectionLabel()
             }
+            Text(col.meaning).font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             ForEach(items) { it in card(it, s) }
             if items.isEmpty {
                 Text("Drop a risk here").font(Theme.caption).foregroundStyle(Theme.inkFaint)
@@ -233,7 +234,7 @@ struct RiskBoardView: View {
             return true
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(col.words), \(items.count) risks")
+        .accessibilityLabel("\(col.plain), \(items.count) risks")
     }
 
     private func card(_ it: ProjectStatus.Item, _ s: ProjectStatus) -> some View { RiskCard(it: it, s: s) { context = it } }
@@ -250,12 +251,12 @@ struct RiskCard: View {
     @State private var notRisk = false
 
     var body: some View {
-        let nobody = (it.roamOwner ?? "").isEmpty
+        let nobody = it.holder == nil
         VStack(alignment: .leading, spacing: 10) {
             Button(action: said) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(it.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    Text(([showProject ? s.name : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), RiskBoard.Column(stored: it.roam) == .accepted ? "Accepted" : nil].compactMap { $0 }.joined(separator: ". ")))
+                    Text(([showProject ? NextStep.list([s.name] + store.twins(it.id).map(\.project)) : nil, nobody ? nil : store.isMe(it.roamOwner ?? "") ? "You" : MeetingBrief.first(it.roamOwner ?? ""), it.column == .accepted ? "Living with it" : nil].compactMap { $0 }.joined(separator: ". ")))
                         .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -263,7 +264,9 @@ struct RiskCard: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens it to change or hand over")
             if nobody { Button("Give it to someone", action: said).buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
-            else if it.roamSuggested == true { Button("Is this right? Yes") { store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
+            else if it.roamSuggested == true {
+                Text("I heard this. Is it right?").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Button("Yes, that\u{2019}s right") { store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
         }
         .glassCard()
         .contentShape(Rectangle())
@@ -273,15 +276,16 @@ struct RiskCard: View {
         .accessibilityElement(children: .contain)
         .accessibilityActions {
             ForEach(RiskBoard.Column.allCases) { c in
-                Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
+                Button("Move to \(c.plain)") { store.moveRisk(it.id, to: c, in: s.name) }
             }
         }
     }
 
     @ViewBuilder private var menu: some View {
         ForEach(RiskBoard.Column.allCases) { c in
-            if c != (it.closed ? .resolved : RiskBoard.Column(stored: it.roam)) {
-                Button("Move to \(c.words)") { store.moveRisk(it.id, to: c, in: s.name) }
+            // With nobody on it, "Someone has it" is said by choosing who, under Owner.
+            if c != (it.closed ? .resolved : it.column), c != .owned || !(it.roamOwner ?? "").isEmpty {
+                Button { store.moveRisk(it.id, to: c, in: s.name) } label: { Text(c.plain); Text(c.meaning) }
             }
         }
         Menu("Owner") {
@@ -429,6 +433,7 @@ struct HeardContextSheet: View {
                     if let now {
                         Button { typed = now.text; wording = true } label: { Label("Change the wording", systemImage: "pencil") }
                             .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        if now.kind == .risk, let page = store.project(named: project) { RiskStory(risk: now, page: page) }
                         if now.kind == .risk { RiskEditor(it: now, project: project, moved: { dismiss() }) }
                     }
                     if item.kind == .risk { Text("WHAT WAS SAID").sectionLabel().padding(.top, 6) }
@@ -502,6 +507,14 @@ struct RiskEditor: View {
     var body: some View {
         let area = store.knowHow.area(for: it.text, tagged: it.area)
         VStack(alignment: .leading, spacing: 10) {
+            let also = store.twins(it.id)
+            if !also.isEmpty {
+                DeskCard {
+                    Text("Also on \(NextStep.list(also.map(\.project)))").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                    Text("Anything you change here changes there too.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    Button("They\u{2019}re separate") { store.separateRisk(it.id, in: project) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Each project keeps its own")
+                }
+            }
             DeskCard {
                 row("Who has it", it.roamOwner ?? "Nobody", warn: it.roamOwner == nil) {
                     let ask = area.map { store.knowHow.whoToAsk($0, projects: [project]) } ?? []
@@ -510,8 +523,8 @@ struct RiskEditor: View {
                     ForEach(store.everyone, id: \.self) { n in Button(n) { owner(n) } }
                     if it.roamOwner != nil { Divider(); Button("Nobody") { owner(nil) } }
                 }
-                row("How it's handled", (it.closed ? RiskBoard.Column.resolved : RiskBoard.Column(stored: it.roam)).words) {
-                    ForEach(RiskBoard.Column.allCases) { c in Button(c.words) { store.moveRisk(it.id, to: c, in: project) } }
+                row("Where it stands", (it.closed ? RiskBoard.Column.resolved : it.column).plain) {
+                    ForEach(RiskBoard.Column.allCases.filter { $0 != .owned || !(it.roamOwner ?? "").isEmpty }) { c in Button { store.moveRisk(it.id, to: c, in: project) } label: { Text(c.plain); Text(c.meaning) } }
                 }
                 if !store.knowHow.areas.isEmpty {
                     row("Team", area?.name ?? "Not set") {
@@ -538,10 +551,11 @@ struct RiskEditor: View {
         .sheet(isPresented: $notRisk) { NotRiskSheet(item: it, project: project, done: moved).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $handing) {
             NewActionView(project: project, start: "Take care of this risk: \(it.text)", person: it.roamOwner, handing: true) { who in
-                store.editRisk(it.id, in: project, label: "\(who) has it") { r in
+                store.editRisk(it.id, in: project, label: RiskTrail.hasIt(who)) { r in
                     r.roamOwner = who
                     if RiskBoard.Column(stored: r.roam) == .notRoamed { r.roam = RiskBoard.Column.owned.stored }
                 }
+                store.linkHanded(it, in: project)
             }
             .environmentObject(store).sheetStyle()
         }

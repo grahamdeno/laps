@@ -130,8 +130,8 @@ struct ProjectHead: View {
         return VStack(alignment: .leading, spacing: 10) {
             PicLabel("IN THE WAY")
             if let r = risks.first {
-                let nobody = (r.roamOwner ?? "").isEmpty
-                PicRow(r.text, nobody ? "Nobody has it" : "\(MeetingBrief.first(r.roamOwner ?? "")) has it", warn: nobody)
+                let nobody = r.holder == nil
+                PicRow(r.text, nobody ? "Nobody has it" : "\(MeetingBrief.first(r.holder ?? "")) has it", warn: nobody)
                 Button { openRisk(r) } label: { Text(nobody ? "Give it to someone" : "Open it").frame(maxWidth: .infinity) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
             } else { Text("Nothing in the way.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(minHeight: 46) }
         }

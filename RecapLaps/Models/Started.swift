@@ -16,6 +16,8 @@ struct Started: Codable, Equatable, Identifiable {
     var project: String?
     var meetingID: UUID?
     var actionID: UUID?
+    /// The risk it moves (0.40).
+    var riskID: UUID?
     var madeAt = Date()
     var changedAt = Date()
     var state: State = .waiting
@@ -50,6 +52,7 @@ struct Started: Codable, Equatable, Identifiable {
         project = try? c.decodeIfPresent(String.self, forKey: .project)
         meetingID = try? c.decodeIfPresent(UUID.self, forKey: .meetingID)
         actionID = try? c.decodeIfPresent(UUID.self, forKey: .actionID)
+        riskID = try? c.decodeIfPresent(UUID.self, forKey: .riskID)
         madeAt = (try? c.decodeIfPresent(Date.self, forKey: .madeAt)) ?? .distantPast
         changedAt = (try? c.decodeIfPresent(Date.self, forKey: .changedAt)) ?? madeAt
         // A state from a later version isn't waiting for an answer here.

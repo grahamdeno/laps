@@ -539,7 +539,7 @@ struct ProductAreaView: View {
                         Button { said = r } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(r.text).font(Theme.callout).foregroundStyle(Theme.ink)
-                                Text(r.roamOwner.map { "\($0) has it" } ?? "Nobody owns it").font(Theme.caption).foregroundStyle(r.roamOwner == nil ? Theme.warning : Theme.inkSecondary)
+                                Text(r.roamOwner.map { "\($0) has it" } ?? "Nobody has it").font(Theme.caption).foregroundStyle(r.roamOwner == nil ? Theme.warning : Theme.inkSecondary)
                             }
                             .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())

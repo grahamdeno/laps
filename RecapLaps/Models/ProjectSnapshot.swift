@@ -48,14 +48,14 @@ struct ProjectSnapshot: Equatable {
         // Unhandled and most serious first.
         let score = { (i: ProjectStatus.Item) in (i.likelihood ?? 0) * (i.impact ?? 0) }
         let open = s.open(.risk).sorted { a, b in
-            let ra = RiskBoard.Column(stored: a.roam) == .notRoamed, rb = RiskBoard.Column(stored: b.roam) == .notRoamed
+            let ra = a.column == .notRoamed, rb = b.column == .notRoamed
             if ra != rb { return ra }
             if score(a) != score(b) { return score(a) > score(b) }
             return MilestoneOrder.firstHeard(a) < MilestoneOrder.firstHeard(b)
         }
         let risks = open.prefix(maxLines).map { r -> Line in
-            let col = RiskBoard.Column(stored: r.roam)
-            return Line(text: r.text, lead: r.roamOwner ?? (col == .notRoamed ? "No owner" : col.words), alert: col == .notRoamed)
+            let col = r.column
+            return Line(text: r.text, lead: r.roamOwner ?? (col.plain), alert: col == .notRoamed)
         }
         let c = RiskBoard.counts(s)
 

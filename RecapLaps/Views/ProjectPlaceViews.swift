@@ -41,6 +41,8 @@ struct ProjectsPlace: View {
                     if pages.count > 1 { Button("Set order") { ordering = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityHint("Puts what matters most to you first") }
                 }
                 if let h = store.orderHeard { OrderHeardCard(heard: h) }
+                if let g = store.portfolioGap { PortfolioGapCard(gap: g, open: { push(.project(g.project)) }) }
+                TwoOrders(open: { push(.project($0)) }).frame(maxWidth: wide ? 620 : .infinity)
                 NewProjectNames(most: 5)
                 if pages.isEmpty, heard.isEmpty {
                     Text("Name a project, or record a meeting and Jonas asks about the names it hears.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -61,7 +63,7 @@ struct ProjectsPlace: View {
                 }
                 VStack(spacing: 0) {
                     word("New project") { typed = ""; adding = true }
-                    if !pages.isEmpty { word("Write an update") { push(.update("")) } }
+                    if !pages.isEmpty { word("Reports") { push(.update("")) } }
                     if store.hasSharedMeetings { word("Across projects") { push(.across) } }
                     if !pages.isEmpty, !store.knowHow.areas.isEmpty { word("Who is on what") { push(.whoOnWhat) } }
                     word(store.jira.isEmpty ? "Bring in Jira" : "Jira") { push(.jira) }
@@ -358,10 +360,10 @@ struct ProjectPlace: View {
                     ForEach(risks.prefix(3)) { r in
                         Button { said = r } label: {
                             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Circle().fill(RiskBoard.Column(stored: r.roam).color).frame(width: 8, height: 8).accessibilityHidden(true)
+                                Circle().fill(r.column.color).frame(width: 8, height: 8).accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(r.text).font(Theme.callout).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                                    Text(r.roamOwner.map { "\($0) has it" } ?? "Nobody owns it").font(Theme.caption)
+                                    Text(r.holder.map { "\($0) has it" } ?? "Nobody has it").font(Theme.caption)
                                         .foregroundStyle(r.roamOwner == nil ? Theme.warning : Theme.inkSecondary)
                                 }
                                 Spacer(minLength: 0)

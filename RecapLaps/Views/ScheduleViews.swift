@@ -19,6 +19,7 @@ struct ScheduleView: View {
     /// Asked in an alert, not a field: on the desk, letters typed on the page are the Inbox's keys.
     @State private var askingEmail = false
     @State private var workEmail = ""
+    @State private var put: CalendarPut?
     @State private var addressing: PersonEntry?
     @State private var adding = false
     @State private var allOthers = false
@@ -73,6 +74,7 @@ struct ScheduleView: View {
             if draft == nil, let d = store.discussions.first(where: { $0.actionID == item.id })?.turns.last(where: { $0.draft?.kind == .meeting })?.draft { take(d) }
         }
         .mailing($outgoing, notice: { notice = $0 }, outcome: record)
+        .puttingOnCalendar($put, outcome: record)
         .alert("Your work email", isPresented: $askingEmail) {
             TextField("you@work.com", text: $workEmail).emailContent()
             Button("Continue") {
@@ -227,10 +229,12 @@ struct ScheduleView: View {
 
     private var send: some View {
         VStack(alignment: .leading, spacing: 8) {
+            Button("Put it on my calendar") { if let d = keep() { put = CalendarPut(d, addresses: addresses) } }
+                .buttonStyle(PrimaryButtonStyle()).accessibilityHint("Opens a filled-in event for you to check and add")
             Button("Email it to me") { if AppSettings.workEmail.isEmpty { askingEmail = true } else { email() } }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(SmallButtonStyle(primary: false))
             if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
-            Text("You pick the time in your calendar. Nobody is invited yet.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            Text("It opens at a time you have free. You check it and tap Add. Nobody is invited yet.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
         }
     }
 
@@ -301,13 +305,19 @@ struct ScheduleView: View {
     // MARK: Mail
 
     private func email() {
-        guard var d = draft, let meeting else { return }
+        guard let d = keep(), let meeting else { return }
+        outgoing = OutgoingMail(to: [AppSettings.workEmail], subject: d.mailSubject,
+                                body: d.mailBody(action: item.text, meetingTitle: meeting.title, meetingDate: meeting.startedAt, invite: addresses))
+    }
+
+    /// Kept with the action's chat, so it shows as under way and can be opened again.
+    private func keep() -> MailDraft? {
+        guard var d = draft, let meeting else { return nil }
         d.length = length
         d.to = invited.map(\.name)
         d.body = by == "No rush" ? "" : "When: \(by.lowercased())"
         d.openedAt = nil
         d.outcome = nil
-        // Kept with the action's chat, so it shows as under way and can be opened again.
         var talk = store.discussions.first { $0.actionID == item.id } ?? Discussion(scope: .meeting(meetingID))
         talk.actionID = item.id
         var turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: "Schedule a meeting for this", scopeWords: "Action from \(meeting.title)")
@@ -316,8 +326,7 @@ struct ScheduleView: View {
         talk.turns.append(turn)
         store.saveDiscussion(talk)
         sentTurn = turn.id
-        outgoing = OutgoingMail(to: [AppSettings.workEmail], subject: d.mailSubject,
-                                body: d.mailBody(action: item.text, meetingTitle: meeting.title, meetingDate: meeting.startedAt, invite: addresses))
+        return d
     }
 
     private func record(_ outcome: String) {
@@ -327,7 +336,7 @@ struct ScheduleView: View {
         talk.turns[i].draft?.outcome = outcome
         store.saveDiscussion(talk)
         say(outcome == "Sent" ? "Sent to you. It's under way until the meeting is on your calendar." : outcome)
-        if outcome == "Sent" { finished() }
+        if outcome == "Sent" || outcome == "On your calendar" { finished() }
     }
 
     private func say(_ s: String) {

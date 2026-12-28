@@ -258,7 +258,7 @@ enum LivingDocs {
     private static func risk(_ i: ProjectStatus.Item) -> String {
         let words = ["low", "medium", "high"]
         func level(_ n: Int?) -> String? { n.flatMap { (1...3).contains($0) ? words[$0 - 1] : nil } }
-        let parts = [RiskBoard.Column(stored: i.roam).words, i.roamOwner.map { "owner \($0)" },
+        let parts = [i.column.words, i.roamOwner.map { "owner \($0)" },
                      level(i.likelihood).map { "likelihood \($0)" }, level(i.impact).map { "impact \($0)" }].compactMap { $0 }
         return "\(line(i)): " + parts.joined(separator: ", ") + (i.roamSuggested == true ? " (suggested by the AI, not confirmed)" : "")
     }
