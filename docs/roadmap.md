@@ -570,6 +570,9 @@ As a program manager, I say what should change and confirm it, so my records sta
 - 0.30: the sounds are out; the haptics stay, with one switch.
 - 0.31: every screen as in the approved picture, checked side by side with the product owner before the test build. Later: a longer explanation in Brief me (to consider 2027-01-03).
 
+- 0.33 (2026-12-28): the reviewers' small suggestions the product owner picked (1 to 7, 10 to 17, 19), Apple Pencil notes and sketch, the name asked once, unused code out, `MeetingStore` split, Today up right after a change.
+- 0.34 (2026-12-28): Apple's typeface and text sizes, Apple's tab bar on iPhone, glass on what floats. Next: he uses it and sees; no new features until then.
+
 ## 0.32: Explain my work (drawings approved 2026-12-27 and 2026-12-28)
 
 - One interview fills in the organization, the teams and the projects. It starts from what the app has and asks only what's missing.
