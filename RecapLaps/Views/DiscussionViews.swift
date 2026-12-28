@@ -462,7 +462,7 @@ struct DiscussionView: View {
             Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18)
             let hint = busy ? "You can ask the next one" : quote != nil ? "Ask about this" : a.isEverything ? "Ask anything" : "Ask about \(a.title)"
             TextField(hint, text: $draft, prompt: Text(hint).foregroundStyle(Theme.inkSecondary), axis: .vertical)
-                .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...4).focused($typing).submitLabel(.send).onSubmit { send(draft) }.padding(.vertical, 14)
+                .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...4).focused($typing).submitLabel(.send).onSubmit { send(draft) }.returnSends($draft) { send(draft) }.padding(.vertical, 14)
             if empty, !busy { TalkButton(voice: voice, terms: heardTerms, send: spoke, plain: true) } else {
                 SendOrStop(busy: busy, empty: empty, label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop).scaleEffect(0.86).padding(.trailing, 2)
             }
@@ -481,6 +481,7 @@ struct DiscussionView: View {
                 .focused($typing)
                 .submitLabel(.send)
                 .onSubmit { send(draft) }
+                .returnSends($draft) { send(draft) }
                 .padding(.horizontal, 14).padding(.vertical, 12)
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control).stroke(Theme.hairline, lineWidth: 0.5))

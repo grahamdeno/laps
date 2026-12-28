@@ -26,4 +26,12 @@ final class SpokenYesTests: XCTestCase {
         let t = SiriTalk.top([("Paint the door.", nil), ("Order paint", nil), ("Fix the gate", nil), ("Mow", nil)])
         XCTAssertEqual(t, "4 things need you. The first three: Paint the door. Order paint. Fix the gate.")
     }
+
+    func testReturnSendsAndPastedLinesStay() {
+        XCTAssertEqual(ReturnKey.sent(from: "Who owns it?", to: "Who owns it?\n"), "Who owns it?")
+        XCTAssertEqual(ReturnKey.sent(from: "Who owns it?", to: "Who\n owns it?"), "Who owns it?")
+        XCTAssertEqual(ReturnKey.sent(from: "", to: "\n"), "")
+        XCTAssertNil(ReturnKey.sent(from: "a", to: "ab"))
+        XCTAssertNil(ReturnKey.sent(from: "", to: "one\ntwo"))
+    }
 }

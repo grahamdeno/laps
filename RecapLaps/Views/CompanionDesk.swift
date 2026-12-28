@@ -9,6 +9,7 @@ struct CompanionDesk: View {
     @State private var selected: UUID?
     @State private var lastSeen: UUID?
     @State private var asking = false
+    @FocusState private var askTyping: Bool
     @State private var question = ""
     @State private var askProject = true
     @State private var showNotes = false
@@ -346,11 +347,20 @@ struct CompanionDesk: View {
 
     // MARK: Ask
 
+    private func askNow() {
+        let q = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty, asking else { return }
+        link.ask(q, project: askProject && state.project != nil)
+        asking = false
+        pick(nil)
+    }
+
     private var askSheet: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Ask about this meeting", text: $question, axis: .vertical).lineLimit(2...6)
+                    TextField("Ask about this meeting", text: $question, axis: .vertical).lineLimit(2...6).submitLabel(.send).focused($askTyping).onSubmit(askNow).returnSends($question, askNow)
+                        .onAppear { askTyping = true }
                     if state.project != nil { Toggle("Include \(state.project ?? "the project")'s earlier meetings", isOn: $askProject) }
                 } footer: {
                     Text("Your \(other) answers without stopping the recording. The answer shows here.")
@@ -363,11 +373,7 @@ struct CompanionDesk: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { asking = false } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Ask") {
-                        link.ask(question.trimmingCharacters(in: .whitespacesAndNewlines), project: askProject && state.project != nil)
-                        asking = false
-                        pick(nil)
-                    }
+                    Button("Ask", action: askNow)
                     .disabled(question.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
