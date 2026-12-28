@@ -551,7 +551,7 @@ struct RiskEditor: View {
         .sheet(isPresented: $notRisk) { NotRiskSheet(item: it, project: project, done: moved).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $handing) {
             NewActionView(project: project, start: "Take care of this risk: \(it.text)", person: it.roamOwner, handing: true) { who in
-                store.editRisk(it.id, in: project, label: "\(who) has it") { r in
+                store.editRisk(it.id, in: project, label: RiskTrail.hasIt(who)) { r in
                     r.roamOwner = who
                     if RiskBoard.Column(stored: r.roam) == .notRoamed { r.roam = RiskBoard.Column.owned.stored }
                 }

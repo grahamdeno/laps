@@ -73,7 +73,6 @@ private struct PutOut: ViewModifier {
                     if added { outcome("On your calendar") }
                 }
                 .ignoresSafeArea()
-                .interactiveDismissDisabled()
                 .safeAreaInset(edge: .top, spacing: 0) {
                     if !p.hint.isEmpty {
                         Text(p.hint).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity).padding(.vertical, 10).padding(.horizontal, 16)

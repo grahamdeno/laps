@@ -199,7 +199,7 @@ enum ChatChanges {
         case .lineWording: if let id = c.itemID { store.editLine(id, text: value, in: p) }
         case .riskOwner:
             guard let id = c.itemID, !value.isEmpty else { return }
-            store.editRisk(id, in: p, label: "\(value) has it") { it in
+            store.editRisk(id, in: p, label: RiskTrail.hasIt(value)) { it in
                 it.roamOwner = value
                 // Someone has it now, so it isn't in Nobody owns it.
                 if RiskBoard.Column(stored: it.roam) == .notRoamed { it.roam = RiskBoard.Column.owned.stored }

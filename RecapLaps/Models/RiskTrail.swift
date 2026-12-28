@@ -67,12 +67,14 @@ struct RiskTrail: Equatable {
 
     struct Act: Equatable { var text: String; var owner: String?; var due: Date?; var done: Bool }
 
+    static func hasIt(_ who: String) -> String { who.lowercased() == "you" ? "You have it" : "\(who) has it" }
+
     static func make(_ r: ProjectStatus.Item, acts: [UUID: Act], meetings: [UUID: String], decisions: [UUID: String], book: JiraBook, started: [Started], now: Date = Date(),
                      calendar: Calendar = .current) -> RiskTrail {
         func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
         var t = RiskTrail()
         let first = r.sources.min { $0.date < $1.date }, who = r.holder, column = r.column
-        t.steps.append(.init(id: "heard", title: "Risk heard", detail: [first.map { "\(day($0.date)) in \($0.meetingTitle)" }, who.map { "\($0) has it" } ?? "Nobody has it"].compactMap { $0 }.joined(separator: ". "), state: .done))
+        t.steps.append(.init(id: "heard", title: "Risk heard", detail: [first.map { "\(day($0.date)) in \($0.meetingTitle)" }, who.map(hasIt) ?? "Nobody has it"].compactMap { $0 }.joined(separator: ". "), state: .done))
         if who != nil { t.reached = 2 }
         var open: [String] = [], finished = 0
         for l in r.story {
@@ -86,7 +88,7 @@ struct RiskTrail: Equatable {
                 t.steps.append(.init(id: l.id, title: "Decided: \(words)", detail: day(l.at), state: .done, link: l)); t.reached = max(t.reached, 3)
             case .action:
                 guard let a = UUID(uuidString: l.ref).flatMap({ acts[$0] }) else { continue }
-                let has = (a.owner ?? "").isEmpty ? "Nobody has it" : "\(a.owner ?? "") has it"
+                let has = (a.owner ?? "").isEmpty ? "Nobody has it" : hasIt(a.owner ?? "")
                 let late = a.due.map { $0 < calendar.startOfDay(for: now) } ?? false
                 t.steps.append(.init(id: l.id, title: a.text, detail: a.done ? "Done" : has + (a.due.map { late ? ", late, was due \(day($0))" : ", due \(day($0))" } ?? ""), state: a.done ? .done : .now, link: l))
                 if a.done { finished += 1; t.reached = max(t.reached, 3) } else { t.reached = max(t.reached, 2); open.append(has + (a.due.map { ", due \(day($0))" } ?? "")) }
@@ -134,7 +136,7 @@ struct RiskTrail: Equatable {
         }
         if t.askOver { t.next = "Everything on it is done. Is it over?" }
         else if let o = open.first { t.next = t.next.isEmpty ? o : t.next }
-        else if t.next.isEmpty { t.next = accepted ? "Living with it" : who.map { "\($0) has it, with no next step" } ?? "Nobody has it" }
+        else if t.next.isEmpty { t.next = accepted ? "Living with it" : who.map { hasIt($0) + ", with no next step" } ?? "Nobody has it" }
         return t
     }
 }

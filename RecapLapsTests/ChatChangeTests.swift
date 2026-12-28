@@ -292,6 +292,7 @@ final class ChatChangeTests: XCTestCase {
         var m = meeting(); m.id = UUID()
         m.actions = [ActionItem(id: a, text: "Draft the agenda", done: false), ActionItem(id: b, text: "Call the vendor", done: false)]
         s.save(m)
+        s.placeAction(b, "last")   // so the next line changes something, whatever the app's own order is
         s.placeAction(b, "first")
         XCTAssertEqual(s.ranking.list.first, b)
         let r = ChatProposal.read("CHANGE {\"do\": \"action_order\", \"id\": \"\(a.uuidString)\", \"value\": \"above\", \"other\": \"\(b.uuidString)\"}", in: s.chatRecords())
