@@ -113,6 +113,11 @@ struct FindPlace: View {
 
     @ViewBuilder private var results: some View {
         Button(action: ask) { PlaceRow(title: "Ask Jonas: \u{201C}\(clean)\u{201D}", detail: "An answer from everything you've recorded", symbol: "sparkles") }.buttonStyle(.plain)
+        let found = Array(doors.filter { Finder.names($0.title + " " + $0.also, clean) }.prefix(4))
+        if !found.isEmpty {
+            Text("GO TO").sectionLabel().padding(.top, 8).accessibilityAddTraits(.isHeader)
+            ForEach(found) { d in Button(action: d.open) { PlaceRow(title: d.title, detail: d.detail, symbol: d.symbol) }.buttonStyle(.plain) }
+        }
         ForEach(Finder.Hit.Kind.allCases, id: \.self) { k in
             let list = hits.filter { $0.kind == k }
             if !list.isEmpty {
@@ -120,7 +125,34 @@ struct FindPlace: View {
                 ForEach(list) { h in Button { open(h) } label: { PlaceRow(title: h.title, detail: h.detail) }.buttonStyle(.plain) }
             }
         }
-        if hits.isEmpty { Text("Nothing on this \(Platform.deviceWord) says that. Ask Jonas to look by meaning.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(.top, 6) }
+        if hits.isEmpty, found.isEmpty { Text("Nothing on this \(Platform.deviceWord) says that. Ask Jonas to look by meaning.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(.top, 6) }
+    }
+
+    /// The app's own pages, found by name or by what else people call them (0.32).
+    private struct Door: Identifiable { let title: String; let detail: String; let symbol: String; let also: String; let open: () -> Void; var id: String { title } }
+
+    private var doors: [Door] {
+        func door(_ t: String, _ d: String, _ s: String, _ also: String, _ r: DeskRoute) -> Door { Door(title: t, detail: d, symbol: s, also: also, open: { push(r) }) }
+        var out = [
+            door("Jira", "What to fix, new tickets and the roadmap", "list.bullet.rectangle", "tickets triage export import backlog epics stories roadmap", .jira),
+            door("People", "Who covers what, and how to reach them", "person.2", "team teams names address email emails", .people),
+            door("Explain my work", "Your organization, teams and projects, drawn as you talk", "point.3.connected.trianglepath.dotted", "org organization chart map maps structure mermaid", .explain),
+            door("Who is on what", "Everyone, by project and team", "person.3", "cover covers people assignments", .whoOnWhat),
+            door("Across projects", "People two projects need at once", "arrow.triangle.branch", "shared capacity conflicts", .across),
+            door("To check", "Everything your meetings produced that has no place yet", "tray.and.arrow.down", "inbox maybe", .inbox),
+            door("Updates", "Morning, evening, weekly or for leaders", "doc.plaintext", "report reports status brief leadership boss", .update("")),
+            door("Meetings", "By series, date or project", "waveform", "recordings history past transcripts series", .allMeetings),
+            door("Gone quiet", "What nobody has answered", "clock.badge.questionmark", "follow ups followups waiting nudge", .quiet),
+            door("What Jonas has learned", "Your rules, and what you corrected", "lightbulb", "rules notes thumbs teach", .learned),
+            door("Bring in old meetings", "From Plaud or another recorder, in one file", "square.and.arrow.down.on.square", "plaud import", .oldMeetings),
+            door("Archived", "Meetings you put away", "archivebox", "archive", .archived),
+            door("Recently Deleted", "Kept 30 days", "trash", "restore undelete trash", .deleted),
+        ]
+        if store.isOn(.jobs) { out.append(door("Give Jonas a job", "A pre-mortem, an agenda, or anything you need done", "sparkles", "jobs agenda premortem", .jobs)) }
+        out.append(Door(title: "Settings", detail: "AI key, voices, reminders and what leaves this \(Platform.deviceWord)", symbol: "gearshape",
+                        also: "key voice voices reminders glossary privacy drive icloud haptics undo recent changes name look dark light", open: settings))
+        out.append(Door(title: "Follow a meeting", detail: "One being recorded on another device", symbol: "ipad.and.iphone", also: "code link devices second screen", open: follow))
+        return out
     }
 
     private func open(_ h: Finder.Hit) {

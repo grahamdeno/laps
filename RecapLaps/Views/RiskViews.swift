@@ -41,14 +41,14 @@ struct RoamBar: View {
             }
             .frame(height: 12)
             if showCount {
-                Text(c.notRoamed > 0 ? "\(c.notRoamed) not ROAMed" : total == 0 ? "No open risks" : "All ROAMed")
+                Text(c.notRoamed > 0 ? "\(c.notRoamed) not handled yet" : total == 0 ? "No open risks" : "All handled")
                     .font(Theme.caption.weight(.semibold))
                     .foregroundStyle(c.notRoamed > 0 ? Theme.warning : Theme.inkSecondary)
                     .fixedSize()
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(total) open risks: \(c.notRoamed) not ROAMed, \(c.owned) owned, \(c.mitigated) mitigated, \(c.accepted) accepted")
+        .accessibilityLabel("\(total) open risks: \(c.notRoamed) not handled yet, \(c.owned) owned, \(c.mitigated) mitigated, \(c.accepted) accepted")
     }
 }
 

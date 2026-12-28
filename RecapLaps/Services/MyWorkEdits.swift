@@ -71,7 +71,10 @@ extension MeetingStore {
                 default: break
                 }
             }
-            for f in facts { if let p = f.person, !isLeaving(f) { list(p) } }
+            for f in facts {
+                if let p = f.person, !isLeaving(f) { list(p) }
+                if case .worksFor(_, let boss?) = f { list(boss) }
+            }
             for f in facts {
                 switch f {
                 case .team(let p, let t, let leads): if join(p, t, leads: leads) { done.append(f) }

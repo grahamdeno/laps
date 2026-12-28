@@ -135,7 +135,8 @@ struct MeetingBriefView: View {
     @ObservedObject private var leads = LeadLines.shared
     @ObservedObject private var askedHere = AskedHere.shared
     @State private var chosen: String?
-    @AppStorage("briefEverything") private var everything = false
+    /// Each meeting starts folded (0.32).
+    @State private var everything = false
 
     var body: some View {
         let b = store.meetingBrief(meeting, project: chosen, now: now)
@@ -164,6 +165,7 @@ struct MeetingBriefView: View {
             if everything { rest(b, lead) }
             Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
+        .onChange(of: b.id) { _, _ in everything = false }
         .task(id: b.id + b.projects.joined()) { await leads.write(b) }
     }
 

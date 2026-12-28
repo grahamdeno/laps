@@ -188,8 +188,8 @@ struct ProjectPlace: View {
     @State private var moving = false
     @State private var step: WorkStep?
     @State private var notRisk: ProjectStatus.Item?
-    /// The rest of the page, kept open once it's opened.
-    @AppStorage("projectEverything") private var everything = false
+    /// The rest of the page. Each project starts folded (0.32).
+    @State private var everything = false
     @State private var merging = false
     @State private var deleting = false
     @State private var renaming = false

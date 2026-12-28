@@ -5,15 +5,17 @@ import UIKit
 
 /// One Undo for the whole app (0.8.3). Every change a person makes records how to put it back: a bar at the bottom
 /// offers Undo for 8 seconds, shaking the iPhone undoes the latest, and Settings, Recent changes lists the last 30.
-/// Kept in memory only: a restart clears the list (summaries keep their own earlier versions on disk).
+/// From 0.32 the list lasts through a restart (`UndoJournal`): two weeks, on this device.
 @MainActor
 final class UndoCenter: ObservableObject {
     static let shared = UndoCenter()
 
     struct Entry: Identifiable {
-        let id = UUID()
+        var id = UUID()
         let label: String
         let at: Date
+        /// From before a restart: it can turn out that what it changed has changed since.
+        var kept = false
         let undo: () -> Void
         /// Runs after it's undone, from wherever (0.9.6: a receipt in a chat says so).
         var after: (() -> Void)? = nil
@@ -33,6 +35,22 @@ final class UndoCenter: ObservableObject {
     /// The words being read over, in the sheet or beside the page.
     @Published var telling: Tell?
 
+    /// Why the last Undo did nothing.
+    @Published var problem: String?
+
+    /// The list from before the app was closed, under anything done since it opened.
+    func bringBack(_ list: [KeptUndo.Entry]) {
+        let have = Set(recent.map(\.id))
+        let old = list.filter { !have.contains($0.id) }.map { Entry(id: $0.id, label: $0.label, at: $0.at, kept: true, undo: {}) }
+        recent = Array((recent + old).sorted { $0.at > $1.at }.prefix(30))
+    }
+
+    /// Changes that can't be undone any more.
+    func drop(_ ids: Set<UUID>) {
+        recent.removeAll { ids.contains($0.id) }
+        if let s = showing, ids.contains(s.id) { showing = nil }
+    }
+
     /// Offers to tell someone about the change just made.
     func offer(_ tell: Tell) {
         guard let i = recent.indices.first else { return }
@@ -48,6 +66,8 @@ final class UndoCenter: ObservableObject {
 
     func record(_ label: String, undo: @escaping () -> Void) {
         let e = Entry(label: label, at: Date(), undo: undo)
+        problem = nil
+        UndoJournal.shared.begin()
         recent = Array(([e] + recent).prefix(30))
         showing = e
         hideTask?.cancel()
@@ -75,16 +95,25 @@ final class UndoCenter: ObservableObject {
 
     func undo(_ id: UUID) {
         guard let i = recent.firstIndex(where: { $0.id == id }) else { return }
-        let e = recent.remove(at: i)
+        let e = recent[i]
+        problem = nil
+        if e.kept, !UndoJournal.shared.putBack(id) {
+            problem = "\u{201C}\(e.label)\u{201D} can\u{2019}t be undone. Something it changed has changed since."
+            Platform.announce(problem ?? "")
+            return
+        }
+        recent.remove(at: i)
         TubeDrums.play(.undo)
         if showing?.id == id { showing = nil }
         e.undo()
         e.after?()
+        UndoJournal.shared.listChanged()
         Platform.announce("Undone: \(e.label)")
     }
 
     func undoLatest() {
-        guard let e = recent.first else { return }
+        // Shaking takes back what was just done, never something from before the app was closed.
+        guard let e = recent.first, !e.kept else { return }
         undo(e.id)
     }
 }

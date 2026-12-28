@@ -421,6 +421,10 @@ Merging anything else to `main` uploads and deploys nothing.
   **This is a team** (`TeamMove`, `MeetingStore.moveTeam`): a team's page gives its work to the products it's for, marked with its area; what stays is kept under the area's
   name, and a page named like an area is shown as a team (`KnowHow.isTeam`), not among the projects. One Undo. The summary is told an area is never a project. An older version
   that saves a page drops its waits.
+- **Undo after a restart, and small fixes (0.32, approved 2026-12-28):** Recent changes lasts two weeks or 30 changes, on this device only (`recent-changes.json` in Application Support, never synced, never in
+  Drive). `UndoJournal` watches what a tap writes, `KeptUndo` keeps only the parts that differ and takes them out again, all files or none, and only while each part is still what the change left; what changed since stays and
+  the list says it can't be undone. The AI's and other devices' writes aren't recorded. A meeting deleted for good is forgotten there too. Shaking undoes only what was done since the app opened. "Everything about" a project and the rest of
+  a meeting's brief start folded each time. "Not ROAMed" reads "Not handled yet". Ask or find knows the app's own pages by name (`FindPlace.doors`).
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,

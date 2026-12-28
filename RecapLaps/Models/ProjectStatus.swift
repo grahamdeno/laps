@@ -917,7 +917,7 @@ enum RiskBoard {
         var id: String { rawValue }
         var words: String {
             switch self {
-            case .notRoamed: return "Not ROAMed"
+            case .notRoamed: return "Not handled yet"
             case .owned: return "Owned"
             case .mitigated: return "Mitigated"
             case .accepted: return "Accepted"

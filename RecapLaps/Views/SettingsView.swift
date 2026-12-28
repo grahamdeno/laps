@@ -755,7 +755,7 @@ struct ProjectsSettings: View {
     }
 }
 
-/// Settings, Recent changes: the last 30 changes, each with Undo.
+/// Settings, Recent changes: the last 30 changes, each with Undo, for two weeks (0.32: a restart keeps them).
 struct RecentChangesView: View {
     @ObservedObject var center = UndoCenter.shared
 
@@ -763,23 +763,25 @@ struct RecentChangesView: View {
         DetailPage(title: "Recent changes") {
             Section {
                 if center.recent.isEmpty {
-                    Text("Changes you make show here, each with Undo. The list clears when the app restarts.")
+                    Text("Changes you make show here, each with Undo, for two weeks.")
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
+                if let problem = center.problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
                 ForEach(center.recent) { e in
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(e.label).font(Theme.callout).foregroundStyle(Theme.ink)
-                            Text(e.at.formatted(date: .omitted, time: .shortened)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                            Text((Calendar.current.isDateInToday(e.at) ? "" : ShelfView.day(e.at) + ", ") + e.at.formatted(date: .omitted, time: .shortened)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         Spacer()
                         Button("Undo") { center.undo(e.id) }.foregroundStyle(Theme.accentText)
                     }
                 }
             } footer: {
-                Text("Shake your iPhone to undo the latest change.")
+                Text("Kept on this \(Platform.deviceWord) for two weeks. Shake your iPhone to undo what you just did.")
             }
         }
+        .onDisappear { center.problem = nil }
     }
 }
 

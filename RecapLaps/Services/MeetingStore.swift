@@ -557,13 +557,14 @@ final class MeetingStore: ObservableObject {
     func saveNew(_ list: [Meeting]) -> [UUID] {
         let have = Set(meetings.map(\.id))
         let new = list.filter { !have.contains($0.id) }
-        for m in new { if let data = try? Self.encoder.encode(m) { try? data.write(to: url(for: m.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
+        for m in new { if let data = try? Self.encoder.encode(m) { UndoJournal.shared.willWrite(url(for: m.id), data); try? data.write(to: url(for: m.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
         meetings = (meetings + new).sorted { $0.startedAt > $1.startedAt }
         return new.map(\.id)
     }
 
     func save(_ meeting: Meeting) {
         if let data = try? Self.encoder.encode(meeting) {
+            UndoJournal.shared.willWrite(url(for: meeting.id), data)
             try? data.write(to: url(for: meeting.id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
         if let i = meetings.firstIndex(where: { $0.id == meeting.id }) {
@@ -584,6 +585,38 @@ final class MeetingStore: ObservableObject {
         forgetInKnowHow(id)
         changeLearned { $0.forget(id) }
         changeWork { $0.forget(id) }
+        UndoJournal.shared.forget(id)
+    }
+
+    /// Takes a change from before a restart out of the files it touched, all of them or none (0.32). The files are read again the way another device's
+    /// changes are, so nothing in memory is written over.
+    func putBack(_ ops: [KeptUndo.Op]) -> Bool {
+        guard unsaved.isEmpty, unsavedDiscussions.isEmpty,
+              let files = KeptUndo.undo(ops, files: { try? Data(contentsOf: directory.appendingPathComponent($0)) }) else { return false }
+        // A meeting or the pages must still read as what they are.
+        for (name, data) in files {
+            if name.hasPrefix("meeting-"), (try? Self.decoder.decode(Meeting.self, from: data)) == nil { return false }
+            if name == "projects.json", Self.decodePages(data) == nil { return false }
+        }
+        let was = files.keys.reduce(into: [String: Data]()) { $0[$1] = try? Data(contentsOf: directory.appendingPathComponent($1)) }
+        for (name, data) in files {
+            let url = directory.appendingPathComponent(name)
+            guard (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else {
+                for (n, d) in was { try? d.write(to: directory.appendingPathComponent(n), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+                return false
+            }
+        }
+        // A page that comes back counts as a project again.
+        if files["projects.json"] != nil { deletedProjectIDs = [] }
+        load()
+        let names = Set(UserDefaults.standard.stringArray(forKey: Self.notProjectsKey) ?? []).subtracting(projects.map { MeetingLibrary.key($0.name) })
+        UserDefaults.standard.set(Array(names), forKey: Self.notProjectsKey)
+        Self.publishAliases(projects)
+        // An action that isn't done after all leaves today's list of what got done.
+        let open = Set(meetings.flatMap { $0.actions ?? [] }.filter { !$0.done }.map(\.id))
+        for id in DoneLog.since(.distantPast) where open.contains(id) { DoneLog.set(id, false) }
+        DueReminders.refresh(keptMeetings)
+        return true
     }
 
     /// Takes a meeting's quotes and title out of every status page (it was deleted for good).
@@ -775,8 +808,9 @@ final class MeetingStore: ObservableObject {
     /// Writes a shared file and remembers what it now holds. False when it couldn't be written.
     @discardableResult
     private func writeShared<T: Encodable>(_ value: T, _ name: String, _ url: URL) -> Bool {
-        guard let data = try? Self.encoder.encode(value),
-              (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else {
+        guard let data = try? Self.encoder.encode(value) else { unsaved.insert(name); return false }
+        UndoJournal.shared.willWrite(url, data)
+        guard (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else {
             unsaved.insert(name)
             return false
         }
@@ -1506,6 +1540,7 @@ final class MeetingStore: ObservableObject {
 
     private func writeSeries() {
         if let data = try? Self.encoder.encode(seriesNames) {
+            UndoJournal.shared.willWrite(seriesURL, data)
             try? data.write(to: seriesURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
@@ -1653,6 +1688,7 @@ final class MeetingStore: ObservableObject {
     func setGlossary(_ terms: [GlossaryTerm]) {
         glossary = Glossary.merged([], adding: terms)
         if let data = try? Self.encoder.encode(glossary) {
+            UndoJournal.shared.willWrite(glossaryURL, data)
             try? data.write(to: glossaryURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
@@ -1680,6 +1716,7 @@ final class MeetingStore: ObservableObject {
             return Person(name: name, role: p.role.trimmingCharacters(in: .whitespacesAndNewlines))
         }
         if let data = try? Self.encoder.encode(people) {
+            UndoJournal.shared.willWrite(peopleURL, data)
             try? data.write(to: peopleURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         }
     }
