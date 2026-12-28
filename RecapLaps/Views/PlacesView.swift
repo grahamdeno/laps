@@ -456,6 +456,8 @@ struct PlacesView: View {
         case "p-ready", "brief": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
         case "p-projects", "p-ranked", "p-ordering": selection = "projects"
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
+        case "p-follow": open(.follows)
+        case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
