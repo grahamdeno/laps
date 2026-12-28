@@ -102,7 +102,7 @@ Merging anything else to `main` uploads and deploys nothing.
   `glossary.json`, `people.json`, `series.json` and meeting files. Known limit: a milestone linked to a proposal keeps
   its old "NEW-n" when two devices' proposals clash and one is renumbered.
 - **Design:** Smoke and platinum (2026-12-22; Onyx and champagne removed in 0.2.1), light and dark, flat, no
-  glow; Geist type (bundled, OFL). Colorsets are `Smoke*` in the asset catalog (every text pair AA, checked). Buttons and the icon ground
+  glow; Apple's own typeface at Apple's text styles from 0.34 (Geist before). Colorsets are `Smoke*` in the asset catalog (every text pair AA, checked). Buttons and the icon ground
   are plum #4C0135 (2026-12-22, shade 2 of #3F012C) with light text; in dark mode plum buttons get a
   platinum rail (`SmokeRail`, `platinumRail`) and thin lines, progress, badges and switches use platinum (`SmokeLine`;
   plum is 1.2:1 on the dark ground) (2026-12-22, 0.5). The icon (0.9.7) is the voices in a meeting as ribbons of
@@ -110,8 +110,8 @@ Merging anything else to `main` uploads and deploys nothing.
   (the product owner's icon pack, 2026-12-24, in the asset catalog: regular, dark, tinted and Mac sizes; change it by
   replacing the pack). Until 0.9.6 it was the running track in brushed platinum on plum: bold waveform, larger end dot, the platinum trail
   wrapping from the top of the left bend and fading at its tail, brighter plum top (2026-12-22). One design system
-  (0.5, `docs/design-system.md`): Geist only (section labels too; Geist Mono retired), named colours only, three corner
-  sizes (`Theme.Radius`), Geist on screen titles and switches (`Platform.applyTypeface`); `scripts/design-guard.sh`
+  (0.5, `docs/design-system.md`): one set of text styles (`Theme.sf`), named colours only, three corner
+  sizes (`Theme.Radius`), `scripts/design-guard.sh`
   fails CI on a stray font, colour or corner. Shared pieces in `Views/Theme.swift`. Dark by default; light
   and system in Settings, Appearance.
 - **Live screen (0.1.4, focus design):** the brief on top never needs scrolling (scrolls only at the largest text
@@ -434,6 +434,8 @@ Merging anything else to `main` uploads and deploys nothing.
   A moved date offers new words for a status sentence that was about it (`StatusWords`; the user decides). On iPad a date, risk or action opens beside the page (`.detail`, `DetailBeside.swift`), not over it. Undo names what it changed
   (`UndoWords`) and never moves the page. The agenda and "Imagine it failed" are on Get ready, jobs are ideas in Ask, a team typed for a new person puts them in it, and the first sample meeting plays. Talking with Jonas is called Ask everywhere.
   `MeetingStore` is split by what it looks after (`MeetingStore+….swift`); its lists can be set from those files only by convention: elsewhere, use its functions.
+- **Apple's look (0.34, approved 2026-12-28):** San Francisco at Apple's text styles, one set of sizes for every screen (`Theme.sf`; the smallest text went from 11 to 12 points); Apple's own tab bar on iPhone with the bar to ask in and
+  Record floating above it; Liquid Glass (`.floating`) only on what floats over the page: that bar, the iPad's sidebar, Ask in a meeting. Cards and reading text stay solid. Before iOS 26 the same pieces are solid. The Geist fonts are out of the app.
 - **The user names projects, not the AI (0.13, 2026-12-25):** a name heard in a meeting makes no page; Today and Projects ask (`NewProjectNames`: Yes, name it; Part of…; No), and
   `StatusUpdater` skips it until then. Actions on a project itself (rename, merge, delete, this is a team, report) are in the … menu beside its name; what's in it stays on the page.
 - **Who is talking (0.14, approved 2026-12-25):** voices are told apart on the device (`Services/VoiceEngine.swift`; pyannote segmentation and WeSpeaker embedding, Core ML,

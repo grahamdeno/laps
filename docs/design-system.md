@@ -3,7 +3,10 @@
 One set of choices, in `RecapLaps/Views/Theme.swift` and the `Smoke*` colorsets. Views use these names only;
 `scripts/design-guard.sh` fails CI when a view writes its own font, colour or corner size.
 
-## Type: Geist only
+## Type: Apple's own (0.34)
+
+San Francisco at Apple's text styles, through `Theme.sf(style, weight)`. No size is written anywhere but on a drawing (a project's line, the organization), where a name has to stay in its box.
+
 | Name | Use |
 |---|---|
 | `Theme.title()` | Meeting and page titles |
@@ -16,9 +19,13 @@ One set of choices, in `RecapLaps/Views/Theme.swift` and the `Smoke*` colorsets.
 | `Theme.code(size)` | The pairing code (even-width digits) |
 | `Theme.icon`, `Theme.iconLarge` | SF Symbols, two sizes |
 
-Screen titles, segmented switches and search fields get Geist through `Platform.applyTypeface()`. Every size follows Dynamic Type.
+Every size follows Dynamic Type.
 
-From 0.31 the approved picture sets the sizes: `Theme.Pic.*` (big 31 and 36, question 24, say and answer 19, mail 18, text 17, sub 15, button 16, label 13). Use these on every new screen.
+`Theme.Pic.*` names the same styles by what they're for. Use those on a new screen.
+
+## Glass (0.34)
+
+`.floating(shape)`: only for what floats over the page (the bar to ask in, the iPad's sidebar, a button in a bar). Never a card, a sheet or text to read. Solid before iOS 26.
 
 ## Colour: named only
 
