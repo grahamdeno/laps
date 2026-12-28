@@ -228,7 +228,8 @@ struct PlacesView: View {
                 sidebar.frame(width: 216)
                 Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
             }
-            VStack(spacing: 0) { pages; InlineUndo().padding(.horizontal, 28).padding(.bottom, undo.showing == nil ? 0 : 16) }
+            // Over the page, so it doesn't move (0.33).
+            pages.overlay(alignment: .bottom) { InlineUndo().frame(maxWidth: 640).padding(.horizontal, 28).padding(.bottom, undo.showing == nil ? 0 : 20) }
         }
         .overlay(alignment: .leading) {
             if !isWide, columns != .detailOnly {
