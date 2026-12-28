@@ -492,6 +492,8 @@ final class LinkMessageTests: XCTestCase {
             XCTAssertEqual(LinkMessage.decode(LinkMessage.encode(m)!), m)
         }
         XCTAssertFalse(DeviceLink.keepsWhileApart(.end), "a late End must never stop another meeting")
+        XCTAssertEqual(DeviceLink.unsent([.note("Call Dana"), .answered("Roof?", true), .file(LinkFile(name: "Plan.pdf", type: "com.adobe.pdf", data: Data()))]),
+                       ["Call Dana", "Not added: Plan.pdf"])
         XCTAssertEqual(MeetingSession.noteWords("9:14 \u{00B7} Ask Dana"), "Ask Dana")
         XCTAssertFalse(DeviceLink.serviceType.contains("lap") || DeviceLink.serviceType.contains("jonas"))
     }

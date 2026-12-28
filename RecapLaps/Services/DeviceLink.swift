@@ -183,8 +183,10 @@ final class DeviceLink: NSObject, ObservableObject {
     struct Ended: Equatable {
         var id: UUID?
         var title: String
-        /// Notes written while the link was down that never reached it.
+        /// What was written or added while the link was down and never reached it.
         var unsent: [String] = []
+        /// The user closed it here while things still waited. Whether the meeting is over isn't known.
+        var left = false
     }
     @Published var ended: Ended?
     /// The link dropped and couldn't come back by itself: the code is asked for again, and what waited is kept.
@@ -434,6 +436,27 @@ final class DeviceLink: NSObject, ObservableObject {
         }
     }
 
+    /// The user closes the meeting here. True when things still waited: they're shown to copy before it closes.
+    func leave() -> Bool {
+        let left = Self.unsent(waiting)
+        guard ended == nil, !left.isEmpty else { return false }
+        let e = Ended(id: state?.meeting, title: state?.title ?? "", unsent: left, left: true)
+        stop()
+        ended = e
+        return true
+    }
+
+    /// What the user wrote or added that never got through, in words they can read and copy. Taps (answered, a thumb) aren't listed.
+    nonisolated static func unsent(_ list: [LinkMessage]) -> [String] {
+        list.compactMap { m in
+            switch m {
+            case .note(let t), .makeAction(let t), .ask(let t, _), .save(let t): return t
+            case .file(let f): return "Not added: \(f.name)"
+            default: return nil
+            }
+        }
+    }
+
     private func flushWaiting() {
         guard let mc, !mc.connectedPeers.isEmpty, !waiting.isEmpty else { return }
         let list = waiting
@@ -493,19 +516,20 @@ final class DeviceLink: NSObject, ObservableObject {
     fileprivate func handle(_ message: LinkMessage) {
         switch message {
         case .state(let s):
+            guard role != .hosting else { return }
             // A 0.9.1 host sends everything in one state; a 0.9.2 host sends the desk on its own.
             // A code for another meeting was typed after a drop: what was written for the first must not land in this one.
             if let was = state?.meeting, let now = s.meeting, was != now {
-                let unsent = waiting.compactMap { m -> String? in if case .note(let t) = m { return t } else { return nil } }
+                let unsent = Self.unsent(waiting)
                 let title = state?.title ?? ""
                 waiting = []
                 waitingCount = 0
-                desk = nil
                 if !unsent.isEmpty { stop(); ended = Ended(id: was, title: title, unsent: unsent); return }
             }
             state = s.entries != nil ? s : s.with(desk)
             flushWaiting()
         case .desk(let d):
+            guard role != .hosting else { return }
             desk = d
             state = state?.with(d)
         case .briefMe:
@@ -574,6 +598,8 @@ final class DeviceLink: NSObject, ObservableObject {
             connectedNames = mc?.connectedPeers.map(\.displayName) ?? []
         } else if change == .connected, peer == pendingHost, role == .joining {
             hostPeer = peer
+            // This connection sends its own desk, before its first state. An earlier meeting's must not show in this one.
+            desk = nil
             connectedNames = [peer.displayName]
             role = .joined
             problem = nil

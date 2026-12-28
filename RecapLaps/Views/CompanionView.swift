@@ -161,7 +161,7 @@ struct CompanionView: View {
         .onDisappear { link.ended = nil; link.stop() }
     }
 
-    private func close() { dismiss() }
+    private func close() { if !link.leave() { dismiss() } }
 
     /// The meeting ended: what changed, as soon as its summary arrives from the recording device through iCloud.
     @ViewBuilder private func over(_ e: DeviceLink.Ended) -> some View {
@@ -170,19 +170,19 @@ struct CompanionView: View {
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 Text(e.title.isEmpty ? "The meeting" : e.title).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                Text(e.id == nil ? "Nothing was kept" : "It\u{2019}s over, and saved").font(Theme.Pic.question).foregroundStyle(Theme.ink)
-                Text(e.id == nil ? "The recording was thrown away, or was too short to be a meeting."
+                Text(e.left ? "Some things didn\u{2019}t get through" : e.id == nil ? "Nothing was kept" : "It\u{2019}s over, and saved").font(Theme.Pic.question).foregroundStyle(Theme.ink)
+                Text(e.left ? "The link to the recording device dropped before these were sent. Copy them to keep them." : e.id == nil ? "The recording was thrown away, or was too short to be a meeting."
                      : "The summary is being written on your other device. What changed shows here when it arrives. You can close this: it will be on Today too.")
                     .font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 if !e.unsent.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
-                        PicLabel("THESE NOTES DIDN\u{2019}T REACH IT")
+                        PicLabel("THESE DIDN\u{2019}T REACH IT")
                         ForEach(Array(e.unsent.enumerated()), id: \.offset) { _, n in Text(n).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled) }
                         Button("Copy them") { Platform.pasteboardString = e.unsent.joined(separator: "\n"); Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false))
                     }
                     .glassCard()
                 }
-                if e.id != nil { PicWave(settling: true).frame(height: 90) }
+                if e.id != nil, !e.left { PicWave(settling: true).frame(height: 90) }
                 Spacer()
                 Button("Close", action: close).buttonStyle(SmallButtonStyle(primary: true))
             }
