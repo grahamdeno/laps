@@ -20,4 +20,10 @@ final class SpokenYesTests: XCTestCase {
         t.changes = [note]
         XCTAssertNil(SpokenYes.meant(t, now: { $0 }))
     }
+
+    @MainActor func testSiriSaysTheTopThree() {
+        XCTAssertEqual(SiriTalk.top([]), "Nothing needs you right now.")
+        let t = SiriTalk.top([("Paint the door.", nil), ("Order paint", nil), ("Fix the gate", nil), ("Mow", nil)])
+        XCTAssertEqual(t, "4 things need you. The first three: Paint the door. Order paint. Fix the gate.")
+    }
 }

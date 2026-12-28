@@ -383,6 +383,7 @@ struct PrivacyNote: View {
             Section {
                 Text("Speech is turned into text by Apple's speech recognizer, on this \(Platform.deviceWord) when it supports it.")
                 Text("When you talk to Jonas, your words are turned into text the same way and sent like a typed question; the sound isn't kept. Answers are spoken by Apple's voices on this \(Platform.deviceWord).")
+                Text("When you use Siri, Siri hears your words and says the answer under Apple's own privacy terms. A question for Jonas then goes to the AI like a typed one. Your next meeting, what needs you and new actions stay on this \(Platform.deviceWord).")
                 Text("Voices are told apart on this \(Platform.deviceWord). The transcript then goes to the AI with a first name and last initial before each line, or \u{201C}Voice 2\u{201D} for someone without a name. What a voice sounds like never leaves your own devices.")
                 Text("When you tap Brief me, ask your meetings, or end a meeting, the meeting's text and your notes, glossary, people list (first name, last initial and role), your name and short summaries of past meetings go to the AI (Claude, made by Anthropic) to write the brief or answer. Nothing is sent without a saved key.")
                 Text("After a meeting's summary is written, each project's status page goes to the AI with that meeting's summary, decisions, questions, risks and actions, and with transcripts of up to 3 recent meetings on the same project or series, so the AI can suggest status changes.")
