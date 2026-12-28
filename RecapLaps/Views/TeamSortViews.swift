@@ -25,18 +25,17 @@ struct TeamSortPage: View {
                     if wide {
                         HStack(alignment: .top, spacing: 18) {
                             VStack(alignment: .leading, spacing: 14) { guesses(mine, area); act(area, g) }.frame(maxWidth: .infinity)
-                            VStack(alignment: .leading, spacing: 14) { others(rest) }.frame(maxWidth: .infinity)
+                            VStack(alignment: .leading, spacing: 14) { others(rest, first: mine.isEmpty) }.frame(maxWidth: .infinity)
                         }
-                    } else { guesses(mine, area); others(rest) }
+                    } else { guesses(mine, area); act(area, g); others(rest, first: mine.isEmpty) }
                 }
                 off
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.vertical, 14)
             .frame(maxWidth: 1140, alignment: .leading).frame(maxWidth: .infinity)
         }
-        // On iPhone the button stays in reach however long the list is.
-        .safeAreaInset(edge: .bottom) { if !wide, left > 0, let area { act(area, g).padding(.horizontal, 18).padding(.bottom, 8) } }
         .screenBackground().deskPageTitle("Sort into teams")
+        .modifier(AskSpot(about: AskAbout(), phone: !wide, inBar: true))
         .onAppear { if team.isEmpty { choose(store.knowHow.areas.max { (g[$0.id]?.count ?? 0) < (g[$1.id]?.count ?? 0) }?.id ?? "", g) } }
         .alert("New team", isPresented: $naming) {
             TextField("Its name", text: $typed)
@@ -65,8 +64,8 @@ struct TeamSortPage: View {
         }
     }
 
-    @ViewBuilder private func others(_ l: [TeamSort.Someone]) -> some View {
-        if !l.isEmpty { Text("EVERYONE ELSE").sectionLabel(); rows(l) }
+    @ViewBuilder private func others(_ l: [TeamSort.Someone], first: Bool) -> some View {
+        if !l.isEmpty { Text(first ? "NO TEAM YET" : "EVERYONE ELSE").sectionLabel(); rows(l) }
     }
 
     private func rows(_ l: [TeamSort.Someone]) -> some View {
@@ -88,7 +87,7 @@ struct TeamSortPage: View {
     private func act(_ a: FunctionalArea, _ g: [String: [TeamSort.Someone]]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             FlowButtons {
-                Button("Put \(picked.count) on \(a.name)") {
+                Button(picked.isEmpty ? "Put them on \(a.name)" : "Put \(picked.count) on \(a.name)") {
                     store.putOnTeam(picked.sorted(), a.name)
                     next(after: a.id)
                 }
