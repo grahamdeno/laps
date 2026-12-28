@@ -318,7 +318,7 @@ final class JiraChat: ObservableObject {
                 if let no = await ask(Waiting(title: "Change \(k)?", lines: shown, button: "Change it")) { return (no, false) }
                 guard store.jiraChangeable else { return (blocked, true) }
                 guard store.jira.item(k) == i else { return ("The item changed while the reader was deciding. Read it again.", true) }
-                try store.jiraUpdate(k, f, why: "From Talk it through")
+                try store.jiraUpdate(k, f, why: "From asking about it")
                 guard store.jira.item(k) != i else { return ("It was already that way; nothing changed.", false) }
                 receipt("Changed \(k): \(f.keys.sorted().joined(separator: ", "))", store)
                 if focus != k { open?(k) }

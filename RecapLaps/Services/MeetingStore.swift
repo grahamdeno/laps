@@ -57,6 +57,8 @@ final class MeetingStore: ObservableObject {
     }
     /// Asked once after the user gives someone an area's work: is that who to go to next time? (0.10; memory only)
     @Published var coverQuestion: CoverQuestion?
+    /// A status sentence a moved date made old, with new words to use (0.33; memory only).
+    @Published var oldStatus: OldStatus?
 
     /// Tells the library which names fold into which page, so Home's project list shrinks after a merge (0.8.2).
     nonisolated static func publishAliases(_ pages: [ProjectStatus]) {
@@ -713,10 +715,10 @@ final class MeetingStore: ObservableObject {
     // MARK: Lists, delete, archive
 
     /// The main list: not deleted, not archived.
-    var activeMeetings: [Meeting] { meetings.filter { !$0.isDeleted && !$0.isArchived } }
+    var activeMeetings: [Meeting] { meetings.filter { !$0.isDeleted && !$0.isArchived && !$0.isOwn } }
     var archivedMeetings: [Meeting] { meetings.filter { !$0.isDeleted && $0.isArchived } }
     var deletedMeetings: [Meeting] {
-        meetings.filter(\.isDeleted).sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+        meetings.filter { $0.isDeleted && !$0.isOwn }.sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
     }
     /// Everything not deleted, for search, Ask and action items.
     var keptMeetings: [Meeting] { meetings.filter { !$0.isDeleted } }
@@ -1534,6 +1536,16 @@ final class MeetingStore: ObservableObject {
         }
     }
 
+    /// An action that belongs to no project and came from no meeting (0.33): it used to be put under the latest meeting, related or not.
+    func addOwnAction(_ text: String) -> (meetingID: UUID, actionID: UUID) {
+        let a = ActionItem(id: UUID(), text: text, done: false, owner: "you", due: nil, mine: true, kind: "action")
+        let m = Meeting.holding(a)
+        save(m)
+        DueReminders.refresh(keptMeetings)
+        UndoCenter.shared.record(UndoWords.named("Added an action", text)) { [weak self] in self?.softDelete(m.id) }
+        return (m.id, a.id)
+    }
+
     /// Adds an action from a discussion to a meeting's actions, as the reader's own. Undoable.
     func addAction(_ text: String, to meetingID: UUID) {
         guard var m = meetings.first(where: { $0.id == meetingID }) else { return }
@@ -1541,7 +1553,7 @@ final class MeetingStore: ObservableObject {
         m.actions = (m.actions ?? []) + [item]
         save(m)
         DueReminders.refresh(keptMeetings)
-        UndoCenter.shared.record("Added an action") { [weak self] in
+        UndoCenter.shared.record(UndoWords.named("Added an action", text)) { [weak self] in
             guard let self, var back = self.meetings.first(where: { $0.id == meetingID }) else { return }
             back.actions?.removeAll { $0.id == item.id }
             self.save(back)
@@ -1699,7 +1711,7 @@ final class MeetingStore: ObservableObject {
         if !before.isMaybe, after.isMaybe, (after.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty, after.mine != true {
             learn(Correction(kind: .maybe, place: actionID, project: after.projects(in: m).first, meetingID: meetingID))
         }
-        UndoCenter.shared.record(label) { [weak self] in
+        UndoCenter.shared.record(UndoWords.named(label, after.text)) { [weak self] in
             guard var back = self?.meeting(meetingID), var list = back.actions,
                   let j = list.firstIndex(where: { $0.id == actionID }) else { return }
             if before.dismissed == nil, after.dismissed == "discussion", list[j].dismissed == "discussion" {
@@ -1738,7 +1750,7 @@ final class MeetingStore: ObservableObject {
 
     /// Meetings whose title, summary, briefs or transcript contain the words, most recent first.
     func search(_ query: String) -> [Meeting] {
-        MeetingSearch.matches(keptMeetings, query: query)
+        MeetingSearch.matches(keptMeetings.filter { !$0.isOwn }, query: query)
     }
 
     /// Ended meetings with a summary, most recent first, for use as background. Archived ones count; deleted don't.

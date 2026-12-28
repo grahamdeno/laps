@@ -152,7 +152,7 @@ struct MeetingBriefView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         PicLabel("ASK")
                         asks(b)
-                        if let p = b.projects.first { practice(p).buttonStyle(SmallButtonStyle(primary: false)) }
+                        if let p = b.projects.first { practice(p).buttonStyle(SmallButtonStyle(primary: false)); prepare(p) }
                     }
                     .glassCard()
                     VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard()
@@ -160,7 +160,7 @@ struct MeetingBriefView: View {
             } else {
                 VStack(alignment: .leading, spacing: 10) { PicLabel("ASK"); asks(b) }.glassCard()
                 if !b.between.isEmpty || !b.missing.isEmpty { VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard() }
-                if let p = b.projects.first { practice(p).buttonStyle(SecondaryButtonStyle()) }
+                if let p = b.projects.first { practice(p).buttonStyle(SecondaryButtonStyle()); prepare(p) }
             }
             if everything { rest(b, lead) }
             Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
@@ -200,6 +200,16 @@ struct MeetingBriefView: View {
 
     private func practice(_ project: String) -> some View {
         Button { push(.make(.practice, project)) } label: { Text("Practice the hard question").frame(maxWidth: .infinity) }
+    }
+
+    /// The other two ways to get ready, which were on other pages (0.33).
+    @ViewBuilder private func prepare(_ project: String) -> some View {
+        if store.isOn(.jobs) {
+            FlowButtons {
+                Button("Write an agenda") { push(.jobStart(.agenda, project)) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                Button("Imagine it failed") { push(.jobStart(.premortem, project)) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+            }
+        }
     }
 
     private var which: some View {

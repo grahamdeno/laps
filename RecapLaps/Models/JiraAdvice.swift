@@ -57,7 +57,7 @@ enum JiraAdvisor {
                 reasons: hits.prefix(3).map { "\($0.0.key) is \($0.0.components.joined(separator: ", ")), and its labels, description or ACs mention \(team)." }
                     + ["Change the component, or keep the \(from) work and add a \(team) story it depends on."],
                 actions: [("Open \(hits[0].0.key)", .open(hits[0].0.key)),
-                          ("Talk it through", .talk("\(hits[0].0.key) is \(from), but it mentions \(team). What do you recommend?", key: hits[0].0.key))]))
+                          ("Ask about it", .talk("\(hits[0].0.key) is \(from), but it mentions \(team). What do you recommend?", key: hits[0].0.key))]))
         }
 
         // 2. Sprint stories with no ACs: start with the epic that has the most.
@@ -160,8 +160,8 @@ enum JiraAdvisor {
         for p in book.emptyProjects where !book.items.contains(where: { $0.project == p }) {
             out.append(JiraAdvice(id: "sk-\(p)", weight: 40, title: "\(p) has no items yet: proposed starting structure",
                 reasons: ["One Initiative, three outcome epics (set up, deliver, run and support) and one first story. Names are placeholders.",
-                          "Add the slice, or shape it in Talk it through."],
-                actions: [("Add the slice", .skeleton(project: p)), ("Talk it through", .talk("Help me shape a starting Jira structure for \(p).", key: nil))]))
+                          "Add the slice, or ask Jonas to shape it."],
+                actions: [("Add the slice", .skeleton(project: p)), ("Ask about it", .talk("Help me shape a starting Jira structure for \(p).", key: nil))]))
         }
 
         let snoozed = Set(book.snoozed)

@@ -315,7 +315,15 @@ struct AddPeopleSheet: View {
     }
 
     private func keep(_ people: [PastedPeople.One]) {
-        let names = store.addPeople(people)
+        // A team's name typed as their role puts them in the team (0.33).
+        let team = people.count == 1 ? store.knowHow.area(named: people[0].role) : nil
+        var names: [String] = []
+        if let team, let one = people.first {
+            UndoCenter.shared.together("\(one.name) is in \(team.name)") {
+                names = store.addPeople([PastedPeople.One(name: one.name, email: one.email, role: "")])
+                if let n = names.first { store.setTeams(Array(Set(store.knowHow.area(of: n).map(\.name) + [team.name])).sorted(), for: n) }
+            }
+        } else { names = store.addPeople(people) }
         guard !names.isEmpty else { return }
         invite?(names)
         Platform.announce(names.count == 1 ? "Saved" : "Saved \(names.count) people")

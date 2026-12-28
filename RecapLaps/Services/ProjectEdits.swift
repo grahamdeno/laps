@@ -29,7 +29,8 @@ extension MeetingStore {
 
     /// A change the user makes to one risk: it's theirs from now on, so Claude's later suggestions don't replace it.
     func editRisk(_ id: UUID, in project: String, label: String, _ change: (inout ProjectStatus.Item) -> Void) {
-        editProject(project, label: label) { p in
+        let it = self.project(named: project)?.items.first { $0.id == id }
+        editProject(project, label: UndoWords.named(label, it.map { ProjectLine.title($0.text) } ?? "")) { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
             change(&p.items[i])
             p.items[i].roamSuggested = false
@@ -111,6 +112,21 @@ extension MeetingStore {
         UndoCenter.shared.offer(.moved(ProjectLine.title(now.text), from: was, to: to, who: who, project: project, open: open.map { ProjectLine.title($0.text) }))
     }
 
+    /// The status sentence can still tell of the date before (0.33): new words are offered on the project's page, never put there by themselves.
+    private func statusMayBeOld(_ id: UUID, from before: ProjectStatus?, in project: String) {
+        guard let before, let old = before.items.first(where: { $0.id == id }), let page = self.project(named: project), let now = page.items.first(where: { $0.id == id }), now.text != old.text else { return }
+        let was = MilestoneOrder.rows([old]).first?.due, is_ = MilestoneOrder.rows([now]).first?.due
+        oldStatus = StatusWords.offer(note: page.levelSetByUser == true ? page.levelReason ?? page.note : page.note, title: ProjectLine.title(now.text), from: was, to: is_).map { OldStatus(project: page.name, words: $0) }
+    }
+
+    func useStatusWords(_ words: String, in project: String) {
+        editProject(project, label: "Updated why \(project) is where it is") { p in
+            p.note = words
+            if p.levelSetByUser == true { p.levelReason = words }
+        }
+        oldStatus = nil
+    }
+
     // MARK: Milestones by hand (0.26)
 
     func finishMilestone(_ id: UUID, _ done: Bool, in project: String) {
@@ -122,8 +138,9 @@ extension MeetingStore {
 
     func setMilestoneDate(_ id: UUID, _ date: Date?, in project: String) {
         let before = self.project(named: project)
-        defer { if let date { offerToTell(id, moved: date, from: before, in: project) } }
-        editProject(project, label: date.map { "Moved to \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "No date") { p in
+        defer { if let date { offerToTell(id, moved: date, from: before, in: project); statusMayBeOld(id, from: before, in: project) } }
+        let title = before?.items.first { $0.id == id }.map { ProjectLine.title($0.text) } ?? ""
+        editProject(project, label: UndoWords.named(date.map { "Moved to \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "No date", title)) { p in
             guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
             let new = MilestoneEdit.dated(p.items[i].text, date)
             guard new != p.items[i].text else { return }

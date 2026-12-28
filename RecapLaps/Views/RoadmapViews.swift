@@ -452,7 +452,7 @@ struct TurningPointsCard: View {
                 if let on { ForEach(on.events.prefix(4)) { event($0) }; if on.events.count > 4 { Text("and \(on.events.count - 4) more that day").font(Theme.caption).foregroundStyle(Theme.inkSecondary) } }
             }
         }
-        .sheet(item: $said) { HeardContextSheet(item: $0, project: page.name).environmentObject(store).sheetStyle() }
+        .detail(item: $said) { HeardContextSheet(item: $0, project: page.name).environmentObject(store) }
     }
 
     private var next: [ProjectLine.Ahead] { ahead.filter { !$0.late } }

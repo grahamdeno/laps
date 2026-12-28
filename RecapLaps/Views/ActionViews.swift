@@ -134,7 +134,7 @@ struct ActionRow: View {
                 Button("Move down") { moves.down() }
             }
         }
-        .sheet(isPresented: $opened) { ActionPage(actionID: item.id, meetingID: meeting.id, reason: reason, menu: AnyView(menu)).environmentObject(store).sheetStyle() }
+        .detail(isPresented: $opened) { ActionPage(actionID: item.id, meetingID: meeting.id, reason: reason, menu: AnyView(menu)).environmentObject(store) }
         .sheet(isPresented: $editing) { ActionEditSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $noting) { NoteSheet(action: item, meetingID: meeting.id, moves: isMaybe).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
@@ -224,13 +224,17 @@ struct ActionPage: View {
     let menu: AnyView
     var hasMenu = true
     @EnvironmentObject private var store: MeetingStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var leave
+    @Environment(\.closeDetail) private var closeDetail
     @State private var chat: Chat?
     @State private var telling: Tell?
     @State private var scheduling = false
     @State private var editing = false
 
     struct Chat: Identifiable { let id = UUID(); var start: String? }
+
+    /// In the panel beside the page there's nothing to dismiss: the panel closes (0.33).
+    private func dismiss() { if let closeDetail { closeDetail() } else { leave() } }
 
     var body: some View {
         NavigationStack {

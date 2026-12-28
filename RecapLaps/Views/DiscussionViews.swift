@@ -264,6 +264,11 @@ struct DiscussionView: View {
         }()
         return VStack(alignment: .leading, spacing: 8) {
             ForEach(list, id: \.self) { q in chip(q) { send(q) } }
+            if !risks, store.isOn(.jobs) {
+                Text("OR GIVE JONAS A JOB").sectionLabel().padding(.top, 8).accessibilityAddTraits(.isHeader)
+                let project: String = { if case .project(let p) = scope { return p } else { return "" } }()
+                ForEach([JobKind.agenda, .premortem, .themes], id: \.self) { k in chip(k.title) { AskAnywhere.shared.go = .jobStart(k, project) } }
+            }
         }
     }
 

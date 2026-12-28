@@ -146,7 +146,7 @@ struct RisksPlace: View {
                 board(stacked: !wide)
             }
         }
-        .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
+        .detail(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store) }
         .task { if Demo.isOn, Demo.screen == "notrisk", let c = cards(.notRoamed).first(where: { $0.page.name == "ORION" }) { said = Said(item: c.item, project: c.page.name) } }
     }
 
@@ -250,8 +250,8 @@ struct NewActionView: View {
     private var clean: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private static let nobody = "?"
     private var mine: Bool { owner.isEmpty }
-    /// Where it's kept: the newest meeting about the project, else the newest one.
-    private var home: Meeting? { (chosen.isEmpty ? nil : store.projectMeetings(chosen).first) ?? store.keptMeetings.max { $0.startedAt < $1.startedAt } }
+    /// Where it's kept: the newest meeting about the project. Nil: by itself (0.33).
+    private var home: Meeting? { chosen.isEmpty ? nil : store.projectMeetings(chosen).first { !$0.isOwn } }
 
     var body: some View {
         NavigationStack {
@@ -298,7 +298,6 @@ struct NewActionView: View {
                     }
                 }
                 if let notice { Text(notice).font(Theme.callout).foregroundStyle(Theme.ink) }
-                if home == nil { Text("Actions are kept with a meeting, so record one first.").font(Theme.callout).foregroundStyle(Theme.warning) }
             }
             .scrollContentBackground(.hidden)
             .screenBackground()
@@ -308,7 +307,7 @@ struct NewActionView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(way == .keep ? "Add" : way == .meeting ? "Next" : way == .email ? "Open Mail" : "Open Teams") { go() }
-                        .disabled(clean.isEmpty || home == nil || owner == Self.nobody)
+                        .disabled(clean.isEmpty || owner == Self.nobody)
                 }
             }
         }
@@ -350,14 +349,12 @@ struct NewActionView: View {
     }
 
     private func go() {
-        guard let home else { return }
         // Opened again after Mail or Teams was closed: it's already on the list.
-        let item = saved ?? add(to: home)
-        guard let item else { return }
-        saved = item
+        if saved == nil { saved = add() }
+        guard let (place, item) = saved else { return }
         switch way {
         case .keep: dismiss()
-        case .meeting: scheduling = Settle.Act(meetingID: home.id, item: item)
+        case .meeting: scheduling = Settle.Act(meetingID: place, item: item)
         case .email:
             mail = OutgoingMail(to: store.knowHow.address(for: owner).map { [$0] } ?? [], subject: String(clean.prefix(80)), body: message)
         case .teams:
@@ -372,24 +369,34 @@ struct NewActionView: View {
         }
     }
 
-    @State private var saved: ActionItem?
+    @State private var saved: (meetingID: UUID, item: ActionItem)?
 
-    private func add(to meeting: Meeting) -> ActionItem? {
-        let before = Set((meeting.actions ?? []).map(\.id))
+    private func add() -> (meetingID: UUID, item: ActionItem)? {
+        let before = Set((home?.actions ?? []).map(\.id))
+        var place: UUID?, id: UUID?
         UndoCenter.shared.together("Added: \(clean)") {
-            store.addAction(clean, to: meeting.id)
-            guard let new = store.meeting(meeting.id)?.actions?.first(where: { !before.contains($0.id) }) else { return }
+            if let home {
+                store.addAction(clean, to: home.id)
+                place = home.id
+                id = store.meeting(home.id)?.actions?.first { !before.contains($0.id) }?.id
+            } else {
+                let made = store.addOwnAction(clean)
+                place = made.meetingID
+                id = made.actionID
+            }
+            guard let place, let id else { return }
             // Said today, whatever day the meeting was, so the date is written out.
             let date = ActionDue.date(from: due, meetingDate: Date()).map { $0.formatted(.dateTime.month(.abbreviated).day()) }
-            store.updateAction(meetingID: meeting.id, actionID: new.id, label: "Added") {
+            store.updateAction(meetingID: place, actionID: id, label: "Added") {
                 if !mine { $0.owner = owner; $0.mine = false }
                 $0.due = date ?? (due.isEmpty ? nil : due)
                 if !chosen.isEmpty { $0.project = chosen }
             }
-            store.decide([new.id], label: "Added")
+            store.decide([id], label: "Added")
             let me = AppSettings.userName
             added?(mine ? (me.isEmpty ? "Me" : me) : owner)
         }
-        return store.meeting(meeting.id)?.actions?.first { !before.contains($0.id) }
+        guard let place, let id, let item = store.meeting(place)?.actions?.first(where: { $0.id == id }) else { return nil }
+        return (place, item)
     }
 }

@@ -24,9 +24,9 @@ struct TalkButton: View {
                 .updating($pressed) { _, now, _ in now = true }
                 .onChanged { slidUp = $0.translation.height < -80 })
             .onChange(of: pressed) { _, down in if down { press() } else { release() } }
-            .help("Talk to Jonas (⇧⌘T)")
+            .help("Ask Jonas out loud (⇧⌘T)")
             .accessibilityElement()
-            .accessibilityLabel(voice.isHearing ? "Send what I said" : words == nil ? "Talk to Jonas" : "Answer out loud")
+            .accessibilityLabel(voice.isHearing ? "Send what I said" : words == nil ? "Ask Jonas out loud" : "Answer out loud")
             .accessibilityHint(voice.isHearing ? "" : "Starts listening. Tap again to send.")
             .accessibilityAddTraits(.isButton)
             .accessibilityAction { toggle() }

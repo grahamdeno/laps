@@ -587,7 +587,7 @@ enum MeetingDoc {
 
     /// Discussions not about one meeting, newest first.
     static func discussionsHTML(_ list: [Discussion], meetings: [Meeting]) -> String {
-        var out = "<html><body><h1>Jonas discussions</h1><p>Questions asked of your meetings, with Claude's answers.</p>"
+        var out = "<html><body><h1>Jonas discussions</h1><p>Questions asked of your meetings, with the AI's answers.</p>"
         for d in list.sorted(by: { $0.updatedAt > $1.updatedAt }) {
             out += thread(d, heading: "\(d.title) (\(d.scopeValue.words(meetings)))")
         }

@@ -110,7 +110,7 @@ struct ProductAreas: View {
         }
         // Kept outside the branches so the sheet stays up while the card changes under it.
         Color.clear.frame(height: 0).accessibilityHidden(true)
-            .sheet(item: $step) { s in StepSheet(stepID: s.id, project: name, push: push).environmentObject(store).sheetStyle() }
+            .detail(item: $step) { s in StepSheet(stepID: s.id, project: name, push: push).environmentObject(store) }
     }
 
     private func row(_ a: ProductWork.Area, _ w: ProductWork) -> some View {
@@ -387,8 +387,12 @@ struct StepSheet: View {
     let project: String
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
-    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dismiss) private var leave
+    @Environment(\.closeDetail) private var closeDetail
     @State private var said: ProjectStatus.Item?
+
+    /// In the panel beside the page there's nothing to dismiss: the panel closes (0.33).
+    private func dismiss() { if let closeDetail { closeDetail() } else { leave() } }
 
     var body: some View {
         let w = store.work(for: project)

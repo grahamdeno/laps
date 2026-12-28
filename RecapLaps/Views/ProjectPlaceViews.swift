@@ -191,6 +191,7 @@ struct ProjectPlace: View {
     @State private var notRisk: ProjectStatus.Item?
     /// The rest of the page. Each project starts folded (0.32).
     @State private var everything = false
+    @State private var rewording = false
     @State private var merging = false
     @State private var deleting = false
     @State private var renaming = false
@@ -213,6 +214,20 @@ struct ProjectPlace: View {
                     }
                 }
                 if let p = page { ProjectHead(page: p, wide: wide, push: push, openStep: { step = $0 }, openRisk: { said = $0 }) }
+                if let o = store.oldStatus, o.project == page?.name {
+                    VStack(alignment: .leading, spacing: 8) {
+                        PicLabel("UPDATE WHY?")
+                        Text(o.words).font(Theme.Pic.item).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        Text("The status above was written before you moved the date.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                        FlowButtons {
+                            Button("Use this") { store.useStatusWords(o.words, in: o.project) }.buttonStyle(SmallButtonStyle(primary: true, compact: true))
+                            Button("Write my own") { rewording = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                            Button("Keep it") { store.oldStatus = nil }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                        }
+                    }
+                    .glassCard()
+                    .sheet(isPresented: $rewording, onDismiss: { store.oldStatus = nil }) { if let p = page { SetStatusSheet(status: p).environmentObject(store).sheetStyle() } }
+                }
                 if let p = page, !p.proposals.isEmpty {
                     Button { checking = true } label: {
                         PlaceRow(title: p.proposals.count == 1 ? "Check 1 change" : "Check \(p.proposals.count) changes", detail: "From your meetings. One tap confirms them together.", symbol: "checkmark.circle")
@@ -275,8 +290,8 @@ struct ProjectPlace: View {
         } message: { Text("Its meetings and actions stay. Its status, dates, risks and decisions go. You can undo it.") }
         .sheet(isPresented: $moving) { TeamMoveView(name: title) { push(.project($0)) }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $adding) { NewActionView(project: title).environmentObject(store).sheetStyle() }
-        .sheet(item: $said) { HeardContextSheet(item: $0, project: title).environmentObject(store).sheetStyle() }
-        .sheet(item: $step) { StepSheet(stepID: $0.id, project: title, push: push).environmentObject(store).sheetStyle() }
+        .detail(item: $said) { HeardContextSheet(item: $0, project: title).environmentObject(store) }
+        .detail(item: $step) { StepSheet(stepID: $0.id, project: title, push: push).environmentObject(store) }
         .sheet(item: $notRisk) { NotRiskSheet(item: $0, project: title).environmentObject(store).sheetStyle() }
     }
 

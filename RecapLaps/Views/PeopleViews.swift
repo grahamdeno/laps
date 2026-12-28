@@ -412,6 +412,8 @@ struct PersonView: View {
     @Environment(\.openURL) private var openURL
     @State private var giving = false
     @State private var all = false
+    /// Teams, what they cover and addresses start folded (0.33).
+    @State private var more = false
     @State private var opened: Opened?
     @EnvironmentObject private var store: MeetingStore
     @State private var addressing = false
@@ -432,6 +434,12 @@ struct PersonView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if beside { who(areas, address); has(open) } else { who(areas, address).glassCard(); if !open.isEmpty { has(open).glassCard() } }
                 pulled
+                if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink) }
+                Button { withAnimation(.easeOut(duration: 0.2)) { more.toggle() } } label: {
+                    Text(more ? "Less about \(MeetingBrief.first(name))" : "More about \(MeetingBrief.first(name))").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityHint("Teams, what they cover and their addresses")
+                if more { Group {
                 DeskCard(title: "TEAMS") { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
                 DeskCard(title: "COVERS") {
                     ForEach(covers, id: \.key) { c in
@@ -474,8 +482,8 @@ struct PersonView: View {
                     } else { Text("Not on a calendar invite Jonas can read.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                     Button(address == nil ? "Add an address" : "Change or add another") { addressing = true }
                         .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
-                    if let notice { Text(notice).font(Theme.caption).foregroundStyle(Theme.ink) }
                 }
+                } }
             }
             .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14)
             .frame(maxWidth: 760, alignment: .leading)
@@ -484,7 +492,7 @@ struct PersonView: View {
         .background { if beside { Theme.surface.ignoresSafeArea() } }
         .screenBackground()
         .navigationTitle("").inlineTitle()
-        .sheet(item: $opened) { o in ActionPage(actionID: o.id, meetingID: o.meetingID, menu: AnyView(EmptyView()), hasMenu: false).environmentObject(store).sheetStyle() }
+        .detail(item: $opened) { o in ActionPage(actionID: o.id, meetingID: o.meetingID, menu: AnyView(EmptyView()), hasMenu: false).environmentObject(store) }
         .sheet(isPresented: $giving) { NewActionView(person: name, handing: true).environmentObject(store).sheetStyle() }
         .task { await store.refreshAddresses() }
         .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
@@ -507,7 +515,7 @@ struct PersonView: View {
             FlowButtons {
                 Button("Give \(MeetingBrief.first(name)) something") { giving = true }.buttonStyle(SmallButtonStyle(primary: true))
                 Button("Teams") {
-                    if let address, let u = TeamsLink.chat(to: address, message: "") { openURL(u) } else { notice = "Teams needs their work address. Add it below."; addressing = true }
+                    if let address, let u = TeamsLink.chat(to: address, message: "") { openURL(u) } else { notice = "Teams needs their work address."; addressing = true }
                 }
                 .buttonStyle(SmallButtonStyle(primary: false))
                 Button("Mail") { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: false))

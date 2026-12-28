@@ -12,6 +12,9 @@ struct MeetingDocument: Transferable {
     }
 }
 
+/// The words a search matched, for the meeting it opens (0.33). Used once.
+@MainActor enum LookedFor { static var words: [UUID: String] = [:] }
+
 struct MeetingDetailView: View {
     let meetingID: UUID
     @EnvironmentObject private var store: MeetingStore
@@ -25,15 +28,19 @@ struct MeetingDetailView: View {
     @State private var summaryError: String?
     @State private var openTopic: TopicRef?
     @State private var showBriefs = false
+    @State private var looked: String?
     @State private var confirmProject: ConfirmRef?
     private struct ConfirmRef: Identifiable { let name: String; var id: String { name } }
 
     var body: some View {
         Group {
-            if let m = store.meeting(meetingID) {
+            if let m = store.meeting(meetingID), m.isOwn {
+                ScrollView { actionsSection(m).padding() }.navigationTitle("")
+            } else if let m = store.meeting(meetingID) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         header(m)
+                        if let looked { said(looked, m) }
                         if !m.isDeleted { VoicesRow(meeting: m) }
                         // Reading text can be selected and copied.
                         summarySection(m).textSelection(.enabled)
@@ -59,7 +66,7 @@ struct MeetingDetailView: View {
                     ToolbarItemGroup(placement: .primaryAction) {
                         ShareLink(item: MeetingDocument(meeting: m),
                                   preview: SharePreview(m.title)) {
-                            Label("Send to Claude", systemImage: "square.and.arrow.up")
+                            Label("Share the record", systemImage: "square.and.arrow.up")
                         }
                         Button { discussing = true } label: { Label("Discuss this meeting", systemImage: "bubble.left.and.bubble.right") }
                         Menu {
@@ -114,6 +121,7 @@ struct MeetingDetailView: View {
                     }
                 }
                 // Ask about this meeting, as a discussion (0.8.5).
+                .onAppear { if let w = LookedFor.words.removeValue(forKey: m.id) { looked = w } }
                 .navigationDestination(isPresented: $discussing) { DiscussionView(scope: .meeting(m.id)) }
                 .navigationDestination(isPresented: Binding(get: { fixing != nil }, set: { if !$0 { fixing = nil } })) { DiscussionView(start: fixing ?? "", scope: .meeting(m.id)) }
                 .alert("Meeting name", isPresented: $showRename) {
@@ -170,6 +178,31 @@ struct MeetingDetailView: View {
                 Text("In Recently Deleted. Removed for good 30 days after deleting.")
                     .font(Theme.caption).foregroundStyle(Theme.warning)
             }
+        }
+    }
+
+    /// Where the words looked for were said, and what was said around them.
+    @ViewBuilder private func said(_ words: String, _ m: Meeting) -> some View {
+        let w = HeardContext.window(m, heard: words, before: 2, after: 3)
+        if w.found {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    PicLabel("WHAT YOU LOOKED FOR")
+                    Spacer()
+                    Button { looked = nil } label: { Image(systemName: "xmark").font(Theme.icon).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).padding(-10).accessibilityLabel("Close")
+                }
+                ForEach(w.lines) { l in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.at.formatted(date: .omitted, time: .shortened) + (l.speakers.isEmpty ? "" : ", " + l.speakers.joined(separator: ", "))).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        ReadingText(l.text, .body, color: l.isHeard ? Theme.ink : Theme.inkSecondary)
+                    }
+                    .padding(.leading, 12)
+                    .overlay(alignment: .leading) { if l.isHeard { Rectangle().fill(Theme.line).frame(width: 3) } }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .glassCard()
         }
     }
 

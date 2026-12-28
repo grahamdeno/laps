@@ -29,6 +29,7 @@ struct PlacesView: View {
     @StateObject private var jira = JiraChat()
     @ObservedObject private var ask = AskAnywhere.shared
     @ObservedObject private var undo = UndoCenter.shared
+    @ObservedObject private var beside = BesidePage.shared
     /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
@@ -46,7 +47,7 @@ struct PlacesView: View {
     private static let settingsPage = "settings"
 
     /// Something is beside the page, with its own way to ask or close.
-    private var panelOpen: Bool { !phone && (jira.visible || ask.open || undo.telling != nil) }
+    private var panelOpen: Bool { !phone && (jira.visible || ask.open || undo.telling != nil || beside.page != nil) }
     private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) || selection == Self.across ? Place.projects.rawValue : Place.today.rawValue) : selection }
     private func path(_ key: String) -> Binding<NavigationPath> {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
@@ -73,13 +74,13 @@ struct PlacesView: View {
                 #if os(iOS)
                 // Beside the whole split view: the system's inspector doesn't show on a page opened from another (0.28).
                 HStack(spacing: 0) {
-                    split
-                    if jira.visible || ask.open || undo.telling != nil {
+                    split.environment(\.opensBeside, true)
+                    if jira.visible || ask.open || undo.telling != nil || beside.page != nil {
                         Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
                         sidePanel.frame(width: 356).transition(.move(edge: .trailing))
                     }
                 }
-                .animation(.snappy(duration: 0.25), value: jira.visible || ask.open || undo.telling != nil)
+                .animation(.snappy(duration: 0.25), value: jira.visible || ask.open || undo.telling != nil || beside.page != nil)
                 // By the whole window: a panel beside the page doesn't put the sidebar away.
                 .onGeometryChange(for: Bool.self) { $0.size.width >= 1000 } action: { wide in
                     isWide = wide
@@ -100,8 +101,16 @@ struct PlacesView: View {
             }
             .onDisappear { jira.decide(false) }
             // One conversation beside the page at a time.
-            .onChange(of: jira.visible) { _, on in if on, ask.open { ask.putDown(store) } }
-            .onChange(of: ask.open) { _, on in if on { jira.visible = false } }
+            .onChange(of: jira.visible) { _, on in if on { beside.close(); if ask.open { ask.putDown(store) } } }
+            .onChange(of: ask.open) { _, on in if on { jira.visible = false; beside.close() } }
+            // A page asked for from a conversation, which goes away first (0.33).
+            .onChange(of: ask.go) { _, r in
+                guard let r else { return }
+                ask.go = nil
+                let wait = phone && ask.open
+                if ask.open { ask.putDown(store) }
+                Task { if wait { try? await Task.sleep(nanoseconds: 450_000_000) }; push(r) }
+            }
             .sheet(isPresented: Binding(get: { phone && ask.open }, set: { if !$0 { ask.putDown(store) } })) {
                 AskPanel().environmentObject(store).presentationDetents([.fraction(0.6), .large]).presentationDragIndicator(.visible).sheetStyle()
             }
@@ -208,7 +217,7 @@ struct PlacesView: View {
 
     // MARK: iPad and Mac
 
-    @ViewBuilder private var sidePanel: some View { if let t = undo.telling { TellPanel(tell: t, beside: true) { undo.telling = nil }.id(t.id) } else if ask.open { AskPanel() } else { JiraChatPanel() } }
+    @ViewBuilder private var sidePanel: some View { if let t = undo.telling { TellPanel(tell: t, beside: true) { undo.telling = nil }.id(t.id) } else if let p = beside.page { BesidePanel(page: p) } else if ask.open { AskPanel() } else { JiraChatPanel() } }
 
     /// The sidebar and the page. On iPad the sidebar is ours, flush with the edge as drawn (0.31; Apple's floats over the page); when there isn't room beside
     /// the page it slides over it.

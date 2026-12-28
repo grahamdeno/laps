@@ -102,7 +102,7 @@ enum Starters {
     static func cards(_ store: MeetingStore) -> [TodayCard] {
         if Demo.isOn { return Demo.screen == "p-first" ? [.name, .remind, .terms] : [] }
         let left = UserDefaults.standard.stringArray(forKey: "starters") ?? []
-        guard !store.keptMeetings.isEmpty else { return [] }
+        guard store.keptMeetings.contains(where: { !$0.isOwn }) else { return [] }
         var out: [TodayCard] = []
         // Asked of anyone who hasn't said, once (0.33): it decides which actions are theirs, and when their name is heard.
         if AppSettings.userName.isEmpty, !UserDefaults.standard.bool(forKey: "nameAside") { out.append(.name) }
@@ -180,7 +180,7 @@ struct TodayTalkView: View {
         let plan = TodayPlan.build(cards: cards, coming: coming, briefs: briefs) { l, b in hidden(l, b, left) }
         let lines = store.products.filter { $0.level != .unknown || !store.projectMeetings($0.name).isEmpty }
             .sorted { a, b in let x = ProjectsPlace.order(a.level), y = ProjectsPlace.order(b.level); return x != y ? x < y : a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
-        let headline = store.keptMeetings.count == 1 && store.products.isEmpty ? "Your first meeting is in." : TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
+        let headline = store.keptMeetings.filter { !$0.isOwn }.count == 1 && store.products.isEmpty ? "Your first meeting is in." : TodayTalk.headline(store.products, just: TodayTalk.justEnded(store.keptMeetings, now: now), now: now)
         return page(plan, coming, todays, lines, headline, cards.first, now)
         .sheet(isPresented: $addTerms, onDismiss: { if !store.glossary.isEmpty { Starters.done("terms") }; starters += 1 }) { GlossaryPasteView().environmentObject(store).sheetStyle() }
         .asksWhoCovers(store)
@@ -202,7 +202,9 @@ struct TodayTalkView: View {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if plan.isEmpty, !wide { ended(now, more: !coming.isEmpty) } else {
                     HStack(alignment: .top, spacing: 12) {
-                        BigTitle(headline, wide: wide)
+                        if let to = opens(headline, now) {
+                            Button { push(to) } label: { BigTitle(headline, wide: wide).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what this is about")
+                        } else { BigTitle(headline, wide: wide) }
                         listen(headline, first, now)
                     }
                     if coming.isEmpty, Demo.isOn || CalendarReminders.shared.hasCalendarAccess {
@@ -424,6 +426,13 @@ struct TodayTalkView: View {
             tickBox("Done: \(l.text)") { finish(l) }
             line(l.mine ? MeetingBrief.owe(l) : l.who.map { "\($0) owes you \(Tell.lower(Tell.thing(l.text)))" } ?? l.text, l.when, warn: l.late).accessibilityElement(children: .combine)
         }
+    }
+
+    /// What the headline is about: the project in doubt, or the meeting that just ended (0.33).
+    private func opens(_ headline: String, _ now: Date) -> DeskRoute? {
+        if let p = store.products.first(where: { ($0.level == .atRisk || $0.level == .offTrack) && headline.contains($0.name) }) { return .project(p.name) }
+        guard headline == TodayTalk.justEnded(store.keptMeetings, now: now) else { return nil }
+        return store.keptMeetings.filter { $0.summary != nil && $0.endedAt != nil && headline.hasPrefix($0.title) }.max { $0.startedAt < $1.startedAt }.map { .meeting($0.id) }
     }
 
     /// The round play button: the morning out loud while it's morning, else this page read aloud.

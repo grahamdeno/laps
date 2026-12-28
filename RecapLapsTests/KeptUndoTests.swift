@@ -58,7 +58,7 @@ final class KeptUndoTests: XCTestCase {
         UndoCenter.shared.startFresh()
         UndoJournal.shared.start(again, file: file)
         let e = try XCTUnwrap(UndoCenter.shared.recent.first)
-        XCTAssertEqual(e.label, "Marked done")
+        XCTAssertEqual(e.label, "Marked done: Order wood")
         UndoCenter.shared.undo(e.id)
         XCTAssertNil(UndoCenter.shared.problem)
         XCTAssertEqual(again.meeting(m.id)?.actions?.map(\.done), [false, false])

@@ -41,9 +41,10 @@ extension MeetingStore {
         }
         out += lines.prefix(5)
         for m in search(query).prefix(6) {
-            let said = Finder.sentence(m.summary ?? "", for: query) ?? m.laps.lazy.compactMap { Finder.sentence($0.transcript, for: query) }.first
+            let heard = m.laps.lazy.compactMap { Finder.sentence($0.transcript, for: query) }.first
+            let said = Finder.sentence(m.summary ?? "", for: query) ?? heard
             out.append(.init(id: "m-" + m.id.uuidString, kind: .meeting, title: m.title,
-                             detail: [ShelfView.day(m.startedAt), said.map { String($0.prefix(160)) }].compactMap { $0 }.joined(separator: " · "), meetingID: m.id))
+                             detail: [ShelfView.day(m.startedAt), said.map { String($0.prefix(160)) }].compactMap { $0 }.joined(separator: " · "), meetingID: m.id, said: heard))
         }
         for j in jira.items.filter({ Finder.matches($0.key + " " + $0.summary, want) }).prefix(5) {
             out.append(.init(id: "j-" + j.key, kind: .jira, title: j.summary, detail: "\(j.type) · \(j.status)", name: j.key))
@@ -160,14 +161,17 @@ struct FindPlace: View {
         case .project, .risk: push(.project(h.name))
         case .person: push(.person(h.name))
         case .question: push(.project(h.name))
-        case .action, .meeting: if let id = h.meetingID { push(.meeting(id)) }
+        case .action, .meeting:
+            guard let id = h.meetingID else { return }
+            LookedFor.words[id] = h.said
+            push(.meeting(id))
         case .jira: push(.jiraItem(h.name))
         case .talk: if let id = UUID(uuidString: h.name) { push(.discussion(id)) }
         }
     }
 
     @ViewBuilder private var browse: some View {
-        go("Talk with Jonas", "Ask, think out loud, or say what changed", "bubble.left.and.text.bubble.right", .newDiscussion("", "all"))
+        go("Ask Jonas", "Ask, think out loud, or say what changed", "bubble.left.and.text.bubble.right", .newDiscussion("", "all"))
         let recent = store.askDiscussions
         if !recent.isEmpty {
             Text("YOU ASKED").sectionLabel().padding(.top, 8)

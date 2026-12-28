@@ -196,24 +196,15 @@ struct SheetUndo: ViewModifier {
     }
 }
 
-/// The app with its Undo bar: over the page on iPhone, in its own room under the page on iPad and Mac. The page keeps its place in
-/// the tree either way, so turning an iPad or sharing its screen never restarts what's open.
+/// The app with its Undo bar over the page. The page keeps its place in the tree, so turning an iPad or sharing its screen never restarts what's open.
 struct WithUndoBar<Content: View>: View {
     @ViewBuilder let content: Content
     @ObservedObject private var center = UndoCenter.shared
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    private var onDesk: Bool { sizeClass == .regular }
-    #else
-    private let onDesk = true
-    #endif
 
     var body: some View {
-        VStack(spacing: 0) {
-            content
-            if onDesk, center.showing != nil, center.ownBars == 0, center.sheets == 0 { UndoBar() }
-        }
-        .overlay(alignment: .bottom) { if !onDesk, center.ownBars == 0, center.sheets == 0 { UndoBar() } }
+        // Over the page everywhere (0.33): the page used to move up to make room for it on iPad and Mac.
+        content
+        .overlay(alignment: .bottom) { if center.ownBars == 0, center.sheets == 0 { UndoBar() } }
         .animation(.easeOut(duration: 0.2), value: center.showing?.id)
     }
 }
@@ -229,8 +220,7 @@ struct UndoBar: View {
     #endif
 
     var body: some View {
-        // iPad and Mac (0.9.9): in its own room under the page. From 0.12.2 in the middle and larger,
-        // because the corner was out of sight.
+        // iPad and Mac: in the middle and larger, because the corner was out of sight (0.12.2).
         VStack { bar }
             .frame(maxWidth: .infinity, alignment: .center)
             .animation(.easeOut(duration: 0.2), value: center.showing?.id)
@@ -241,9 +231,7 @@ struct UndoBar: View {
             UndoNotice(text: e.label, large: onDesk, tell: e.tell) { center.undo(e.id) }
             .frame(maxWidth: onDesk ? 640 : .infinity)
             .padding(.horizontal, 16)
-            // On a desk it has its own room under the page, so it never covers a button (0.12).
-            .padding(.top, onDesk ? 6 : 0)
-            .padding(.bottom, onDesk ? 8 : 132)
+            .padding(.bottom, onDesk ? 22 : 132)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

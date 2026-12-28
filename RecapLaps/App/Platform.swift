@@ -48,6 +48,14 @@ enum Platform {
 
     /// Puts Geist on the system pieces SwiftUI doesn't style: screen titles, segmented switches, search fields
     /// (0.5 design system). Sizes follow Dynamic Type.
+    @MainActor static var voiceOverOn: Bool {
+        #if os(iOS)
+        return UIAccessibility.isVoiceOverRunning
+        #else
+        return NSWorkspace.shared.isVoiceOverEnabled
+        #endif
+    }
+
     @MainActor static var isPad: Bool {
         #if os(iOS)
         return UIDevice.current.userInterfaceIdiom == .pad

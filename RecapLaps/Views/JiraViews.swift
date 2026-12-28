@@ -293,7 +293,7 @@ struct JiraItemView: View {
         .onAppear { chat.focus = key }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { chat.focus = key; chat.visible = true } label: { Label("Talk it through", systemImage: "bubble.left.and.bubble.right") }
+                Button { chat.focus = key; chat.visible = true } label: { Label("Ask about this", systemImage: "bubble.left.and.bubble.right") }
             }
         }
     }
@@ -348,7 +348,7 @@ struct JiraItemView: View {
             if kids.isEmpty {
                 Text("No stories yet. Ask the team for a first story rather than writing it for them.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 FlowButtons {
-                    Button("Suggest one in Talk it through") {
+                    Button("Ask Jonas to suggest one") {
                         chat.focus = epic.key; chat.visible = true
                         chat.send("Suggest a first story for \(epic.key), generic, for the team to detail.", store: store)
                     }.buttonStyle(SmallButtonStyle(primary: false))
@@ -415,7 +415,7 @@ struct JiraItemView: View {
                 .buttonStyle(.plain)
             }
             FlowButtons {
-                Button("Suggest missing epics in Talk it through") {
+                Button("Ask Jonas for missing epics") {
                     chat.focus = ini.key; chat.visible = true
                     chat.send("Which epics is \(ini.key) missing, based on its description? Keep them generic.", store: store)
                 }.buttonStyle(SmallButtonStyle(primary: false))
@@ -435,7 +435,7 @@ struct JiraItemView: View {
                 for (k, lines) in found where stories.contains(where: { $0.key == k }) {
                     drafts[k] = lines.map { "[ ] " + $0 }.joined(separator: "\n")
                 }
-                if found.isEmpty { draftError = "Claude's reply couldn't be read. Try again." }
+                if found.isEmpty { draftError = "The AI's reply couldn't be read. Try again." }
             } catch {
                 draftError = ClaudeClient.message(for: error)
             }
@@ -540,7 +540,7 @@ struct JiraChatPanel: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Talk it through").font(Theme.heading()).foregroundStyle(Theme.ink)
+                    Text("Ask about Jira").font(Theme.heading()).foregroundStyle(Theme.ink)
                     Text(chat.focus.map { "About \($0)" } ?? "About what's on screen").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
                 Spacer()

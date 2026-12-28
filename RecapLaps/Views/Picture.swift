@@ -236,7 +236,7 @@ struct AskField: View {
             .buttonStyle(.plain)
             .accessibilityHint("Opens a conversation")
             Button(action: talk) { Pic(.mic, 20, color: Theme.inkSecondary).frame(width: 50).frame(maxHeight: .infinity).contentShape(Rectangle()) }
-                .buttonStyle(.plain).accessibilityLabel("Talk to Jonas")
+                .buttonStyle(.plain).accessibilityLabel("Ask Jonas out loud")
         }
         .frame(height: small ? 46 : 54)
         .background(Capsule().fill(Theme.surface))

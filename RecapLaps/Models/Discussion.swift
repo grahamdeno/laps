@@ -75,7 +75,7 @@ enum DiscussionScope: Equatable, Hashable {
     /// The meetings in scope, from the kept meetings.
     func meetings(_ all: [Meeting]) -> [Meeting] {
         switch self {
-        case .all: return all
+        case .all: return all.filter { !$0.isOwn }
         case .project(let p):
             // projects(of:) already folds merged names into the page's name.
             let k = MeetingLibrary.key(MeetingLibrary.aliases[MeetingLibrary.key(p)] ?? p)

@@ -275,11 +275,11 @@ final class MeetingSession: ObservableObject {
     func addFile(name: String, type: String, data: Data) -> Bool {
         // What the bytes are decides, not the name (Fable 0.9.2 #12).
         let kind: MeetingFile.Kind
-        var note = "Claude reads it with the next brief."
+        var note = "The AI reads it with the next brief."
         if data.starts(with: Data("%PDF".utf8)) {
             if let problem = Self.pdfProblem(data) { notice = problem; return false }
             kind = .pdf
-            if data.count > BriefPrompt.maxPDFBytes { note = "It's kept with the meeting; it's too big to send to Claude." }
+            if data.count > BriefPrompt.maxPDFBytes { note = "It's kept with the meeting; it's too big to send to the AI." }
         } else if (UTType(type) ?? UTType(filenameExtension: (name as NSString).pathExtension))?.conforms(to: .image) == true
                     || PhotoStore.scaledJPEG(data, maxPixels: 64) != nil {
             if addPhoto(data) { return true }
@@ -1059,7 +1059,7 @@ final class MeetingSession: ObservableObject {
         }
         meeting.files = files
         if failed, !names.isEmpty {
-            notice = "Claude couldn't read \(names.joined(separator: ", ")). It's kept with the meeting; try the brief again without it."
+            notice = "The AI couldn't read \(names.joined(separator: ", ")). It's kept with the meeting; try the brief again without it."
         }
     }
 

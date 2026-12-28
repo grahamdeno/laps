@@ -22,7 +22,7 @@ struct CueSettingsForm: View {
     var body: some View {
             Form {
                 Section {
-                    Text("All listening for cues happens on this \(Platform.deviceWord), in the words already heard. Nothing extra goes to Claude.")
+                    Text("All listening for cues happens on this \(Platform.deviceWord), in the words already heard. Nothing extra goes to the AI.")
                         .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                 }
                 Section {
@@ -39,7 +39,7 @@ struct CueSettingsForm: View {
                     Toggle("Brief me automatically", isOn: $autoOn)
                     if autoOn { Stepper("Every \(auto) minutes", value: $auto, in: 5...30) }
                 } footer: {
-                    Text("Each automatic brief is a call to Claude on your key.")
+                    Text("Each automatic brief is a call to the AI on your key.")
                 }
             }
             .tint(Theme.switchOn)

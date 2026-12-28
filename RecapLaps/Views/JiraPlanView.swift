@@ -85,7 +85,7 @@ struct JiraPlanView: View {
                 deskTitle("Jira")
                 Spacer(minLength: 8)
                 if !b.isEmpty {
-                    Button { chat.focus = nil; chat.visible = true } label: { Text("Talk it through") }.buttonStyle(SmallButtonStyle(primary: false))
+                    Button { chat.focus = nil; chat.visible = true } label: { Text("Ask about Jira") }.buttonStyle(SmallButtonStyle(primary: false))
                 }
                 Menu {
                     Button { importing = true } label: { Label("Import an export", systemImage: "square.and.arrow.down") }
@@ -357,7 +357,7 @@ struct JiraFixes: View {
             if let q = JiraPlan.ask(f, project: project) {
                 Button(f.kind == .loose ? "Suggest where they go" : "Draft them") { chat.focus = nil; chat.visible = true; chat.send(q, store: store) }
                     .buttonStyle(SmallButtonStyle(primary: true)).disabled(chat.busy)
-                    .accessibilityHint("Asks the AI in Talk it through. Nothing changes until you say so.")
+                    .accessibilityHint("Asks Jonas about Jira. Nothing changes until you say so.")
             }
             ForEach(f.keys.compactMap { store.jira.item($0) }.prefix(30)) { JiraLine(item: $0, push: push) }
             if f.keys.count > 30 { Text("\(f.keys.count - 30) more in All items.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }

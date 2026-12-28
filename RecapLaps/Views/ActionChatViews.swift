@@ -160,7 +160,7 @@ struct ActionChatView: View {
 
     private var starters: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Talk it through, get a draft to finish in Mail, or say it's done. Nothing is sent or changed until you say so.")
+            Text("Ask anything about it, get a draft to finish in Mail, or say it's done. Nothing is sent or changed until you say so.")
                 .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
             FlowButtons {
                 ForEach(["Draft an email for this", "Set up a meeting for this", "What's the next step?"], id: \.self) { s in
