@@ -41,6 +41,8 @@ struct ProjectsPlace: View {
                     if pages.count > 1 { Button("Set order") { ordering = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityHint("Puts what matters most to you first") }
                 }
                 if let h = store.orderHeard { OrderHeardCard(heard: h) }
+                if let g = store.portfolioGap { PortfolioGapCard(gap: g, open: { push(.project(g.project)) }) }
+                TwoOrders(open: { push(.project($0)) }).frame(maxWidth: wide ? 620 : .infinity)
                 NewProjectNames(most: 5)
                 if pages.isEmpty, heard.isEmpty {
                     Text("Name a project, or record a meeting and Jonas asks about the names it hears.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)

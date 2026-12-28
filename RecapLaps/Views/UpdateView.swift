@@ -145,7 +145,7 @@ struct UpdateView: View {
     }
 
     private var leftOut: Set<String> { Set(leftOutRaw.split(separator: "\n").map(String.init)) }
-    private var pages: [ProjectStatus] { store.projectsForUpdates.filter { store.follow.level($0.name) != .nothing } }
+    private var pages: [ProjectStatus] { (kind == .leadership ? store.projectsForLeaders : store.projectsForUpdates).filter { store.follow.level($0.name) != .nothing } }
     private var chosen: [ProjectStatus] { pages.filter { !leftOut.contains(MeetingLibrary.key($0.name)) } }
 
     private var view: DailyUpdate.View { DailyUpdate.View(rawValue: viewRaw) ?? .project }

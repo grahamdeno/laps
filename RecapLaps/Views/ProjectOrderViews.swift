@@ -26,6 +26,9 @@ struct SetOrderPage: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var names: [String] = []
     @State private var moved = false
+    /// The portfolio's order, not the user's (0.41).
+    @State private var portfolio = false
+    @State private var by = ""
 
     var body: some View {
         List {
@@ -35,7 +38,16 @@ struct SetOrderPage: View {
                     Button("Done") { save(); done() }.buttonStyle(SmallButtonStyle(primary: true, compact: true)).fixedSize()
                 }
                 .padding(.top, wide ? 22 : 0)   // clear of Ask or find
-                Text("What matters most to you goes first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Picker("Whose order", selection: Binding(get: { portfolio }, set: { swap($0) })) { Text("Mine").tag(false); Text("The portfolio\u{2019}s").tag(true) }.pickerStyle(.segmented).labelsHidden()
+                if portfolio {
+                    Text("What leadership put first. Yours stays as it is, and still runs your day.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 10) {
+                        Text("Set by").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                        TextField("Who", text: Binding(get: { by }, set: { by = $0; moved = true })).textFieldStyle(.plain).font(Theme.Pic.plain).frame(minHeight: 44)
+                        if let at = store.ranking.portfolioAt, !store.ranking.portfolio.isEmpty { Text(at.formatted(.dateTime.month(.abbreviated).day())).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                        if !store.ranking.portfolio.isEmpty { Button("Remove") { moved = false; store.clearPortfolio(); swap(false) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
+                    }
+                } else { Text("What matters most to you goes first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             }
             .listRowInsets(EdgeInsets(top: 4, leading: side, bottom: 6, trailing: edge)).plainRow()
             ForEach(Array(names.enumerated()), id: \.element) { i, n in row(n, i + 1) }
@@ -61,7 +73,7 @@ struct SetOrderPage: View {
 
     private func row(_ name: String, _ n: Int) -> some View {
         let p = store.project(named: name), bad = p?.level == .atRisk || p?.level == .offTrack
-        let why = p.map { StatusReport.say($0, signals: store.statusSignals($0)) } ?? ""
+        let why = portfolio ? store.place(of: name).map { "\($0) on yours" } ?? "" : p.map { StatusReport.say($0, signals: store.statusSignals($0)) } ?? ""
         return HStack(spacing: 12) {
             Menu { moves(name, n) } label: { Text("\(n)").font(Theme.Pic.text).monospacedDigit().foregroundStyle(Theme.link).frame(minWidth: 30, minHeight: 44).contentShape(Rectangle()) }
                 .menuOrder(.fixed)
@@ -100,7 +112,82 @@ struct SetOrderPage: View {
         Platform.announce("\(name) is now number \(i + by + 1)")
     }
 
-    private func save() { store.orderProjects(names); moved = false }
+    private func save() {
+        // The portfolio's list looked at and left alone isn't an order they set.
+        if portfolio { if moved { store.orderPortfolio(names, by: by) } } else { store.orderProjects(names) }
+        moved = false
+    }
+
+    private func swap(_ to: Bool) {
+        guard to != portfolio else { return }
+        if moved { save() }
+        portfolio = to
+        by = store.ranking.portfolioBy ?? ""
+        names = to && !store.ranking.portfolio.isEmpty ? ProjectOrder.sorted(store.products, order: store.ranking.portfolio).map(\.name) : store.productsInOrder.map(\.name)
+        moved = false
+    }
+}
+
+/// A project that's first for the portfolio and far down the user's list, with something waiting on them (0.41).
+struct PortfolioGapCard: View {
+    let gap: ProjectOrder.Gap
+    let open: () -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                Pic(.warn, 20, color: Theme.warning)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(gap.title(of: store.placedProjects.count)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(gap.detail).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            FlowButtons {
+                Button("Show me", action: open).buttonStyle(SmallButtonStyle(primary: true))
+                Button("Move \(gap.project) up") { store.placeProject(gap.project, at: gap.portfolio) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Number \(gap.portfolio) on your own list")
+                Button("That\u{2019}s right") { store.gapIsFine(gap) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Keeps your order, and isn\u{2019}t asked again")
+            }
+        }
+        .frame(maxWidth: 620, alignment: .leading).glassCard()
+    }
+}
+
+/// The user's order and the portfolio's, side by side. Nothing until there are both.
+struct TwoOrders: View {
+    let open: (String) -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let mine = store.placedProjects, theirs = store.portfolioPlaced
+        if mine.count > 1, theirs.count > 1 {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("SIDE BY SIDE").sectionLabel()
+                VStack(spacing: 0) {
+                    HStack { Spacer(); head("Mine"); head("Portfolio") }.accessibilityHidden(true)
+                    ForEach(Array(mine.enumerated()), id: \.element.id) { i, p in
+                        let other = theirs.firstIndex { $0.id == p.id }.map { $0 + 1 }, far = other.map { abs($0 - i - 1) >= 2 } ?? false
+                        if i > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                        Button { open(p.name) } label: {
+                            HStack {
+                                Text(p.name).font(Theme.Pic.text).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                                number("\(i + 1)", far); number(other.map { "\($0)" } ?? "None", far)
+                            }
+                            .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+                        .accessibilityLabel("\(p.name): \(i + 1) for you, \(other.map { "\($0)" } ?? "not placed") for the portfolio")
+                    }
+                }
+                .glassCard()
+            }
+        }
+    }
+
+    private func head(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(width: 74) }
+    private func number(_ t: String, _ far: Bool) -> some View { Text(t).font(Theme.Pic.text).monospacedDigit().foregroundStyle(far ? Theme.warning : Theme.link).frame(width: 74) }
 }
 
 private extension View {

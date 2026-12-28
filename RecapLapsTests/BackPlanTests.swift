@@ -43,3 +43,24 @@ final class BackPlanTests: XCTestCase {
         XCTAssertNil(PlanPrompt.read(#"{"goal": "L5", "steps": []}"#, handles: [:], titles: [:], date: at(1, 15), full: { $0 }))
     }
 }
+
+/// 0.41: the user's order and the portfolio's.
+final class PortfolioOrderTests: XCTestCase {
+    func testItSpeaksUpOnlyWhenSomethingWaits() {
+        let mine = ["Orion", "Vega", "Lyra", "Cygnus"], theirs = ["Cygnus", "Orion", "Lyra", "Vega"]
+        let g = ProjectOrder.gap(mine: mine, portfolio: theirs, waiting: { $0 == "Cygnus" ? (2, 6) : (0, 0) }, fine: [])
+        XCTAssertEqual(g?.title(of: 4), "Cygnus is first for the portfolio, last for you")
+        XCTAssertEqual(g?.detail, "2 things on it are waiting on you. The oldest is 6 days old.")
+        XCTAssertNil(ProjectOrder.gap(mine: mine, portfolio: theirs, waiting: { _ in (0, 0) }, fine: []), "orders that differ are normal")
+        XCTAssertNil(ProjectOrder.gap(mine: mine, portfolio: theirs, waiting: { $0 == "Cygnus" ? (2, 6) : (0, 0) }, fine: [g?.id ?? ""]))
+    }
+
+    func testTwoDevicesKeepBothOrders() throws {
+        var a = RankFile(), b = RankFile()
+        a.projects = ["Orion", "Vega"]; a.projectsAt = Date(timeIntervalSince1970: 10)
+        b.portfolio = ["Vega", "Orion"]; b.portfolioBy = "Dana"; b.portfolioAt = Date(timeIntervalSince1970: 20)
+        let m = RankFile.merge(mine: a, theirs: b, base: RankFile())
+        XCTAssertEqual(m.projects, ["Orion", "Vega"]); XCTAssertEqual(m.portfolio, ["Vega", "Orion"]); XCTAssertEqual(m.portfolioBy, "Dana")
+        XCTAssertEqual(try JSONDecoder().decode(RankFile.self, from: Data("{}".utf8)).portfolio, [])
+    }
+}

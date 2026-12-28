@@ -633,6 +633,10 @@ Merging anything else to `main` uploads and deploys nothing.
   the list the user emails. One Undo.
 - **Talking uses the dictation model (0.41):** on iOS and macOS 26 and later, talking to Jonas (Ask, practice, notes said out loud) uses Apple's `DictationTranscriber` with up to 100 names and words from the
   user's people, projects and glossary (`ModernEngine.terms`), because `SpeechTranscriber`, which meetings use, takes none (Apple). Anything that fails falls back to the meeting model. On the device, as before.
+- **The portfolio's order (0.41, drawing approved 2026-12-28):** a second order of projects beside the user's own (Projects, Set order, The portfolio's), with who set it and when. The user's own still runs Today, Work,
+  the sidebar and what's suggested first; the portfolio's orders the Leaders update and is told to the AI as leadership's. Projects shows both side by side, and one card when a project near the top for the
+  portfolio is well down the user's list with something waiting on them ("That's right" settles that gap). Data (approved 2026-12-28; older files load): `RankFile.portfolio`, `portfolioAt`, `portfolioBy`,
+  `portfolioFine` in ranking.json. An older version that saves the ranking drops these. Like the user's order, it never goes to Drive.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
