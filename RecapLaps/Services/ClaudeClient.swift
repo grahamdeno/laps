@@ -10,7 +10,7 @@ enum ClaudeError: Error, Equatable {
     var userMessage: String {
         switch self {
         case .noKey:
-            return "Add your Claude key in Settings to get briefs."
+            return "Add your AI key in Settings, then try again."
         case .badResponse:
             return "Claude sent something unexpected. Try again."
         case .noText(let reason):
