@@ -195,6 +195,8 @@ struct ProjectPlace: View {
     @State private var allActions = false
     @State private var moving = false
     @State private var step: WorkStep?
+    /// Going through them one after another (0.47).
+    @StateObject private var runner = StepRunner()
     @State private var notRisk: ProjectStatus.Item?
     /// The rest of the page. Each project starts folded (0.32).
     @State private var everything = false
@@ -208,6 +210,7 @@ struct ProjectPlace: View {
 
     private var page: ProjectStatus? { store.project(named: name) }
     private var title: String { page?.name ?? name }
+    private func openStep(_ s: WorkStep) { runner.open(s, of: store.work(for: title).steps); step = s }
 
     var body: some View {
         let meetings = store.projectMeetings(name)
@@ -216,11 +219,11 @@ struct ProjectPlace: View {
                 HStack(alignment: .top, spacing: 12) {
                     BigTitle(title, wide: wide)
                     if page != nil {
-                        Button("Share") { push(.share(title)) }
+                        Button("Share an update") { push(.share(title)) }
                             .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
                     }
                 }
-                if let p = page { ProjectHead(page: p, wide: wide, push: push, openStep: { step = $0 }, openRisk: { said = $0 }) }
+                if let p = page { ProjectHead(page: p, wide: wide, push: push, openStep: openStep, openRisk: { said = $0 }, runner: runner) }
                 if let o = store.oldStatus, o.project == page?.name {
                     VStack(alignment: .leading, spacing: 8) {
                         PicLabel("UPDATE WHY?")
@@ -259,8 +262,15 @@ struct ProjectPlace: View {
                 more(meetings)
                 } }
                 if page != nil {
-                    Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less about \(title)" : "Everything about \(title)").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).accessibilityHint("The roadmap, by team, decisions, your position and meetings")
+                    Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: {
+                        HStack(spacing: 10) {
+                            Text(everything ? "Show less" : "Show roadmap, decisions and meetings").font(Theme.Pic.button).multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            Image(systemName: everything ? "chevron.up" : "chevron.down").font(Theme.callout).accessibilityHidden(true)
+                        }
+                        .foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 32).glassCard().contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityHint("The roadmap, by team, decisions, your position and meetings")
                 }
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
@@ -292,7 +302,8 @@ struct ProjectPlace: View {
         .sheet(isPresented: $moving) { TeamMoveView(name: title) { push(.project($0)) }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $adding) { NewActionView(project: title).environmentObject(store).sheetStyle() }
         .detail(item: $said) { HeardContextSheet(item: $0, project: title).environmentObject(store) }
-        .detail(item: $step) { StepSheet(stepID: $0.id, project: title, push: push).environmentObject(store) }
+        .detail(item: $step) { StepSheet(stepID: $0.id, project: title, push: push, runner: runner).environmentObject(store) }
+        .onChange(of: step?.id) { _, now in if now == nil { runner.close() } }
         .sheet(item: $notRisk) { NotRiskSheet(item: $0, project: title).environmentObject(store).sheetStyle() }
     }
 
@@ -334,11 +345,11 @@ struct ProjectPlace: View {
             } else { StatusCard(status: p); inTheWay(p) }
             ProductAreas(name: title, wide: wide, act: true, push: push)
             story
-            DeskColumns { actions; MilestonesCard(project: title, work: w) { step = $0 } } right: { others }
+            DeskColumns { actions; MilestonesCard(project: title, work: w) { openStep($0) } } right: { others }
         } else {
             StatusCard(status: p)
             card
-            MilestonesCard(project: title, work: w) { step = $0 }
+            MilestonesCard(project: title, work: w) { openStep($0) }
             ProductAreas(name: title, wide: wide, act: true, push: push)
             story
             actions

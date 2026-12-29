@@ -662,6 +662,14 @@ Merging anything else to `main` uploads and deploys nothing.
   export (items, teams, statuses, link types, sprints, days); what doesn't hold is dropped. A number nobody said becomes a question, sent with the Tell panel. Using one goes on the change list with one Undo; "It's fine as
   it is" holds until the item changes (`JiraFix.basis`). Kept in jira.json (`fixes`, `heardFrom`, optional; older files load; an older version that saves the book drops them and they're worked out again). Five a day,
   then Keep going. Settings, Features, Jira, worked out, turns it off and the earlier advice comes back.
+- **End of sprint reports (0.46, drawing 30 approved 2026-12-28):** Reports, End of sprint. An export only says how things are now, so the app keeps each sprint's tickets from its first days (`SprintList.planned`, on the
+  user's tap) and as it ended (`closing`); the user says once when a sprint starts and how long it is (`SprintSetup`). Counts are worked out on the device (`Models/Sprints.swift`); the words are one AI call for each
+  project (`SprintPrompt`, `SprintWriter`): its tickets, the PI plan, the page, answers, and the meetings in those days. What nobody said becomes a question with taps for answers. Sections are set once for every project. A line
+  the user wrote stays when the rest is written again. Copy, Word (`WordFile`), Share. Today asks at a sprint's start and end. Data: optional `WorkBook.sprints`, `sprintSetup` in jobs.json (older files load; tested);
+  drafts stay on the device. Never to Drive.
+- **One after another (0.47, drawing 31 approved 2026-12-28, after two reviewers argued it):** on a project's page the work is LATE, then NEXT (`StepRun.order`), each row with a tick. The order is frozen when details open or a row is
+  ticked (`StepRunner`), and marking done, taking off the plan or moving to another project goes on to the next; a date, owner, team or words stays put. The button rests for half a second; Undo brings the item back into the details;
+  after the last one, what's done and still late. "Marked on track, but 3 dates have passed" with Change status. Late dates are one mark on the line. Orange means late, and nothing else. No swipe. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

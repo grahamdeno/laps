@@ -217,3 +217,29 @@ enum Zip {
         return out
     }
 }
+
+/// A plain Word file: a title, headings and bullets.
+enum WordFile {
+    static func make(_ pages: [(title: String, under: String, parts: [(head: String, lines: [String])])]) -> Data {
+        func esc(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").filter { c in !c.unicodeScalars.contains { $0.value < 32 && $0.value != 9 } } }
+        func p(_ s: String, size: Int, bold: Bool = false, before: Int = 0, bullet: Bool = false, breaks: Bool = false) -> String {
+            let props = "<w:pPr>" + (breaks ? "<w:pageBreakBefore/>" : "") + "<w:spacing w:before=\"\(before)\" w:after=\"60\"/>" + (bullet ? "<w:ind w:left=\"360\" w:hanging=\"220\"/>" : "") + "</w:pPr>"
+            let run = "<w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>" + (bold ? "<w:b/>" : "") + "<w:sz w:val=\"\(size * 2)\"/></w:rPr>"
+            return "<w:p>" + props + "<w:r>" + run + "<w:t xml:space=\"preserve\">" + (bullet ? "\u{2022}  " : "") + esc(s) + "</w:t></w:r></w:p>"
+        }
+        var body = ""
+        for (n, page) in pages.enumerated() {
+            body += p(page.title, size: 20, bold: true, breaks: n > 0) + p(page.under, size: 11)
+            for part in page.parts {
+                body += p(part.head, size: 14, bold: true, before: 240)
+                for l in part.lines { body += p(l, size: 11, bullet: true) }
+            }
+        }
+        let head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+        let doc = head + "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" + body
+            + "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
+        let types = head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"
+        let rels = head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"
+        return Zip.data([(name: "[Content_Types].xml", text: types), (name: "_rels/.rels", text: rels), (name: "word/document.xml", text: doc)])
+    }
+}

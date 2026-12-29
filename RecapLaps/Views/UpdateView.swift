@@ -134,10 +134,13 @@ struct UpdateView: View {
     /// Asking for one in words, instead of a ready-made kind (0.39).
     @State private var asking: Bool
     private let report: UUID?
+    /// End of sprint, a report for each project (0.46).
+    @State private var sprint: Bool
     private let wide: Bool
 
-    init(kind: DailyUpdate.Kind? = nil, report: UUID? = nil, wide: Bool = false) {
+    init(kind: DailyUpdate.Kind? = nil, report: UUID? = nil, sprint: Bool = false, wide: Bool = false) {
         _asking = State(initialValue: kind == nil)
+        _sprint = State(initialValue: sprint)
         self.report = report
         self.wide = wide
         let hour = Calendar.current.component(.hour, from: Date())
@@ -174,7 +177,7 @@ struct UpdateView: View {
             VStack(alignment: .leading, spacing: 14) {
                 deskTitle("Reports")
                 kinds
-                if asking { ReportDesk(wide: wide, start: report) } else {
+                if sprint { SprintDesk(wide: wide) } else if asking { ReportDesk(wide: wide, start: report) } else {
                 if kind.hasViews {
                     Picker("By", selection: $viewRaw) { ForEach(DailyUpdate.View.allCases) { Text($0.rawValue).accessibilityLabel("By \($0.rawValue.lowercased())").tag($0.rawValue) } }
                         .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 380)
@@ -229,8 +232,9 @@ struct UpdateView: View {
 
     private var kinds: some View {
         FlowButtons {
-            capsule("Your own", on: asking) { asking = true }
-            ForEach(DailyUpdate.Kind.allCases) { k in capsule(k.rawValue, on: !asking && kind == k) { kind = k; asking = false } }
+            capsule("Your own", on: asking && !sprint) { asking = true; sprint = false }
+            capsule("End of sprint", on: sprint) { asking = true; sprint = true }
+            ForEach(DailyUpdate.Kind.allCases) { k in capsule(k.rawValue, on: !asking && kind == k) { kind = k; asking = false; sprint = false } }
         }
     }
 

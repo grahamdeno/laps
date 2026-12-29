@@ -7,8 +7,11 @@ struct ProjectHead: View {
     let push: (DeskRoute) -> Void
     let openStep: (WorkStep) -> Void
     let openRisk: (ProjectStatus.Item) -> Void
+    @ObservedObject var runner: StepRunner
     @EnvironmentObject private var store: MeetingStore
     @State private var ask: DateAsk?
+    @State private var all = false
+    @State private var status = false
     @ObservedObject private var talk = AskAnywhere.shared
     @ObservedObject private var undo = UndoCenter.shared
     @ObservedObject private var panel = BesidePage.shared
@@ -24,7 +27,6 @@ struct ProjectHead: View {
 
     var body: some View {
         let work = store.work(for: page.name)
-        let next = Self.next(work.steps)
         VStack(alignment: .leading, spacing: wide ? 16 : 14) {
             VStack(alignment: .leading, spacing: 10) {
                 PicLineView(line: PicLine.build(store.line(for: page.name), page: page)) { p in
@@ -32,54 +34,59 @@ struct ProjectHead: View {
                     else if let id = p.itemID, let s = work.step(WorkStep.ref(id)) { openStep(s) }
                     else if let k = p.key { push(.jiraItem(k)) }
                 }
-                if !moved, undo.telling == nil || !wide { sentence }
+                if !moved, undo.telling == nil || !wide { sentence(work) }
                 if !beside, !moved { buttons(work) }
             }
             .glassCard()
             if wide, !beside {
                 HStack(alignment: .top, spacing: 16) {
-                    nextCard(Array(next.prefix(2)))
+                    lists(work).frame(maxWidth: .infinity, alignment: .top)
                     way.frame(maxWidth: .infinity, alignment: .top)
                     who.frame(maxWidth: .infinity, alignment: .top)
                 }
-            } else { nextCard(Array(next.prefix(3))) }
+            } else { lists(work) }
         }
         .onAppear(perform: noteMove)
         .onChange(of: undo.showing?.tell) { noteMove() }
         .sheet(item: $ask) { MilestoneDateSheet(ask: $0, project: page.name).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $status) { SetStatusSheet(status: page).environmentObject(store).sheetStyle() }
     }
 
-    /// Late first, then one with no date, then by date.
-    static func next(_ steps: [WorkStep]) -> [WorkStep] {
-        let open: [WorkStep] = steps.filter { $0.state != .done && $0.itemID != nil }
-        let ahead: [WorkStep] = open.filter { $0.state != .late }
-        let late: [WorkStep] = open.filter { $0.state == .late }.sorted { a, b in (a.date ?? .distantPast) > (b.date ?? .distantPast) }
-        let none: [WorkStep] = ahead.filter { $0.date == nil }
-        let dated: [WorkStep] = ahead.filter { $0.date != nil }.sorted { a, b in (a.date ?? .distantFuture) < (b.date ?? .distantFuture) }
-        var out: [WorkStep] = Array(late.prefix(1))
-        out.append(contentsOf: none.prefix(1))
-        out.append(contentsOf: dated)
-        out.append(contentsOf: late.dropFirst())
-        out.append(contentsOf: none.dropFirst())
-        return out
-    }
-
-    private var sentence: some View {
-        let why = StatusReport.say(page, signals: store.statusSignals(page))
-        return HStack(alignment: .top, spacing: 10) {
-            Pic(bad ? .warn : .check, 22, color: bad ? Theme.warning : Theme.live).padding(.top, 1)
-            Text(why.isEmpty ? "\(page.level.words)." : MeetingBrief.ended(why)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+    @ViewBuilder private func sentence(_ work: ProductWork) -> some View {
+        let late = StepRun.order(work.steps).filter { $0.state == .late }
+        if page.level == .onTrack, let first = late.first {
+            // On track above dates that have passed is a contradiction: say both, and let the user decide.
+            HStack(alignment: .center, spacing: 10) {
+                Button { openStep(first) } label: {
+                    HStack(alignment: .top, spacing: 10) {
+                        Pic(.warn, 22, color: Theme.warning).padding(.top, 1)
+                        Text("Marked on track, but \(late.count == 1 ? "1 date has" : "\(late.count) dates have") passed").font(Theme.Pic.say).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityHint("Opens the first late one")
+                Spacer(minLength: 0)
+                // On a phone it's with the buttons under it, so the words keep their room.
+                if wide { Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize() }
+            }
+        } else {
+            let why = StatusReport.say(page, signals: store.statusSignals(page))
+            HStack(alignment: .top, spacing: 10) {
+                Pic(bad ? .warn : .check, 22, color: bad ? Theme.warning : Theme.live).padding(.top, 1)
+                Text(why.isEmpty ? "\(page.level.words)." : MeetingBrief.ended(why)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(page.level.words). \(why)")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(page.level.words). \(why)")
     }
 
     private func buttons(_ work: ProductWork) -> some View {
-        let step = Self.next(work.steps).first { $0.date != nil } ?? Self.next(work.steps).first
-        let owner = Self.next(work.steps).compactMap(\.who).first { !store.isMe($0) }
+        let next = StepRun.order(work.steps), step = next.first
+        let owner = next.compactMap(\.who).first { !store.isMe($0) }
         return FlowButtons {
+            if !wide, page.level == .onTrack, step?.state == .late { Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false)) }
             if let step, let id = step.itemID {
-                Button("New date") { ask = DateAsk(id: id, title: step.title, date: step.date.map { max($0, Date()) } ?? Date().addingTimeInterval(7 * 86_400)) }.buttonStyle(SmallButtonStyle(primary: true))
+                Button("New date") { ask = DateAsk(id: id, title: step.title, date: step.date.map { max($0, Date()) } ?? Date().addingTimeInterval(7 * 86_400)) }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityLabel("New date for \(step.title)")
             }
             Button("Why?") {
                 AskAnywhere.shared.start(store, about: AskAbout(scope: .project(page.name), title: page.name), asking: bad ? "Why is it \(page.level.words.lowercased())?" : "Why is it where it is?")
@@ -96,30 +103,93 @@ struct ProjectHead: View {
         .padding(.top, 4)
     }
 
-    private func nextCard(_ steps: [WorkStep]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            PicLabel("NEXT")
-            if steps.isEmpty { Text("Nothing planned yet.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(minHeight: 46) }
-            ForEach(Array(steps.enumerated()), id: \.element.id) { n, s in
-                if moved, wide, s.date == nil, let id = s.itemID {
-                    PicRow(title: s.title, detail: "No date", warn: true, first: n == 0) { EmptyView() } end: {
-                        Button("Set a date") { ask = DateAsk(id: id, title: s.title, date: Date().addingTimeInterval(7 * 86_400)) }.buttonStyle(SmallButtonStyle(primary: false))
-                    }
-                } else { nextRow(s, n) }
+    // MARK: What's late, and what's next
+
+    /// The rows as they were when the first one was opened or ticked, so nothing moves under a finger.
+    private struct Shown: Identifiable { var id: String; var itemID: UUID; var title: String; var late: Bool; var step: WorkStep?; var left: String? }
+
+    private func shown(_ work: ProductWork) -> [Shown] {
+        if runner.run.isOn {
+            return runner.run.list.map { e in Shown(id: e.id, itemID: e.itemID, title: e.title, late: e.late, step: work.step(e.id), left: runner.run.left[e.id]?.words) }
+        }
+        return StepRun.order(work.steps).compactMap { s in s.itemID.map { Shown(id: s.id, itemID: $0, title: s.title, late: s.state == .late, step: s) } }
+    }
+
+    @ViewBuilder private func lists(_ work: ProductWork) -> some View {
+        let every = shown(work), late = every.filter(\.late), next = every.filter { !$0.late }
+        // The one that's open is always in sight.
+        let far = runner.run.at.flatMap { a in (late.firstIndex { $0.id == a } ?? -1) > 2 || (next.firstIndex { $0.id == a } ?? -1) > 2 ? a : nil } != nil
+        let whole = all || far, cut = max(0, late.count - 3) + max(0, next.count - 3)
+        VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+            if !late.isEmpty { card("LATE, \(late.filter { $0.left == nil }.count)", whole ? late : Array(late.prefix(3)), work) }
+            if !next.isEmpty { card("NEXT", whole ? next : Array(next.prefix(3)), work) }
+            if every.isEmpty {
+                VStack(alignment: .leading, spacing: 10) { PicLabel("NEXT"); Text("Nothing planned yet.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(minHeight: 46) }.glassCard()
+            }
+            if cut > 0, !far {
+                Button(all ? "Show fewer" : "Show all \(every.count)") { withAnimation(.easeOut(duration: 0.2)) { all.toggle() } }
+                    .font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        }
+    }
+
+    private func card(_ head: String, _ rows: [Shown], _ work: ProductWork) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            PicLabel(head).padding(.bottom, 4)
+            ForEach(Array(rows.enumerated()), id: \.element.id) { n, s in
+                if n > 0 { Divider().overlay(Theme.hairline) }
+                row(s, work)
             }
         }
         .glassCard()
     }
 
-    private func nextRow(_ s: WorkStep, _ n: Int) -> some View {
-        let when = s.date.map { (s.state == .late ? "Was due " : "") + ShelfView.day($0) } ?? "No date"
-        return PicRow(title: s.title, detail: when, warn: s.date == nil || s.state == .late, first: n == 0) { EmptyView() } end: {
-            PersonFace(name: s.who.map { store.isMe($0) ? "Me" : $0 })
+    private func row(_ s: Shown, _ work: ProductWork) -> some View {
+        let on = runner.run.at == s.id, gone = s.left != nil, who = s.step?.who
+        let date = s.step?.date.map { (s.late ? "Was due " : "") + ShelfView.day($0) } ?? "No date"
+        let has = who.map { store.isMe($0) ? "you have it" : "\(MeetingBrief.first($0)) has it" }
+        let holder: String = has ?? "nobody has it"
+        let detail: String = s.left ?? "\(date), \(holder)"
+        let guess = who == nil && !gone ? StepRun.named(in: s.title, people: store.everyone.filter { !store.isMe($0) }) : nil
+        return HStack(alignment: .top, spacing: 4) {
+            Button { tick(s, work) } label: {
+                Image(systemName: gone ? "checkmark.square.fill" : "square").font(Theme.iconLarge).foregroundStyle(gone ? Theme.accentText : Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(gone).accessibilityLabel(gone ? "\(s.title). \(s.left ?? "")" : "Mark \(s.title) done")
+            VStack(alignment: .leading, spacing: 6) {
+                Button { if let x = s.step { openStep(x) } } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(s.title).font(Theme.Pic.text).strikethrough(gone).foregroundStyle(gone ? Theme.inkSecondary : Theme.ink)
+                            // Orange means late, and nothing else.
+                            Text(detail).font(Theme.Pic.sub).foregroundStyle(s.late && !gone ? Theme.warning : Theme.inkSecondary)
+                        }
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 6)
+                        if who == nil || gone { Image(systemName: "chevron.right").font(Theme.callout).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true) }
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).disabled(s.step == nil).accessibilityHint("Opens its details").accessibilityAddTraits(on ? .isSelected : [])
+                if let guess {
+                    Button("Give it to \(MeetingBrief.first(guess))?") { store.setMilestoneOwner(s.itemID, guess, in: page.name) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityLabel("Give \(s.title) to \(guess)")
+                }
+            }
+            if let who, !gone {
+                PersonFace(name: store.isMe(who) ? "Me" : who).frame(minHeight: 44)
+                Image(systemName: "chevron.right").font(Theme.callout).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44).accessibilityHidden(true)
+            }
         }
-        // The row opens the step; the circle opens the person.
-        .contentShape(Rectangle())
-        .onTapGesture { openStep(s) }
-        .accessibilityAction(named: "Open \(s.title)") { openStep(s) }
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(on ? Theme.selected : .clear).padding(.horizontal, -8))
+    }
+
+    private func tick(_ s: Shown, _ work: ProductWork) {
+        let steps = work.steps
+        // The order is taken before it changes.
+        store.finishMilestone(s.itemID, true, in: page.name)
+        TubeDrums.play(.done)
+        withAnimation(.easeOut(duration: 0.2)) { runner.ticked(s.id, of: steps) }
     }
 
     private var way: some View {
