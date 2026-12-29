@@ -63,6 +63,14 @@ enum Keychain {
         return "Ends in \(key.suffix(4))" + (own != nil && synced != nil && own != synced ? ", on this device only. Your other devices use one that ends in \(synced?.suffix(4) ?? "")" : "")
     }
 
+    /// This device keeps a key of its own while the user's other devices share another (0.45).
+    static var hasOwnKey: Bool {
+        guard let own = value(account, synced: false), let shared = value(account, synced: true) else { return false }
+        return own != shared
+    }
+    /// Lets go of this device's own key, so it uses the shared one. The shared key isn't touched.
+    static func useSharedKey() { if hasOwnKey { SecItemDelete(query(account, synced: false).merging([kSecAttrSynchronizable as String: false]) { _, new in new } as CFDictionary) } }
+
     @discardableResult
     static func saveAPIKey(_ key: String) -> Bool {
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)

@@ -159,15 +159,17 @@ struct KeySettings: View {
     @State private var hasKey = Keychain.readAPIKey() != nil
     @State private var removing = false
     @State private var replacing = false
+    @State private var ownKey = Keychain.hasOwnKey
     var body: some View {
         DetailPage(title: "AI key") {
             Section {
                 if hasKey {
                     Label("Key saved", systemImage: "checkmark.seal")
                     if let words = Keychain.keyWords { Text(words).font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+                    if ownKey { Button("Use the key from your other devices") { Keychain.useSharedKey(); ownKey = Keychain.hasOwnKey } }
                     if replacing {
                         SecureField("sk-ant-…", text: $keyField).noAutoCaps().autocorrectionDisabled()
-                        Button("Use this key") { if Keychain.saveAPIKey(keyField) { keyField = ""; replacing = false } }
+                        Button("Use this key") { if Keychain.saveAPIKey(keyField) { keyField = ""; replacing = false; ownKey = Keychain.hasOwnKey } }
                             .disabled(keyField.trimmingCharacters(in: .whitespaces).isEmpty)
                     } else { Button("Use a different key") { replacing = true } }
                     Button("Remove key", role: .destructive) { removing = true }
