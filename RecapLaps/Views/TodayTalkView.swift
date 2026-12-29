@@ -236,6 +236,13 @@ struct TodayTalkView: View {
                         } else { BigTitle(headline, wide: wide) }
                         listen(headline, first, now)
                     }
+                    let said = under(coming, now)
+                    if !said.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(Array(said.enumerated()), id: \.offset) { _, t in Text(t).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                        }
+                        .frame(maxWidth: 760, alignment: .leading).textSelection(.enabled)
+                    }
                     if coming.isEmpty, Demo.isOn || CalendarReminders.shared.hasCalendarAccess {
                         Text(todays.isEmpty ? "No meetings today." : "No more meetings today.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
@@ -481,6 +488,13 @@ struct TodayTalkView: View {
         return store.keptMeetings.filter { $0.summary != nil && $0.endedAt != nil && headline.hasPrefix($0.title) }.max { $0.startedAt < $1.startedAt }.map { .meeting($0.id) }
     }
 
+    /// The few sentences under the headline (0.48).
+    private func under(_ coming: [UpcomingMeeting], _ now: Date) -> [String] {
+        let about = TodayTalk.inDoubt(store.products, place: { store.place(of: $0.name) })?.id
+        let followed = store.productsInOrder.filter { $0.id == about || store.follow.level($0.name) != .nothing }
+        return TodayTalk.brief(followed, why: { StatusReport.say($0, signals: store.statusSignals($0)) }, meetings: coming.filter { $0.start > now }.map { (title: $0.title, start: $0.start) }, now: now, place: { store.place(of: $0.name) })
+    }
+
     /// The round play button: the morning out loud while it's morning, else this page read aloud.
     private func listen(_ headline: String, _ card: TodayCard?, _ now: Date) -> some View {
         let morning = !store.projects.isEmpty && (Calendar.current.component(.hour, from: now) < 13 || store.morningShow() != nil)
@@ -489,6 +503,7 @@ struct TodayTalkView: View {
             else if morning { push(.morning) }
             else {
                 var said = headline
+                for t in under(CalendarReminders.shared.todaysMeetings(now: now).filter { $0.start > now }, now) { said += " " + t }
                 if case .topic(let t)? = card { said += " " + t.say }
                 voice.say(said)
             }

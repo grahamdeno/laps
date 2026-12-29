@@ -670,6 +670,8 @@ Merging anything else to `main` uploads and deploys nothing.
 - **One after another (0.47, drawing 31 approved 2026-12-28, after two reviewers argued it):** on a project's page the work is LATE, then NEXT (`StepRun.order`), each row with a tick. The order is frozen when details open or a row is
   ticked (`StepRunner`), and marking done, taking off the plan or moving to another project goes on to the next; a date, owner, team or words stays put. The button rests for half a second; Undo brings the item back into the details;
   after the last one, what's done and still late. "Marked on track, but 3 dates have passed" with Change status. Late dates are one mark on the line. Orange means late, and nothing else. No swipe. No stored data changed.
+- **Today's brief and the end of a page (0.48):** under Today's headline, a few sentences from the records (`TodayTalk.brief`): why, its dates, the other projects, what changed since yesterday, the next meeting. No AI call. On iPhone the Ask bar
+  lies over the pages and each page keeps room for it (`RoomForBar`); an inset on the NavigationStack doesn't reach the pages in it, so never go back to one.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

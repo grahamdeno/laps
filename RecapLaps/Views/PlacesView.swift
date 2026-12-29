@@ -143,6 +143,7 @@ struct PlacesView: View {
             ForEach(Place.allCases) { p in
                 NavigationStack(path: path(p.rawValue)) {
                     root(p)
+                        .modifier(RoomForBar(on: true))
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
                         .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : AskAbout(), phone: true))
@@ -152,7 +153,12 @@ struct PlacesView: View {
                         #endif
                         .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: openSettings))
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { if !typing, tab == p.rawValue { bottom } }
+                // Over the page, not an inset on the stack: iOS doesn't pass that on to the pages in it, so the last row ended behind the bar (0.48).
+                .overlay(alignment: .bottom) {
+                    if !typing, tab == p.rawValue {
+                        bottom.background(GeometryReader { g in Color.clear.onAppear { BarRoom.shared.height = g.size.height }.onChange(of: g.size.height) { _, h in BarRoom.shared.height = h } })
+                    }
+                }
                 #if os(iOS)
                 .toolbar(ask.full ? .hidden : .visible, for: .tabBar)
                 #endif
@@ -164,8 +170,8 @@ struct PlacesView: View {
         .tint(Theme.link)
         .background(Theme.ground.ignoresSafeArea())
         #if os(iOS)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true; BarRoom.shared.typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false; BarRoom.shared.typing = false }
         #endif
     }
 
@@ -539,6 +545,23 @@ struct PlacesView: View {
 }
 
 /// Every page that opens from a place.
+/// How tall the bar over the pages is on iPhone.
+@MainActor
+private final class BarRoom: ObservableObject {
+    static let shared = BarRoom()
+    @Published var height: CGFloat = 0
+    @Published var typing = false
+}
+
+/// Room at the end of a page for the bar over it, so its last row can always be read and tapped.
+private struct RoomForBar: ViewModifier {
+    let on: Bool
+    @ObservedObject private var bar = BarRoom.shared
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: on && !bar.typing ? bar.height : 0).allowsHitTesting(false).accessibilityHidden(true) }
+    }
+}
+
 private struct PlaceRoutes: ViewModifier {
     let phone: Bool
     let push: (DeskRoute) -> Void
@@ -551,9 +574,9 @@ private struct PlaceRoutes: ViewModifier {
         let person: @MainActor (String) -> Void = { push(.person($0)) }
         content
             .environment(\.openPerson, person)
-            .navigationDestination(for: DeskRoute.self) { r in page(r).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
+            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: HomeView.Route.self) { route in
-                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
+                if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
             }
     }
 

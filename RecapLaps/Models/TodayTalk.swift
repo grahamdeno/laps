@@ -153,9 +153,9 @@ enum TodayTalk {
         }
     }
 
-    /// Today's one line: the project in most trouble, and what's in doubt on it.
-    static func headline(_ projects: [ProjectStatus], just: String? = nil, now: Date = Date(), calendar: Calendar = .current, place: (ProjectStatus) -> Int? = { _ in nil }) -> String {
-        let bad = projects.filter { $0.level == .offTrack || $0.level == .atRisk }
+    /// The project the headline is about: off track first, in the user's order.
+    static func inDoubt(_ projects: [ProjectStatus], place: (ProjectStatus) -> Int? = { _ in nil }) -> ProjectStatus? {
+        projects.filter { $0.level == .offTrack || $0.level == .atRisk }
             .sorted { a, b in
                 // The user's own order first (0.35).
                 let m = place(a) ?? 999, n = place(b) ?? 999
@@ -164,7 +164,51 @@ enum TodayTalk {
                 let x = a.levelChangedAt ?? .distantPast, y = b.levelChangedAt ?? .distantPast
                 return x != y ? x > y : a.name < b.name
             }
-        if let p = bad.first {
+            .first
+    }
+
+    /// What stands under the headline (0.48): why, its dates, what changed, the other projects, and the day. Short sentences, each from the records; one with nothing to say is left out.
+    static func brief(_ projects: [ProjectStatus], why: (ProjectStatus) -> String, meetings: [(title: String, start: Date)], now: Date = Date(), calendar: Calendar = .current, place: (ProjectStatus) -> Int? = { _ in nil }) -> [String] {
+        let today = calendar.startOfDay(for: now), since = now.addingTimeInterval(-36 * 3600)
+        func end(_ t: String) -> String { let c = t.trimmingCharacters(in: .whitespacesAndNewlines); return c.isEmpty || ".!?".contains(c.last ?? ".") ? c : c + "." }
+        func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+        func rows(_ p: ProjectStatus) -> [MilestoneOrder.Row] { MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }, calendar: calendar).filter { $0.due != nil } }
+        func passed(_ p: ProjectStatus) -> [MilestoneOrder.Row] { rows(p).filter { ($0.due ?? now) < today } }
+        var out: [String] = []
+        let focus = inDoubt(projects, place: place)
+        if let p = focus {
+            let reason = end(why(p))
+            if !reason.isEmpty { out.append(reason) }
+            let late = passed(p)
+            if late.count > 1 { out.append("\(late.count) of its dates have passed.") }
+            else if let l = late.first, let d = l.due { out.append("\(ProjectLine.title(l.item.text)) was due \(day(d)).") }
+            if let n = rows(p).first(where: { ($0.due ?? .distantPast) >= today }), let d = n.due { out.append("Next on \(p.name): \(ProjectLine.title(n.item.text)), \(day(d)).") }
+        }
+        // The rest: who else is in trouble, and a status its own dates disagree with.
+        let others = projects.filter { $0.id != focus?.id && $0.level != .unknown }
+        for p in others where p.level == .offTrack || p.level == .atRisk {
+            let r = why(p).trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+            out.append("\(p.name) is \(p.level.words.lowercased()) too" + (r.isEmpty ? "." : ": \(r)."))
+            if out.count > 5 { break }
+        }
+        let fine = others.filter { $0.level == .onTrack }, doubt = fine.filter { !passed($0).isEmpty }.map(\.name)
+        if !doubt.isEmpty {
+            out.append(doubt.count <= 3 ? "\(NextStep.list(doubt)) \(doubt.count == 1 ? "is" : "are") marked on track, with dates that have passed." : "\(doubt.count) projects are marked on track, with dates that have passed.")
+        } else if focus != nil, !fine.isEmpty { out.append(fine.count == 1 ? "\(fine[0].name) is on track." : "The other \(fine.count) are on track.") }
+        // What changed since yesterday.
+        for p in projects where (p.levelChangedAt ?? .distantPast) >= since && p.id != focus?.id && p.level == .onTrack && (p.previousLevel == .atRisk || p.previousLevel == .offTrack) { out.append("\(p.name) is back on track.") }
+        let decided = projects.flatMap { p in p.items.filter { $0.kind == .decision && !$0.closed && $0.outOfPlan != true && $0.updatedAt >= since }.map { (name: p.name, item: $0) } }.max { $0.item.updatedAt < $1.item.updatedAt }
+        if let d = decided { out.append("Decided on \(d.name): \(end(d.item.text))") }
+        if let m = meetings.first {
+            let at = m.start.formatted(date: .omitted, time: .shortened)
+            out.append(meetings.count == 1 ? "1 meeting left today: \(m.title), \(at)." : "\(meetings.count) meetings left today. First is \(m.title), \(at).")
+        }
+        return out
+    }
+
+    /// Today's one line: the project in most trouble, and what's in doubt on it.
+    static func headline(_ projects: [ProjectStatus], just: String? = nil, now: Date = Date(), calendar: Calendar = .current, place: (ProjectStatus) -> Int? = { _ in nil }) -> String {
+        if let p = inDoubt(projects, place: place) {
             let next = MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }, calendar: calendar).first { $0.due != nil }
             if let next {
                 var words = ProjectLine.title(next.item.text).split(separator: " ").map(String.init)
