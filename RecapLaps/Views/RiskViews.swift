@@ -412,6 +412,7 @@ struct PositionCard: View {
 struct HeardContextSheet: View {
     let item: ProjectStatus.Item
     let project: String
+    var fromHistory = false
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var leave
     @Environment(\.closeDetail) private var closeDetail
@@ -435,6 +436,7 @@ struct HeardContextSheet: View {
                     if let now {
                         Button { typed = now.text; wording = true } label: { Label("Change the wording", systemImage: "pencil") }
                             .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        if now.kind != .risk, !fromHistory { HistoryLink(item: now, project: project) }
                         if now.kind == .risk, let page = store.project(named: project) { RiskStory(risk: now, page: page) }
                         if now.kind == .risk { RiskEditor(it: now, project: project, moved: { dismiss() }) }
                     }

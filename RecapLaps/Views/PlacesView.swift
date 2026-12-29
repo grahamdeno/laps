@@ -487,6 +487,7 @@ struct PlacesView: View {
         case "p-settle", "p-settle-tell": settling = true
         case "p-give": Give.shared.draft = .words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Orion cutover moved\n\n" + Demo.giveEmail(Date()))
         case "p-give-found", "p-give-unsure": if let id = Demo.givenID { Give.shared.checking = .init(id: id) }
+        case "p-give-source": open(.learned)
         case "p-give-list": selection = "meetings"
         case "p-project", "p-ask", "p-tell":
             if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }

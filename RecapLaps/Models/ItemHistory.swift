@@ -69,6 +69,17 @@ enum ItemHistory {
 
     static func date(_ v: ProjectStatus.Item.Version) -> Date? { ActionDue.date(from: MilestoneOrder.dateWords(v.text), meetingDate: v.at) }
 
+    /// What one meeting or email said: its own words when they were kept, else the date or wording it gave.
+    static func said(_ v: ProjectStatus.Item.Version, of it: ProjectStatus.Item) -> String {
+        var out: [String] = []
+        // The wording and the owner only when they changed too.
+        let sameName = Set(it.timeline.map { ProjectLine.title($0.text) }).count == 1, sameOwner = Set(it.timeline.map { $0.owner ?? "" }).count == 1
+        if let d = it.kind == .milestone && sameName ? date(v) : nil { out.append("Said " + d.formatted(.dateTime.month(.abbreviated).day())) } else { out.append(v.text) }
+        if let h = v.source?.heard?.trimmingCharacters(in: .whitespacesAndNewlines), !h.isEmpty { out.append("\u{201C}\(h)\u{201D}") }
+        if !sameOwner, let o = v.owner { out.append("\(o) has it") }
+        return out.joined(separator: "\n")
+    }
+
     /// The different dates it has had, in order. Empty for a line without dates.
     static func dates(_ it: ProjectStatus.Item) -> [Date] {
         guard it.kind == .milestone else { return [] }

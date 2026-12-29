@@ -82,4 +82,26 @@ final class GivenTests: XCTestCase {
         m.given = Given(kind: .email)
         XCTAssertFalse(MeetingDoc.html(m, glossary: [], transcripts: true).contains("private words"))
     }
+
+    func testAWorkDirectoryNameIsAPersonsName() {
+        XCTAssertEqual(TranscriptFile.name("Reyes, Dana Q CTR ACME WEST HQ (USA)"), "Dana Reyes")
+        XCTAssertEqual(TranscriptFile.name("Park, Kim J II CTR ACME (USA)"), "Kim Park")
+        XCTAssertEqual(TranscriptFile.name("Shah, Ravi"), "Ravi Shah")
+        XCTAssertEqual(TranscriptFile.name("SHAH, RAVI CIV ACME"), "RAVI SHAH")
+        XCTAssertEqual(TranscriptFile.name("Lee, Mary Ann (Contractor)"), "Mary Ann Lee")
+        XCTAssertEqual(TranscriptFile.name("Robert"), "Robert")
+    }
+
+    func testWhereADateCameFromSaysEachDateAndItsWords() {
+        let t0 = Date(timeIntervalSince1970: 1_798_000_000), day: TimeInterval = 86_400
+        var it = ProjectStatus.Item(id: UUID(), kind: .milestone, text: "Cutover Jan 26", heardCount: 2, confirmed: true, closed: false, sources: [], updatedAt: t0)
+        it.versions = [.init(text: "Cutover Jan 19", owner: nil, at: t0, source: .init(meetingID: UUID(), meetingTitle: "Orion sync", date: t0, heard: nil)),
+                       .init(text: "Cutover Jan 26", owner: nil, at: t0 + day, source: .init(meetingID: UUID(), meetingTitle: "Ravi\u{2019}s email", date: t0 + day, heard: "moves one week"))]
+        let all = it.timeline.map { ItemHistory.said($0, of: it) }
+        XCTAssertFalse(all[0].contains("Cutover"))
+        XCTAssertTrue(all[0].hasPrefix("Said "))
+        XCTAssertTrue(all[1].contains("moves one week"))
+        it.versions?[0].text = "Go live Jan 19"
+        XCTAssertEqual(ItemHistory.said(it.timeline[0], of: it), "Go live Jan 19")
+    }
 }

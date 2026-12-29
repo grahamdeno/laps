@@ -284,7 +284,21 @@ enum TranscriptFile {
     static func name(_ raw: String) -> String {
         let s = plain(raw).replacingOccurrences(of: "\\([^)]*\\)", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         let parts = s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        return parts.count == 2 ? "\(parts[1]) \(parts[0])" : s
+        return parts.count == 2 ? "\(given(parts[1])) \(parts[0])" : s
+    }
+
+    /// Work directories put more after a first name: "Dana Q CTR ACME HQ" is Dana. A middle initial, "Jr" or "II" goes too, so it matches People.
+    private static func given(_ s: String) -> String {
+        let words = s.split(separator: " ").map(String.init)
+        guard let first = words.first else { return s }
+        var out = [first]
+        for w in words.dropFirst() {
+            let bare = w.trimmingCharacters(in: .punctuationCharacters)
+            if bare.count <= 1 || ["jr", "sr"].contains(bare.lowercased()) { continue }
+            if bare == bare.uppercased() { break }
+            out.append(w)
+        }
+        return out.joined(separator: " ")
     }
 
     /// "00:01:02.500" or "01:02.500".

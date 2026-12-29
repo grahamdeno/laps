@@ -613,6 +613,9 @@ enum Demo {
                 .init(action: .update, ref: "m1", kind: .milestone, text: "Cutover \(now.addingTimeInterval(20 * day).formatted(short))", heard: "the cutover moves one week"),
                 .init(action: .add, ref: nil, kind: .risk, text: "The old license ends before training is done", heard: "the old license ends at the end of the month")], gaps: []),
                 to: p, meetingID: m.id, meetingTitle: m.title, date: m.startedAt, sentRefs: refs)
+            if let c = p.items.first(where: { $0.text.hasPrefix("Cutover") }), let t = p.items.first(where: { $0.kind == .milestone && $0.text.hasPrefix("Train") }) {
+                p.needs.append(.init(from: WorkStep.ref(c.id), to: WorkStep.ref(t.id), state: .yes, at: now))
+            }
             store.saveProject(p)
             var w = Meeting.new(startedAt: now.addingTimeInterval(-1800))
             w.title = "Whiteboard photo"
