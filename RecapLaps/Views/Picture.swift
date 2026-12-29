@@ -166,13 +166,15 @@ struct PersonFace: View {
 struct PicFace: View {
     let name: String?
     var large = false
+    /// Alone at the top of their page.
+    var huge = false
     static func initials(_ name: String) -> String {
         let p = name.split(separator: " ").filter { $0.first?.isLetter == true }
         guard let f = p.first?.first else { return "?" }
         return (String(f) + (p.count > 1 ? String(p[p.count - 1].prefix(1)) : "")).uppercased()
     }
     var body: some View {
-        let side: CGFloat = large ? 62 : 38
+        let side: CGFloat = huge ? 96 : large ? 62 : 38
         Group {
             if let name {
                 Text(name == "Me" ? "Me" : Self.initials(name)).foregroundStyle(Theme.onButton).frame(width: side, height: side).background(Circle().fill(Theme.button))
@@ -181,7 +183,8 @@ struct PicFace: View {
                     .background(Circle().strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
             }
         }
-        .font(large ? Theme.Pic.question : Theme.Pic.face)
+        .font(huge ? Theme.Pic.big : large ? Theme.Pic.question : Theme.Pic.face)
+        .photo(of: name, side: side)
         .accessibilityLabel(name ?? "Nobody has it")
     }
 }
@@ -222,6 +225,8 @@ struct RecordRound: View {
 struct AskField: View {
     let text: String
     var small = false
+    /// The + that gives Jonas an email, photo or file (0.52), about this page.
+    var gives: AskAbout? = nil
     let open: () -> Void
     let talk: () -> Void
     /// What was said while the microphone was held. Nil: a hold does the same as a tap.
@@ -240,12 +245,13 @@ struct AskField: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            if let gives, !hearing { GivePlus(about: gives).padding(.leading, 4) }
             Button(action: open) {
                 HStack(spacing: 10) {
-                    if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }
+                    if gives != nil, !hearing { EmptyView() } else if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }
                     Text(line).font(Theme.Pic.plain).foregroundStyle(hearing ? Theme.ink : Theme.inkSecondary).lineLimit(1).truncationMode(hearing ? .head : .tail).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.leading, 18).frame(maxHeight: .infinity).contentShape(Rectangle())
+                .padding(.leading, gives == nil || hearing ? 18 : 6).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain).disabled(hearing)
             .accessibilityHint("Opens a conversation")

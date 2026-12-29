@@ -223,7 +223,10 @@ struct MeetingRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(when).font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary)
+            HStack(spacing: 6) {
+                if let g = meeting.given { Image(systemName: g.kind.symbol).font(Theme.caption).foregroundStyle(Theme.link).accessibilityLabel(g.kind.word) }
+                Text(when).font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary)
+            }
             Text(meeting.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             if let summary = meeting.summary {
                 Text(NextMeetingCard.firstSentences(summary, count: 1).replacingOccurrences(of: #"(?m)^\s*[-•]\s*"#, with: "", options: .regularExpression))

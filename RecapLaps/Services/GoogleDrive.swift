@@ -461,6 +461,7 @@ final class GoogleDrive: ObservableObject {
     /// Up to 5 MB each (a simple upload); a file that fails is tried again next time and never fails the Doc's save.
     /// Uploaded ids are remembered on this device, and Drive is asked only about ones it doesn't know yet.
     private func saveAttachments(_ meeting: Meeting, folder: String, token: String) async {
+        guard meeting.given == nil else { return }
         var done = Set(UserDefaults.standard.stringArray(forKey: Self.uploadedKey) ?? [])
         var items: [(id: UUID, name: String, mime: String, data: () -> Data?)] = (meeting.files ?? []).map { f in
             let mime = f.kind == .pdf ? "application/pdf" : "text/plain"
@@ -635,7 +636,8 @@ enum MeetingDoc {
                 out += thread(d, heading: action.map { "Action: \($0)" } ?? "Discussion: \(d.title)")
             }
         }
-        if transcripts {
+        // Someone else's email or file stays out of Drive: only what was found in it goes (0.52).
+        if transcripts, m.given == nil {
             out += "<h2>Transcript</h2>" + m.laps.map { "<p>\(esc($0.transcript))</p>" }.joined()
         }
         out += "</body></html>"

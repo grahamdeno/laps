@@ -92,6 +92,7 @@ struct PlacesView: View {
                 #endif
             }
         }
+            .modifier(GiveHost(drops: !phone))
             .environmentObject(jira)
             #if os(iOS)
             .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
@@ -180,7 +181,7 @@ struct PlacesView: View {
             if let about = ask.here, !ask.full {
                 HStack(spacing: 10) {
                     if sheetTalk.talking == nil, let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
                                  say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
                     }
@@ -424,7 +425,7 @@ struct PlacesView: View {
     }
 
     private var topBar: some View {
-        Group { if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } say: { ask.start(store, about: AskAbout(), asking: $0, spoken: true) } } }.frame(maxWidth: 230)
+        Group { if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true, gives: AskAbout()) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } say: { ask.start(store, about: AskAbout(), asking: $0, spoken: true) } } }.frame(maxWidth: 230)
     }
 
     @ViewBuilder private var detail: some View {
@@ -484,6 +485,13 @@ struct PlacesView: View {
         case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
         case "p-share": if phone { open(.share("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion"; paths[selection] = NavigationPath([DeskRoute.share("Orion")]) }
         case "p-settle", "p-settle-tell": settling = true
+        case "p-give": Give.shared.draft = .words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Orion cutover moved\n\n" + Demo.giveEmail(Date()))
+        case "p-give-found", "p-give-unsure": if let id = Demo.givenID { Give.shared.checking = .init(id: id) }
+        case "p-teams", "p-teams-people": open(.oldMeetings)
+        case "p-teams-meeting": if let id = Demo.givenID { open(.meeting(id)) }
+        case "p-teams-person": open(.person("Kim Park"))
+        case "p-give-source": open(.learned)
+        case "p-give-list": selection = "meetings"
         case "p-project", "p-ask", "p-tell":
             if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
             if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }

@@ -14,11 +14,15 @@ struct OldMeetingsView: View {
     @State private var checking: String?
     @State private var added: Int?
     @State private var allLong = false
+    /// Files from Teams (0.52): their dates first, then who is in them.
+    @State private var files: [TeamsFile] = []
+    @State private var found: [FoundPerson] = []
+    @State private var asking = false
 
     var body: some View {
         ScrollView {
             Group {
-                if plans.isEmpty { choose.frame(maxWidth: 640, alignment: .leading) } else if wide {
+                if !files.isEmpty { teams } else if plans.isEmpty, added == nil { choose.frame(maxWidth: 640, alignment: .leading) } else if wide, plans.isEmpty { VStack(alignment: .leading, spacing: 14) { side }.frame(maxWidth: 640, alignment: .leading) } else if wide {
                     HStack(alignment: .top, spacing: 20) {
                         VStack(alignment: .leading, spacing: 14) { list }.frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: 14) { side }.frame(maxWidth: .infinity, alignment: .leading)
@@ -30,8 +34,11 @@ struct OldMeetingsView: View {
             .padding(wide ? 24 : 16).frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground()
-        .fileImporter(isPresented: $picking, allowedContentTypes: [.json, .data]) { read($0) }
-        .task { if Demo.isOn, Demo.screen.hasPrefix("oldmeetings"), plans.isEmpty { demo() } }
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.json, UTType(filenameExtension: "docx") ?? .data, UTType(filenameExtension: "vtt") ?? .plainText, .plainText, .data], allowsMultipleSelection: true) { read($0) }
+        .task {
+            if Demo.isOn, Demo.screen.hasPrefix("oldmeetings"), plans.isEmpty { demo() }
+            if Demo.isOn, Demo.screen.hasPrefix("p-teams"), files.isEmpty { files = Demo.teamsFiles; found = people(files); asking = Demo.screen == "p-teams-people" }
+        }
     }
 
     /// What the list leads to: a long one to look at, or what's next once they're in. Beside the list on iPad and Mac.
@@ -45,13 +52,13 @@ struct OldMeetingsView: View {
 
     private var choose: some View {
         VStack(alignment: .leading, spacing: 16) {
-        deskTitle("Bring in old meetings", "From Plaud or another recorder")
-        Text("Choose the file with your old meetings. Nothing is added until you've looked it over, and one Undo takes them all out again.").font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        deskTitle("Bring in old meetings", "From Teams, Plaud or another recorder")
+        Text("Word or .vtt transcripts from Teams, as many as you like, or the file from another recorder. Nothing is added until you've looked it over, and one Undo takes them all out again.").font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         if reading { HStack(spacing: 10) { ProgressView().tint(Theme.accentText); Text("Reading it\u{2026}").font(Theme.callout).foregroundStyle(Theme.inkSecondary) } } else {
-            Button { picking = true } label: { Label("Choose the file", systemImage: "doc").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+            Button { picking = true } label: { Label("Choose files", systemImage: "doc").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
         }
         if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
-        Text("They stay on your devices, like meetings recorded here. Splitting long recordings uses your calendar, on this \(Platform.deviceWord).").font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+        Text("They stay on your devices, like meetings recorded here. Photos of people are never sent to the AI or Google Drive. Splitting long recordings uses your calendar, on this \(Platform.deviceWord).").font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
         OldReadCard()
         }
     }
@@ -136,17 +143,104 @@ struct OldMeetingsView: View {
 
     private func set(_ ids: [String], _ on: Bool) { for i in plans.indices where ids.contains(plans[i].id) { plans[i].on = on } }
 
-    private func read(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
+    private func read(_ result: Result<[URL], Error>) {
+        guard case .success(let urls) = result, !urls.isEmpty else { return }
         reading = true
         problem = nil
         Task {
-            let scoped = url.startAccessingSecurityScopedResource()
-            let data = await Task.detached { try? Data(contentsOf: url) }.value
-            if scoped { url.stopAccessingSecurityScopedResource() }
-            await take(data ?? Data())
+            var got: [TeamsFile] = [], odd: [String] = []
+            for url in urls {
+                let scoped = url.startAccessingSecurityScopedResource(), name = url.lastPathComponent
+                let data = await Task.detached { try? Data(contentsOf: url) }.value ?? Data()
+                if scoped { url.stopAccessingSecurityScopedResource() }
+                if data.first(where: { $0 > 32 }) == 0x7B { await take(data); if !plans.isEmpty { reading = false; return }; continue }
+                if let f = await Task.detached(priority: .userInitiated, operation: { TeamsFile.read(data, name: name) }).value { if !got.contains(where: { $0.id == f.id }) { got.append(f) } } else { odd.append(name) }
+            }
+            if !odd.isEmpty { problem = "\(NextStep.list(odd)) \(odd.count == 1 ? "isn't a transcript" : "aren't transcripts") Jonas can read. In Teams, download it as Word or .vtt." }
+            files = got.map(timed)
+            found = people(files)
             reading = false
         }
+    }
+
+    /// The calendar knows the hour when only the day was said.
+    private func timed(_ f: TeamsFile) -> TeamsFile {
+        guard case .heard = f.when, let d = f.start else { return f }
+        var f = f
+        let day = Calendar.current.startOfDay(for: d), key = MeetingLibrary.key(f.title)
+        if let e = CalendarReminders.shared.meetings(from: day, to: day.addingTimeInterval(86_400)).first(where: { MeetingLibrary.key($0.title) == key }) { f.start = e.start }
+        return f
+    }
+
+    private func people(_ files: [TeamsFile]) -> [FoundPerson] { FoundPerson.all(files, listed: store.people.map(\.name), me: MeetingFocus.matchPerson(AppSettings.userName, people: store.people)?.name ?? AppSettings.userName) }
+
+    // MARK: From Teams
+
+    @ViewBuilder private var teams: some View {
+        if wide {
+            VStack(alignment: .leading, spacing: 14) {
+                deskTitle(files.count == 1 ? "1 old meeting" : "\(files.count) old meetings", "From Teams")
+                HStack(alignment: .top, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 14) { TeamsDates(files: $files, already: already); if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }; bringTeams }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 14) { TeamsPeople(found: $found); photoNote }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        } else if asking {
+            VStack(alignment: .leading, spacing: 14) {
+                deskTitle(found.count == 1 ? "1 person" : "\(found.count) people")
+                TeamsPeople(found: $found)
+                photoNote
+                bringTeams
+                Button("Back to the dates") { withAnimation { asking = false } }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
+            }
+        } else {
+            VStack(alignment: .leading, spacing: 14) {
+                deskTitle(files.count == 1 ? "1 old meeting" : "\(files.count) old meetings", "From Teams")
+                TeamsDates(files: $files, already: already)
+                if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
+                if found.isEmpty { bringTeams } else {
+                    Button { withAnimation { asking = true } } label: { Text("Next: who\u{2019}s in them").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(files.contains { $0.start == nil })
+                    if files.contains(where: { $0.start == nil }) { Text("Set the missing dates first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                }
+            }
+        }
+    }
+
+    private var photoNote: some View {
+        Text("Photos stay on your devices and in your iCloud. Never sent to the AI or Google Drive.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var bringTeams: some View {
+        let missing = files.filter { $0.start == nil }.count
+        return VStack(alignment: .leading, spacing: 8) {
+            Button { bringInTeams() } label: { Text("Bring them in").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(missing > 0)
+            if missing > 0 { Text(missing == 1 ? "One needs its date first." : "\(missing) need their dates first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        }
+    }
+
+    /// In Jonas already, recorded here or brought in before: its names and photos can still be added.
+    private func already(_ f: TeamsFile) -> Bool {
+        guard let s = f.start else { return false }
+        let key = MeetingLibrary.key(f.title)
+        return store.keptMeetings.contains { MeetingLibrary.key($0.title) == key && Calendar.current.isDate($0.startedAt, inSameDayAs: s) }
+    }
+
+    private func bringInTeams() {
+        source = "Teams"
+        let names = Dictionary(found.map { ($0.said, $0.known == .me ? AppSettings.userName : $0.name) }, uniquingKeysWith: { a, _ in a })
+        let made = files.filter { !already($0) }.compactMap { $0.recording(names: names) }.map { r in OldPlan(recording: r, parts: [.init(title: r.title, from: 0, to: r.seconds)], checked: true) }
+        var n = 0
+        UndoCenter.shared.together(made.isEmpty ? "Added people from Teams" : "Brought in \(made.count) from Teams") {
+            n = store.bringIn(made, from: source).count
+            let on = found.filter(\.on), new = on.filter { $0.known == .new }
+            if !new.isEmpty { store.addPeople(new.map { .init(name: $0.name) }) }
+            // A first name nobody was chosen for keeps no photo: it could be anyone's.
+            for p in on where p.known != .firstOnly || p.chosen != nil { if let d = p.photo { PersonPhotos.shared.set(d, for: p.known == .me ? AppSettings.userName : p.name) } }
+        }
+        plans = made
+        files = []
+        added = n
+        TubeDrums.play(.done)
     }
 
     private func take(_ data: Data) async {
@@ -173,6 +267,187 @@ struct OldMeetingsView: View {
         plans = Demo.oldRecordings.map { OldPlan.plan($0) }
         if wide || Demo.screen == "oldmeetings-split" { checking = plans.first { $0.parts.count > 1 }?.id }
         if Demo.screen == "oldmeetings-done" { bring() }
+    }
+}
+
+/// Each file with its day: what it says, what was heard in it, or a question.
+struct TeamsDates: View {
+    @Binding var files: [TeamsFile]
+    let already: (TeamsFile) -> Bool
+    @State private var setting: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            PicLabel(files.count == 1 ? "1 FILE" : "\(files.count) FILES")
+            ForEach(Array(files.enumerated()), id: \.element.id) { i, f in
+                PicRow(title: f.title, detail: detail(f), warn: f.start == nil, first: i == 0, mark: { EmptyView() }, end: {
+                    Button(f.start == nil ? "Set date" : "Change") { withAnimation { setting = setting == f.id ? nil : f.id } }
+                        .font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minWidth: 44, minHeight: 44).accessibilityLabel("\(f.start == nil ? "Set" : "Change") the date of \(f.title)")
+                })
+                if setting == f.id {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 12) {
+                            Text("Name").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary)
+                            TextField("Name", text: $files[i].title).textFieldStyle(.plain).font(Theme.Pic.plain).padding(.horizontal, 12).frame(minHeight: 44)
+                                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1))
+                        }
+                        DatePicker("Started", selection: Binding(get: { files[i].start ?? Date() }, set: { files[i].start = $0; files[i].when = .byUser }), in: ...Date()).font(Theme.Pic.plain)
+                        Button("That\u{2019}s it") {
+                            if files[i].start == nil { files[i].start = Date() }
+                            files[i].when = .byUser
+                            withAnimation { setting = nil }
+                        }.buttonStyle(SmallButtonStyle(primary: true))
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+    }
+
+    private func detail(_ f: TeamsFile) -> String {
+        guard let d = f.start else { return "When was this? The file doesn\u{2019}t say." }
+        var day = d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+        if case .heard = f.when {} else { day += ", " + d.formatted(date: .omitted, time: .shortened) }
+        var out = "\(day). \(OldMeetingsView.length(f.seconds)), \(f.people.count == 1 ? "1 person" : "\(f.people.count) people")"
+        if case .heard(let w) = f.when { out += "\nThey said \u{201C}\(w)\u{201D}" }
+        if already(f) { out += "\nIt\u{2019}s in Jonas already. This adds only names and photos." }
+        return out
+    }
+}
+
+/// Everyone in the files. Nothing about a person is kept until the user brings them in.
+struct TeamsPeople: View {
+    @Binding var found: [FoundPerson]
+    @EnvironmentObject private var store: MeetingStore
+    @State private var choosing: FoundPerson?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            PicLabel("WHO\u{2019}S IN THEM")
+            ForEach(Array(found.enumerated()), id: \.element.id) { i, p in
+                let ask = p.known == .firstOnly
+                Button { if ask { choosing = p } else { found[i].on.toggle() } } label: {
+                    PicRow(title: ask && p.chosen == nil ? "\u{201C}\(p.said)\u{201D}" : p.name, detail: detail(p), warn: ask && p.chosen == nil, first: i == 0, mark: { FoundFace(person: p) }, end: {
+                        if ask { Text(p.chosen == nil ? "Choose" : "Change").font(Theme.Pic.button).foregroundStyle(Theme.link) } else {
+                            Image(systemName: p.on ? "checkmark.square.fill" : "square").font(Theme.iconLarge).foregroundStyle(p.on ? Theme.link : Theme.inkSecondary)
+                        }
+                    })
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityAddTraits(!ask && p.on ? .isSelected : [])
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+        .sheet(item: $choosing) { p in
+            WhoIsThis(person: p) { name in
+                if let i = found.firstIndex(where: { $0.id == p.id }) { found[i].chosen = name }
+                choosing = nil
+            }
+            .environmentObject(store).presentationDetents([.medium, .large]).sheetStyle()
+        }
+    }
+
+    private func detail(_ p: FoundPerson) -> String {
+        let photo = p.photo != nil
+        if !p.on { return "Left as it is" }
+        switch p.known {
+        case .me: return photo ? "You. Adds your photo" : "You. No photo in the file"
+        case .listed: return photo ? "In People. Adds the photo" : "In People. No photo in the file"
+        case .new: return photo ? "New. Adds the name and photo" : "New. Adds the name"
+        case .firstOnly: return p.chosen == nil ? "First name only. Who is this?" : "\u{201C}\(p.said)\u{201D} in the file"
+        }
+    }
+}
+
+private struct FoundFace: View {
+    let person: FoundPerson
+    var body: some View {
+        if let d = person.photo, let i = PhotoThumb.image(d) { i.resizable().scaledToFill().frame(width: 38, height: 38).clipShape(Circle()).accessibilityHidden(true) } else {
+            PicFace(name: person.known == .firstOnly && person.chosen == nil ? nil : person.name)
+        }
+    }
+}
+
+struct WhoIsThis: View {
+    let person: FoundPerson
+    let choose: (String?) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var typed = ""
+    @State private var typing = false
+
+    var body: some View {
+        let list = FoundPerson.choices(person.said, store.everyone)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                BigTitle("Who is \u{201C}\(person.said)\u{201D}?")
+                Text("Speaks \(person.turns == 1 ? "once" : "\(person.turns) times") in \(person.file): \u{201C}\(person.sample.prefix(120))\u{201D}").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                if !list.isEmpty {
+                    VStack(alignment: .leading, spacing: 9) {
+                        ForEach(Array(list.enumerated()), id: \.element) { i, n in
+                            Button { choose(n) } label: {
+                                PicRow(title: n, detail: store.people.first { $0.name == n }?.role ?? "", first: i == 0, mark: { PicFace(name: n) }, end: { Text("This one").font(Theme.Pic.button).foregroundStyle(Theme.link) }).contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    .glassCard()
+                }
+                if typing {
+                    HStack {
+                        TextField("First and last name", text: $typed).textFieldStyle(.plain).font(Theme.Pic.plain).frame(minHeight: 44).onSubmit(use)
+                        Button("Use it", action: use).buttonStyle(SmallButtonStyle(primary: true)).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                } else { Button { typing = true } label: { Text("Someone else").frame(maxWidth: .infinity) }.buttonStyle(SecondaryButtonStyle()) }
+                Button("Leave it as \(person.said)") { choose(nil) }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .padding(20)
+        }
+        .screenBackground()
+    }
+
+    private func use() {
+        let n = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !n.isEmpty { choose(n) }
+    }
+}
+
+/// The people in a meeting, as overlapping circles under its name.
+struct MeetingFaces: View {
+    let names: [String]
+    @Environment(\.openPerson) private var openPerson
+    var body: some View {
+        HStack(spacing: -8) {
+            ForEach(names.prefix(6), id: \.self) { n in PicFace(name: n == VoiceLabel.you ? "Me" : n).overlay(Circle().strokeBorder(Theme.ground, lineWidth: 2)) }
+            if names.count > 6 { Text("+\(names.count - 6)").font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).padding(.leading, 14) }
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(NextStep.list(names))
+    }
+}
+
+/// What was said, with who said it, on a meeting that has names: the start, and all of it a tap away.
+struct SaidCard: View {
+    let meeting: Meeting
+    @State private var all = false
+    static func has(_ m: Meeting) -> Bool { m.laps.contains { ($0.said ?? []).contains { !$0.isEmpty } } }
+    var body: some View {
+        let runs = meeting.laps.flatMap { l in VoiceLabel.runs(l.threadPieces, l.said ?? []).map { (at: l.startedAt, run: $0) } }.filter { !$0.run.who.isEmpty }
+        if !runs.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                PicLabel("WHAT WAS SAID")
+                ForEach(Array(runs.prefix(4).enumerated()), id: \.offset) { _, x in
+                    HStack(alignment: .top, spacing: 12) {
+                        PicFace(name: x.run.who == VoiceLabel.you ? "Me" : VoiceLabel.isNamed(x.run.who) ? x.run.who : nil)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(VoiceFace.words(x.run.who)).font(Theme.Pic.subStrong).foregroundStyle(Theme.ink)
+                            Text(x.run.text).font(Theme.Pic.plain).foregroundStyle(Theme.ink).lineLimit(3)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+                if runs.count > 4 { Button("All of it") { all = true }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+            .sheet(isPresented: $all) { VoiceNamesView(meetingID: meeting.id).sheetStyle() }
+        }
     }
 }
 

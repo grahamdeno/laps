@@ -17,6 +17,7 @@ struct SettleView: View {
     #else
     private let wide = true
     #endif
+    @Environment(\.colorScheme) private var scheme
     @State private var settled = false
     /// Steps answered or left for later here, so one that comes back with folded changes isn't asked twice.
     @State private var passed: Set<String> = []
@@ -50,11 +51,17 @@ struct SettleView: View {
 
     var body: some View {
         Group {
-            if case .meeting = source, meeting?.summary == nil { writing } else { ready }
+            if let m = meeting, let g = m.given {
+                // Something given to Jonas (0.52): what he couldn't read first, then what he found beside it.
+                if !g.asks.isEmpty { UnsureView(meeting: m, done: done) }
+                else if m.summary == nil { writing }
+                else if wide { HStack(alignment: .top, spacing: 0) { GivenOriginal(meeting: m, marks: marks(m)).frame(maxWidth: 420); ready } }
+                else { ready }
+            } else if case .meeting = source, meeting?.summary == nil { writing } else { ready }
         }
         .screenBackground()
         // Dark, like the meeting it follows (0.31).
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, meeting?.given == nil ? .dark : scheme)
         .sheet(item: $setting) { SetStatusSheet(status: $0).environmentObject(store).sheetStyle() }
         .sheet(item: $editing) { ActionEditSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
         .onDisappear { if Demo.isOn { TellLater.shared.clear() } }
@@ -76,7 +83,7 @@ struct SettleView: View {
             } else {
                 Spacer()
                 PicWave().frame(height: 150)
-                Text("Working out what changed").font(Theme.Pic.big).foregroundStyle(Theme.ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                Text(meeting?.given?.isWaiting == true ? "Reading it" : "Working out what changed").font(Theme.Pic.big).foregroundStyle(Theme.ink).multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 Text("You can leave. It will be waiting on Today.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                     .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 Spacer()
@@ -95,6 +102,7 @@ struct SettleView: View {
         let step = left.first
         return ScrollView {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+                if let meeting, let g = meeting.given { GivenHead(meeting: meeting, given: g, wide: wide) }
                 if let step { page(step) } else { end }
                 // Who to tell stands alone, as drawn: both were on the step before.
                 if step != nil || people.isEmpty {
@@ -129,7 +137,7 @@ struct SettleView: View {
         if let name = step.project { SettledLine(line: PicLine.build(store.line(for: name), page: page, afterMove: 1), landed: settled) }
         let shown = lines.first + (showSmaller ? lines.smaller : [])
         if wide {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3), alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: meeting?.given == nil ? 3 : 1), alignment: .leading, spacing: 16) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in changeCard(l, page, step.project ?? "").modifier(Landing(index: i, landed: settled)) }
                 ForEach(Array(step.actions.enumerated()), id: \.element.id) { i, a in actionCard(a).modifier(Landing(index: shown.count + i, landed: settled)) }
             }
@@ -276,6 +284,11 @@ struct SettleView: View {
         }
         TubeDrums.play(.right)
         if step.others.isEmpty && step.actions.isEmpty { finished.append(page.name) }
+    }
+
+    /// The writer's own words behind what was found, to mark in the original.
+    private func marks(_ m: Meeting) -> [String] {
+        store.projects.flatMap { p in p.proposals.filter { $0.meetingID == m.id }.compactMap(\.heard) + p.items.flatMap { $0.sources.filter { $0.meetingID == m.id }.compactMap(\.heard) } }
     }
 
     private func meetingSource(_ id: UUID) -> Settle.Source { .meeting(id) }

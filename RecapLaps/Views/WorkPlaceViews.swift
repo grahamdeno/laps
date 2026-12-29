@@ -55,7 +55,7 @@ extension WorkPlace {
     /// Beside "Work" on the Jira page, where the review takes the top right corner.
     private var askField: some View {
         Group {
-            if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true) { push(.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } }
+            if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true, gives: AskAbout()) { push(.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } }
         }
         .frame(maxWidth: 230)
     }

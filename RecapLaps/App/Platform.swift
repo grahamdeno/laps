@@ -23,6 +23,17 @@ enum Platform {
         #endif
     }
 
+    /// A copied picture, only when no words were copied with it.
+    @MainActor static var pasteboardPicture: Data? {
+        #if os(iOS)
+        let b = UIPasteboard.general
+        return b.hasImages && !b.hasStrings ? b.image?.jpegData(compressionQuality: 0.9) : nil
+        #else
+        let b = NSPasteboard.general
+        return b.string(forType: .string) == nil ? b.data(forType: .png) ?? b.data(forType: .tiff) : nil
+        #endif
+    }
+
     /// Plain-text clipboard.
     @MainActor static var pasteboardString: String? {
         get {

@@ -267,7 +267,15 @@ enum TranscriptFile {
             }
             guard !said.isEmpty else { continue }
             let line = Line(start: a, end: max(a, b), who: name(who), text: said.joined(separator: " "))
-            // One person's sentence often comes in several parts.
+            out.append(line)
+        }
+        return sewn(out)
+    }
+
+    /// One person's sentence often comes in several parts.
+    static func sewn(_ lines: [Line]) -> [Line] {
+        var out: [Line] = []
+        for line in lines {
             if let last = out.last, last.who == line.who, line.start - last.end < 2, last.text.count < 400 {
                 out[out.count - 1].text += " " + line.text
                 out[out.count - 1].end = line.end
@@ -284,7 +292,8 @@ enum TranscriptFile {
     static func name(_ raw: String) -> String {
         let s = plain(raw).replacingOccurrences(of: "\\([^)]*\\)", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         let parts = s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-        return parts.count == 2 ? "\(parts[1]) \(parts[0])" : s
+        // The way People writes it, so the same person isn't there twice (0.52: "Reyes, Dana Q CTR ACME HQ").
+        return parts.count == 2 ? PersonName.clean(s) : s
     }
 
     /// "00:01:02.500" or "01:02.500".

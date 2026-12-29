@@ -424,7 +424,7 @@ enum BriefPrompt {
         return BriefRequest(
             instructions: summaryInstructions,
             background: bg,
-            meetingSoFar: MeetingInvite.text(meeting, people: people) + "MEETING DATE: \(meeting.startedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))\n" + "THE WHOLE MEETING:\n" + lapsText(meeting.laps),
+            meetingSoFar: MeetingInvite.text(meeting, people: people) + "MEETING DATE: \(meeting.startedAt.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))\n" + (meeting.given.map(GivenPrompt.summaryIntro) ?? "THE WHOLE MEETING:\n") + lapsText(meeting.laps),
             ask: unaskedLine(meeting) + "Write the meeting record in the format.",
             maxTokens: 6000,
             mustBeComplete: true)

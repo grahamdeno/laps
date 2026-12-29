@@ -15,6 +15,7 @@ struct VoiceFace: View {
             .foregroundStyle(named ? Theme.onAccent : Theme.ink)
             .frame(width: size, height: size)
             .background(Circle().fill(named ? Theme.accent : Color.clear))
+            .photo(of: named ? label : nil, side: size)
             .overlay(Circle().strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1.5, dash: named ? [] : [4, 3])))
             .accessibilityHidden(true)
     }
@@ -191,9 +192,12 @@ struct VoiceNamesView: View {
         return DeskCard(title: "WHAT WAS SAID", trailing: AnyView(filter(m))) {
             LazyVStack(alignment: .leading, spacing: 10) {
                 ForEach(Array(runs.enumerated()), id: \.offset) { _, x in
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(x.run.who.isEmpty ? "Not sure who" : VoiceFace.words(x.run.who)).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText)
-                        ReadingText(x.run.text)
+                    HStack(alignment: .top, spacing: 10) {
+                        VoiceFace(label: x.run.who.isEmpty ? "Voice 0" : x.run.who)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(x.run.who.isEmpty ? "Not sure who" : VoiceFace.words(x.run.who)).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText)
+                            ReadingText(x.run.text)
+                        }
                     }
                     .accessibilityElement(children: .combine)
                 }
@@ -253,7 +257,7 @@ struct TranscriptImportView: View {
                     Button { picking = true } label: { Label(lines.isEmpty ? "Choose the file" : "Choose another file", systemImage: "doc.text").frame(minHeight: 32) }
                     if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
                 } footer: {
-                    Text("In Teams, open the meeting's transcript and download it as a .vtt file. Your organization has to allow transcripts.")
+                    Text("In Teams, open the meeting's transcript and download it as Word or .vtt. Your organization has to allow transcripts.")
                 }
                 if !lines.isEmpty {
                     let voices = TranscriptFile.voices(lines, me: AppSettings.userName)
@@ -282,7 +286,7 @@ struct TranscriptImportView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Add") { add() }.disabled(lines.isEmpty) }
             }
-            .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "vtt") ?? .plainText, .plainText, .data]) { read($0) }
+            .fileImporter(isPresented: $picking, allowedContentTypes: [UTType(filenameExtension: "vtt") ?? .plainText, UTType(filenameExtension: "docx") ?? .data, .plainText, .data]) { read($0) }
             .onAppear {
                 join = joining
                 if let id = joining, let m = store.meeting(id) { when = m.startedAt }
@@ -298,12 +302,13 @@ struct TranscriptImportView: View {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let data = try? Data(contentsOf: url), data.count < 20_000_000 else { problem = "That file can't be read here."; return }
-        let found = TranscriptFile.parse(String(decoding: data, as: UTF8.self))
-        guard !found.isEmpty else { lines = []; problem = "That isn't a .vtt transcript. In Teams, download it as .vtt, not as a Word file."; return }
+        guard let file = TeamsFile.read(data, name: url.lastPathComponent) else { lines = []; problem = "That isn't a transcript from Teams. In Teams, download it as Word or .vtt."; return }
         problem = nil
+        let found = file.lines
         lines = found
-        if title.isEmpty { title = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "_", with: " ") }
+        if title.isEmpty { title = file.title }
         guard joining == nil else { return }
+        if let d = file.start { when = d; join = near.first { MeetingLibrary.key($0.title) == MeetingLibrary.key(title) }?.id; return }
         // A download's own date is close to when the call ended.
         if let made = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate { when = made.addingTimeInterval(-(found.last?.end ?? 0)) }
         join = near.first { MeetingLibrary.key($0.title) == MeetingLibrary.key(title) }?.id

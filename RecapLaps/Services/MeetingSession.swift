@@ -1300,12 +1300,14 @@ enum SummaryQueue {
     static func resume(store: MeetingStore, now: Date = Date()) {
         for id in ids where !running.contains(id) {
             guard let m = store.meeting(id), !m.isDeleted, m.summary == nil, !m.laps.isEmpty,
-                  now.timeIntervalSince(m.endedAt ?? m.startedAt) < maxAge else { remove(id); continue }
+                  m.given != nil || now.timeIntervalSince(m.endedAt ?? m.startedAt) < maxAge else { remove(id); continue }
             guard m.endedAt != nil, ClaudeClient.current() != nil else { continue }
             running.insert(id)
             Task {
                 SummaryState.shared.failed[id] = nil
-                SummaryState.shared.failed[id] = await Summarizer.summarize(meetingID: id, store: store)
+                // Something given to Jonas is read first; a word he can't read waits for the user (0.52).
+                let read = await GivenReader.shared.read(id, store: store)
+                SummaryState.shared.failed[id] = read.ready ? await Summarizer.summarize(meetingID: id, store: store) : read.trouble
                 running.remove(id)
             }
         }

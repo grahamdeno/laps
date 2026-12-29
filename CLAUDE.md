@@ -665,7 +665,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **End of sprint reports (0.46, drawing 30 approved 2026-12-28):** Reports, End of sprint. An export only says how things are now, so the app keeps each sprint's tickets from its first days (`SprintList.planned`, on the
   user's tap) and as it ended (`closing`); the user says once when a sprint starts and how long it is (`SprintSetup`). Counts are worked out on the device (`Models/Sprints.swift`); the words are one AI call for each
   project (`SprintPrompt`, `SprintWriter`): its tickets, the PI plan, the page, answers, and the meetings in those days. What nobody said becomes a question with taps for answers. Sections are set once for every project. A line
-  the user wrote stays when the rest is written again. Copy, Word (`WordFile`), Share. Today asks at a sprint's start and end. Data: optional `WorkBook.sprints`, `sprintSetup` in jobs.json (older files load; tested);
+  the user wrote stays when the rest is written again. Copy, Word (`DocxFile`), Share. Today asks at a sprint's start and end. Data: optional `WorkBook.sprints`, `sprintSetup` in jobs.json (older files load; tested);
   drafts stay on the device. Never to Drive.
 - **One after another (0.47, drawing 31 approved 2026-12-28, after two reviewers argued it):** on a project's page the work is LATE, then NEXT (`StepRun.order`), each row with a tick. The order is frozen when details open or a row is
   ticked (`StepRunner`), and marking done, taking off the plan or moving to another project goes on to the next; a date, owner, team or words stays put. The button rests for half a second; Undo brings the item back into the details;
@@ -684,6 +684,16 @@ Merging anything else to `main` uploads and deploys nothing.
   Drive; a sheet goes when its meeting, or one it rests on, is deleted for good).
 - **Select across lines (0.51, asked for 2026-12-29):** text to read is one system text view (`ReadingDoc`, `ReadingPart` in `Views/ReadingText.swift`), so a selection runs across lines and a brief's
   sections; VoiceOver still reads it a paragraph at a time. Use it for any new page with more than one line to read. On iPhone, Settings opens from a gear on Today. No stored data changed.
+- **Give Jonas something (0.52, approved 2026-12-29):** an email, photo, file or pasted words is read like a meeting (`Models/Given.swift`, `Models/EmailText.swift`, `Services/GivenReader.swift`,
+  `Views/GiveViews.swift`): the + in the Ask bar, or dropped anywhere on iPad and Mac. Kept as a record beside the meetings (optional `Meeting.given`; older files load; an older version shows it as a
+  meeting), so the summary, project changes, settling, sources and Undo are the meeting's own. One extra AI call takes the words out of a picture or file; a word it can't read is asked (`Given.Unsure`),
+  never guessed, before anything is worked out. It keeps the day it was written, so a newer meeting still wins. Email addresses are taken out of its words. **The email, picture or file never goes to Google Drive**, only
+  what was found. Nothing is saved or sent before Read it. The Share button (an app extension) needs its App ID first. **Where a date came from** (`HistorySheet`): the date crossed out and now, each meeting, email
+  or photo that said it, and what waits on it.
+- **Old meetings from Teams (0.52, approved 2026-12-29, drawing 41):** Bring in old meetings takes several Word or .vtt transcripts at once (`Services/DocxFile.swift` reads the .docx on the device; `Models/TeamsFile.swift` knows Teams' two layouts).
+  The day comes from the file, else from words like "tomorrow, December 30", else the user is asked. People are matched to the list; a first name alone is asked, never guessed; nothing about a person is kept until Bring them in.
+  A meeting already in Jonas isn't added twice, only its names and photos. **People's photos** (`Services/PersonPhotos.swift`): one 240-pixel picture each, `person-<hash of the name>.jpg` in Attachments, from a transcript or the person's page; Teams' drawn initials are left out.
+  They follow a corrected name, go with a removed person, and never go to the AI, Drive or another person's device (guard rule 10). No JSON changed; an older version ignores them.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

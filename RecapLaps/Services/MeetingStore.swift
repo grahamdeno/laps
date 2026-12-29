@@ -325,6 +325,7 @@ final class MeetingStore: ObservableObject {
         loadMade()
         loadWork()
         loadTriage()
+        PersonPhotos.shared.refresh(people)
         if !unsavedDiscussions.isEmpty, discussionsReadable {
             discussions = Self.mergeDiscussions(discussions, unsavedDiscussions)
             unsavedDiscussions = []

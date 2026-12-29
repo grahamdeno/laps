@@ -145,7 +145,7 @@ struct FindPlace: View {
             door("Meetings", "By series, date or project", "waveform", "recordings history past transcripts series", .allMeetings),
             door("Gone quiet", "What nobody has answered", "clock.badge.questionmark", "follow ups followups waiting nudge", .quiet),
             door("What Jonas has learned", "Your rules, and what you corrected", "lightbulb", "rules notes thumbs teach", .learned),
-            door("Bring in old meetings", "From Plaud or another recorder, in one file", "square.and.arrow.down.on.square", "plaud import", .oldMeetings),
+            door("Bring in old meetings", "From Teams, Plaud or another recorder", "square.and.arrow.down.on.square", "plaud teams word docx transcript import", .oldMeetings),
             door("Archived", "Meetings you put away", "archivebox", "archive", .archived),
             door("Recently Deleted", "Kept 30 days", "trash", "restore undelete trash", .deleted),
         ]
@@ -188,7 +188,7 @@ struct FindPlace: View {
         Button(action: follow) { PlaceRow(title: "Follow a meeting", detail: "One being recorded on another device", symbol: "ipad.and.iphone") }.buttonStyle(.plain)
         Button { adding = true } label: { PlaceRow(title: "Add a Teams transcript", detail: "For a call you didn't record, or to get exact names", symbol: "doc.text") }.buttonStyle(.plain)
             .sheet(isPresented: $adding) { TranscriptImportView { push(.meeting($0)) }.environmentObject(store).sheetStyle() }
-        go("Bring in old meetings", "From Plaud or another recorder, in one file", "square.and.arrow.down.on.square", .oldMeetings)
+        go("Bring in old meetings", "From Teams, Plaud or another recorder", "square.and.arrow.down.on.square", .oldMeetings)
         if store.isOn(.jobs) { go("Give Jonas a job", "A pre-mortem, an agenda, or anything you need done", "sparkles", .jobs) }
         Button(action: settings) { PlaceRow(title: "Settings", detail: "AI key, voices, reminders and what leaves this \(Platform.deviceWord)", symbol: "gearshape") }.buttonStyle(.plain)
         go("Archived", nil, "archivebox", .archived)
@@ -210,6 +210,9 @@ struct AllMeetingsView: View {
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("allMeetingsKind") private var kindRaw = MeetingLibrary.Kind.date.rawValue
     @State private var rewriting = 0
+    /// Meetings, or what was given to Jonas (0.52). Asked only once something was.
+    @State private var show = Self.shows[0]
+    private static let shows = ["All", "Meetings", "Emails and files"]
     @State private var coming: [UpcomingMeeting] = []
 
     private var kind: MeetingLibrary.Kind { MeetingLibrary.Kind(rawValue: kindRaw) ?? .date }
@@ -217,6 +220,7 @@ struct AllMeetingsView: View {
 
     var body: some View {
         let shelves = kind == .date ? [] : MeetingLibrary.shelves(store.activeMeetings, kind: kind)
+        let given = store.activeMeetings.contains { $0.given != nil }
         List {
             Group {
                 if place {
@@ -234,7 +238,8 @@ struct AllMeetingsView: View {
                     .accessibilityHint("The AI writes each one again, with its projects. One call per meeting.")
                 }
                 if kind == .date {
-                    ForEach(store.activeMeetings) { m in
+                    if given { PicSegments(choices: Self.shows, picked: $show, wide: wide) }
+                    ForEach(store.activeMeetings.filter { !given || show == Self.shows[0] || ($0.given != nil) == (show == Self.shows[2]) }) { m in
                         Button { push(.meeting(m.id)) } label: { MeetingRow(meeting: m).glassCard() }
                             .buttonStyle(.plain)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {

@@ -268,27 +268,45 @@ struct HistoryLink: View {
     }
 }
 
+/// Where a line came from (0.52, drawing 39): what it says now beside what it said, each meeting, email or photo that changed it, and what waits on it.
 struct HistorySheet: View {
     let item: ProjectStatus.Item
     let project: String
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
-    @State private var said = false
+    @State private var said: Heard?
+    private struct Heard: Identifiable { let id: String; let item: ProjectStatus.Item }
 
     var body: some View {
         // The newest copy, in case it changed while this was open.
         let it = store.project(named: project)?.items.first { $0.id == item.id } ?? item
-        let all = Array(it.timeline.reversed())
+        let all = Array(it.timeline.reversed()), days = ItemHistory.dates(it)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    deskTitle(it.text)
-                    if let h = ItemHistory.headline(it) { Text(h).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.warning) }
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(all.enumerated()), id: \.offset) { i, v in row(v, newest: i == 0, last: i == all.count - 1, dated: it.kind == .milestone) }
+                    BigTitle(days.isEmpty ? it.text : ProjectLine.title(it.text))
+                    if let now = days.last {
+                        VStack(alignment: .leading, spacing: 6) {
+                            PicLabel("DATE")
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                if days.count > 1 {
+                                    Text(Self.day(days[days.count - 2])).strikethrough(true, color: Theme.inkSecondary).foregroundStyle(Theme.inkSecondary)
+                                        .accessibilityLabel("Was \(Self.day(days[days.count - 2])), now")
+                                }
+                                Text(Self.day(now)).foregroundStyle(Theme.ink)
+                            }
+                            .font(Theme.Pic.item).accessibilityElement(children: .combine)
+                            if let v = all.first, all.count > 1 { Text("Changed \(ShelfView.day(v.at) == "Today" ? "today" : ShelfView.day(v.at)).").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                            if let h = ItemHistory.headline(it) { Text(h).font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+                    } else if let h = ItemHistory.headline(it) { Text(h).font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
+                    VStack(alignment: .leading, spacing: 9) {
+                        PicLabel("WHERE THIS CAME FROM")
+                        ForEach(Array(all.enumerated()), id: \.offset) { i, v in row(v, of: it, first: i == 0) }
                     }
-                    .glassCard()
-                    Button { said = true } label: { PlaceRow(title: "What was said", detail: "The words from the meeting", symbol: "text.quote") }.buttonStyle(.plain)
+                    .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+                    waiting(it)
                 }
                 .padding(20)
                 .frame(maxWidth: 760, alignment: .leading)
@@ -297,29 +315,37 @@ struct HistorySheet: View {
             .screenBackground()
             .navigationTitle(project).inlineTitle()
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .sheet(isPresented: $said) { HeardContextSheet(item: it, project: project).environmentObject(store).sheetStyle() }
+            .sheet(item: $said) { HeardContextSheet(item: $0.item, project: project, fromHistory: true).environmentObject(store).sheetStyle() }
         }
     }
 
-    private func row(_ v: ProjectStatus.Item.Version, newest: Bool, last: Bool, dated: Bool) -> some View {
-        let date = dated ? ItemHistory.date(v) : nil
-        return HStack(alignment: .top, spacing: 12) {
-            Circle().fill(newest ? Theme.accentText : Color.clear).overlay(Circle().strokeBorder(newest ? Theme.accentText : Theme.line, lineWidth: 2))
-                .frame(width: 14, height: 14).padding(.top, 5).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(date.map { ShelfView.day($0) } ?? v.text).font(Theme.heading()).foregroundStyle(newest ? Theme.ink : Theme.inkSecondary)
-                if date != nil { Text(v.text).font(Theme.subheadline).foregroundStyle(Theme.ink) }
-                if let o = v.owner { Text("\(o) has it").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-                if let h = v.source?.heard, !h.isEmpty { Text("\u{201C}\(h)\u{201D}").font(Theme.subheadline).foregroundStyle(Theme.ink) }
-                Text("\(v.source?.meetingTitle ?? "You changed it"), \(ShelfView.day(v.at))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+    private static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+
+    @ViewBuilder private func row(_ v: ProjectStatus.Item.Version, of it: ProjectStatus.Item, first: Bool) -> some View {
+        let given = v.source.flatMap { store.meeting($0.meetingID)?.given }
+        let line = PicRow(title: "\(v.source?.meetingTitle ?? "You changed it"), \(Self.day(v.at))", detail: ItemHistory.said(v, of: it), first: first,
+                          mark: { Image(systemName: v.source == nil ? "pencil" : given?.kind.symbol ?? "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 26).accessibilityHidden(true) },
+                          end: { if v.source != nil { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true) } })
+        if let s = v.source {
+            Button { var then = it; then.sources = [s]; said = Heard(id: v.id, item: then) } label: { line.contentShape(Rectangle()) }
+                .buttonStyle(.plain).accessibilityHint("Shows the words")
+        } else { line }
+    }
+
+    /// Only what the user said waits on it.
+    @ViewBuilder private func waiting(_ it: ProjectStatus.Item) -> some View {
+        let work = store.work(for: project), mine = work.steps.first { $0.itemID == it.id }
+        let after = mine.map { work.after($0.id) } ?? []
+        if let mine, !after.isEmpty {
+            VStack(alignment: .leading, spacing: 9) {
+                PicLabel("WAITS ON THIS")
+                ForEach(Array(after.enumerated()), id: \.element.id) { i, s in
+                    let early = s.date.flatMap { d in mine.date.map { d < $0 } } ?? false
+                    PicRow(s.title, [s.who, s.date.map { (early ? "still " : "") + Self.day($0) + (early ? ", before this" : "") } ?? "no date yet"].compactMap { $0 }.joined(separator: ", "), warn: early, first: i == 0)
+                }
             }
-            .padding(.bottom, last ? 0 : 16)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .leading).glassCard()
         }
-        .background(alignment: .topLeading) {
-            if !last { Rectangle().fill(Theme.line).frame(width: 2).padding(.top, 21).padding(.leading, 6).frame(maxHeight: .infinity, alignment: .top).accessibilityHidden(true) }
-        }
-        .accessibilityElement(children: .combine)
     }
 }
 
@@ -348,6 +374,7 @@ struct LearnedView: View {
         .deskPageTitle("What Jonas has learned")
         .sheet(isPresented: $adding) { NoteSheet().environmentObject(store).sheetStyle() }
         .sheet(item: $opened) { HistorySheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
+        .onAppear { if Demo.isOn, Demo.screen == "p-give-source", opened == nil, let l = ItemHistory.lately(store.projects).first(where: { $0.project == "Orion" }) { opened = Opened(item: l.item, project: l.project) } }
         .sheet(isPresented: $showRated) { RatedPieces().environmentObject(store).sheetStyle() }
     }
 

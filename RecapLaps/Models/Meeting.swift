@@ -191,6 +191,8 @@ struct Meeting: Codable, Identifiable, Equatable {
     /// Not a meeting: it only holds one action the user added by themselves, on no project (0.33). One file for each, so two devices adding
     /// at the same time never write over each other. Left out of every list of meetings; an older version shows it as a meeting with that one action.
     var own: Bool? = nil
+    /// Not a meeting: an email, photo, file or words the user gave Jonas to read like one (0.52). Optional; older files load.
+    var given: Given? = nil
 
     /// What was decided and still stands: one the user said is no longer true is kept with the settled lines, and the record keeps its words (0.36).
     var standingDecisions: [String] {

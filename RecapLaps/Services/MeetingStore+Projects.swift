@@ -55,6 +55,7 @@ extension MeetingStore {
             try? data.write(to: peopleURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             wroteFile(peopleURL, data)
         }
+        PersonPhotos.shared.refresh(people)
     }
 
     // MARK: Project status (0.8)

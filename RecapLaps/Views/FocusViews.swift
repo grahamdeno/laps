@@ -174,6 +174,7 @@ struct SpeakerRow: View {
                                     .foregroundStyle(on ? Theme.onAccent : Theme.accentText)
                                     .frame(width: 26, height: 26)
                                     .background(Circle().fill(on ? Theme.accent : Theme.surfaceRaised))
+                                    .photo(of: n, side: 26)
                                 Text(n.split(separator: " ").first.map(String.init) ?? n).font(Theme.caption)
                                     .foregroundStyle(Theme.ink)
                             }

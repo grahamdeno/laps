@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Demo mode, for the screenshot run only (launch argument -demo). Seeds sample meetings in a temporary folder,
 /// opens one screen (-demoScreen live, questions, ask, topic, meeting, summary, settings, setup, home, status, report), never starts
@@ -564,6 +564,47 @@ enum Demo {
 
     @MainActor private static var settledID: UUID?
     @MainActor static func settling(_ store: MeetingStore) -> Settle.Source { settledID.map { .meeting($0) } ?? .all }
+    static func giveEmail(_ now: Date) -> String {
+        "Hi all,\n\nThe vendor can\u{2019}t staff that day, so the cutover moves one week.\n\nCan you send the site leads a new notice? Kim will rerun the copy test once the new date is set.\n\nNote the old license ends at the end of the month.\n\nRavi"
+    }
+    /// Three files from Teams (0.52): one with its day, one whose day was said, one that has neither.
+    @MainActor static var teamsFiles: [TeamsFile] {
+        func l(_ s: Double, _ who: String, _ t: String) -> TranscriptFile.Line { .init(start: s, end: s + 40, who: who, text: t) }
+        let now = Date(), was = Calendar.current.date(bySettingHour: 11, minute: 3, second: 0, of: now.addingTimeInterval(-86_400)) ?? now
+        return [TeamsFile(id: "t1", title: "Orion scrum", start: was, when: .said, lines: [l(7, "Kim Park", "The copy test passed on the second run."), l(79, "Luis Vega", "Thanks, Kim. Dana, do you want to go next?"),
+                                                                                           l(88, "Dana Reyes", "Still waiting on read access. I\u{2019}ll ask Ravi today."), l(130, "Ravi Shah", "You\u{2019}ll have it by noon."), l(1035, "Kim Park", "Thanks.")],
+                          photos: ["Kim Park": face(0.55), "Dana Reyes": face(0.08), "Ravi Shah": face(0.3)]),
+                TeamsFile(id: "t2", title: "Orion standup", start: now, when: .heard("tomorrow, " + now.addingTimeInterval(86_400).formatted(.dateTime.month(.wide).day())),
+                          lines: [l(4, "Dana Reyes", "Alright."), l(19, "Robert", "I got the first version running yesterday, with sample questions."), l(1300, "Dana Reyes", "See you tomorrow.")]),
+                TeamsFile(id: "t3", title: "Vega draft review", start: nil, when: .unknown, lines: [l(5, "Dana Reyes", "Let me pull up the draft."), l(1100, "Robert", "Looks good.")])]
+    }
+    /// A made-up face, drawn.
+    @MainActor private static func face(_ hue: Double) -> Data {
+        let r = ImageRenderer(content: ZStack {
+            Color(hue: hue, saturation: 0.18, brightness: 0.86)
+            Circle().fill(Color(hue: 0.07, saturation: 0.45, brightness: 0.55 + hue / 2)).frame(width: 96, height: 112).offset(y: -14)
+            Capsule().fill(Color(hue: hue, saturation: 0.5, brightness: 0.35)).frame(width: 190, height: 120).offset(y: 106)
+            Capsule().fill(Color(hue: 0.06, saturation: 0.6, brightness: 0.22)).frame(width: 100, height: 44).offset(y: -62)
+        }.frame(width: 240, height: 240))
+        #if os(iOS)
+        return r.uiImage?.pngData() ?? Data()
+        #else
+        return r.nsImage?.tiffRepresentation ?? Data()
+        #endif
+    }
+    @MainActor private static func teamsPeople(_ store: MeetingStore) {
+        for (n, d) in teamsFiles[0].photos { PersonPhotos.shared.set(d, for: n) }
+        guard let r = teamsFiles[0].recording(names: [:]) else { return }
+        var m = TranscriptFile.meeting(r.speech.map { .init(start: $0.s, end: $0.e, who: $0.w, text: $0.t) }, title: r.title, startedAt: r.start, me: "")
+        m.cameFrom = "Teams"
+        m.summary = "- The copy test passed\n- Dana waits for read access"
+        m.actions = [ActionItem(id: UUID(), text: "Give Dana read access", done: false, owner: "Ravi Shah"), ActionItem(id: UUID(), text: "Rerun the copy test", done: false, owner: "Kim Park")]
+        m.record = MeetingRecord(decisions: ["Cutover stays Jan 26"], openQuestions: [], risks: [], projects: ["Orion"])
+        store.save(m)
+        settledID = m.id
+    }
+
+    @MainActor static var givenID: UUID? { settledID }
     /// The user moves the cutover a week, so the yellow bar offers to tell Ravi.
     @MainActor static func moveCutover(_ store: MeetingStore) {
         guard let i = store.project(named: "Orion")?.items.first(where: { $0.text.hasPrefix("Cutover") }) else { return }
@@ -585,6 +626,42 @@ enum Demo {
             add("Review the access request", -9, nil); add("Ravi updates the sign-in diagram", -12, nil); add("Confirm the storage plan", -12, nil)
             add("Pilot opens", 25, "Dana Reyes"); add("Agree where traces are kept", nil, nil)
             store.saveProject(p)
+            return
+        }
+        if screen == "p-teams-meeting" || screen == "p-teams-person" { teamsPeople(store) }
+        if screen.hasPrefix("p-give") {
+            // An email read an hour ago, and a photo with a word he can't read (0.52).
+            var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
+            m.title = "Ravi\u{2019}s email"
+            m.endedAt = m.startedAt
+            m.given = Given(kind: .email, from: "Ravi Shah")
+            m.laps = [Lap(id: UUID(), number: 1, startedAt: m.startedAt, endedAt: m.startedAt, transcript: giveEmail(now))]
+            m.summary = "- Ravi writes that the cutover moves a week"
+            m.record = MeetingRecord(decisions: [], openQuestions: ["Does training move too?"], risks: [], projects: ["Orion"])
+            m.actions = [ActionItem(id: UUID(), text: "Send the site leads a new notice", done: false, owner: "you", due: now.addingTimeInterval(10 * day).formatted(short), mine: true),
+                         ActionItem(id: UUID(), text: "Rerun the copy test", done: false, owner: "Kim Park")]
+            store.save(m)
+            var refs: [String: UUID] = [:]
+            if let i = p.items.firstIndex(where: { $0.text.hasPrefix("Cutover") }) {
+                p.items[i].text = "Cutover \(now.addingTimeInterval(13 * day).formatted(short))"
+                p.items[i].previousText = nil
+                refs["m1"] = p.items[i].id
+            }
+            p = StatusBook.apply(StatusBook.Update(level: p.level, note: p.note, changes: [
+                .init(action: .update, ref: "m1", kind: .milestone, text: "Cutover \(now.addingTimeInterval(20 * day).formatted(short))", heard: "the cutover moves one week"),
+                .init(action: .add, ref: nil, kind: .risk, text: "The old license ends before training is done", heard: "the old license ends at the end of the month")], gaps: []),
+                to: p, meetingID: m.id, meetingTitle: m.title, date: m.startedAt, sentRefs: refs)
+            if let c = p.items.first(where: { $0.text.hasPrefix("Cutover") }), let t = p.items.first(where: { $0.kind == .milestone && $0.text.hasPrefix("Train") }) {
+                p.needs.append(.init(from: WorkStep.ref(c.id), to: WorkStep.ref(t.id), state: .yes, at: now))
+            }
+            store.saveProject(p)
+            var w = Meeting.new(startedAt: now.addingTimeInterval(-1800))
+            w.title = "Whiteboard photo"
+            w.endedAt = w.startedAt
+            w.given = Given(kind: .photo, unsure: [.init(id: 1, near: "2. Test on [?1]", guesses: ["stage", "storage"])])
+            w.laps = [Lap(id: UUID(), number: 1, startedAt: w.startedAt, endedAt: w.startedAt, transcript: "Vega launch\n1. Access list: Priya, Friday\n2. Test on [?1]\n3. Go or no go")]
+            store.save(w)
+            settledID = screen == "p-give-unsure" ? w.id : m.id
             return
         }
         if screen.hasPrefix("p-settle") {
