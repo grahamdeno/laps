@@ -94,7 +94,10 @@ extension MeetingStore {
     /// `also`: older meetings whose words are in it.
     func shortNames(_ text: String, also: [Meeting] = []) -> String {
         var seen = Set<String>()
-        let raw = dayPeople + jira.items.compactMap(\.assignee) + (keptMeetings.prefix(60) + also).flatMap { m in (m.attendees ?? []) + (m.actions ?? []).compactMap(\.owner) } + also.flatMap { $0.laps.flatMap { $0.speakers ?? [] } }
+        var raw: [String] = dayPeople
+        raw += jira.items.compactMap(\.assignee)
+        for m in Array(keptMeetings.prefix(60)) + also { raw += m.attendees ?? []; raw += (m.actions ?? []).compactMap(\.owner) }
+        for m in also { for l in m.laps { raw += l.speakers ?? [] } }
         var names: [String] = []
         for r in raw { for n in [r, PersonName.clean(r)] where n.contains(" ") && TeamName.owner(n) != n && seen.insert(n).inserted { names.append(n) } }
         var t = text
