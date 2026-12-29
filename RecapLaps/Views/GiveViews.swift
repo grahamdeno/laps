@@ -57,7 +57,7 @@ final class Give: ObservableObject {
             d.text = String(e.body.prefix(GiveDraft.longest))
             return (d, nil)
         }
-        if let word = WordFile(data) {
+        if let word = DocxFile(data) {
             let s = word.text
             guard !s.isEmpty else { return (d, "That Word file has no words in it. If it's a picture, give Jonas the picture.") }
             d.text = String(s.prefix(GiveDraft.longest))

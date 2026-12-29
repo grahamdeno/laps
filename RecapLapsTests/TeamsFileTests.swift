@@ -40,7 +40,7 @@ final class TeamsFileTests: XCTestCase {
         XCTAssertNil(TeamsFile.stamp("Release 20269999", calendar: utc).start)
         XCTAssertEqual(TeamsFile.length("1h 2m 3s"), 3723)
         XCTAssertNil(TeamsFile.read(Data("hello".utf8), name: "a.txt"))
-        XCTAssertNil(WordFile(Data([0x50, 0x4B, 3, 4, 0, 0])))
+        XCTAssertNil(DocxFile(Data([0x50, 0x4B, 3, 4, 0, 0])))
         XCTAssertNil(TeamsFile.read(Data(base64Encoded: spoken)!.prefix(300), name: "a.docx"))
     }
 

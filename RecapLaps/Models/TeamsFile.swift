@@ -30,7 +30,7 @@ struct TeamsFile: Identifiable {
     static func read(_ data: Data, name: String, now: Date = Date(), calendar: Calendar = .current) -> TeamsFile? {
         let file = (name as NSString).deletingPathExtension.replacingOccurrences(of: "__", with: ": ").replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)
         var made: TeamsFile
-        if let word = WordFile(data) {
+        if let word = DocxFile(data) {
             guard let t = read(word) else { return nil }
             made = t
         } else {
@@ -50,7 +50,7 @@ struct TeamsFile: Identifiable {
 
     // MARK: The two ways Teams writes a Word file
 
-    static func read(_ word: WordFile) -> TeamsFile? {
+    static func read(_ word: DocxFile) -> TeamsFile? {
         let all = word.paragraphs
         if all.contains(where: { $0.text.contains("-->") }) { return timed(all) }
         // "Reyes, Dana (Contractor)   1:28", then what they said, with their picture beside it.
@@ -80,7 +80,7 @@ struct TeamsFile: Identifiable {
     }
 
     /// "00:00:27.490 --> 00:00:27.890", who, and the words, each on its own line.
-    private static func timed(_ all: [WordFile.Paragraph]) -> TeamsFile? {
+    private static func timed(_ all: [DocxFile.Paragraph]) -> TeamsFile? {
         var out: [TranscriptFile.Line] = []
         for row in all.flatMap(\.lines).map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where !row.isEmpty {
             if row.contains("-->") {

@@ -45,7 +45,7 @@ struct ZipFile {
     }
 }
 
-struct WordFile {
+struct DocxFile {
     struct Paragraph: Equatable {
         /// Split where the writer broke the line.
         var lines: [String] = [""]
