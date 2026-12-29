@@ -28,7 +28,10 @@ final class UndoCenter: ObservableObject {
     @Published private(set) var showing: Entry?
     private var hideTask: Task<Void, Never>?
     /// Screens showing Undo in their own button bar; the app's bar stays away, so it never covers their buttons (0.12.1).
-    @Published var ownBars = 0
+    /// Screens showing Undo in their own bar, each by its own mark: a count went wrong when one left twice, and the notice showed twice (0.45).
+    @Published var ownBars: Set<UUID> = []
+    /// The ones on a page of their own. The place around the page then leaves its notice out.
+    @Published var pageBars: Set<UUID> = []
     /// Sheets that are open. Each shows Undo itself, because the app's own bar is behind it, dimmed (0.29).
     @Published var sheets = 0
 
@@ -158,17 +161,20 @@ struct UndoNotice: View {
 
 /// Undo as a line inside a screen's own button bar (0.12.1).
 struct InlineUndo: View {
+    /// The place's own notice, over every page in it.
+    var around = false
     @ObservedObject private var center = UndoCenter.shared
+    @State private var mark = UUID()
     var body: some View {
         // A stack, not a group: it has to be there with nothing to undo, to say it's here.
         VStack(spacing: 0) {
-            if let e = center.showing {
+            if let e = center.showing, !around || center.pageBars.isEmpty {
                 UndoNotice(text: e.label, tell: e.tell) { center.undo(e.id) }.padding(.bottom, 4)
             }
         }
         .preference(key: OwnUndo.self, value: true)
-        .onAppear { center.ownBars += 1 }
-        .onDisappear { center.ownBars = max(0, center.ownBars - 1) }
+        .onAppear { center.ownBars.insert(mark); if !around { center.pageBars.insert(mark) } }
+        .onDisappear { center.ownBars.remove(mark); center.pageBars.remove(mark) }
     }
 }
 
@@ -207,7 +213,7 @@ struct WithUndoBar<Content: View>: View {
     var body: some View {
         // Over the page everywhere (0.33): the page used to move up to make room for it on iPad and Mac.
         content
-        .overlay(alignment: .bottom) { if center.ownBars == 0, center.sheets == 0 { UndoBar() } }
+        .overlay(alignment: .bottom) { if center.ownBars.isEmpty, center.sheets == 0 { UndoBar() } }
         .animation(.easeOut(duration: 0.2), value: center.showing?.id)
     }
 }

@@ -378,7 +378,6 @@ struct PeopleView: View {
         .screenBackground()
         .navigationTitle("People")
         .inlineTitle()
-        .safeAreaInset(edge: .bottom) { InlineUndo().padding(.horizontal, 16) }
         .task { await store.refreshAddresses() }
         .sheet(isPresented: $adding) { AddPeopleSheet().environmentObject(store).sheetStyle() }
         .sheet(item: $addressing) { AddressSheet(entry: $0).environmentObject(store).sheetStyle() }

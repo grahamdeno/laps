@@ -173,7 +173,7 @@ struct PlacesView: View {
     private var bottom: some View {
         VStack(spacing: 0) {
             PutAsideUndo().padding(.horizontal, 14).padding(.bottom, 4)
-            InlineUndo().padding(.horizontal, 14)
+            InlineUndo(around: true).padding(.horizontal, 14)
             if let about = ask.here, !ask.full {
                 HStack(spacing: 10) {
                     if let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
@@ -221,7 +221,7 @@ struct PlacesView: View {
                 }
             }
             // Over the page, so it doesn't move (0.33).
-            pages.overlay(alignment: .bottom) { InlineUndo().frame(maxWidth: 640).padding(.horizontal, 28).padding(.bottom, undo.showing == nil ? 0 : 20) }
+            pages.overlay(alignment: .bottom) { InlineUndo(around: true).frame(maxWidth: 640).padding(.horizontal, 28).padding(.bottom, undo.showing == nil ? 0 : 20) }
         }
         .overlay(alignment: .leading) {
             if !isWide, columns != .detailOnly {
