@@ -240,9 +240,19 @@ extension MeetingStore {
         out += list(c.known ? "PLANNED AND FINISHED" : "FINISHED", c.finished) + list(c.known ? "PLANNED, NOT FINISHED" : "NOT FINISHED", c.carried)
         if !c.added.isEmpty { out += list("ADDED DURING THE SPRINT", c.added) }
         if let plan = piPlan {
-            let mine = plan.objectives.filter { o in o.keys.contains { k in jira.item(k)?.project == key } || (o.team.map { MeetingLibrary.key($0) == MeetingLibrary.key(project) || MeetingLibrary.key($0) == MeetingLibrary.key(key) } ?? false) }
-            let shown = mine.isEmpty ? plan.objectives : mine
-            out += "\nTHE PLAN, \(plan.words):\n" + shown.prefix(20).map { o in "- \(o.title)" + (o.team.map { " (\($0))" } ?? "") + (o.iteration.map { ", \($0)" } ?? "") + (o.committed ? "" : ", not committed") }.joined(separator: "\n") + "\n"
+            let mine: [Objective] = plan.objectives.filter { o in
+                if o.keys.contains(where: { k in jira.item(k)?.project == key }) { return true }
+                guard let t = o.team.map(MeetingLibrary.key) else { return false }
+                return t == MeetingLibrary.key(project) || t == MeetingLibrary.key(key)
+            }
+            out += "\nTHE PLAN, \(plan.words):\n"
+            for o in (mine.isEmpty ? plan.objectives : mine).prefix(20) {
+                var l = "- " + o.title
+                if let t = o.team { l += " (" + t + ")" }
+                if let i = o.iteration { l += ", " + i }
+                if !o.committed { l += ", not committed" }
+                out += l + "\n"
+            }
         }
         let from = s.start, to = Calendar.current.date(byAdding: .day, value: 4, to: s.end) ?? s.end
         if let page = self.project(named: project) {
