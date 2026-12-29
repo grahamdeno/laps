@@ -23,7 +23,6 @@ struct FollowPage: View {
         }
         .screenBackground()
         .navigationTitle("").inlineTitle()
-        .safeAreaInset(edge: .bottom) { InlineUndo().padding(.horizontal, 16) }
         .sheet(isPresented: $choosing) { MyPeopleSheet(chosen: store.myPeople).environmentObject(store).sheetStyle() }
     }
 

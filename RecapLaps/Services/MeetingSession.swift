@@ -1234,6 +1234,8 @@ enum Summarizer {
                     await StatusUpdater.update(meetingID: meetingID, store: store, withTranscripts: true)
                     // Then what can be started from it, once per meeting (0.38).
                     if firstSummary { await Starter.shared.afterMeeting(meetingID, store: store) }
+                    // And what it changed that Jira doesn't show (0.45).
+                    if firstSummary { await JiraFixer.shared.listen(store) }
                 }
             }
             return nil

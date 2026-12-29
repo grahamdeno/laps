@@ -65,6 +65,16 @@ struct WorkQuestion: Identifiable, Equatable {
     var choices: [Choice]
     /// Where the name comes from: "Orion sync, Dec 12: Plan the pilot" (0.35).
     var hint = ""
+
+    /// An answer that needs no AI: a choice's own words, or for "Which Tom is this?" someone the app knows (0.45).
+    func plainAnswer(_ typed: String, people: [String]) -> Choice? {
+        let t = KnowHow.plain(typed.trimmingCharacters(in: CharacterSet(charactersIn: " .!?\n")))
+        guard !t.isEmpty else { return nil }
+        if let c = choices.first(where: { KnowHow.plain($0.words) == t }) { return c }
+        guard id.hasPrefix("same:"), choices.last?.words == "Someone else", case .same(let name, _)? = choices.first?.facts.first,
+              let who = people.first(where: { KnowHow.plain($0) == t }), KnowHow.plain(who) != KnowHow.plain(name) else { return nil }
+        return Choice(words: who, facts: [.same(name, who)])
+    }
 }
 
 struct MyWork: Equatable {

@@ -222,7 +222,7 @@ struct WorkBook: Codable, Equatable {
 
 /// Everything added after 0.18, each with its own switch.
 enum Feature: String, CaseIterable, Hashable, Identifiable {
-    case roadmap, riskcheck, aloud, triage, piplan, jobs, record, alone, thread, make, followups, quiet, drums
+    case roadmap, riskcheck, aloud, triage, piplan, jirafix, jobs, record, alone, thread, make, followups, quiet, drums
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -231,6 +231,7 @@ enum Feature: String, CaseIterable, Hashable, Identifiable {
         case .aloud: return "Your morning, out loud"
         case .triage: return "Jira triage"
         case .piplan: return "PI plan"
+        case .jirafix: return "Jira, worked out"
         case .jobs: return "Jobs"
         case .record: return "One-press Record"
         case .alone: return "Without asking"
@@ -248,6 +249,7 @@ enum Feature: String, CaseIterable, Hashable, Identifiable {
         case .aloud: return "Two voices talk you through what changed, what's stuck and your meetings today. Made when you open it."
         case .triage: return "New and older Jira items, one at a time, each with a suggested priority. Your answers go on the change list; Jonas never changes Jira."
         case .piplan: return "What the teams committed to, from a picture or words. Off, triage uses its simpler rules."
+        case .jirafix: return "Jonas finds what's missing or out of step in Jira and brings the fix, from your meetings and your plan. After a meeting it checks what changed. It never changes Jira."
         case .jobs: return "Hand Jonas a piece of work, your own or a ready-made one."
         case .record: return "A Record button for the Action button and Control Center. It opens Jonas already recording."
         case .alone: return "Small things Jonas may do by itself. It never sends or deletes anything, and never changes a project's status."

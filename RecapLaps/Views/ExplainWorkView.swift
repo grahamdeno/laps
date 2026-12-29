@@ -97,6 +97,7 @@ final class ExplainTalk: ObservableObject {
     func send(_ raw: String, _ store: MeetingStore) async {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !working else { return }
+        if follow == nil, let q = question, let c = q.plainAnswer(t, people: store.everyone) { choose(c, q, store); return }
         guard let client = ClaudeClient.current(deep: false) else { problem = ClaudeError.noKey.userMessage; return }
         let asked = follow?.words ?? question?.words ?? ""
         problem = nil

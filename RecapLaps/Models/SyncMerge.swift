@@ -448,6 +448,15 @@ extension JiraBook {
         if mine.importedAt == theirs.importedAt {
             out.snoozed = SyncMerge.list(mine.snoozed, theirs.snoozed, base?.snoozed, preferMine: preferMine, key: { $0 }, both: { a, _, _ in a })
         }
+        // Answers: the user's word beats waiting, then the later one (0.45).
+        var fixes = Dictionary(mine.fixes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for f in theirs.fixes {
+            guard let m = fixes[f.id] else { fixes[f.id] = f; continue }
+            let answered = (m.state == "ready" ? 0 : 1, f.state == "ready" ? 0 : 1)
+            if m.basis == f.basis, answered.0 != answered.1 { if answered.1 > answered.0 { fixes[f.id] = f } } else if f.madeAt > m.madeAt { fixes[f.id] = f }
+        }
+        out.fixes = Array(fixes.values.sorted { ($0.madeAt, $0.id) < ($1.madeAt, $1.id) }.suffix(300))
+        out.heardFrom = Array((mine.heardFrom + theirs.heardFrom.filter { !mine.heardFrom.contains($0) }).suffix(400))
         let withItems = Set(out.items.map(\.project))
         out.emptyProjects = SyncMerge.list(mine.emptyProjects, theirs.emptyProjects, base?.emptyProjects, preferMine: preferMine, key: { $0 }, both: { a, _, _ in a })
             .filter { !withItems.contains($0) }

@@ -105,3 +105,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | The portfolio's order beside yours (new in 0.41) | none | Projects, Set order; Projects; the Leaders update |
 | Sort people into teams (new in 0.43) | one at a time on a person's page | People, Sort |
 | Work for a whole team (new in 0.44) | on every project of the meeting | Projects, Teams; People, a team; an item's menu, Who is it for? |
+| Jira, worked out: the fix, the questions and the evidence (new in 0.45) | advice cards in Review Jira | Work, Jira, Review; Today when a meeting changed something |
