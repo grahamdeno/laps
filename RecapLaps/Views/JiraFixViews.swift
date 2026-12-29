@@ -88,8 +88,7 @@ struct JiraFixView: View {
 
     private func tick(_ title: String, _ under: String, _ n: Int, _ o: JiraFix.Option, able: Bool) -> some View {
         let on = !(off[o.id]?.contains(n) ?? false)
-        return Button { if on { off[o.id, default: []].insert(n) } else { off[o.id]?.remove(n) } } label: {
-            HStack(alignment: .top, spacing: 12) {
+        let label = HStack(alignment: .top, spacing: 12) {
                 if able { Image(systemName: on ? "checkmark.square.fill" : "square").font(Theme.icon).foregroundStyle(on ? Theme.link : Theme.inkSecondary).frame(width: 26).accessibilityHidden(true) }
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title).font(Theme.Pic.plain).foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
@@ -98,8 +97,12 @@ struct JiraFixView: View {
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: able ? 44 : 24).contentShape(Rectangle())
+        // One change has nothing to pick: words, not a dimmed button.
+        return Group {
+            if able {
+                Button { if on { off[o.id, default: []].insert(n) } else { off[o.id]?.remove(n) } } label: { label }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+            } else { label }
         }
-        .buttonStyle(.plain).disabled(!able).accessibilityAddTraits(on && able ? .isSelected : [])
     }
 
     private func name(_ k: String, _ o: JiraFix.Option) -> String {
