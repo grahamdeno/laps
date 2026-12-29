@@ -451,6 +451,10 @@ struct PersonView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if beside { who(areas, address); has(open) } else { who(areas, address).glassCard(); if !open.isEmpty { has(open).glassCard() } }
+                if !store.isMe(name), !open.isEmpty || !store.toAsk(name).isEmpty {
+                    let n = store.toAsk(name).reduce(0) { $0 + $1.open.count }
+                    Button("What to ask \(MeetingBrief.first(name))" + (n > 0 ? ", \(n)" : "")) { AskAnywhere.shared.go = .askPerson(name) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("The questions and guesses only they can settle, across all their work")
+                }
                 pulled
                 if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink) }
                 Button { withAnimation(.easeOut(duration: 0.2)) { more.toggle() } } label: {

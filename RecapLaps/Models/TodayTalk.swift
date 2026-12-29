@@ -182,7 +182,12 @@ enum TodayTalk {
             let late = passed(p)
             if late.count > 1 { out.append("\(late.count) of its dates have passed.") }
             else if let l = late.first, let d = l.due { out.append("\(ProjectLine.title(l.item.text)) was due \(day(d)).") }
-            if let n = rows(p).first(where: { ($0.due ?? .distantPast) >= today }), let d = n.due { out.append("Next on \(p.name): \(ProjectLine.title(n.item.text)), \(day(d)).") }
+            if let n = rows(p).first(where: { ($0.due ?? .distantPast) >= today }), let d = n.due {
+                let what = ProjectLine.title(n.item.text)
+                // Its words often hold the day already.
+                let said = [d.formatted(.dateTime.month(.abbreviated).day()), d.formatted(.dateTime.month(.wide).day())].contains { what.range(of: $0 + "(?![0-9])", options: [.regularExpression, .caseInsensitive]) != nil }
+                out.append("Next on \(p.name): \(what)\(said ? "" : ", \(day(d))").")
+            }
         }
         // The rest: who else is in trouble, and a status its own dates disagree with.
         let others = projects.filter { $0.id != focus?.id && $0.level != .unknown }

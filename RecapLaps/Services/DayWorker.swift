@@ -34,7 +34,7 @@ final class DayWorker: ObservableObject {
         Self.tries += 1
         UserDefaults.standard.set(Date(), forKey: Self.triedKey)
         let facts = store.dayFacts(), names = store.fullNames
-        let request = BriefRequest(instructions: DayPrompt.rules, background: store.dayBackground, meetingSoFar: facts.text, ask: "Work it through now.", maxTokens: 7000, mustBeComplete: true)
+        let request = BriefRequest(instructions: DayPrompt.rules, background: store.dayBackground, meetingSoFar: facts.text, ask: "Work it through now.", maxTokens: 10_000, mustBeComplete: true)
         do {
             // Read as it's written: a long answer never runs into the wait for the first word.
             let reply = try await client.send(request, onText: { _ in })
@@ -75,7 +75,7 @@ extension MeetingStore {
     /// Projects the user follows, in their order.
     var followedPages: [ProjectStatus] { let f = follow; return productsInOrder.filter { f.level($0.name) != .nothing } }
 
-    private func isFollowed(_ m: Meeting) -> Bool {
+    func isFollowed(_ m: Meeting) -> Bool {
         let f = follow, on = MeetingLibrary.projects(of: m).compactMap { project(named: $0)?.name }
         return on.isEmpty || on.contains { f.level($0) != .nothing }
     }
@@ -91,9 +91,13 @@ extension MeetingStore {
     private func isFollowed(_ project: String) -> Bool { project.isEmpty || follow.level(self.project(named: project)?.name ?? project) != .nothing }
 
     /// Everyone as first name and last initial, the longest names first, and no email addresses.
-    func shortNames(_ text: String) -> String {
+    /// `also`: older meetings whose words are in it.
+    func shortNames(_ text: String, also: [Meeting] = []) -> String {
         var seen = Set<String>()
-        let raw = dayPeople + jira.items.compactMap(\.assignee) + keptMeetings.prefix(60).flatMap { m in (m.attendees ?? []) + (m.actions ?? []).compactMap(\.owner) }
+        var raw: [String] = dayPeople
+        raw += jira.items.compactMap(\.assignee)
+        for m in Array(keptMeetings.prefix(60)) + also { raw += m.attendees ?? []; raw += (m.actions ?? []).compactMap(\.owner) }
+        for m in also { for l in m.laps { raw += l.speakers ?? [] } }
         var names: [String] = []
         for r in raw { for n in [r, PersonName.clean(r)] where n.contains(" ") && TeamName.owner(n) != n && seen.insert(n).inserted { names.append(n) } }
         var t = text
@@ -172,6 +176,10 @@ extension MeetingStore {
             var l = "\(h) \(r.item.mine == true ? "THE READER" : who(r.item.owner)): \(r.item.text)"
             if let d = r.input.due { l += " | due \(day(d))" }
             if !on.isEmpty { l += " | \(on)" }
+            if let s = sheet(r.id) {
+                if !s.missing.isEmpty { l += " | not known yet: " + s.missing.prefix(3).map(\.text).joined(separator: "; ") }
+                if !s.assumed.isEmpty { l += " | only assumed: " + s.assumed.prefix(2).map(\.text).joined(separator: "; ") }
+            }
             t += l + " | from \(r.meeting.title), \(day(r.meeting.startedAt))\n"
         }
         // Tickets: the ones linked, talked about, late, or in the sprint now.
@@ -260,8 +268,10 @@ extension MeetingStore {
             return abs(at - m.startedAt.timeIntervalSince1970) < 45 * 60
         }.flatMap(\.value)
         var out: [(text: String, project: String)] = []
-        func add(_ q: String, _ p: String) { if !out.contains(where: { GapMatch.similar($0.text, q) }), out.count < 8 { out.append((q, p)) } }
+        func add(_ q: String, _ p: String) { if !out.contains(where: { GapMatch.similar($0.text, q) }), out.count < 14 { out.append((q, p)) } }
         for q in near { add(q, projects.first { $0.gaps.contains { GapMatch.similar($0, q) } }?.name ?? "") }
+        // Put on it from another device (0.50).
+        for s in work.sheets { for o in s.open { if let i = o.askIn, let at = i.split(separator: "|").last.flatMap({ Double($0) }), abs(at - m.startedAt.timeIntervalSince1970) < 45 * 60, out.count < 14, !out.contains(where: { MeetingLibrary.key($0.text) == MeetingLibrary.key(o.text) }) { out.append((o.text, s.project)) } } }
         let on = MeetingLibrary.projects(of: m).compactMap { project(named: $0) }.filter { follow.level($0.name) != .nothing }
         // Ones the last run was waiting for, by who was in the room.
         for x in dayRun?.matters ?? [] where !x.unknown.isEmpty && (on.contains { $0.name == x.project } || MeetingBrief.isHere(x.askWho, m.attendees ?? [])) && work.matterMark(x.id)?.state != "dropped" { add(x.unknown, x.project) }
@@ -406,6 +416,7 @@ extension MeetingStore {
     func keepAnswer(_ a: HeardAnswer) {
         UndoCenter.shared.together("Answered: \(a.question)") {
             if let p = project(named: a.project) { setGap(p.gaps.first { GapMatch.similar($0, a.question) } ?? a.question, .answered, answer: a.answer, in: p.name) }
+            answerSheets(a)
             markAnswer(a, "yes", "Answered")
         }
     }
