@@ -166,6 +166,8 @@ extension Theme {
         case say, whatWide, howWide, standsWide, sayWide
         /// Someone's own words in an answer.
         case quote
+        /// A section's name, inside text that's selected across sections (0.51).
+        case label
 
         /// Each one is a text style and a weight, the same for SwiftUI and the system's text view.
         private var style: Font.TextStyle {
@@ -177,13 +179,13 @@ extension Theme {
             case .body, .quote: return .body
             case .callout: return .callout
             case .subheadline, .subheadlineStrong: return .subheadline
-            case .caption: return .footnote
+            case .caption, .label: return .footnote
             }
         }
 
         private var weight: Font.Weight {
             switch self {
-            case .title, .briefHeadline, .whatWide: return .bold
+            case .title, .briefHeadline, .whatWide, .label: return .bold
             case .heading, .briefLead, .subheadlineStrong, .say, .standsWide, .sayWide: return .semibold
             case .caption: return .medium
             default: return .regular

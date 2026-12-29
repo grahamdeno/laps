@@ -265,7 +265,13 @@ final class ModernEngine {
         }
 
         try await analyzer.start(inputSequence: stream)
-        try startAudio()
+        // A car or a headset takes a moment to hand over its microphone.
+        for n in 1...4 {
+            do { try startAudio(); break } catch {
+                if n == 4 { throw error }
+                try await Task.sleep(nanoseconds: 350_000_000)
+            }
+        }
         running = true
         observe()
     }
@@ -319,13 +325,7 @@ final class ModernEngine {
         #if os(macOS)
         if !microphoneOnly { try MacAudioSource.shared.attach(to: engine) }
         #endif
-        let input = engine.inputNode
-        input.removeTap(onBus: 0)
-        let heard = try Microphone.format(input)
-        input.installTap(onBus: 0, bufferSize: 4096, format: heard,
-                         block: Self.makeTap(feeder))
-        engine.prepare()
-        try engine.start()
+        try Microphone.open(engine, size: 4096, block: Self.makeTap(feeder))
     }
 
     nonisolated private static func makeTap(_ feeder: AudioFeeder) -> AVAudioNodeTapBlock {

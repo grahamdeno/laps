@@ -38,7 +38,7 @@ struct MatterPage: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 6) {
                 if wide { Text(matter.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) } else { BigTitle(matter.title) }
-                if !matter.line.isEmpty { Text(matter.line).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+                if !matter.line.isEmpty { ReadingText(matter.line, .body, color: Theme.inkSecondary) }
             }
             if mark?.isStuck == true, let n = mark?.putOff.count { Text("You\u{2019}ve put this off \(n) times. Do it, give it to someone, or drop it.").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             if isSettled { settled } else if !matter.choices.isEmpty { choose } else { act }
@@ -306,7 +306,7 @@ struct MatterPage: View {
                 }
                 .buttonStyle(.plain).accessibilityValue(showTeam ? "Open" : "Folded")
                 if showTeam {
-                    ForEach(Array(matter.team.enumerated()), id: \.offset) { _, t in Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                    ReadingDoc(matter.team.map { ReadingPart($0, .subheadline, before: 6) })
                     ForEach(tickets) { i in
                         Button { push(.jiraItem(i.key)) } label: {
                             VStack(alignment: .leading, spacing: 1) {

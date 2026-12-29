@@ -45,7 +45,8 @@ enum KeptUndo {
 
     static let days = 14
     /// When something was last changed: moves on with every save, so it never says two versions disagree.
-    static let stamps: Set<String> = ["updatedAt", "changedAt", "lastChanged", "listAt", "payoffAt", "effortAt", "projectsAt", "nextNew"]
+    /// "uses": how often a feature was used is counted in the same tap; a later count must never stop an Undo (0.51).
+    static let stamps: Set<String> = ["updatedAt", "changedAt", "lastChanged", "listAt", "payoffAt", "effortAt", "projectsAt", "nextNew", "uses"]
     private static let names = ["id", "key", "term", "name"]
 
     // MARK: What a change did

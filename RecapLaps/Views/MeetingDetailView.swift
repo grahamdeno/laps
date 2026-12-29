@@ -44,7 +44,7 @@ struct MeetingDetailView: View {
                         if !m.isDeleted { VoicesRow(meeting: m) }
                         if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
                         // Reading text can be selected and copied.
-                        summarySection(m).textSelection(.enabled)
+                        summarySection(m)
                         statusRows(m)
                         topicsSection(m)
                         if !(m.actions ?? []).isEmpty { actionsSection(m) }
@@ -215,6 +215,15 @@ struct MeetingDetailView: View {
         }
     }
 
+    private static func paragraphs(_ sections: [(String, [String])]) -> [ReadingPart] {
+        var out: [ReadingPart] = []
+        for (title, items) in sections {
+            out.append(.label(title, before: out.isEmpty ? 0 : 12))
+            for i in items { out.append(ReadingPart(i, before: 4)) }
+        }
+        return out
+    }
+
     private func chip(_ p: String) -> some View {
         Text(p).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText)
             .lineLimit(1)
@@ -314,13 +323,7 @@ struct MeetingDetailView: View {
         let shown = parts.filter { !$0.1.isEmpty }
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
-                ForEach(shown, id: \.0) { title, items in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title).sectionLabel()
-                        ForEach(items, id: \.self) { ReadingText($0) }
-                    }
-                    .accessibilityElement(children: .combine)
-                }
+                ReadingDoc(Self.paragraphs(shown))
             }
             .glassCard()
         }

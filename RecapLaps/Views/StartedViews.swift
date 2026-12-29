@@ -72,6 +72,13 @@ struct StartedCard: View {
     private func bold(_ t: String) -> Text { Text(t).font(Theme.Pic.subStrong).foregroundColor(Theme.ink) }
     private func plain(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
 
+    private var ticketParts: [ReadingPart] {
+        var out = [ReadingPart(item.story, .subheadline)]
+        if !item.doneWhen.isEmpty { out.append(ReadingPart("Done when", .subheadlineStrong, before: 10)) }
+        for d in item.doneWhen { out.append(ReadingPart(d, .subheadline, before: 2, mark: "\u{2022}")) }
+        return out
+    }
+
     private var draft: some View {
         VStack(alignment: .leading, spacing: 10) {
             if item.kind == .there {
@@ -83,10 +90,7 @@ struct StartedCard: View {
                     Text(item.kind == .better ? "\(item.type ?? "Item") \(item.key ?? "")" : item.place).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 if let c = item.changes { VStack(alignment: .leading, spacing: 2) { bold("What changes"); plain(c) } }
-                if !item.story.isEmpty { plain(item.story) }
-                if !item.doneWhen.isEmpty {
-                    VStack(alignment: .leading, spacing: 2) { bold("Done when"); ForEach(item.doneWhen, id: \.self) { plain("\u{2022} \($0)") } }
-                }
+                ReadingDoc(ticketParts)
             } else if let d = item.draft {
                 if d.kind == .meeting {
                     VStack(alignment: .leading, spacing: 2) {
@@ -99,7 +103,7 @@ struct StartedCard: View {
                     }
                 } else {
                     if !d.to.isEmpty { line("To", d.to.joined(separator: ", ")) }
-                    plain(d.body)
+                    ReadingText(d.body, .subheadline)
                 }
             }
         }

@@ -7,7 +7,12 @@ import Foundation
 /// listens once more. Nothing it says is shown, and it changes nothing: what a conversation proposes waits for a tap later. Never while a meeting records.
 @MainActor
 final class CarTalk {
-    enum Look: String, CaseIterable { case ready, listening, thinking, speaking, morning, busy }
+    enum Look: String, CaseIterable {
+        case ready, listening, thinking, speaking, morning, busy
+
+        /// The states one car screen is made with: Apple allows five.
+        static func shown(recording: Bool) -> [Look] { recording ? [.busy] : allCases.filter { $0 != .busy } }
+    }
 
     private(set) var look = Look.ready { didSet { if look != oldValue { onLook?(look) } } }
     var onLook: ((Look) -> Void)?

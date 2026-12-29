@@ -556,10 +556,7 @@ struct JiraChatPanel: View {
                                 .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         }
                         ForEach(chat.lines) { l in
-                            Text(l.text)
-                                .font(isReceipt(l) ? Theme.caption.weight(.semibold) : Theme.callout)
-                                .foregroundStyle(tint(l))
-                                .textSelection(.enabled)
+                            ReadingText(l.text, isReceipt(l) ? .caption : .callout, color: tint(l))
                                 .padding(isReceipt(l) ? 0 : 10)
                                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(l.role == .user ? Theme.accent : l.role == .claude ? Theme.surfaceRaised : Color.clear))
                                 .frame(maxWidth: .infinity, alignment: l.role == .user ? .trailing : .leading)

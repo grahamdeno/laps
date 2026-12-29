@@ -10,7 +10,7 @@ struct MessageCard: View {
 
     var body: some View {
         DeskCard(title: draft.to.isEmpty ? "A MESSAGE" : "A MESSAGE TO \(NextStep.list(draft.to.map(Tell.first)).uppercased())") {
-            Text(draft.body).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+            ReadingText(draft.body)
             FlowButtons {
                 ForEach(draft.to.prefix(3), id: \.self) { n in
                     Button("Send to \(Tell.first(n))") { go(n) }.buttonStyle(SmallButtonStyle(primary: n == draft.to.first))

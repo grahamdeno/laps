@@ -62,12 +62,10 @@ private struct WhatWasSaid: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    ForEach(lines) { l in
-                        Text(l.text).font(l.isHeard ? Theme.body.weight(.semibold) : Theme.body).foregroundStyle(l.isHeard ? Theme.ink : Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                    if lines.isEmpty, let s = m?.summary { Text(BriefCard.markdown(s)).font(Theme.body).foregroundStyle(Theme.ink) }
+                    ReadingDoc(lines.map { l -> ReadingPart in ReadingPart(l.text, l.isHeard ? .heading : .body, color: l.isHeard ? Theme.ink : Theme.inkSecondary, before: 10) })
+                    if lines.isEmpty, let s = m?.summary { ReadingText(BriefCard.markdown(s)) }
                 }
-                .textSelection(.enabled).padding(20).frame(maxWidth: 700, alignment: .leading).frame(maxWidth: .infinity)
+                .padding(20).frame(maxWidth: 700, alignment: .leading).frame(maxWidth: .infinity)
             }
             .screenBackground()
             .navigationTitle("\(said.title), \(ShelfView.day(said.date))").inlineTitle()

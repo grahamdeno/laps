@@ -109,12 +109,7 @@ final class LegacyTranscriber: ObservableObject {
         #if os(macOS)
         if !microphoneOnly { try MacAudioSource.shared.attach(to: engine) }
         #endif
-        let input = engine.inputNode
-        input.removeTap(onBus: 0)
-        let format = try Microphone.format(input)
-        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: Self.makeTap(box))
-        engine.prepare()
-        try engine.start()
+        try Microphone.open(engine, size: 1024, block: Self.makeTap(box))
     }
 
     nonisolated private static func makeTap(_ box: RequestBox) -> AVAudioNodeTapBlock {

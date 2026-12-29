@@ -41,6 +41,28 @@ final class AskQuoteTests: XCTestCase {
         ask.end()
     }
 
+    /// One text, so a selection runs across lines; a bar covers neighbors in someone's words (0.51).
+    func testSeveralLinesAreOneText() {
+        let made = ReadingDoc.made(AnswerText.parts([.text("First line"), .item(mark: "\u{2022}", text: "A point", deep: false), .quote("It passed", from: "Priya"), .text("Last")]))
+        XCTAssertEqual(made.text.string, "First line\n\u{2022}\tA point\nIt passed\nPriya\nLast")
+        XCTAssertEqual(made.bars.count, 1)
+        XCTAssertEqual((made.text.string as NSString).substring(with: made.bars[0]), "It passed\nPriya")
+        XCTAssertEqual(ReadingDoc.made([]).text.length, 0)
+    }
+
+    /// Drawn for real, on a screen: made the wrong way, it crashed the first time it was laid out (0.51).
+    @MainActor func testAnAnswerIsDrawn() async throws {
+        let doc = AnswerText("First line.\n- A point\n- Another point\n\n> It passed this morning (Priya, Orion sync)\n\nLast line.").frame(width: 320)
+        #if os(iOS)
+        let host = UIHostingController(rootView: doc), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 800))
+        window.rootViewController = host
+        window.isHidden = false
+        for _ in 0..<5 { host.view.setNeedsLayout(); host.view.layoutIfNeeded(); try await Task.sleep(nanoseconds: 60_000_000) }
+        XCTAssertGreaterThan(host.sizeThatFits(in: CGSize(width: 320, height: 2000)).height, 80)
+        window.isHidden = true
+        #endif
+    }
+
     func testBoldStaysBold() {
         let t = ReadingText.styled(BriefCard.markdown("**At risk.** The test failed"), .body, Theme.ink)
         XCTAssertEqual(t.string, "At risk. The test failed")

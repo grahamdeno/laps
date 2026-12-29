@@ -26,28 +26,33 @@ struct BriefView: View {
                 .accessibilityElement(children: .combine)
             }
             section(leadLabel, thumbs: thumbs) {
-                ReadingText(lead.what, wide ? .whatWide : .briefHeadline)
-                if !lead.how.isEmpty { ReadingText(lead.how, wide ? .howWide : .callout) }
+                // One text from here down (0.51), so a selection runs across the sections.
+                ReadingDoc(reading(lead))
             }
-            if !data.stands.isEmpty { section("Where it stands") { ReadingText(data.stands, wide ? .standsWide : .heading) } }
-            let say = data.toSay
-            if !say.isEmpty {
-                section("You could say or ask") {
-                    HStack(alignment: .top, spacing: 14) {
-                        Rectangle().fill(Theme.pink).frame(width: 4)
-                        VStack(alignment: .leading, spacing: 8) { ForEach(say, id: \.self) { ReadingText($0, wide ? .sayWide : .say) } }.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            if !data.terms.isEmpty {
+            // While recording each word is a button, so those stay on their own.
+            if !data.terms.isEmpty, onTerm != nil {
                 section("Words they\u{2019}re using") {
                     ForEach(Array(data.terms.enumerated()), id: \.offset) { _, t in term(t) }
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .textSelection(.enabled)
+    }
+
+    private func reading(_ lead: (what: String, how: String)) -> [ReadingPart] {
+        let gap: CGFloat = wide ? 15 : 13
+        var p: [ReadingPart] = [.init(lead.what, wide ? .whatWide : .briefHeadline), .init(lead.how, wide ? .howWide : .callout, before: 5)]
+        if !data.stands.isEmpty { p += [.label("Where it stands", before: gap), .init(data.stands, wide ? .standsWide : .heading, before: 5)] }
+        let say = data.toSay
+        if !say.isEmpty {
+            p.append(.label("You could say or ask", before: gap))
+            for (i, s) in say.enumerated() { p.append(.init(s, wide ? .sayWide : .say, before: i == 0 ? 5 : 8, bar: true)) }
+        }
+        if onTerm == nil, !data.terms.isEmpty {
+            p.append(.label("Words they\u{2019}re using", before: gap))
+            for t in data.terms { p.append(.init(t.term + ": ", wide ? .heading : .subheadlineStrong, tail: t.meaning, before: 5)) }
+        }
+        return p
     }
 
     @ViewBuilder private func term(_ t: BriefData.Term) -> some View {

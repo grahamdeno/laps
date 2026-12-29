@@ -101,6 +101,11 @@ extension TodayTalkView {
                         Button { push(to) } label: { BigTitle(v.headline, wide: wide).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what this is about")
                     } else { BigTitle(run == nil ? v.headline : "Where you left things", wide: wide) }
                 }
+                // iPhone: Settings was only at the end of what "Ask or find" opens, where nobody looks (0.51). iPad and Mac have it in the sidebar.
+                if !wide {
+                    Button(action: settings) { Image(systemName: "gearshape").font(Theme.iconLarge).foregroundStyle(Theme.link).frame(width: 44, height: 50).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).padding(.trailing, -6).accessibilityLabel("Settings")
+                }
                 listen(v, now)
             }
             if v.moment == .between, let next, let b = briefs[MeetingBrief.id(next.title, next.start)] {
@@ -113,8 +118,8 @@ extension TodayTalkView {
             if run == nil, v.moment != .between {
                 let said = under(v.coming, now)
                 if !said.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) { ForEach(Array(said.enumerated()), id: \.offset) { _, t in Text(t).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) } }
-                        .frame(maxWidth: 760, alignment: .leading).textSelection(.enabled).padding(.top, 6)
+                    ReadingDoc(said.map { ReadingPart($0, .body, before: 6) })
+                        .frame(maxWidth: 760, alignment: .leading).padding(.top, 6)
                 }
             }
         }

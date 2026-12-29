@@ -37,6 +37,12 @@ final class KeptUndoTests: XCTestCase {
         XCTAssertEqual(try undone(#"{"x":1,"updatedAt":"1"}"#, #"{"x":2,"updatedAt":"2"}"#, #"{"x":2,"y":5,"updatedAt":"9"}"#), try part(#"{"x":1,"y":5,"updatedAt":"now"}"#))
     }
 
+    /// The same feature counted on two days, in the tap that made the change: a count since doesn't stop the Undo, and stays (0.51).
+    func testACountSinceDoesNotStopAnUndo() throws {
+        let u = { (n: Int) in #""uses":[{"key":"roadmap","day":"1","n":3},{"key":"roadmap","day":"2","n":\#(n)}]"# }
+        XCTAssertEqual(try undone("{\"x\":1,\(u(1))}", "{\"x\":2,\(u(2))}", "{\"x\":2,\(u(5))}"), try part("{\"x\":1,\(u(5))}"))
+    }
+
     func testRecentChangesWorkAfterARestart() async throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let file = dir.appendingPathComponent("recent.json")
