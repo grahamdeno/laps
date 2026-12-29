@@ -1,0 +1,66 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-29 23:50:14.686 Df RecapLaps[12344:a38f] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: Car[2-9]:com.grahamdeno.recaplaps  persistentID: Car[2-9]:com.grahamdeno.recaplaps
+2026-12-29 23:50:14.690 Df CarPlayTemplateUIHost[5350:9b64] [com.apple.FrontBoard:ProcessScene] [0x105b99800:kCARTemplateUIAppWorkspaceIdentifier(FBSceneManager):Car[2-9]:com.grahamdeno.recaplaps] Scene action [Logical Activate][0x4b9e] completed with success: 1
+2026-12-29 23:50:14.691 Df CarPlayTemplateUIHost[5350:9b64] [com.apple.FrontBoard:ProcessScene] [0x105b99800:kCARTemplateUIAppWorkspaceIdentifier(FBSceneManager):Car[2-9]:com.grahamdeno.recaplaps] Scene action [Forward Event][0xa170] completed with success: 1
+2026-12-29 23:50:14.693 Df RecapLaps[12344:a38f] [com.apple.UserNotifications:Connections] [com.grahamdeno.recaplaps] Getting pending notification requests (async)
+2026-12-29 23:50:14.704 Df RecapLaps[12344:a38f] [com.apple.UIKit:AppLifecycle] sceneOfRecord: sceneID: Car[2-9]:com.grahamdeno.recaplaps  persistentID: Car[2-9]:com.grahamdeno.recaplaps
+2026-12-29 23:50:14.706 Df CarPlayTemplateUIHost[5350:9b53] [com.apple.FrontBoard:ProcessScene] [0x105b99800:kCARTemplateUIAppWorkspaceIdentifier(FBSceneManager):Car[2-9]:com.grahamdeno.recaplaps] Scene action [Logical Activate][0x34e2] completed with success: 1
+2026-12-29 23:50:14.721 Df SpringBoard[1553:a38c] [com.apple.KeyboardArbiter:Handle] RX com.grahamdeno.recaplaps(12344) startArbitration
+    expectedState:(null)
+    focusContext:(null)
+    hostingPIDs:() usingFence:Y withSuppression:0
+2026-12-29 23:50:14.722 Df SpringBoard[1553:a38c] [com.apple.KeyboardArbiter:Events] set focusRequestedHandle:<com.grahamdeno.recaplaps focus:(null) run:Y hosting:() level:0 active:N wantedState:Disabled #suppr:0 iavHeight:0 onScreen:N>
+2026-12-29 23:50:14.723 Df SpringBoard[1553:9b49] [com.apple.UserNotifications:Connections] [com.grahamdeno.recaplaps] Getting pending notification requests
+2026-12-29 23:50:14.725 Df CarPlayTemplateUIHost[5350:a38b] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-NotVisible
+2026-12-29 23:50:14.725 Df CarPlay[4684:a367] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:14.726 Df SpringBoard[1553:a38c] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:14.727 Df RecapLaps[12344:a3e6] [com.apple.UserNotifications:Connections] [com.grahamdeno.recaplaps] Got 0 pending notification [ hasCompletionHandler: 1 ]
+2026-12-29 23:50:14.747 E  CarPlayTemplateUIHost[5350:58dc] [com.apple.UIKit:Assert] Accessing the focus system through UIScreen is no longer supported. This will crash in a future update.
+2026-12-29 23:50:14.756 Df CarPlayTemplateUIHost[5350:58dc] [com.apple.FrontBoard:Scene] [kCARTemplateUIAppWorkspaceIdentifier(FBSceneManager):Car[2-9]:com.grahamdeno.recaplaps] scene content state changed: ready
+2026-12-29 23:50:14.792 Df SpringBoard[1553:9b4b] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:14.826 Df SpringBoard[1553:2e5a] [com.apple.FrontBoard:Process] [app<com.grahamdeno.recaplaps>:12344] Setting process visibility to: Unknown
+2026-12-29 23:50:14.827 Df CarPlayTemplateUIHost[5350:a38b] [com.apple.FrontBoard:ProcessWorkspace] [app<com.grahamdeno.recaplaps>:12344] Dropping launch assertion.
+2026-12-29 23:50:14.832 Df SpringBoard[1553:2005] [com.apple.SpringBoard:Common] Application process state changed for com.grahamdeno.recaplaps: <SBApplicationProcessState: 0x107092460; pid: 12344; taskState: Running; visibility: Unknown>
+2026-12-29 23:50:14.834 Df SpringBoard[1553:2e5a] [com.apple.FrontBoard:ProcessWorkspace] [app<com.grahamdeno.recaplaps>:12344] Dropping launch assertion.
+2026-12-29 23:50:14.863 Df SpringBoard[1553:9b49] [com.apple.UserNotifications:Settings] [com.grahamdeno.recaplaps] Foreground app will not request ephemeral notifications isAppClip: NO wantsEphemeral notifications: NO
+2026-12-29 23:50:14.978 E  RecapLaps[12344:a38f] [com.apple.CFBundle:plugin] AddInstanceForFactory: No factory registered for id <CFUUID 0x10acf98e0> F8BB1C28-BAE8-11D6-9C31-00039315CD46
+2026-12-29 23:50:15.131 Df RecapLaps[12344:a38f] [com.apple.UserNotifications:Connections] [com.grahamdeno.recaplaps] Removing 0 pending notification requests with identifiers (
+)
+2026-12-29 23:50:15.132 Df SpringBoard[1553:9b4b] [com.apple.UserNotifications:Connections] [com.grahamdeno.recaplaps] Removing pending notification requests
+2026-12-29 23:50:15.349 Df SpringBoard[1553:9b49] [com.apple.UserNotifications:RemoteNotifications] [com.grahamdeno.recaplaps] com.grahamdeno.recaplaps application state changed to <RBSProcessState| task:running-active debug:none endowmentNamespace:[
+	com.apple.frontboard.visibility
+	]>
+2026-12-29 23:50:15.431 Df SpringBoard[1553:9b49] [com.apple.UserNotifications:RemoteNotifications] [com.grahamdeno.recaplaps] Ignore becoming foreground for application without push registration
+2026-12-29 23:50:15.519 Df CarPlay[4684:a370] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:15.524 Df CarPlayTemplateUIHost[5350:a38b] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-NotVisible
+2026-12-29 23:50:15.526 Df SpringBoard[1553:2e5a] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:17.176 Df SpringBoard[1553:a40f] [com.apple.runningboard:process] Hit the server for a process handle d377f5400003065 that resolved to: [xpcservice<com.apple.speech.localspeechrecognition([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.speech.localspeechrecognition[standard][clie
+2026-12-29 23:50:17.176 Df SpringBoard[1553:a40f] [com.apple.runningboard:monitor] Received state update for 12389 (xpcservice<com.apple.speech.localspeechrecognition([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.speech.localspeechrecognition[standard][client]}:12389, running-NotVisible
+2026-12-29 23:50:24.848 E  RecapLaps[12344:a3eb] [com.apple.Accessibility:VoiceDBClient] Error fetching locales: DecodingError.keyNotFound: Key 'codingKey: CodingKeys(stringValue: "primary", intValue: nil)' not found in keyed decoding container. Debug description: Missing key. Using fallback locales.
+2026-12-29 23:50:24.956 F  RecapLaps[12344:a38f] [com.apple.Accessibility:AXCommon] Potential Structural Swift Concurrency Issue: unsafeForcedSync called from Swift Concurrent context.
+2026-12-29 23:50:24.970 E  RecapLaps[12344:a3dc] [com.apple.Accessibility:VoiceDBClient] Error fetching voices: DecodingError.dataCorrupted: Data was corrupted. Debug description: Invalid container metadata for _UnkeyedDecodingContainer, found keyedGraphEncodingNodeID. Using fallback voices.
+2026-12-29 23:50:24.986 E  RecapLaps[12344:a3e6] [com.apple.Accessibility:VoiceDBClient] Error fetching voices: DecodingError.dataCorrupted: Data was corrupted. Debug description: Invalid container metadata for _UnkeyedDecodingContainer, found keyedGraphEncodingNodeID. Using fallback voices.
+2026-12-29 23:50:24.988 E  RecapLaps[12344:a3dc] [com.apple.Accessibility:VoiceDBClient] Error fetching locales: DecodingError.keyNotFound: Key 'codingKey: CodingKeys(stringValue: "primary", intValue: nil)' not found in keyed decoding container. Debug description: Missing key. Using fallback locales.
+2026-12-29 23:50:25.148 F  RecapLaps[12344:a38f] [com.apple.Accessibility:AXCommon] Potential Structural Swift Concurrency Issue: unsafeForcedSync called from Swift Concurrent context.
+2026-12-29 23:50:25.153 E  RecapLaps[12344:a3dc] [com.apple.Accessibility:VoiceDBClient] Error fetching voices: DecodingError.dataCorrupted: Data was corrupted. Debug description: Invalid container metadata for _UnkeyedDecodingContainer, found keyedGraphEncodingNodeID. Using fallback voices.
+2026-12-29 23:50:25.486 E  RecapLaps[12344:a3e6] [com.apple.Accessibility:VoiceDBClient] Error fetching voices: DecodingError.dataCorrupted: Data was corrupted. Debug description: Invalid container metadata for _UnkeyedDecodingContainer, found keyedGraphEncodingNodeID. Using fallback voices.
+2026-12-29 23:50:25.950 Df SpringBoard[1553:9b4b] [com.apple.runningboard:process] Hit the server for a process handle 2126b99000033b8 that resolved to: [xpcservice<com.apple.ax.MauiTTSSupport.MauiAUSP([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.ax.MauiTTSSupport.MauiAUSP[extension][client]}:
+2026-12-29 23:50:25.951 Df SpringBoard[1553:9b4b] [com.apple.runningboard:monitor] Received state update for 13240 (xpcservice<com.apple.ax.MauiTTSSupport.MauiAUSP([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.ax.MauiTTSSupport.MauiAUSP[extension][client]}, running-suspended-NotVisible
+2026-12-29 23:50:25.952 Df CarPlay[4684:9b66] [com.apple.runningboard:process] Hit the server for a process handle 2126b99000033b8 that resolved to: [xpcservice<com.apple.ax.MauiTTSSupport.MauiAUSP([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.ax.MauiTTSSupport.MauiAUSP[extension][client]}:1324
+2026-12-29 23:50:25.952 Df CarPlay[4684:9b66] [com.apple.runningboard:monitor] Received state update for 13240 (xpcservice<com.apple.ax.MauiTTSSupport.MauiAUSP([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.ax.MauiTTSSupport.MauiAUSP[extension][client]}, running-suspended-NotVisible
+2026-12-29 23:50:25.952 Df CarPlay[4684:9b66] [com.apple.runningboard:monitor] Received state update for 13240 (xpcservice<com.apple.ax.MauiTTSSupport.MauiAUSP([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.ax.MauiTTSSupport.MauiAUSP[extension][client]}, running-active-NotVisible
+2026-12-29 23:50:25.953 Df SpringBoard[1553:9b4b] [com.apple.runningboard:monitor] Received state update for 13240 (xpcservice<com.apple.ax.MauiTTSSupport.MauiAUSP([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.ax.MauiTTSSupport.MauiAUSP[extension][client]}, running-active-NotVisible
+2026-12-29 23:50:26.052 Df RecapLaps[12344:abc1] [com.apple.runningboard:process] Hit the server for a process handle 2126b99000033b8 that resolved to: [xpcservice<com.apple.ax.MauiTTSSupport.MauiAUSP([app<com.grahamdeno.recaplaps((null))>:12344])>{vt hash: 0}{definition:com.apple.ax.MauiTTSSupport.MauiAUSP[extension][client]}:1
+2026-12-29 23:50:26.846 Df RecapLaps[12344:abc1] [com.apple.coreaudio:AudioConverter]        ACv2Workarounds.mm:51    com.grahamdeno.recaplaps: fix84702776_86723525_86479548_89800354_SinglePacketDesc: false
+2026-12-29 23:50:26.868 Df CarPlay[4684:abe2] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:26.868 Df CarPlay[4684:abe1] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:26.868 Df CarPlayTemplateUIHost[5350:9b64] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-NotVisible
+2026-12-29 23:50:26.869 Df SpringBoard[1553:a40f] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:26.869 Df CarPlayTemplateUIHost[5350:a40a] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-NotVisible
+2026-12-29 23:50:26.870 Df SpringBoard[1553:a40f] [com.apple.runningboard:monitor] Received state update for 12344 (app<com.grahamdeno.recaplaps((null))>, running-active-Visible
+2026-12-29 23:50:26.883 E  RecapLaps[12344:abc1] [com.apple.coreaudio:AQ]        LoudnessManager.mm:1755  ReadPListFile: unable to open stream for LoudnessManager plist
+2026-12-29 23:50:26.883 E  RecapLaps[12344:abc1] [com.apple.coreaudio:AQ]        LoudnessManager.mm:1261  GetHardwarePlatformKey: cannot get acoustic ID
+2026-12-29 23:50:26.883 E  RecapLaps[12344:abc1] [com.apple.coreaudio:AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2026-12-29 23:50:26.883 E  RecapLaps[12344:abc1] [com.apple.coreaudio:AQ]        LoudnessManager.mm:1215  IsHardwareSupported: no plist loaded, returning false
+2026-12-29 23:50:26.941 E  RecapLaps[12344:abc1] [com.apple.avfaudio:AVAB]          AVAudioBuffer.mm:281   mBuffers[0].mDataByteSize (0) should be non-zero
+2026-12-29 23:50:28.415 E  RecapLaps[12344:a3e6] [com.apple.avfaudio:AVAB]          AVAudioBuffer.mm:281   mBuffers[0].mDataByteSize (0) should be non-zero

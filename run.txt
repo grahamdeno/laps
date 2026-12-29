@@ -1,0 +1,38 @@
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate com.grahamdeno.recaplaps.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "com.grahamdeno.recaplaps" failed. found nothing to terminate
+	found nothing to terminate
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate com.grahamdeno.recaplaps.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "com.grahamdeno.recaplaps" failed. found nothing to terminate
+	found nothing to terminate
+iPhone 17 Pro Max – CarPlay, iPhone 17 Pro Max – iOS 26.5, 400, 60, 0, 31, 454, 318, 297, 682
+== 26.2 ask running: 5379	0	UIKitApplication:com.grahamdeno.recaplaps[2b21][rb-legacy]
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate com.grahamdeno.recaplaps.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "com.grahamdeno.recaplaps" failed. found nothing to terminate
+	found nothing to terminate
+iPhone 17 Pro Max – CarPlay, iPhone 17 Pro Max – iOS 26.5, 400, 60, 0, 31, 454, 318, 297, 682
+== 26.2 grant running: 8492	0	UIKitApplication:com.grahamdeno.recaplaps[cf77][rb-legacy]
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate com.grahamdeno.recaplaps.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "com.grahamdeno.recaplaps" failed. found nothing to terminate
+	found nothing to terminate
+iPhone 17 Pro Max – CarPlay, iPhone 17 Pro Max – iOS 26.5, 400, 60, 0, 31, 454, 318, 297, 682
+== 26.6 ask running: 10685	0	UIKitApplication:com.grahamdeno.recaplaps[bd40][rb-legacy]
+An error was encountered processing the command (domain=NSPOSIXErrorDomain, code=3):
+Simulator device failed to terminate com.grahamdeno.recaplaps.
+found nothing to terminate
+Underlying error (domain=NSPOSIXErrorDomain, code=3):
+	The request to terminate "com.grahamdeno.recaplaps" failed. found nothing to terminate
+	found nothing to terminate
+iPhone 17 Pro Max – CarPlay, iPhone 17 Pro Max – iOS 26.5, 400, 60, 0, 31, 454, 318, 297, 682
+== 26.6 grant running: 12344	0	UIKitApplication:com.grahamdeno.recaplaps[0882][rb-legacy]

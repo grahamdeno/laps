@@ -1,0 +1,3 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-29 23:47:24.257 E  RecapLaps[5379:5c19] [com.apple.coreaudio:AMCP]          HALC_ProxyIOContext.cpp:1623  HALC_ProxyIOContext::IOWorkLoop: skipping cycle due to overload
+2026-12-29 23:47:29.623 E  SpringBoard[1553:4db8] [com.apple.BoardServices:XPCErrors] [S:6c] Error received: Connection invalidated.
