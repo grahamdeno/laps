@@ -46,7 +46,7 @@ extension MeetingStore {
 
 /// What waits on Today, each once, with one count and a true end (0.31).
 enum TodayCard: Identifiable, Equatable {
-    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, mismatch(ProjectOrder.Mismatch), prompts, settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int), started(Int), report(UUID, String)
+    case key, tell([String]), name, remind, terms, followUp, topic(TodayTalk.Topic), names, mismatch(ProjectOrder.Mismatch), prompts, jiraFixes([String], String), settle([String]), checks(Int), triage(Int), quiet(Int), rest(Int), started(Int), report(UUID, String)
     var id: String {
         switch self {
         case .key: return "c-key"
@@ -66,6 +66,7 @@ enum TodayCard: Identifiable, Equatable {
         case .rest: return "c-rest"
         case .started: return "c-started"
         case .report(let id, _): return "c-report-\(id.uuidString)"
+        case .jiraFixes: return "c-jirafixes"
         }
     }
 }
@@ -88,6 +89,7 @@ extension MeetingStore {
         // One that's already a card of its own isn't counted again.
         let cards = Set(out.map(\.id)), quiet = quietAll.filter { !cards.contains("a-" + $0.id) && !left.contains("a-" + $0.id) }
         for r in dueReports(now).reversed() { out.insert(.report(r.id, r.title), at: 0) }
+        if !newJiraFixes.isEmpty { out.insert(.jiraFixes(newJiraFixes.map(\.title), newJiraFixes[0].meeting), at: 0) }
         let made = waitingStarted.count
         if made > 0 { out.insert(.started(made), at: 0) }
         let untold = TellLater.shared.people.map(\.who)
@@ -555,6 +557,7 @@ struct TodayTalkView: View {
         case .rest: opener(c, w, "Look") { push(.inbox) }
         case .started: opener(c, w, "Look") { push(.started) }
         case .report(let id, _): opener(c, w, "Write it") { push(.report(id)) }
+        case .jiraFixes: opener(c, w, "Look") { push(.jiraReview) }
         }
     }
 
@@ -625,6 +628,7 @@ struct TodayTalkView: View {
         case .quiet(let n): return ("\(n == 1 ? "1 thing" : "\(n) things") went quiet", "Nobody has mentioned \(n == 1 ? "it" : "them") for a while")
         case .rest(let n): return ("\(n) to look over", "Ideas, other people's actions and dates")
         case .started(let n): return (StartedPage.title(n), "Written and waiting for you. Nothing has been sent")
+        case .jiraFixes(let t, let m): return (t.count == 1 ? "\(t[0]): Jira is out of step" : "\(t.count) things in Jira are out of step", "\(m) changed \(t.count == 1 ? "it" : "them"). The fix is written")
         case .report(_, let t): return (t, "Your report is due. It\u{2019}s written when you open it")
         }
     }

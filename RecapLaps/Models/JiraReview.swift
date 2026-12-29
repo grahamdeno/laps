@@ -25,6 +25,8 @@ struct JiraCard: Identifiable, Equatable {
     var title: String
     var detail: String
     var choices: [Choice]
+    /// Its answer is worked out when it opens (0.45).
+    var gap: JiraGap?
 }
 
 enum JiraReview {
@@ -84,6 +86,16 @@ enum JiraReview {
             out.append(JiraCard(id: "new-\(l.item.key)", from: "\(l.item.key), new", title: l.item.summary, detail: "I'd say \(l.suggested.rawValue). \(l.why)", choices: order.map { .init(label: $0.rawValue, answer: .priority(l.item.key, $0)) }))
         }
         return out.filter { !skipped.contains($0.id) }
+    }
+
+    /// Advice the worked-out answers took the place of.
+    static func isReplaced(_ id: String) -> Bool { id == "acs" || ["link-", "ini-", "ask-", "twins-", "comp-", "empty-"].contains { id.hasPrefix($0) } }
+
+    static func card(_ g: JiraGap, _ book: JiraBook) -> JiraCard {
+        let i = g.keys.first.flatMap(book.item)
+        let from = g.keys.count > 1 || i == nil ? (g.kind == .risk ? "A risk" : g.kind == .initiatives ? "\(g.keys.count) \(g.keys.count == 1 ? "epic" : "epics")" : g.keys.prefix(3).joined(separator: ", ") + (g.keys.count > 3 ? " and \(g.keys.count - 3) more" : ""))
+            : ([i!.key, i!.type.lowercased()] + i!.components.prefix(2)).joined(separator: ", ")
+        return JiraCard(id: g.id, from: from, title: g.title, detail: g.detail, choices: [], gap: g)
     }
 
     /// "About 6 minutes", at about 15 seconds each.

@@ -462,6 +462,7 @@ struct PlacesView: View {
         case "p-report", "p-reported": open(.update(""))
         case "p-close": open(.closeOut, in: .work)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
@@ -614,7 +615,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jiraSend: JiraEmailPage(wide: !phone, push: push)
         case .jiraChanges: JiraSendView(push: push)
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
-        case .jiraReview: JiraReviewView(push: push)
+        case .jiraReview: JiraReviewView(wide: !phone, push: push)
         }
     }
 }

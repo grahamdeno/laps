@@ -156,6 +156,9 @@ struct JiraBook: Codable, Equatable {
     /// When each Jira project was last imported, and when this book last changed: for merging two devices' books (0.9.5).
     var importedProjects: [String: Date] = [:]
     var updatedAt: Date?
+    /// Answers worked out for gaps in Jira, and the meetings already set against it (0.45, approved 2026-12-28).
+    var fixes: [JiraFix] = []
+    var heardFrom: [UUID] = []
 
     init() {}
 
@@ -172,6 +175,8 @@ struct JiraBook: Codable, Equatable {
         nextNew = (try? c.decodeIfPresent(Int.self, forKey: .nextNew)) ?? 1
         importedProjects = (try? c.decodeIfPresent([String: Date].self, forKey: .importedProjects)) ?? [:]
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? nil
+        fixes = ((try? c.decodeIfPresent([Lossy<JiraFix>].self, forKey: .fixes)) ?? []).compactMap(\.value)
+        heardFrom = (try? c.decodeIfPresent([UUID].self, forKey: .heardFrom)) ?? []
     }
 
     var isEmpty: Bool { items.isEmpty }
@@ -265,7 +270,9 @@ struct JiraBook: Codable, Equatable {
             case (.update, "Acceptance Criteria"): return JiraItem.lines(f.acceptance) == JiraItem.lines(c.to)
             case (.update, "Priority"): return JiraPriority(jira: f.priority) == JiraPriority(jira: c.to)
             case (.update, "Assignee"): return f.assignee.map { TeamName.short($0) == TeamName.short(c.to) } ?? false
-            case (.update, "Status"): return f.isDone
+            case (.update, "Status"): return f.status.caseInsensitiveCompare(c.to) == .orderedSame || f.isDone && JiraItem.doneStatuses.contains(c.to.lowercased())
+            case (.update, "Sprint"): return (f.sprint ?? "").contains(c.to)
+            case (.update, Self.targetStart): return Self.dayText(f.targetStart) == c.to
             case (.update, Self.targetEnd): return Self.dayText(f.targetEnd) == c.to
             case (.update, "PI"): return (f.pi ?? "") != c.from
             case (.link, _): return f.links.contains { $0.key == c.to.split(separator: " ").last.map(String.init) }
@@ -333,6 +340,7 @@ struct JiraBook: Codable, Equatable {
         case "Priority": item.priority = c.to.isEmpty ? nil : c.to
         case "Assignee": item.assignee = c.to.isEmpty ? nil : c.to
         case "Status": item.status = c.to
+        case "Sprint": item.sprint = c.to.isEmpty ? nil : c.to
         case "PI": item.pi = c.to.isEmpty ? nil : c.to
         case targetEnd: item.targetEnd = day(c.to)
         case targetStart: item.targetStart = day(c.to)

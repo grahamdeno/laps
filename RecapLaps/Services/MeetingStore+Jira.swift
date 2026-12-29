@@ -38,6 +38,9 @@ extension MeetingStore {
                 var x = SyncMerge.asStored(j)
                 x.updatedAt = nil
                 x.nextNew = 0
+                // Answers worked out since, and meetings looked at, are no change of the user's (0.45).
+                x.fixes = []
+                x.heardFrom = []
                 return x
             }
             guard content(self.jira) == content(after) else {
@@ -47,6 +50,13 @@ extension MeetingStore {
             var back = before
             back.nextNew = max(before.nextNew, self.jira.nextNew) // a NEW-n is never used twice
             back.updatedAt = Date()
+            back.heardFrom = self.jira.heardFrom
+            // Only what this change did to an answer goes back; one worked out since stays.
+            back.fixes = self.jira.fixes.compactMap { f in
+                let was = before.fixes.first { $0.id == f.id }, then = after.fixes.first { $0.id == f.id }
+                guard was != then, let then, then.state == f.state, then.basis == f.basis else { return f }
+                return was
+            }
             self.jira = back
             self.writeJira()
         }
@@ -116,6 +126,7 @@ extension MeetingStore {
             case "Assignee": from = item.assignee ?? ""
             case "Status": from = item.status
             case "PI": from = item.pi ?? ""
+            case "Sprint": from = item.sprint ?? ""
             case JiraBook.targetEnd: from = JiraBook.dayText(item.targetEnd)
             case JiraBook.targetStart: from = JiraBook.dayText(item.targetStart)
             default: continue

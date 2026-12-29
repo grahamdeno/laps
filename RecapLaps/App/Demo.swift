@@ -161,6 +161,7 @@ enum Demo {
         }
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
+        defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
@@ -203,6 +204,62 @@ enum Demo {
                 store.save(m)
             }
         }
+    }
+
+    // MARK: Jira, worked out (0.45)
+
+    /// The drawing's own answers, all made up.
+    @MainActor private static func seedFixes(_ store: MeetingStore, _ now: Date) {
+        func item(_ key: String, _ type: String, _ summary: String, _ team: String = "Operations", parent: String? = nil) -> JiraItem {
+            var i = JiraItem(key: key, summary: summary, type: type, status: "To Do"); i.components = [team]; i.parent = parent; return i
+        }
+        var link = item("ORION-12", "Epic", "One sign-in"); link.links = [JiraLink(relation: "is blocked by", key: "ORION-31"), JiraLink(relation: "relates to", key: "VEGA-40")]
+        store.importJira([item("ORION-2", "Initiative", "Keep the service running"), link, item("ORION-31", "Story", "Fix the sign-in rule", parent: "ORION-12"), item("VEGA-40", "Story", "Turn on the new firewall rule"),
+                          item("CYB-1", "Epic", "Checks and approvals", "Cyber"), item("ORION-44", "Epic", "Watch the database"), item("ORION-51", "Epic", "Practice a restore"), item("ORION-60", "Epic", "Sign-in for staff"),
+                          item("VEGA-18", "Epic", "One password for all apps"), item("LYRA-9", "Epic", "Sign-in for visitors")], source: "Sample")
+        store.keepFixes(allFixes(store, now))
+    }
+
+    @MainActor static func fixGap(_ store: MeetingStore) -> [JiraGap]? {
+        let k = screen.replacingOccurrences(of: "p-jirafix-", with: "")
+        return store.jira.fixes.filter { $0.kind.hasPrefix(k) && $0.state == "ready" }.compactMap { f in f.known.map { JiraGap(kind: $0, keys: f.keys, title: f.title, detail: f.detail, weight: 90) } }
+    }
+
+    @MainActor private static func allFixes(_ store: MeetingStore, _ now: Date) -> [JiraFix] {
+        func d(_ n: Int) -> String { JiraBook.dayText(BackPlan.workday(now, n, .current)) }
+        func set(_ k: String, _ f: String, _ to: String, _ why: String = "") -> JiraFix.Edit { .init(act: "set", key: k, field: f, to: to, why: why) }
+        func fix(_ k: JiraGap.Kind, _ keys: [String], _ title: String, _ detail: String) -> JiraFix {
+            var f = JiraFix(id: JiraGap(kind: k, keys: keys, title: title, detail: "", weight: 0).id, kind: k.rawValue, keys: keys, title: title)
+            f.detail = detail; f.basis = JiraFix.basis(keys, store.jira); return f
+        }
+        var a = fix(.criteria, ["ORION-31"], "Fix the sign-in rule", "It has no acceptance criteria.")
+        a.options = [.init(label: "What done looks like", edits: [set("ORION-31", "Acceptance Criteria", "[ ] Users with an expired password are asked to set a new one\n[ ] Three wrong tries lock the account for a set time\n[ ] Support can see why a sign-in failed")], best: true)]
+        a.questions = [.init(text: "How long should an account stay locked?", who: "Ravi Shah", why: "Nobody gave a number"), .init(text: "Does this cover the mobile app too?", who: "Priya Shah", why: "Said once, never settled")]
+        a.evidence = ["Orion sync, Dec 17: \u{201C}lock it after three tries\u{201D}", "ORION-12, the epic it belongs to"]
+        var b = fix(.dates, ["ORION-31"], "Fix the sign-in rule", "It has no dates.")
+        b.options = [.init(label: "After the copy test", why: "Ravi is free then, and it ends with the sprint.", cost: "Nothing else moves", edits: [set("ORION-31", JiraBook.targetStart, d(7)), set("ORION-31", JiraBook.targetEnd, d(11))], best: true),
+                     .init(label: "Now, with Kim", why: "Done sooner, with more to spare.", cost: "Kim stops the backups, and Vega moves a week", edits: [set("ORION-31", JiraBook.targetStart, d(1)), set("ORION-31", JiraBook.targetEnd, d(5))]),
+                     .init(label: "After the cutover", why: "Nobody is rushed.", cost: "The cutover goes ahead without it. Marcus has to agree", edits: [set("ORION-31", JiraBook.targetStart, d(16)), set("ORION-31", JiraBook.targetEnd, d(20))])]
+        b.questions = [.init(text: "Is a week still right?", who: "Ravi Shah", why: "He said it before the scope grew")]
+        b.evidence = ["The cutover waits on this", "Ravi said it takes about a week, Dec 22", "Ravi has the copy test first"]
+        var c = fix(.otherTeam, ["VEGA-40"], "Turn on the new firewall rule", "Part of this is Cyber\u{2019}s work, and Cyber has no ticket for it.")
+        var t = JiraFix.Edit(act: "create", key: "T1"); t.project = "CYB"; t.type = "Story"; t.component = "Cyber"; t.parent = "CYB-1"; t.summary = "Review the new firewall rule"
+        t.description = "Cyber checks the rule before Operations turns it on."; t.criteria = ["Cyber says yes, or says what to change", "The answer is on both tickets"]
+        c.options = [.init(label: "Add a ticket for Cyber", why: "Operations can\u{2019}t turn the rule on until Cyber says yes.", edits: [t, .init(act: "link", key: "VEGA-40", field: "is blocked by", to: "T1")], best: true),
+                     .init(label: "Move the whole ticket to Cyber", why: "Only if Cyber turns it on too.", cost: "Operations loses sight of it", edits: [set("VEGA-40", "Component/s", "Cyber")])]
+        c.evidence = ["The ticket says \u{201C}security approval needed\u{201D}", "Dana said Dec 22 that Cyber has to look first", "Nothing in the Cyber backlog covers it"]
+        var e = fix(.initiatives, ["ORION-44", "ORION-51", "ORION-60", "VEGA-18", "LYRA-9"], "5 epics have no initiative", "2 fit one you have. 3 belong together, and nothing covers them.")
+        e.pickOne = false
+        var n = JiraFix.Edit(act: "create", key: "T1"); n.project = "ORION"; n.type = "Initiative"; n.component = "Operations"; n.summary = "Give every site one way to sign in"
+        e.options = [.init(label: "Keep the service running", why: "ORION-2 already holds backups, alerts, on-call and recovery.", edits: [set("ORION-44", "Parent Link", "ORION-2", "Waits on the alerts epic"), set("ORION-51", "Parent Link", "ORION-2", "Finishes what recovery starts")]),
+                     .init(label: "Give every site one way to sign in", why: "All 3 change how people sign in, and Dana called it one effort.", edits: [n, set("ORION-60", "Parent Link", "T1", "Same team and date"), set("VEGA-18", "Parent Link", "T1", "Waits on ORION-60"), set("LYRA-9", "Parent Link", "T1", "Says \u{201C}same sign-in as Orion\u{201D}")])]
+        e.questions = [.init(text: "Does LYRA-9 stay on its own?", who: "Priya Shah", why: "Its goal is visitors, not staff")]
+        var s = fix(.status, ["ORION-31"], "Jira says To Do, and Ravi said it\u{2019}s finished", "")
+        s.meeting = "Orion sync"
+        s.options = [.init(label: "Mark it done", why: "Ravi said so in Orion sync.", edits: [set("ORION-31", "Status", "Done")], best: true)]
+        s.evidence = ["Orion sync, Dec 28: \u{201C}the sign-in rule is live\u{201D}"]
+        let k = screen.replacingOccurrences(of: "p-jirafix-", with: "")
+        return [a, b, c, e, s].filter { $0.kind.hasPrefix(k) || screen == "p-jirafix-today" && $0.kind == "status" }
     }
 
     // MARK: For a whole team (0.44)

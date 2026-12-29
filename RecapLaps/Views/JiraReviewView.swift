@@ -6,8 +6,14 @@ import SwiftUI
 struct JiraReviewView: View {
     /// In the panel beside the plan, on iPad and Mac.
     var beside = false
+    /// The whole page on iPad and Mac: two columns (0.45).
+    var wide = false
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var fixer = JiraFixer.shared
+    /// The day and how many worked-out answers it had: five are put forward a day.
+    @AppStorage("jiraFixDay") private var fixDay = ""
+    @State private var more = false
     @AppStorage("jiraAdmin") private var admin = ""
     /// The export being reviewed and how many of its cards were answered, so "4 of 23" goes on where it was left.
     @AppStorage("jiraReviewed") private var reviewed = ""
@@ -26,7 +32,7 @@ struct JiraReviewView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if fresh == nil { ProgressView().tint(Theme.accentText).frame(maxWidth: .infinity) } else { stage(cards) }
             }
-            .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14).frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
+            .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14).frame(maxWidth: wide ? 1140 : 560, alignment: .leading).frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom) { email(cards) }
         .background { if beside { Theme.surface.ignoresSafeArea() } }
@@ -36,6 +42,7 @@ struct JiraReviewView: View {
             guard !Task.isCancelled else { return }
             fresh = now
         }
+        .task { if !beside { store.sawJiraFixes(); await fixer.listen(store) } }
         .sheet(item: $picking) { p in
             JiraDatesSheet(keys: p.keys) { store.jiraDates($0); count(); TubeDrums.play(.right) }.environmentObject(store).sheetStyle()
         }
@@ -61,7 +68,8 @@ struct JiraReviewView: View {
     }
 
     @ViewBuilder private func stage(_ cards: [JiraCard]) -> some View {
-        if let c = cards.first {
+        if fixer.listening, !beside { Label("Checking what your meetings changed", systemImage: "waveform").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        if !beside, !more, today >= 5, let c = cards.first, c.gap != nil { enough(cards.count) } else if let c = cards.first {
             let done = answered, all = cards.count + done
             GeometryReader { g in
                 RoundedRectangle(cornerRadius: Theme.Radius.box / 2).fill(Theme.track)
@@ -74,12 +82,14 @@ struct JiraReviewView: View {
                 Text(c.from).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 Text(c.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(c.detail).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                FlowButtons {
+                if c.gap != nil {
+                    if beside { FlowButtons { Button("Work it out") { push(.jiraReview) }.buttonStyle(SmallButtonStyle(primary: true)); Button("Skip") { skip(c) }.buttonStyle(SmallButtonStyle(primary: false)) } }
+                } else { FlowButtons {
                     ForEach(Array(c.choices.enumerated()), id: \.element.id) { n, x in
                         Button(x.label) { answer(x.answer, c) }.buttonStyle(SmallButtonStyle(primary: n == 0))
                     }
                     Button("Skip") { skip(c) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("It comes back with your next export")
-                }
+                } }
             }
             .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
@@ -88,10 +98,12 @@ struct JiraReviewView: View {
             .gesture(DragGesture(minimumDistance: 24).onChanged { pulled = $0.translation.width }.onEnded { d in
                 let far = d.translation.width
                 withAnimation(.snappy(duration: 0.2)) { pulled = 0 }
+                if far > 120, c.gap != nil { return }
                 if far > 120, let first = c.choices.first { answer(first.answer, c) } else if far < -120 { skip(c) }
             })
             .id(c.id)
-            if !beside { Text("Swipe or tap").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity).accessibilityLabel("Swipe right for \(c.choices.first?.label ?? "the first answer"), left to skip") }
+            if let g = c.gap, !beside { JiraFixView(gap: g, wide: wide, done: { count(); countFix() }, skip: { skip(c) }).id(g.id) }
+            if !beside, c.gap == nil { Text("Swipe or tap").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity).accessibilityLabel("Swipe right for \(c.choices.first?.label ?? "the first answer"), left to skip") }
         } else { JiraDone(beside: beside, push: push) }
     }
 
@@ -121,6 +133,22 @@ struct JiraReviewView: View {
         }
         count()
         TubeDrums.play(.right)
+    }
+
+    private var dayKey: String { JiraBook.dayText(Date()) }
+    private var today: Int { fixDay.hasPrefix(dayKey + "|") ? Int(fixDay.dropFirst(dayKey.count + 1)) ?? 0 : 0 }
+    private func countFix() { fixDay = "\(dayKey)|\(today + 1)" }
+
+    private func enough(_ left: Int) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("That\u{2019}s five for today").font(Theme.Pic.question).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+            Text("\(left) \(left == 1 ? "is" : "are") left, and none matters more than the ones you did.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            FlowButtons {
+                Button("Keep going") { more = true }.buttonStyle(SmallButtonStyle(primary: store.jira.changes.isEmpty))
+                if !store.jira.changes.isEmpty { Button("Email it to me") { push(.jiraSend) }.buttonStyle(SmallButtonStyle(primary: true)) }
+            }
+        }
+        .frame(maxWidth: 560, alignment: .leading).glassCard()
     }
 
     private func skip(_ c: JiraCard) { store.jiraSkip(c.id); count() }
@@ -220,7 +248,13 @@ struct JiraReviewRow: View {
 }
 
 extension MeetingStore {
-    func jiraCards(_ fresh: [TriageLook]) -> [JiraCard] { JiraReview.cards(jira, heard: jiraHeardDates(), fresh: fresh) }
+    func jiraCards(_ fresh: [TriageLook]) -> [JiraCard] {
+        let cards = JiraReview.cards(jira, heard: jiraHeardDates(), fresh: fresh)
+        guard isOn(.jirafix) else { return cards }
+        let skipped = Set(jira.snoozed), gaps = jiraGaps.filter { !skipped.contains($0.id) }
+        // What holds up a date or a top project first, then the quick ones, then the rest.
+        return gaps.filter { $0.weight >= 72 }.map { JiraReview.card($0, jira) } + cards.filter { !JiraReview.isReplaced($0.id) } + gaps.filter { $0.weight < 72 }.map { JiraReview.card($0, jira) }
+    }
 
     /// New target ends, on the list for Jira.
     func jiraDates(_ dates: [String: Date]) {
