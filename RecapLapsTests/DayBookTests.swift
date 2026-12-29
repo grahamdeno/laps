@@ -21,7 +21,9 @@ final class DayBookTests: XCTestCase {
         m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"])
         m.actions = [ActionItem(id: UUID(), text: "Send Dana the vendor list", done: false, mine: true)]
         s.save(m)
-        s.importJira([JiraItem(key: "ORION-31", summary: "Copy test", type: "Story", status: "To Do")], source: "Sample")
+        var j = JiraItem(key: "ORION-31", summary: "Copy test", type: "Story", status: "To Do")
+        j.targetEnd = Date().addingTimeInterval(5 * 86_400)
+        s.importJira([j], source: "Sample")
         return s
     }
 
