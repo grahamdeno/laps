@@ -10,6 +10,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Meeting brief; any meeting still ahead | Today, by itself from 30 minutes before | Today, Get ready or any line under it; the notice before a meeting. Today no longer turns into the brief by itself (his yes, 2026-12-27) |
 | Status changes to confirm | Inbox | Today, What changed; a project's page, Check changes |
 | New (0.50): talk an action through; what to ask one person | none | An action, Talk it through; a person, What to ask |
+| New (0.51): select across lines; Settings from Today on iPhone | none | Any answer, brief, report or message; the gear beside Today's play button |
 | The user's own new actions | Inbox | Today, What changed |
 | Maybe ideas, unowned and other people's actions, Jira dates, under way | Inbox | Today, To check; Ask or find, To check (the whole Inbox, with its keys) |
 | Notes and answers that differ, serious risks nobody owns, who isn't invited | Inbox | Today, and To check |

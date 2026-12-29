@@ -682,6 +682,8 @@ Merging anything else to `main` uploads and deploys nothing.
   looks like, and what Jira should say (now and new). Made in one AI call when the user opens it (one person's actions together, 8 at most), then filled in by talking: Jonas asks one question at a time, with short answers to tap. People, dates and Jira items must be in the records. **What to ask someone** (`AskPersonPage`): everything only
   they can say, across all actions; ask it in the next meeting with them (`Open.askIn`, so the device that records knows) or write one message; what they answered there fills the sheets once the user says it's right. Undo takes back only what that change added (`TalkSheet.without`). Data: jobs.json gains `sheets` (missing reads as none; merged; never to
   Drive; a sheet goes when its meeting, or one it rests on, is deleted for good).
+- **Select across lines (0.51, asked for 2026-12-29):** text to read is one system text view (`ReadingDoc`, `ReadingPart` in `Views/ReadingText.swift`), so a selection runs across lines and a brief's
+  sections; VoiceOver still reads it a paragraph at a time. Use it for any new page with more than one line to read. On iPhone, Settings opens from a gear on Today. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
