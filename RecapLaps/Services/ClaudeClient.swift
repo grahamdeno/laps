@@ -34,7 +34,7 @@ enum ClaudeError: Error, Equatable {
     static func account(_ message: String) -> String? {
         let m = message.lowercased()
         if m.contains("usage limit") { return "Your Claude account has reached its monthly spending limit. Raise it at platform.claude.com/settings/spend-limits, then try again. Jonas keeps recording without it." }
-        if m.contains("credit balance") { return "Your Claude account is out of credit. Add some at platform.claude.com/settings/billing, then try again. Jonas keeps recording without it." }
+        if m.contains("credit balance") { return "The prepaid credit on your Claude API account has run out. That\u{2019}s separate from its monthly limit and from a Claude plan. Add some at platform.claude.com/settings/billing, then try again. Jonas keeps recording without it." }
         return nil
     }
 }
