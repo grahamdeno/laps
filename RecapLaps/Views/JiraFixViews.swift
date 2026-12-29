@@ -200,7 +200,12 @@ struct JiraFixView: View {
 
     private func tell(_ who: String, _ f: JiraFix) {
         let mine = f.questions.filter { $0.who == who && $0.asked == nil }.map(\.text), k = f.keys.first ?? "", about = [k, store.jira.item(k)?.summary ?? gap.title].filter { !$0.isEmpty }.joined(separator: ", ")
-        let body = mine.count == 1 ? "\(Tell.first(who)), about \(about): \(mine[0])" : "\(Tell.first(who)), \(mine.count) questions about \(about):\n" + mine.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+        let first = Tell.first(who)
+        var body = "\(first), about \(about): " + (mine.first ?? "")
+        if mine.count > 1 {
+            let lines: [String] = mine.enumerated().map { "\($0.offset + 1). \($0.element)" }
+            body = "\(first), \(mine.count) questions about \(about):\n" + lines.joined(separator: "\n")
+        }
         var t = Tell(who: who, project: store.jira.item(k).flatMap { store.pageName(forJira: $0.project) } ?? "", words: body, subject: "Questions about \(k.isEmpty ? gap.title : k)")
         let id = f.id
         t.done = { store.askedAbout(id, mine) }
@@ -214,7 +219,7 @@ struct JiraFixView: View {
                 ForEach(Array(f.evidence.enumerated()), id: \.offset) { _, e in Text("\u{2022} \(e)").font(Theme.Pic.sub).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             }
             if let d = store.jira.importedAt {
-                Text("Jira as of your export from \(JiraReview.day(d))." + (Date().timeIntervalSince(d) > 7 * 86_400 ? " A new one would make this surer." : "")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                Text(Date().timeIntervalSince(d) > 7 * 86_400 ? "Jira as of your export from \(JiraReview.day(d)). A new one would make this surer." : "Jira as of your export from \(JiraReview.day(d)).").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()

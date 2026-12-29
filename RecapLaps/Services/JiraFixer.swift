@@ -23,7 +23,15 @@ final class JiraFixer: ObservableObject {
         if !words.isEmpty { ask = "The reader wants it changed: \u{201C}\(words)\u{201D}. Work it out again with that. Their words win over the records." }
         var text = store.fixText(g)
         if !words.isEmpty, let was, !was.options.isEmpty {
-            text += "\nWHAT YOU SAID BEFORE:\n" + was.options.map { o in "- \(o.label): \(o.why) " + o.edits.map { "\($0.act) \($0.key) \($0.field) \($0.to)\($0.summary) \($0.criteria.joined(separator: " / "))" }.joined(separator: "; ") }.joined(separator: "\n")
+            var before: [String] = []
+            for o in was.options {
+                let edits: [String] = o.edits.map { e in
+                    let done: String = e.criteria.joined(separator: " / ")
+                    return [e.act, e.key, e.field, e.to, e.summary, done].filter { !$0.isEmpty }.joined(separator: " ")
+                }
+                before.append("- " + o.label + ": " + o.why + " " + edits.joined(separator: "; "))
+            }
+            text += "\nWHAT YOU SAID BEFORE:\n" + before.joined(separator: "\n")
         }
         let request = BriefRequest(instructions: JiraFixPrompt.rules + "\n" + JiraFixPrompt.task(g.kind) + "\n" + JiraFixPrompt.shape, background: store.fixBackground(g), meetingSoFar: text, ask: ask, maxTokens: 5000, mustBeComplete: true)
         do {

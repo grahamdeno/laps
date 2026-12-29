@@ -258,8 +258,24 @@ enum Demo {
         s.meeting = "Orion sync"
         s.options = [.init(label: "Mark it done", why: "Ravi said so in Orion sync.", edits: [set("ORION-31", "Status", "Done")], best: true)]
         s.evidence = ["Orion sync, Dec 28: \u{201C}the sign-in rule is live\u{201D}"]
+        func one(_ k: JiraGap.Kind, _ keys: [String], _ title: String, _ detail: String, _ label: String, _ why: String, _ edits: [JiraFix.Edit], _ said: [String]) -> JiraFix {
+            var f = fix(k, keys, title, detail); f.options = [.init(label: label, why: why, edits: edits, best: true)]; f.evidence = said; return f
+        }
+        var half = JiraFix.Edit(act: "create", key: "T1"); half.project = "ORION"; half.type = "Story"; half.component = "Operations"; half.parent = "ORION-12"; half.summary = "Lock an account after three wrong tries"
+        half.criteria = ["Three wrong tries lock the account", "Support can unlock it"]
+        var plan = half; plan.summary = "Find a second site before March"; plan.criteria = ["Two sites are priced", "Dana picks one"]
+        let more: [JiraFix] = [
+            one(.decision, ["ORION-31"], "The meeting decided something the ticket doesn\u{2019}t say", "Ravi and Dana agreed to lock after five tries, not three.", "Say five tries", "The ticket still says three.", [set("ORION-31", "Acceptance Criteria", "[ ] Five wrong tries lock the account")], ["Orion sync, Dec 28: \u{201C}let\u{2019}s make it five\u{201D}"]),
+            one(.blocker, ["ORION-31", "VEGA-40"], "One of these waits on the other, and Jira doesn\u{2019}t say so", "The sign-in rule can\u{2019}t go live until the firewall rule is on.", "Link the two", "Then both teams see the wait.", [.init(act: "link", key: "ORION-31", field: "is blocked by", to: "VEGA-40")], ["Vega sync, Dec 23: \u{201C}sign-in has to wait for us\u{201D}"]),
+            one(.sprint, ["ORION-31", "VEGA-40"], "ORION-31 is due before what it waits on", "VEGA-40 ends a week later.", "Move the sign-in rule a week", "Nothing else waits on it.", [set("ORION-31", JiraBook.targetStart, d(10)), set("ORION-31", JiraBook.targetEnd, d(14))], ["VEGA-40 has one person on it"]),
+            one(.twice, ["ORION-60", "LYRA-9"], "Is this the same work twice?", "ORION-60: Sign-in for staff\nLYRA-9: Sign-in for visitors", "Link them, and keep both", "They share the design, and the people signing in differ.", [.init(act: "link", key: "LYRA-9", field: "relates to", to: "ORION-60")], ["Both say \u{201C}same sign-in page\u{201D}"]),
+            one(.split, ["ORION-31"], "Fix the sign-in rule", "It looks too big for one sprint.", "Split the account lock out", "It can ship by itself.", [half], ["11 acceptance criteria, in two groups"]),
+            one(.priority, ["VEGA-40", "ORION-31"], "Turn on the new firewall rule", "It\u{2019}s marked Low, and ORION-31 waits on it.", "Raise it to High", "Your first project can\u{2019}t move without it.", [set("VEGA-40", "Priority", "High")], ["Orion is first in your order"]),
+            one(.finished, ["CYB-1"], "Checks and approvals", "All 4 of its stories are done, and it\u{2019}s still open.", "Close it", "Nothing is left in it.", [set("CYB-1", "Status", "Done")], ["The last story closed Dec 19"]),
+            one(.risk, [], "The site may close in March", "A serious risk on Orion, with no ticket for it.", "Add a ticket for a second site", "Nobody is working on this yet.", [plan], ["Said in 2 meetings, last on Dec 22"]),
+        ]
         let k = screen.replacingOccurrences(of: "p-jirafix-", with: "")
-        return [a, b, c, e, s].filter { $0.kind.hasPrefix(k) || screen == "p-jirafix-today" && $0.kind == "status" }
+        return ([a, b, c, e, s] + more).filter { $0.kind.hasPrefix(k) || screen == "p-jirafix-today" && $0.kind == "status" }
     }
 
     // MARK: For a whole team (0.44)
