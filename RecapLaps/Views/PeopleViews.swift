@@ -354,6 +354,8 @@ struct NoticedCards: View {
 
 struct AreaView: View {
     let id: String
+    var wide = false
+    var push: (DeskRoute) -> Void = { _ in }
     let openPerson: (String) -> Void
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
@@ -369,14 +371,15 @@ struct AreaView: View {
     }
 
     private func page(_ a: FunctionalArea) -> some View {
-        let open = store.openItems(in: a)
+        let w = store.teamWork(a), count = w.own.count + w.projects.reduce(0) { $0 + $1.items.count }
         let notes = store.knowHow.notes.filter { $0.scope == .area && Subject.key($0.about ?? "") == a.id }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                deskTitle(a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(open.count) open")
+                deskTitle(a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(count) open")
                 Spacer()
                 Button("Edit") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
             }
+            TeamWorkCards(area: a, wide: wide, push: push)
             DeskCard(title: "WHO") {
                 if a.everyone.isEmpty { Text("No one listed. Jonas won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                 ForEach(a.everyone, id: \.self) { n in
@@ -397,14 +400,9 @@ struct AreaView: View {
                 if notes.isEmpty { Text("Nothing written down yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                 Button("Add a note") { writing = true }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
             }
-            if !open.isEmpty {
-                DeskCard(title: "OPEN IN \(a.name.uppercased()) · \(open.count)") {
-                    ForEach(open.prefix(15), id: \.item.id) { ActionRow(item: $0.item, meeting: $0.meeting, showSource: true) }
-                }
-            }
         }
         .padding(20)
-        .frame(maxWidth: 760, alignment: .leading)
+        .frame(maxWidth: wide ? 1140 : 760, alignment: .leading)
         .frame(maxWidth: .infinity)
         .sheet(isPresented: $writing) { NoteSheet(area: a.name).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $editing) {

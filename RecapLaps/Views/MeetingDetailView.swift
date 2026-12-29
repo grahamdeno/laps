@@ -42,6 +42,7 @@ struct MeetingDetailView: View {
                         header(m)
                         if let looked { said(looked, m) }
                         if !m.isDeleted { VoicesRow(meeting: m) }
+                        if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
                         // Reading text can be selected and copied.
                         summarySection(m).textSelection(.enabled)
                         statusRows(m)
@@ -160,6 +161,14 @@ struct MeetingDetailView: View {
                                 if on { Label(p.name, systemImage: "checkmark") } else { Text(p.name) }
                             }
                             .disabled(!on && projects.count >= 3)
+                        }
+                    }
+                    if !store.knowHow.areas.isEmpty {
+                        Section("Or it's for a whole team") {
+                            ForEach(store.knowHow.areas) { a in
+                                let on = MeetingLibrary.key(m.project ?? "") == MeetingLibrary.key(a.name)
+                                Button { store.linkMeeting(m.id, to: a.name, !on) } label: { if on { Label(a.name, systemImage: "checkmark") } else { Text(a.name) } }
+                            }
                         }
                     }
                 } label: {

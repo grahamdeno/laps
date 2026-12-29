@@ -128,13 +128,15 @@ struct MoveRiskMenu: View {
 
     var body: some View {
         let here = store.project(named: project)?.id
-        let others = store.projects.filter { $0.id != here }.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        if !others.isEmpty {
+        let others = store.products.filter { $0.id != here }.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let teams = store.knowHow.areas.map(\.name).filter { MeetingLibrary.key($0) != MeetingLibrary.key(project) }
+        if !others.isEmpty || !teams.isEmpty {
             Menu {
-                ForEach(others, id: \.self) { n in
-                    Button(n) { store.moveRisks(ids, from: project, to: n); done() }
+                if !teams.isEmpty { Section("A whole team") { ForEach(teams, id: \.self) { n in Button(n) { store.moveRisks(ids, from: project, to: n); done() } } } }
+                Section("A project") {
+                    ForEach(others, id: \.self) { n in Button(n) { store.moveRisks(ids, from: project, to: n); done() } }
                 }
-            } label: { Label("Move to another project", systemImage: "folder") }
+            } label: { Label("Who is it for?", systemImage: "folder") }
         }
     }
 }

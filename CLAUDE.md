@@ -649,6 +649,11 @@ Merging anything else to `main` uploads and deploys nothing.
 - **A chat does what it says (0.43):** a chat can propose a new project (`new_project`, done before anything moved into it in the same reply), move any line on a page (`risk_move`) and move a question (`question_move`).
   A reply that says it made a change with no card and no receipt gets "Nothing has changed yet" under it (`ChatProposal.claimsChange`).
 - **An action's place (0.43):** a new due date takes that one action out of the user's stored order, so it lands where it now belongs; the rest stays. A chat can move one first, last, above or below another (`action_order`).
+- **For a whole team (0.44, drawing and saved data approved 2026-12-28):** an action's `project` or a meeting's `project` can hold a team's name, and the team's own page (`KnowHow.isTeam`) holds its risks, dates and
+  questions; no new field (`Models/WholeTeam.swift`, `Views/WholeTeamViews.swift`). A planning meeting, or one over several projects, asks once per series on its page; after that every meeting of the series takes the
+  team before its summary is written. The summary call then lists up to 6 projects and puts each action on a project or the team (sixth field); the status call keeps the team's page to what belongs to no single project.
+  "Who is it for?" moves an action, risk, date or question; a chat can too. The team's page shows its own work, then its work on every project in the user's order, and opens a report ready to ask. Renaming a team
+  renames its page.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

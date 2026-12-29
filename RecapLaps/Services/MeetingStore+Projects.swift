@@ -193,6 +193,7 @@ extension MeetingStore {
 
     /// A question that belongs to another project (0.43). It takes its answer along, and the page it leaves doesn't ask it again.
     func moveQuestion(_ text: String, from: String, to: String) {
+        makeTeamPage(to)
         guard var a = project(named: from), var b = project(named: to), a.id != b.id, a.gaps.contains(text) else { return }
         let key = MeetingLibrary.key(text), before = projects, state = a.gapState(text)
         a.gaps.removeAll { $0 == text }
@@ -208,6 +209,7 @@ extension MeetingStore {
     }
 
     func moveRisks(_ ids: [UUID], from: String, to: String) {
+        makeTeamPage(to)
         guard let a = project(named: from), let b = project(named: to), a.id != b.id else { return }
         let moved = StatusBook.move(Set(ids), from: a, to: b, at: Date())
         guard moved.from != a else { return }

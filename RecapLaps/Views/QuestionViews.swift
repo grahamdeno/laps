@@ -352,6 +352,12 @@ struct QuestionPage: View {
                     Button("I've asked it") { finish(.asked) }
                     if !q.unasked { Button("Hide until the next meeting") { finish(.later) } }
                     Button("Discuss it", action: discuss)
+                    if !q.unasked, q.projects.count == 1, let from = q.projects.first {
+                        Menu("Who is it for?") {
+                            if !store.knowHow.areas.isEmpty { Section("A whole team") { ForEach(store.knowHow.areas) { a in Button(a.name) { next(); store.moveQuestion(q.text, from: from, to: a.name) } } } }
+                            Section("A project") { ForEach(store.products.filter { !$0.matches(from) }) { p in Button(p.name) { next(); store.moveQuestion(q.text, from: from, to: p.name) } } }
+                        }
+                    }
                 } label: { Text("More").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
             }
         }

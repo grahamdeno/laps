@@ -371,6 +371,7 @@ extension MeetingStore {
     /// The user says a meeting is, or isn't, about a project (0.13). Up to 3, as the summary is told; the page of one just added
     /// takes in the meeting. Undoable.
     func linkMeeting(_ id: UUID, to project: String, _ on: Bool) {
+        if on, let a = wholeTeam(project) { setWholeTeam(id, a.name); return }
         guard var m = meeting(id), m.record != nil else { return }
         let was = (project: m.project, projects: m.record?.projects ?? [])
         var names = MeetingLibrary.projects(of: m).filter { MeetingLibrary.key($0) != MeetingLibrary.key(project) }

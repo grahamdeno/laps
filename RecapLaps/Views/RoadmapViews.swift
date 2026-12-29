@@ -172,12 +172,13 @@ struct MilestoneControls: View {
     /// Heard on the wrong project: it goes with its date, who has it and what was said (0.34.1).
     @ViewBuilder private var projectRow: some View {
         let here = store.project(named: project)
-        let others = store.projects.filter { $0.id != here?.id }.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let others = store.products.filter { $0.id != here?.id }.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         if !others.isEmpty {
             HStack {
                 Text("Project").font(Theme.callout).foregroundStyle(Theme.ink)
                 Spacer(minLength: 12)
                 Menu {
+                    if !store.knowHow.areas.isEmpty { Section("A whole team") { ForEach(store.knowHow.areas.filter { MeetingLibrary.key($0.name) != MeetingLibrary.key(project) }) { a in Button(a.name) { store.moveRisks([item.id], from: project, to: a.name); done() } } } }
                     Section("Move it to") { ForEach(others, id: \.self) { n in Button(n) { store.moveRisks([item.id], from: project, to: n); done() } } }
                 } label: {
                     HStack(spacing: 4) { Text(here?.name ?? project).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }

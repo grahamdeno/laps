@@ -30,6 +30,7 @@ struct ReportDesk: View {
         .onAppear {
             guard !begun else { return }
             begun = true
+            if let d = writer.draft { writer.draft = nil; writer.clear(); words = d; return }
             // Today's "Write it" comes here with one to write; anything left from last time makes way.
             if let r = store.work.reports.first(where: { $0.id == start }) { writer.clear(); write(r) } else if let start, !store.work.reports.contains(where: { $0.id == start }) { writer.problem = "That report was deleted." }
         }

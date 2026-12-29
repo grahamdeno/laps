@@ -161,6 +161,7 @@ enum Demo {
         }
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
+        defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
@@ -201,6 +202,32 @@ enum Demo {
                 }
                 store.save(m)
             }
+        }
+    }
+
+    // MARK: For a whole team (0.44)
+
+    static let planningID = UUID()
+    /// A planning meeting for one team, across every project. All made up.
+    @MainActor private static func seedPlanning(_ store: MeetingStore, _ now: Date) {
+        func due(_ days: Double) -> String { now.addingTimeInterval(days * 86_400).formatted(.dateTime.month(.abbreviated).day()) }
+        var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
+        m.id = planningID
+        m.title = "Database sprint planning"
+        m.endedAt = now.addingTimeInterval(-600)
+        m.summary = "- The next 3 weeks were planned for every project"
+        m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion", "Lyra", "Vega"])
+        m.actions = [ActionItem(id: UUID(), text: "Send the sprint goal", done: false, due: due(1), mine: true, area: "Database"),
+                     ActionItem(id: UUID(), text: "Check who is out in the next 3 weeks", done: false, owner: "Kim Park", due: due(4), area: "Database"),
+                     ActionItem(id: UUID(), text: "Finish the Orion login test plan", done: false, owner: "Ravi Shah", due: due(9), area: "Database"),
+                     ActionItem(id: UUID(), text: "Move the Vega backups", done: false, owner: "Kim Park", due: due(12), area: "Database")]
+        store.save(m)
+        guard screen == "p-team" else { return }
+        store.setWholeTeam(m.id, "Database")
+        if var p = store.project(named: "Database") {
+            p.items.append(.init(id: UUID(), kind: .risk, text: "Two people out in the same week", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: "owned", roamOwner: "Kim Park"))
+            p.gaps = ["Do we keep the 3-week sprint?"]
+            store.saveProject(p)
         }
     }
 

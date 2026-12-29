@@ -52,11 +52,11 @@ struct ProjectsPlace: View {
                 }
                 pulled
                 if !teams.isEmpty {
-                    Text("TEAMS, NOT PROJECTS").sectionLabel()
+                    Text("TEAMS").sectionLabel()
                     ForEach(teams) { t in
-                        Button { push(.project(t.name)) } label: {
-                            let n = t.items.filter { !$0.closed }.count
-                            PlaceRow(title: t.name, detail: n == 0 ? "Work that isn't for one project" : "\(n) \(n == 1 ? "line" : "lines") that \(n == 1 ? "isn't" : "aren't") on a project", symbol: "person.3")
+                        Button { push(.area(Subject.key(t.name))) } label: {
+                            let w = store.wholeTeam(t.name).map { store.teamWork($0) }, n = (w?.own.count ?? 0) + t.items.filter { !$0.closed && $0.kind != .decision }.count
+                            PlaceRow(title: t.name, detail: n == 0 ? "Work that isn't for one project" : "\(n) for the whole team", symbol: "person.3")
                         }
                         .buttonStyle(.plain)
                     }
@@ -238,12 +238,6 @@ struct ProjectPlace: View {
                 if let p = page, !p.proposals.isEmpty {
                     Button { checking = true } label: {
                         PlaceRow(title: p.proposals.count == 1 ? "Check 1 change" : "Check \(p.proposals.count) changes", detail: "From your meetings. One tap confirms them together.", symbol: "checkmark.circle")
-                    }
-                    .buttonStyle(.plain)
-                }
-                if let p = page, store.knowHow.isTeam(p), !store.products.isEmpty, !p.items.allSatisfy(\.closed) {
-                    Button { moving = true } label: {
-                        PlaceRow(title: "\(p.name) is one of your teams", detail: "Move its work to the projects it's for", symbol: "arrow.triangle.branch")
                     }
                     .buttonStyle(.plain)
                 }
