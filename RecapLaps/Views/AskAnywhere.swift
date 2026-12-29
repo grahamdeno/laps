@@ -41,7 +41,7 @@ struct AskAbout: Equatable {
         case .sheet(let id):
             guard let a = store.openAction(id) else { return AskAbout() }
             let p = store.sheet(id)?.project ?? ""
-            return AskAbout(scope: p.isEmpty ? .meeting(a.meeting.id) : .project(p), title: p.isEmpty ? a.meeting.title : p, viewing: "the action \u{201C}\(a.item.text)\u{201D}\n" + (store.sheet(id)?.text(names: TeamName.owner) ?? ""), short: "this")
+            return AskAbout(scope: p.isEmpty ? .meeting(a.meeting.id) : .project(p), title: p.isEmpty ? a.meeting.title : p, viewing: "the action \u{201C}\(a.item.text)\u{201D}. " + (store.sheet(id)?.text(names: TeamName.owner) ?? "").replacingOccurrences(of: "\n", with: " "), short: "this")
         case .askPerson(let n): return AskAbout(title: n, viewing: "everything to ask \(TeamName.owner(n))", short: MeetingBrief.first(n))
         case .matter(let id):
             guard let m = store.dayRun?.matters.first(where: { $0.id == id }) else { return AskAbout() }

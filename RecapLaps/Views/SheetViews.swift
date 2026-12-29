@@ -46,7 +46,7 @@ struct SheetPage: View {
                     }
                     .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 14)
                 } else {
-                    Text("This one is done, or its meeting is gone.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).padding(18)
+                    Text("This one is done, or its meeting is gone.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).padding(18).onAppear { if bar.talking == id { bar.talking = nil } }
                 }
             }
             .onChange(of: store.sheet(id)?.talk.count) { _, _ in if talking { withAnimation { proxy.scrollTo("talk", anchor: .bottom) } } }
@@ -55,7 +55,7 @@ struct SheetPage: View {
         .toolbar { if talking { ToolbarItem(placement: .confirmationAction) { Button("See the page") { bar.talking = nil } } } }
         .task {
             if Demo.screen == "p-sheet-talk", !wide { bar.talking = id }
-            if store.sheet(id) == nil, !Demo.isOn, let a = store.openAction(id) { await worker.work([a], store: store) }
+            if store.sheet(id) == nil, !Demo.isOn, let a = store.openAction(id) { Task { await worker.work([a], store: store) } }
         }
         .onDisappear { if bar.talking == id { bar.talking = nil } }
     }
@@ -155,7 +155,7 @@ struct SheetPage: View {
                 FlowButtons {
                     Button("I know it") { begin(o) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                     ask(o)
-                    Button("Not needed") { store.editSheet(id, "Not needed: \(o.text)") { s in s.open.removeAll { $0.id == o.id } } }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                    Button("Not needed") { store.notNeeded(id, o) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                 }
             }
         }
@@ -266,7 +266,9 @@ struct SheetTalkCard: View {
             bar.want = nil
             switch w {
             case .type: writing = true; Task { try? await Task.sleep(nanoseconds: 80_000_000); typing = true }
-            case .listen: Task { await voice.begin(terms: terms()); voice.latch() }
+            case .listen:
+                // The second tap sends.
+                Task { if voice.isHearing { if let t = await voice.end() { send(t, spoken: true) } } else { await voice.begin(terms: terms()); voice.latch() } }
             case .said(let t): send(t, spoken: true)
             }
         }
@@ -299,7 +301,9 @@ struct SheetTalkCard: View {
 
     private func send(_ raw: String, spoken: Bool) {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !busy, !Demo.isOn else { return }
+        guard !Demo.isOn else { return }
+        // Still thinking about the last thing: this waits in the field.
+        guard !busy else { if !t.isEmpty { text = t; writing = true }; return }
         said = t; text = ""; writing = false; typing = false
         let aloud = spoken ? voice.startReply() : nil, before = sheet.talk.count, id = sheet.id
         Task {
@@ -345,7 +349,7 @@ struct AskPersonPage: View {
             .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 14)
         }
         .screenBackground().navigationTitle("").inlineTitle()
-        .task { if !left.isEmpty, !Demo.isOn { await worker.work(left, store: store) } }
+        .task { if !left.isEmpty, !Demo.isOn { Task { await worker.work(left, store: store) } } }
     }
 
     private func small(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
@@ -410,8 +414,8 @@ struct AskPersonPage: View {
     }
 
     private func write(_ list: [(sheet: TalkSheet, open: [TalkSheet.Open])]) {
-        let all = list.flatMap(\.open), keep = store
-        let words = all.count == 1 ? "\(first), \(Tell.lower(all[0].text))" : "\(first), \(all.count) quick questions:\n" + all.enumerated().map { "\($0.offset + 1). \($0.element.text)" }.joined(separator: "\n")
+        let all = list.flatMap(\.open).map { o in o.assumed ? "Is this right: \(Tell.lower(o.text))?" : o.text }, keep = store
+        let words = all.count == 1 ? "\(first), \(Tell.lower(all[0]))" : "\(first), \(all.count) quick questions:\n" + all.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
         var t = Tell(who: name, project: list.first?.sheet.project ?? "", words: words, subject: all.count == 1 ? "A question" : "\(all.count) questions")
         t.done = { keep.askedThem(list) }
         UndoCenter.shared.telling = t
@@ -449,7 +453,7 @@ struct AskPersonPage: View {
                     } else {
                         FlowButtons {
                             Button("I have the answer") { text = ""; open = o.id; Task { try? await Task.sleep(nanoseconds: 80_000_000); typing = true } }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
-                            Button("Not needed") { store.editSheet(s.id, "Not needed: \(o.text)") { x in x.open.removeAll { $0.id == o.id } } }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                            Button("Not needed") { store.notNeeded(s.id, o) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                         }
                     }
                 }
@@ -461,7 +465,7 @@ struct AskPersonPage: View {
     private func save(_ s: TalkSheet, _ o: TalkSheet.Open) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
-        store.answerSheet(s.id, o, t, line: "\(o.text) \(t)", from: "\(name), \(ShelfView.day(Date()))")
+        store.answerSheet(s.id, o, t, line: o.assumed ? t : "\(o.text) \(t)", from: "\(name), \(ShelfView.day(Date()))")
         open = nil
         took([s.id], "\(name) answered \u{201C}\(o.text)\u{201D}: \(t)")
     }
@@ -470,6 +474,7 @@ struct AskPersonPage: View {
     private func took(_ ids: [UUID], _ words: String) {
         for i in ids where !changed.contains(i) { changed.append(i) }
         worker.weave(ids, words, store: store)
+        if !ids.isEmpty, let last = UndoCenter.shared.recent.first?.id { let w = worker; UndoCenter.shared.whenUndone(last) { w.unweave(ids, words) } }
     }
 
     // MARK: What they said
@@ -503,8 +508,9 @@ struct AskPersonPage: View {
                     Button { push(.sheet(s.id)) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             if worker.working.contains(s.id) { Text("Working it into \u{201C}\(s.title)\u{201D}").font(Theme.Pic.text).foregroundStyle(Theme.ink) } else {
-                                Text(s.talk.last?.added.first ?? s.known.last?.text ?? s.words).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                                Text((worker.wove.contains(s.id) ? s.talk.last?.added.first : nil) ?? s.known.last?.text ?? s.words).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                             }
+                            if let p = worker.problem[s.id] { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
                             small("In \u{201C}\(s.title)\u{201D}: \(s.words)")
                         }
                         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())

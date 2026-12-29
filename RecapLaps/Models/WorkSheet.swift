@@ -65,10 +65,24 @@ struct TalkSheet: Codable, Equatable, Identifiable {
 
     /// An answer: it's known now, and the question is gone.
     mutating func answer(_ id: UUID, _ text: String, from: String) {
-        guard let i = open.firstIndex(where: { $0.id == id }) else { return }
-        open.remove(at: i)
+        open.removeAll { $0.id == id }
+        guard !known.contains(where: { MeetingLibrary.key($0.text) == MeetingLibrary.key(text) }) else { return }
         known.append(Line(text: text, from: from))
     }
+
+    /// The one line a question is about: the same words, else the only one that reads like it. Two that do: neither, so no answer goes to the wrong one.
+    static func one<T>(_ list: [T], like q: String, _ text: (T) -> String) -> T? {
+        if let x = list.first(where: { MeetingLibrary.key(text($0)) == MeetingLibrary.key(q) }) { return x }
+        let near = list.filter { GapMatch.similar(text($0), q) }
+        return near.count == 1 ? near[0] : nil
+    }
+    func waiting(for q: String) -> Open? { Self.one(self.open, like: q) { $0.text } }
+
+    /// Whether anything on it changed, besides the talk.
+    func differs(from b: TalkSheet) -> Bool { known != b.known || self.open != b.open || days != b.days || doneWhen != b.doneWhen || edits != b.edits }
+
+    /// What changed from `old` to `new`, made on this copy, which may have moved on meanwhile.
+    func taking(_ new: TalkSheet, from old: TalkSheet) -> TalkSheet { without(old, was: new) }
 
     /// What a new version says that the one before didn't, in its own words.
     func added(since was: TalkSheet) -> [String] {
@@ -126,9 +140,18 @@ struct TalkSheet: Codable, Equatable, Identifiable {
     }
 
     /// Two devices' sheets for one action: the newer one, with what only the other has been told.
-    static func both(_ a: TalkSheet, _ b: TalkSheet) -> TalkSheet {
+    static func both(_ a: TalkSheet, _ b: TalkSheet, base: TalkSheet? = nil) -> TalkSheet {
         var k = a.changedAt >= b.changedAt ? a : b
         let o = a.changedAt >= b.changedAt ? b : a
+        if let base {
+            // Both sides' changes since they last agreed.
+            var out = k.taking(o, from: base)
+            let had = Set(k.talk.map(\.id))
+            out.talk = Array((k.talk + o.talk.filter { !had.contains($0.id) }).sorted { $0.at < $1.at }.suffix(40))
+            out.meetings = k.meetings + o.meetings.filter { !k.meetings.contains($0) }
+            out.changedAt = k.changedAt
+            return out
+        }
         let had = Set(k.known.map { MeetingLibrary.key($0.text) }), talked = Set(k.talk.map(\.id))
         let extra = o.talk.filter { !talked.contains($0.id) }
         // Only when the other device really talked too: a line the user took out isn't brought back.

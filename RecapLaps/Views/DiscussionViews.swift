@@ -605,7 +605,7 @@ struct DiscussionView: View {
             var failure: String?
             do {
                 // Ask across all app data with lookups on the device (0.9.2).
-                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, viewing: AskAnywhere.shared.viewing(anywhere), spoken: spoken,
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: scope, store: store, client: client, viewing: AskAnywhere.shared.viewing(anywhere).map { store.shortNames($0) }, spoken: spoken,
                                                    onText: heard, onLooked: { progress.looked($0) })
             } catch { failure = ClaudeClient.message(for: error) }
             // Stopped, or asked again meanwhile: this one is over.

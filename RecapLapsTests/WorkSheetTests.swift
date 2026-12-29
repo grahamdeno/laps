@@ -36,7 +36,7 @@ final class WorkSheetTests: XCTestCase {
         let r = s.sheetRecords([(item: mine, meeting: s.keptMeetings[0])])
         XCTAssertTrue(r.text.contains("Write the rollback plan"))
         XCTAssertTrue(r.keys.contains("ORION-44"))
-        let made = try XCTUnwrap(WorkSheetPrompt.read("{\"sheets\": [{\"action\": \"A1\", \(body)}, {\"action\": \"A7\", \(body)}]}", sheets: r.sheets, book: s.jira, keys: r.keys, person: s.sheetPerson))
+        let made = try XCTUnwrap(WorkSheetPrompt.read("{\"sheets\": [{\"action\": \"A1\", \(body)}, {\"action\": \"A7\", \(body)}]}", sheets: r.sheets, book: s.jira, keys: r.keys, person: s.sheetPerson, now: JiraBook.day("2027-01-04")!))
         XCTAssertEqual(made.count, 1)
         XCTAssertEqual(made[0].id, mine.id)
         XCTAssertEqual(made[0].known.count, 1)
@@ -73,6 +73,40 @@ final class WorkSheetTests: XCTestCase {
             XCTAssertEqual(made.known, was.known)
             XCTAssertEqual(made.open, was.open)
         }
+    }
+
+    func testAPartialReplyChangesOnlyWhatItHas() throws {
+        let (s, mine, _) = store()
+        let was = sheet(mine, s)
+        let made = try XCTUnwrap(WorkSheetPrompt.readTalk("{\"say\": \"Fine.\", \"sheet\": {\"known\": [{\"text\": \"One new thing\"}]}}", you: "Hi", was: was, book: s.jira, keys: [], person: s.sheetPerson))
+        XCTAssertEqual(made.known.map(\.text), ["One new thing"])
+        XCTAssertEqual(made.open, was.open)
+    }
+
+    func testTwoQuestionsAlikeStayTwo() throws {
+        let (s, mine, _) = store()
+        var was = sheet(mine, s)
+        was.open = [.init(text: "How long does going back take?", who: "Ravi Shah")]
+        let made = try XCTUnwrap(WorkSheetPrompt.readTalk("{\"say\": \"Fine.\", \"sheet\": {\"open\": [{\"text\": \"How long does the copy take?\"}, {\"text\": \"How long does going back take?\"}]}}", you: "Hi", was: was, book: s.jira, keys: [], person: s.sheetPerson))
+        XCTAssertEqual(Set(made.open.map(\.id)).count, 2)
+        XCTAssertEqual(made.open[1].id, was.open[0].id)
+        XCTAssertEqual(made.waiting(for: "How long does going back take?")?.id, was.open[0].id)
+    }
+
+    func testWhatWasAnsweredMeanwhileStays() throws {
+        let (s, mine, _) = store()
+        let was = sheet(mine, s)
+        var made = was; made.doneWhen = ["Kim has practiced it"]
+        var now = was; now.answer(was.open[1].id, "About four hours", from: "You")
+        let out = now.taking(made, from: was)
+        XCTAssertEqual(out.doneWhen, ["Kim has practiced it"])
+        XCTAssertTrue(out.known.contains { $0.text == "About four hours" })
+        XCTAssertEqual(out.missing.count, 0)
+        // The same between two devices.
+        made.changedAt = Date().addingTimeInterval(60)
+        let both = TalkSheet.both(now, made, base: was)
+        XCTAssertEqual(both.missing.count, 0)
+        XCTAssertEqual(both.doneWhen, ["Kim has practiced it"])
     }
 
     func testWhatToAskOnePerson() {

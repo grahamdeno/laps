@@ -8,7 +8,7 @@ enum WorkSheetPrompt {
         - Use only what the records and the reader say. Never make up a fact, a date, a number or a name. Something nobody said that the work seems to rest on is an assumption, said as one.
         - Plain, short words a non-technical reader follows. No dashes used as punctuation. People are written as in the records.
         - "known": at most 8, each one fact in at most 14 words. "from": who or which meeting, and the day.
-        - "open": at most 7, what would change the work most if it went the other way first. "text": a question that person can answer, at most 14 words. "why": why it matters, or what is assumed meanwhile, at most 14 words. \
+        - "open": at most 7, what would change the work most if it went the other way first. "text": a question that person can answer, at most 14 words, or, when "assumed" is true, the assumption itself as a plain statement, never a question. "why": why it matters, or what is assumed meanwhile, at most 14 words. \
         "who": the one person most likely to know, from the records, or "". "assumed": true when the work goes ahead as if it were true.
         - "days": at most 5, only dates in the records or said by the reader, as yyyy-mm-dd. "note": whose date, or what waits on it.
         - "done_when": at most 5, each something you could check. "edits": what its ticket should say instead, only when there is a ticket for it in the records.
@@ -50,24 +50,35 @@ enum WorkSheetPrompt {
     /// Puts what came back into a sheet. Lines said before keep who was asked and when.
     private static func fill(_ was: TalkSheet, _ w: Wire, book: JiraBook, keys: Set<String>, person: (String) -> String?, now: Date, full: (String) -> String) -> TalkSheet {
         var s = was
-        s.known = (w.known ?? []).compactMap(\.value).compactMap { k in
+        // A list it left out stays as it was.
+        var said = Set<String>()
+        if let list = w.known { s.known = list.compactMap(\.value).compactMap { k in
             let t = clean(k.text, full)
-            return t.isEmpty ? nil : was.known.first { MeetingLibrary.key($0.text) == MeetingLibrary.key(t) } ?? .init(text: t, from: clean(k.from, full))
+            return t.isEmpty || !said.insert(MeetingLibrary.key(t)).inserted ? nil : was.known.first { MeetingLibrary.key($0.text) == MeetingLibrary.key(t) } ?? .init(text: t, from: clean(k.from, full))
+        } }
+        if let list = w.open {
+            let new = list.compactMap(\.value).prefix(10).map { (o: $0, text: clean($0.text, full)) }, exact = Set(new.map { MeetingLibrary.key($0.text) })
+            var used = Set<UUID>()
+            s.open = new.compactMap { n -> TalkSheet.Open? in
+                guard !n.text.isEmpty else { return nil }
+                // Each earlier line is one line at most.
+                let same = was.open.first { !used.contains($0.id) && MeetingLibrary.key($0.text) == MeetingLibrary.key(n.text) }
+                var x = same ?? was.open.first { !used.contains($0.id) && !exact.contains(MeetingLibrary.key($0.text)) && GapMatch.similar($0.text, n.text) } ?? .init(text: n.text)
+                used.insert(x.id)
+                let who = person(clean(n.o.who, full)) ?? ""
+                if KnowHow.plain(who) != KnowHow.plain(x.who) { x.askIn = nil; x.askedAt = nil }
+                x.text = n.text; x.why = clean(n.o.why, full); x.who = who; x.assumed = n.o.assumed == true
+                return x
+            }
         }
-        s.open = (w.open ?? []).compactMap(\.value).prefix(10).compactMap { o in
-            let t = clean(o.text, full)
-            guard !t.isEmpty else { return nil }
-            var x = was.open.first { GapMatch.similar($0.text, t) } ?? .init(text: t)
-            x.text = t; x.why = clean(o.why, full); x.who = person(clean(o.who, full)) ?? ""; x.assumed = o.assumed == true
-            return x
-        }
-        s.days = (w.days ?? []).compactMap(\.value).prefix(6).compactMap { d in
-            guard let day = JiraBook.day(JiraFixPrompt.clean(d.date)), !clean(d.text, full).isEmpty else { return nil }
+        var dated = Set<String>()
+        if let list = w.days { s.days = list.compactMap(\.value).prefix(6).compactMap { d in
+            guard let day = JiraBook.day(JiraFixPrompt.clean(d.date)), !clean(d.text, full).isEmpty, dated.insert(JiraBook.dayText(day) + clean(d.text, full)).inserted else { return nil }
             let x = TalkSheet.Day(date: JiraBook.dayText(day), text: clean(d.text, full), note: clean(d.note, full))
             return was.days.first { $0.date == x.date && $0.text == x.text && $0.note == x.note } ?? x
-        }.sorted { $0.date < $1.date }
-        s.doneWhen = (w.done_when ?? []).compactMap(\.value).map { clean($0, full) }.filter { !$0.isEmpty }.prefix(6).map { $0 }
-        s.edits = JiraFixPrompt.edits((w.edits ?? []).compactMap(\.value), book, now, full).filter { $0.act != "create" && keys.contains($0.key) }
+        }.sorted { $0.date < $1.date } }
+        if let list = w.done_when { s.doneWhen = list.compactMap(\.value).map { clean($0, full) }.filter { !$0.isEmpty }.prefix(6).map { $0 } }
+        if let list = w.edits { s.edits = JiraFixPrompt.edits(list.compactMap(\.value), book, now, full).filter { $0.act != "create" && keys.contains($0.key) } }
         s.changedAt = now
         return s
     }

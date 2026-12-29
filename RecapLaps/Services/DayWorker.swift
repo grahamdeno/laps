@@ -75,7 +75,7 @@ extension MeetingStore {
     /// Projects the user follows, in their order.
     var followedPages: [ProjectStatus] { let f = follow; return productsInOrder.filter { f.level($0.name) != .nothing } }
 
-    private func isFollowed(_ m: Meeting) -> Bool {
+    func isFollowed(_ m: Meeting) -> Bool {
         let f = follow, on = MeetingLibrary.projects(of: m).compactMap { project(named: $0)?.name }
         return on.isEmpty || on.contains { f.level($0) != .nothing }
     }
@@ -91,9 +91,10 @@ extension MeetingStore {
     private func isFollowed(_ project: String) -> Bool { project.isEmpty || follow.level(self.project(named: project)?.name ?? project) != .nothing }
 
     /// Everyone as first name and last initial, the longest names first, and no email addresses.
-    func shortNames(_ text: String) -> String {
+    /// `also`: older meetings whose words are in it.
+    func shortNames(_ text: String, also: [Meeting] = []) -> String {
         var seen = Set<String>()
-        let raw = dayPeople + jira.items.compactMap(\.assignee) + keptMeetings.prefix(60).flatMap { m in (m.attendees ?? []) + (m.actions ?? []).compactMap(\.owner) }
+        let raw = dayPeople + jira.items.compactMap(\.assignee) + (keptMeetings.prefix(60) + also).flatMap { m in (m.attendees ?? []) + (m.actions ?? []).compactMap(\.owner) } + also.flatMap { $0.laps.flatMap { $0.speakers ?? [] } }
         var names: [String] = []
         for r in raw { for n in [r, PersonName.clean(r)] where n.contains(" ") && TeamName.owner(n) != n && seen.insert(n).inserted { names.append(n) } }
         var t = text
@@ -267,7 +268,7 @@ extension MeetingStore {
         func add(_ q: String, _ p: String) { if !out.contains(where: { GapMatch.similar($0.text, q) }), out.count < 14 { out.append((q, p)) } }
         for q in near { add(q, projects.first { $0.gaps.contains { GapMatch.similar($0, q) } }?.name ?? "") }
         // Put on it from another device (0.50).
-        for s in work.sheets { for o in s.open { if let i = o.askIn, let at = i.split(separator: "|").last.flatMap({ Double($0) }), abs(at - m.startedAt.timeIntervalSince1970) < 45 * 60 { add(o.text, s.project) } } }
+        for s in work.sheets { for o in s.open { if let i = o.askIn, let at = i.split(separator: "|").last.flatMap({ Double($0) }), abs(at - m.startedAt.timeIntervalSince1970) < 45 * 60, out.count < 14, !out.contains(where: { MeetingLibrary.key($0.text) == MeetingLibrary.key(o.text) }) { out.append((o.text, s.project)) } } }
         let on = MeetingLibrary.projects(of: m).compactMap { project(named: $0) }.filter { follow.level($0.name) != .nothing }
         // Ones the last run was waiting for, by who was in the room.
         for x in dayRun?.matters ?? [] where !x.unknown.isEmpty && (on.contains { $0.name == x.project } || MeetingBrief.isHere(x.askWho, m.attendees ?? [])) && work.matterMark(x.id)?.state != "dropped" { add(x.unknown, x.project) }
