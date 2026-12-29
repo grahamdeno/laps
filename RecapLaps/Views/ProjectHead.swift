@@ -66,7 +66,8 @@ struct ProjectHead: View {
                 }
                 .buttonStyle(.plain).accessibilityHint("Opens the first late one")
                 Spacer(minLength: 0)
-                Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+                // On a phone it's with the buttons under it, so the words keep their room.
+                if wide { Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize() }
             }
         } else {
             let why = StatusReport.say(page, signals: store.statusSignals(page))
@@ -83,6 +84,7 @@ struct ProjectHead: View {
         let next = StepRun.order(work.steps), step = next.first
         let owner = next.compactMap(\.who).first { !store.isMe($0) }
         return FlowButtons {
+            if !wide, page.level == .onTrack, step?.state == .late { Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false)) }
             if let step, let id = step.itemID {
                 Button("New date") { ask = DateAsk(id: id, title: step.title, date: step.date.map { max($0, Date()) } ?? Date().addingTimeInterval(7 * 86_400)) }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityLabel("New date for \(step.title)")
             }

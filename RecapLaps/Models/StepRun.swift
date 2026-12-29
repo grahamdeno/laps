@@ -39,6 +39,8 @@ struct StepRun: Equatable {
     }
     mutating func leave(_ id: String, _ words: String, undo: UUID?) { left[id] = Left(words: words, undo: undo) }
     mutating func back(_ id: String) { left[id] = nil; show(id) }
+    /// Open again on its row, without showing it.
+    mutating func restore(_ id: String) { left[id] = nil }
 
     /// The next one down that's still open; after the last, the end.
     mutating func next() {

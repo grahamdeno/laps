@@ -54,7 +54,7 @@ final class StepRunner: ObservableObject {
         let undo = UndoCenter.shared.showing?.id
         run.leave(id, words, undo: undo)
         // Undo brings it back, open and in its place.
-        if let undo { UndoCenter.shared.whenUndone(undo) { [weak self] in guard let self, self.run.isOn else { return }; if self.isOpen { self.run.back(id) } else { let was = self.run.at; self.run.back(id); if let was { self.run.show(was) } } } }
+        if let undo { UndoCenter.shared.whenUndone(undo) { [weak self] in guard let self, self.run.isOn else { return }; if self.isOpen { self.run.back(id) } else { self.run.restore(id) } } }
     }
 
     func next() { withAnimation(.easeOut(duration: 0.2)) { run.next() } }

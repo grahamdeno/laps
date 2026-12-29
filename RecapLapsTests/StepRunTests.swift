@@ -34,6 +34,8 @@ final class StepRunTests: XCTestCase {
         XCTAssertTrue(r.ended)
         XCTAssertEqual(r.finished.map(\.title), ["Newest late"])
         XCTAssertEqual(r.stillLate.map(\.title), ["Old"])
+        r.restore(b.id)
+        XCTAssertTrue(r.ended, "undone from the page: nothing opens")
         r.earlier()
         XCTAssertEqual(r.entry?.title, "No date", "one that left can still be reached")
     }

@@ -213,7 +213,7 @@ enum Demo {
     @MainActor private static func seedSprint(_ store: MeetingStore, _ now: Date) {
         let cal = Calendar.current, today = cal.startOfDay(for: now)
         let ends = screen != "p-sprint-start"
-        let begin = cal.date(byAdding: .day, value: ends ? -18 : 0, to: today) ?? today
+        let begin = cal.date(byAdding: .day, value: ends ? -20 : 0, to: today) ?? today
         var list: [JiraItem] = []
         for (p, planned, done, added) in [("ORION", 12, 9, 2), ("VEGA", 11, 11, 0), ("LYRA", 8, 3, 0)] {
             for n in 1...(planned + added) {
