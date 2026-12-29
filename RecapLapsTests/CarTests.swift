@@ -56,6 +56,12 @@ final class CarTests: XCTestCase {
         XCTAssertNil(CarLines.practiceFor([ProjectStatus(name: "Empty", updatedAt: Date())]))
     }
 
+    @MainActor func testACarScreenHasAtMostFiveStates() {
+        let all = CarTalk.Look.shown(recording: false) + CarTalk.Look.shown(recording: true)
+        XCTAssertLessThanOrEqual(CarTalk.Look.shown(recording: false).count, 5)
+        XCTAssertEqual(Set(all), Set(CarTalk.Look.allCases))
+    }
+
     @MainActor func testTheWaveFitsWhatCarPlayAllows() {
         for look in CarTalk.Look.allCases {
             let i = CarWave.image(look, dark: true)

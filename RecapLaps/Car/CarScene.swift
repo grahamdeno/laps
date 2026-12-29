@@ -10,17 +10,25 @@ final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate {
     private var talk: CarTalk?
     private var voice: CPVoiceControlTemplate?
     private var opened = false
+    private var isRecordingScreen = false
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect controller: CPInterfaceController) {
         car = controller
         let t = CarTalk(store: AppStart.store)
         talk = t
-        let dark = controller.carTraitCollection.userInterfaceStyle != .light
-        let template = CPVoiceControlTemplate(voiceControlStates: CarTalk.Look.allCases.map { state($0, dark: dark, talk: t) })
-        Self.set("trailingNavigationBarButtons", [CPBarButton(title: "More") { [weak self] _ in self?.more() }], on: template)
-        voice = template
         t.onLook = { [weak self] in self?.show($0) }
-        controller.setRootTemplate(template, animated: false) { [weak self] _, _ in self?.show(t.look) }
+        build(recording: t.look == .busy)
+    }
+
+    /// Apple's voice screen takes at most five states, so "Off while a meeting records" is a screen of its own.
+    private func build(recording: Bool) {
+        guard let car, let t = talk else { return }
+        let dark = car.carTraitCollection.userInterfaceStyle != .light
+        let template = CPVoiceControlTemplate(voiceControlStates: CarTalk.Look.shown(recording: recording).map { state($0, dark: dark, talk: t) })
+        if !recording { Self.set("trailingNavigationBarButtons", [CPBarButton(title: "More") { [weak self] _ in self?.more() }], on: template) }
+        voice = template
+        isRecordingScreen = recording
+        car.setRootTemplate(template, animated: false) { [weak self] _, _ in self?.show(t.look) }
     }
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController controller: CPInterfaceController) {
@@ -44,6 +52,7 @@ final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate {
     }
 
     private func show(_ look: CarTalk.Look) {
+        if (look == .busy) != isRecordingScreen { return build(recording: look == .busy) }
         guard let voice, voice.activeStateIdentifier != look.rawValue else { return }
         voice.activateVoiceControlState(withIdentifier: look.rawValue)
     }
@@ -59,7 +68,7 @@ final class CarScene: UIResponder, CPTemplateApplicationSceneDelegate {
         case .thinking: title = "One moment"; buttons = [stop]
         case .speaking: title = "Speaking"; buttons = [stop, button("Talk", "mic.fill") { $0.ask() }]
         case .morning: title = "Your morning"; buttons = [stop, button("Next part", "forward.fill") { $0.nextPart() }]
-        case .busy: title = "Off while a meeting records"; buttons = []
+        case .busy: title = "Off while a meeting records"; buttons = [button("Try again", "arrow.clockwise") { $0.ask() }]
         }
         let s = CPVoiceControlState(identifier: look.rawValue, titleVariants: [title], image: CarWave.image(look, dark: dark), repeats: true)
         Self.set("actionButtons", buttons, on: s)
