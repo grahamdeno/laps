@@ -276,4 +276,25 @@ final class PictureTests: XCTestCase {
         page.level = .onTrack
         XCTAssertEqual(PicLine.build(ProjectLine.build(page, meetings: [], jira: [], now: now), page: page, now: now).points.map(\.kind), [.now, .next])
     }
+
+    /// 0.48: what stands under the headline.
+    func testTheBriefUnderTheHeadline() {
+        let now = Date(timeIntervalSince1970: 1_798_000_000), day = 86_400.0
+        func item(_ t: String, _ days: Double) -> ProjectStatus.Item {
+            .init(id: UUID(), kind: .milestone, text: t + "; " + now.addingTimeInterval(days * day).formatted(.dateTime.month(.abbreviated).day()), heardCount: 1, confirmed: true, closed: false,
+                  sources: [.init(meetingID: UUID(), meetingTitle: "Orion sync", date: now.addingTimeInterval(-30 * day), heard: nil)], updatedAt: now.addingTimeInterval(-9 * day))
+        }
+        var orion = ProjectStatus(name: "Orion", updatedAt: now), vega = ProjectStatus(name: "Vega", updatedAt: now), lyra = ProjectStatus(name: "Lyra", updatedAt: now)
+        orion.level = .atRisk; vega.level = .onTrack; lyra.level = .onTrack
+        orion.items = [item("Copy test", -9), item("Pilot opens", 20)]
+        vega.items = [item("Demo", -4)]
+        let lines = TodayTalk.brief([vega, orion, lyra], why: { $0.name == "Orion" ? "The copy test failed twice" : "" }, meetings: [(title: "Orion sync", start: now.addingTimeInterval(3600)), (title: "Standup", start: now.addingTimeInterval(7200))], now: now)
+        XCTAssertEqual(lines.first, "The copy test failed twice.")
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Copy test was due") })
+        XCTAssertTrue(lines.contains { $0.hasPrefix("Next on Orion: Pilot opens") })
+        XCTAssertTrue(lines.contains("Vega is marked on track, with dates that have passed."))
+        XCTAssertTrue(lines.last?.hasPrefix("2 meetings left today. First is Orion sync") ?? false)
+        XCTAssertEqual(TodayTalk.brief([lyra], why: { _ in "" }, meetings: [], now: now), [], "nothing to say, nothing shown")
+        XCTAssertEqual(TodayTalk.inDoubt([vega, orion])?.name, "Orion")
+    }
 }
