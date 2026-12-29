@@ -259,8 +259,33 @@ enum Microphone {
         guard there, isUsable(f) else {
             throw NSError(domain: "RecapLaps", code: 2, userInfo: [NSLocalizedDescriptionKey: "The microphone isn't ready. Try again in a moment."])
         }
-        return f
+        return tapFormat(offered: f, hardware: input.inputFormat(forBus: 0))
     }
+
+    /// Joining a car or a headset changes how fast the microphone samples, and for a moment the engine still offers the old rate. A tap at any other rate
+    /// than the microphone's own closes the app, so the microphone's wins (0.51).
+    static func tapFormat(offered: AVAudioFormat, hardware: AVAudioFormat) -> AVAudioFormat {
+        isUsable(hardware) && hardware.sampleRate != offered.sampleRate ? hardware : offered
+    }
+
+    /// Opens the microphone. What Apple's audio refuses comes back as an error, never as a closed app (0.51: the car's screen did nothing).
+    static func open(_ engine: AVAudioEngine, size: AVAudioFrameCount, block: @escaping AVAudioNodeTapBlock) throws {
+        let input = engine.inputNode
+        input.removeTap(onBus: 0)
+        let heard = try format(input)
+        var failed: Error?
+        let refused = refusal {
+            input.installTap(onBus: 0, bufferSize: size, format: heard, block: block)
+            engine.prepare()
+            do { try engine.start() } catch { failed = error }
+        }
+        if refused == nil, failed == nil { return }
+        _ = refusal { input.removeTap(onBus: 0); engine.stop(); engine.reset() }
+        throw failed ?? NSError(domain: "RecapLaps", code: 3, userInfo: [NSLocalizedDescriptionKey: "The microphone changed while it was opening. Try again in a moment."])
+    }
+
+    /// Why Apple refused, or nil when it went well.
+    static func refusal(_ work: () -> Void) -> String? { CarefulTry(work) }
 
     static func isUsable(_ f: AVAudioFormat) -> Bool { f.sampleRate > 0 && f.channelCount > 0 }
 }

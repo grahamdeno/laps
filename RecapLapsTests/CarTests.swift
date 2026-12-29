@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import RecapLaps
 
@@ -54,6 +55,17 @@ final class CarTests: XCTestCase {
         XCTAssertEqual(CarLines.practiceFor([page("New", .onTrack, 1), page("Risky", .atRisk, 900), page("Off", .offTrack, 9000)])?.name, "Off")
         XCTAssertEqual(CarLines.practiceFor([page("Old", .onTrack, 900), page("New", .onTrack, 1)])?.name, "New")
         XCTAssertNil(CarLines.practiceFor([ProjectStatus(name: "Empty", updatedAt: Date())]))
+    }
+
+    func testARefusalFromAppleComesBackAsWordsNotACrash() {
+        XCTAssertNil(Microphone.refusal {})
+        XCTAssertEqual(Microphone.refusal { NSException(name: .invalidArgumentException, reason: "no", userInfo: nil).raise() }, "no")
+    }
+
+    func testTheMicrophonesOwnRateWins() throws {
+        let car = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1)), phone = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1))
+        XCTAssertEqual(Microphone.tapFormat(offered: phone, hardware: car).sampleRate, 24_000)
+        XCTAssertEqual(Microphone.tapFormat(offered: phone, hardware: phone).sampleRate, 48_000)
     }
 
     @MainActor func testACarScreenHasAtMostFiveStates() {
