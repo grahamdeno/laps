@@ -91,7 +91,7 @@ enum JiraFixPrompt {
 
     // MARK: Reading it
 
-    private struct Wire: Decodable {
+    struct Wire: Decodable {
         struct E: Decodable {
             let set: String?, create: String?, link: String?, field: String?, to: String?, relation: String?, why: String?
             let project: String?, type: String?, summary: String?, description: String?, component: String?, parent: String?
@@ -160,7 +160,7 @@ enum JiraFixPrompt {
     static let fields = ["Summary", "Description", "Component/s", "Acceptance Criteria", "Epic Link", "Parent Link", "Priority", "Assignee", "Status", "Sprint", JiraBook.targetStart, JiraBook.targetEnd]
 
     /// Only what the export knows. An edit that doesn't hold is left out, and so is anything that rested on it.
-    private static func edits(_ list: [Wire.E], _ book: JiraBook, _ now: Date, _ full: (String) -> String) -> [JiraFix.Edit] {
+    static func edits(_ list: [Wire.E], _ book: JiraBook, _ now: Date, _ full: (String) -> String) -> [JiraFix.Edit] {
         let made = Set(list.compactMap { $0.create.map { clean($0).uppercased() } })
         func here(_ k: String) -> Bool { book.item(k) != nil || made.contains(k) }
         func pick(_ v: String, _ from: [String]) -> String? { from.first { $0.caseInsensitiveCompare(v) == .orderedSame } }

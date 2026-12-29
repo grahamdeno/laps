@@ -82,6 +82,7 @@ struct JiraReviewView: View {
                 Text(c.from).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 Text(c.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text(c.detail).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                ForEach(nowNew(c)) { NowNewView(change: $0) }
                 if c.gap != nil {
                     if beside { FlowButtons { Button("Work it out") { push(.jiraReview) }.buttonStyle(SmallButtonStyle(primary: true)); Button("Skip") { skip(c) }.buttonStyle(SmallButtonStyle(primary: false)) } }
                 } else { FlowButtons {
@@ -105,6 +106,21 @@ struct JiraReviewView: View {
             if let g = c.gap, !beside { JiraFixView(gap: g, wide: wide, done: { count(); countFix() }, skip: { skip(c) }).id(g.id) }
             if !beside, c.gap == nil { Text("Swipe or tap").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity).accessibilityLabel("Swipe right for \(c.choices.first?.label ?? "the first answer"), left to skip") }
         } else { JiraDone(beside: beside, push: push) }
+    }
+
+    /// What the first answer would change, beside what Jira has now (0.49).
+    private func nowNew(_ c: JiraCard) -> [NowNew] {
+        let b = store.jira
+        switch c.choices.first?.answer {
+        case .dates(let d): return d.sorted { $0.key < $1.key }.prefix(4).map { k, day in
+            var n = NowNew.make(JiraBook.targetEnd, from: b.item(k)?.value(JiraBook.targetEnd) ?? "", to: JiraBook.dayText(day))
+            if d.count > 1 { n.field = "\(k) ends" }
+            return n
+        }
+        case .priority(let k, let p): return [NowNew.make("Priority", from: b.item(k)?.priority ?? "", to: p.rawValue)]
+        case .link(let ks, let to): return ks.count == 1 ? [NowNew.make("Parent Link", from: b.item(ks[0])?.parent ?? "", to: to) { b.item($0)?.summary }] : []
+        default: return []
+        }
     }
 
     private func answer(_ a: JiraCard.Answer, _ c: JiraCard) {

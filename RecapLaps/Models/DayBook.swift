@@ -1,0 +1,266 @@
+import Foundation
+
+// Today, worked through (0.49, approved 2026-12-29). In the evening, after a meeting and in the morning Jonas joins what's known about one thing (an action, a question, a risk, a date, a ticket) into one
+// matter with one next step, and follows it until it's finished. Kept in jobs.json with the other things Jonas makes; never sent to Google Drive.
+
+/// One thing that needs the user, with everything it rests on.
+struct Matter: Codable, Equatable, Identifiable {
+    struct Ref: Codable, Equatable, Hashable {
+        /// "date", "risk", "action", "question" or "ticket".
+        var kind: String
+        /// An item's or action's id, a question's words, or a Jira key.
+        var id: String
+        var project = ""
+        /// The words it had, so a change made since can be told.
+        var was = ""
+        /// For an action: its meeting.
+        var meeting: UUID?
+    }
+    struct Choice: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var label = ""
+        var why = ""
+        /// "2027-01-19", for a new date.
+        var date = ""
+        /// Who gets it.
+        var who = ""
+        /// What it changes in Jira, on the user's list only.
+        var edits: [JiraFix.Edit] = []
+        var best = false
+        var day: Date? { JiraBook.day(date) }
+    }
+    struct Step: Codable, Equatable { var label = ""; var text = ""; var from = ""; var meeting: UUID? }
+    /// Words for someone it changes something for. "{date}" stands for the date chosen.
+    struct Say: Codable, Equatable { var who = ""; var words = "" }
+    /// Something that may be the same thing, for the user to say.
+    struct Same: Codable, Equatable { var ref: Ref; var title = ""; var why = "" }
+
+    var id: String
+    var project = ""
+    var title = ""
+    var line = ""
+    /// The evening's words for it: "Did you send Dana the vendor list?"
+    var check = ""
+    var refs: [Ref] = []
+    var choices: [Choice] = []
+    var unknown = ""
+    var askWho = ""
+    var minutes: Int?
+    var how: [Step] = []
+    var tell: [Say] = []
+    var same: Same?
+    var team: [String] = []
+
+    /// The same matter keeps its id from one run to the next: it goes by the weightiest thing in it.
+    static func id(_ refs: [Ref]) -> String {
+        let order = ["date", "risk", "action", "question", "ticket"]
+        let first = refs.min { (order.firstIndex(of: $0.kind) ?? 9, $0.id) < (order.firstIndex(of: $1.kind) ?? 9, $1.id) }
+        return first.map { "m-\($0.kind)-" + ($0.kind == "question" ? MeetingLibrary.key($0.id) : $0.id) } ?? "m-"
+    }
+    func ref(_ kind: String) -> Ref? { refs.first { $0.kind == kind } }
+    var best: Choice? { choices.first(where: \.best) ?? choices.first }
+
+    /// The words to send, with the date chosen in them.
+    static func words(_ s: String, date: Date?) -> String {
+        let day = date.map { $0.formatted(.dateTime.month(.wide).day()) } ?? "the new date"
+        return s.replacingOccurrences(of: "{date}", with: day)
+    }
+}
+
+/// One time Jonas worked through everything.
+struct DayRun: Codable, Equatable, Identifiable {
+    struct Line: Codable, Equatable { var project: String; var text: String }
+    var id = UUID()
+    var madeAt = Date()
+    /// What changed, what's known now that wasn't, and what that does to the plan.
+    var changed: [String] = []
+    var known: [String] = []
+    var plan = ""
+    /// What the user can say out loud, for each project.
+    var say: [Line] = []
+    var matters: [Matter] = []
+    /// The meetings it read. One deleted for good takes the run with it.
+    var meetings: [UUID] = []
+    /// Everything it was given that was Jira's was this old.
+    var jiraAt: Date?
+}
+
+/// What the user did with a matter, kept from one run to the next.
+struct MatterMark: Codable, Equatable, Identifiable {
+    var id: String
+    /// "", "settled" (decided, someone may still have to hear), "done" or "dropped".
+    var state = ""
+    var title = ""
+    var date = ""
+    /// Days the user said "Not today", as "2026-12-29".
+    var putOff: [String] = []
+    var told: [String] = []
+    /// Their answer to "Same thing?", by the other one's id.
+    var same: [String: Bool] = [:]
+    var inJira = false
+    var at = Date()
+
+    /// After this many days it asks what to do with it.
+    static let tooOften = 3
+    var isStuck: Bool { state.isEmpty && Set(putOff).count >= Self.tooOften }
+}
+
+/// Something the user told people, so Jonas can say when it stops being true.
+struct Told: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var to: String
+    var words: String
+    var projects: [String] = []
+    var at = Date()
+}
+
+/// What became of a question in the meeting it was to be asked in.
+struct HeardAnswer: Codable, Equatable, Identifiable {
+    var id = UUID()
+    var meetingID: UUID
+    var meetingTitle: String
+    var question: String
+    var project = ""
+    var answered: Bool
+    var answer = ""
+    var quote = ""
+    /// Dealt with: "yes", "ask" or "dropped".
+    var state = ""
+    var at = Date()
+}
+
+/// What Today is about right now.
+enum DayMoment: Equatable {
+    case morning, between, evening
+
+    /// `had`: a meeting today already started. `next`: the first one still to come.
+    static func now(_ now: Date, had: Bool, next: Date?, calendar: Calendar = .current) -> DayMoment {
+        let h = calendar.component(.hour, from: now)
+        if h >= 18 || (h >= 16 && next == nil) { return .evening }
+        if h < 4 { return .evening }
+        return had && next != nil ? .between : .morning
+    }
+}
+
+enum DayRules {
+    /// Whether everything should be worked through again. `newest`: when the newest thing it hasn't read ended.
+    static func isDue(last: Date?, newest: Date?, today: Int, now: Date, calendar: Calendar = .current) -> Bool {
+        guard let last else { return true }
+        let age = now.timeIntervalSince(last), fresh = (newest ?? .distantPast) > last
+        guard age > 45 * 60, today < 4 else { return false }
+        switch calendar.component(.hour, from: now) {
+        case 4..<12: return fresh || age > 20 * 3600
+        case 12..<16: return age > 20 * 3600
+        default: return fresh || age > 10 * 3600
+        }
+    }
+
+    /// The matters still to deal with, in Jonas's order, without what was put off today. `open`: whether what it's about is still open.
+    static func live(_ run: DayRun?, marks: [MatterMark], today: String, open: (Matter) -> Bool) -> [Matter] {
+        guard let run else { return [] }
+        let by = Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { a, b in a.at >= b.at ? a : b })
+        return run.matters.filter { m in
+            guard let k = by[m.id] else { return open(m) }
+            if k.putOff.contains(today) { return false }
+            switch k.state {
+            // Finished or dropped, and brought up again by something newer.
+            case "done", "dropped": return run.madeAt > k.at && open(m)
+            case "settled": return run.madeAt > k.at ? open(m) : !left(m, k).isEmpty
+            default: return open(m)
+            }
+        }
+    }
+
+    /// People who still have to hear about it.
+    static func left(_ m: Matter, _ k: MatterMark) -> [Matter.Say] { m.tell.filter { s in !k.told.contains { KnowHow.plain($0) == KnowHow.plain(s.who) } } }
+}
+
+extension WorkBook {
+    func matterMark(_ id: String) -> MatterMark? { matters.last { $0.id == id } }
+    mutating func mark(_ m: Matter, _ change: (inout MatterMark) -> Void) {
+        var k = matterMark(m.id) ?? MatterMark(id: m.id, title: m.title)
+        k.title = m.title
+        change(&k)
+        k.at = Date()
+        matters.removeAll { $0.id == m.id }
+        matters.append(k)
+    }
+}
+
+extension ActionDue {
+    /// "Jan 19": a day in words the due date reader understands from any meeting's date.
+    static func words(_ d: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.month, .day], from: d)
+        return "\(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][(c.month ?? 1) - 1]) \(c.day ?? 1)"
+    }
+}
+
+/// What Jira has now beside what Jonas suggests (0.49): crossed out, or BLANK.
+struct NowNew: Equatable, Identifiable {
+    var field: String
+    /// Empty: there's nothing there now.
+    var now: [String]
+    var new: [String]
+    var id: String { field + new.joined() }
+
+    static func title(_ field: String) -> String {
+        switch field {
+        case "Summary": return "Title"
+        case "Component/s": return "Team"
+        case "Acceptance Criteria": return "Done when"
+        case "Epic Link": return "Epic"
+        case "Parent Link": return "Initiative"
+        case "Assignee": return "Who has it"
+        case JiraBook.targetStart: return "Starts"
+        case JiraBook.targetEnd: return "Ends"
+        case "Issue link": return "Link"
+        default: return field
+        }
+    }
+
+    /// `name`: an item's title by its key, for a parent.
+    static func make(_ field: String, from: String, to: String, name: (String) -> String? = { _ in nil }) -> NowNew {
+        func words(_ v: String) -> [String] {
+            let t = v.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return [] }
+            switch field {
+            case "Acceptance Criteria": let l = JiraItem.lines(t); return l.isEmpty ? [t] : l
+            case JiraBook.targetStart, JiraBook.targetEnd: return [JiraBook.day(t).map(JiraReview.day) ?? t]
+            case "Assignee": return [PersonName.clean(t)]
+            case "Epic Link", "Parent Link": return [name(t).map { "\($0), \(t)" } ?? t]
+            default: return [t]
+            }
+        }
+        return NowNew(field: title(field), now: words(from), new: words(to))
+    }
+
+    /// One suggested change against the item as it is. A link has nothing now, unless it's there.
+    static func edit(_ e: JiraFix.Edit, _ book: JiraBook, name: @escaping (String) -> String?) -> NowNew {
+        guard e.act != "link" else { return NowNew(field: "Link", now: [], new: ["\(e.field) \(name(e.to).map { "\($0), \(e.to)" } ?? e.to)"]) }
+        return make(e.field, from: book.item(e.key)?.value(e.field) ?? "", to: e.to, name: name)
+    }
+
+    /// "Ends: now Jan 8. New: Jan 19."
+    var spoken: String { "\(field). Now \(now.isEmpty ? "blank" : now.joined(separator: ", ")). New: \(new.isEmpty ? "blank" : new.joined(separator: ", "))" }
+}
+
+extension JiraItem {
+    /// A field's value as the change list writes it.
+    func value(_ field: String) -> String {
+        switch field {
+        case "Summary": return summary
+        case "Description": return description
+        case "Component/s": return components.joined(separator: ", ")
+        case "Acceptance Criteria": return acceptance
+        case "Parent Link", "Epic Link": return parent ?? ""
+        case "Priority": return priority ?? ""
+        case "Assignee": return assignee ?? ""
+        case "Status": return status
+        case "PI": return pi ?? ""
+        case "Sprint": return sprint ?? ""
+        case JiraBook.targetStart: return JiraBook.dayText(targetStart)
+        case JiraBook.targetEnd: return JiraBook.dayText(targetEnd)
+        default: return ""
+        }
+    }
+}

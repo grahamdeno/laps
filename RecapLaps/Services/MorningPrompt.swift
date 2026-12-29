@@ -115,7 +115,7 @@ extension MeetingStore {
     func morningFacts(now: Date = Date()) -> MorningFacts {
         let own = RankedActions(store: self, mineOnly: true)
         let mine = own.list.prefix(3).compactMap { own.rows[$0] }.map { r in r.item.text + (r.item.due.map { ", due \($0)" } ?? "") }
-        return MorningFacts.build(pages: projects, reason: { StatusReport.reason($0, signals: self.statusSignals($0)) }, mine: Array(mine),
+        return MorningFacts.build(pages: followedPages, reason: { StatusReport.reason($0, signals: self.statusSignals($0)) }, mine: Array(mine),
                                   quiet: isOn(.quiet) ? FollowUps.shared.items : [], since: DailyUpdate.start(.morning, now: now), now: now, place: { self.place(of: $0.name) ?? 999 })
     }
 

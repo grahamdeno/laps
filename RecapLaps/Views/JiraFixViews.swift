@@ -59,7 +59,7 @@ struct JiraFixView: View {
 
     private func card(_ o: JiraFix.Option, _ f: JiraFix) -> some View {
         let dates = JiraFix.dates(o), many = f.pickOne && f.options.count > 1
-        let shown = o.edits.enumerated().filter { !($0.element.act == "set" && [JiraBook.targetStart, JiraBook.targetEnd].contains($0.element.field) && $0.element.key == f.keys.first) }
+        let shown = Array(o.edits.enumerated())
         return VStack(alignment: .leading, spacing: 10) {
             if o.best, many { pill("I\u{2019}d do this") }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
@@ -76,25 +76,34 @@ struct JiraFixView: View {
 
     private func pill(_ t: String) -> some View { Text(t).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.link).padding(.horizontal, 10).padding(.vertical, 5).background(Capsule().fill(Theme.selected)) }
 
-    /// Criteria are ticked line by line; other changes one by one, when there are several.
+    /// Criteria are ticked line by line; other changes one by one, when there are several. Each shows what Jira has now, crossed out or BLANK (0.49).
     @ViewBuilder private func edit(_ n: Int, _ e: JiraFix.Edit, _ o: JiraFix.Option, _ f: JiraFix) -> some View {
         if e.act == "create" { ticket(e) }
         else if e.field == "Acceptance Criteria" {
-            let lines = JiraItem.lines(e.to)
+            let lines = JiraItem.lines(e.to), now = NowNew.make(e.field, from: store.jira.item(e.key)?.acceptance ?? "", to: "")
             if e.key != f.keys.first { Text(e.key).font(Theme.Pic.subStrong).foregroundStyle(Theme.link) }
-            ForEach(Array(lines.enumerated()), id: \.offset) { i, l in tick(l, "", 1000 * (n + 1) + i, o, able: lines.count > 1 && e.key == f.keys.first) }
-        } else { let t = words(e, o); tick(t.0, t.1, n, o, able: o.edits.count > 1) }
+            Text(now.field).font(Theme.Pic.label).foregroundStyle(Theme.inkSecondary)
+            if now.now.isEmpty { Text("BLANK").font(Theme.Pic.label).tracking(0.4).foregroundStyle(Theme.inkSecondary).accessibilityLabel("Now blank") }
+            else { Text(now.now.joined(separator: "\n")).strikethrough(true, color: Theme.inkSecondary).font(Theme.Pic.soft).foregroundStyle(Theme.inkSecondary).lineLimit(10).fixedSize(horizontal: false, vertical: true).accessibilityLabel("Now: \(now.now.joined(separator: ", "))") }
+            ForEach(Array(lines.enumerated()), id: \.offset) { i, l in tick(1000 * (n + 1) + i, o, able: lines.count > 1 && e.key == f.keys.first) { on in
+                Text(l).font(Theme.Pic.plain).foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
+            } }
+        } else {
+            tick(n, o, able: o.edits.count > 1) { on in
+                VStack(alignment: .leading, spacing: 3) {
+                    if o.edits.count > 1 || e.key != f.keys.first { Text(about(e, o)).font(Theme.Pic.subStrong).foregroundStyle(on ? Theme.link : Theme.inkSecondary) }
+                    NowNewView(change: NowNew.edit(e, store.jira) { k in k.hasPrefix("T") && store.jira.item(k) == nil ? name(k, o) : store.jira.item(k)?.summary }, on: on)
+                    if !e.why.isEmpty { Text(e.why).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                }
+            }
+        }
     }
 
-    private func tick(_ title: String, _ under: String, _ n: Int, _ o: JiraFix.Option, able: Bool) -> some View {
+    private func tick<Words: View>(_ n: Int, _ o: JiraFix.Option, able: Bool, @ViewBuilder _ words: (Bool) -> Words) -> some View {
         let on = !(off[o.id]?.contains(n) ?? false)
         let label = HStack(alignment: .top, spacing: 12) {
                 if able { Image(systemName: on ? "checkmark.square.fill" : "square").font(Theme.icon).foregroundStyle(on ? Theme.link : Theme.inkSecondary).frame(width: 26).accessibilityHidden(true) }
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(title).font(Theme.Pic.plain).foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
-                    if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-                }
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                words(on).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(minHeight: able ? 44 : 24).contentShape(Rectangle())
         // One change has nothing to pick: words, not a dimmed button.
@@ -109,28 +118,8 @@ struct JiraFixView: View {
         store.jira.item(k)?.summary ?? o.edits.first { $0.act == "create" && $0.key == k }?.summary ?? k
     }
 
-    /// What one change does, and why.
-    private func words(_ e: JiraFix.Edit, _ o: JiraFix.Option) -> (String, String) {
-        let i = store.jira.item(e.key), new = o.edits.contains { $0.act == "create" && $0.key == e.key }, me = new ? "The new ticket" : e.key
-        let why = e.why.isEmpty ? "" : ". " + e.why
-        if e.act == "link" {
-            let other = o.edits.contains { $0.act == "create" && $0.key == e.to } ? "the new ticket" : e.to
-            return ("\(me) \(e.field) \(other)", e.why)
-        }
-        switch e.field {
-        case "Epic Link", "Parent Link": return (i?.summary ?? e.key, e.key + (gap.kind == .initiatives ? "" : ", under \(name(e.to, o))") + why)
-        case "Status": return ("\(e.key) becomes \(e.to)", "\(i?.summary ?? ""), now \(i?.status ?? "")" + why)
-        case "Component/s": return ("\(e.key) moves to \(e.to)", "Now \(i?.components.joined(separator: ", ") ?? "with nobody")" + why)
-        case "Summary": return (e.to, "\(e.key), new title" + why)
-        case "Description": return (e.to, "\(e.key), new description" + why)
-        case "Priority": return ("\(e.key) becomes \(e.to)", "Now \(i?.priority ?? "not set")" + why)
-        case "Assignee": return ("\(e.key) goes to \(e.to)", "Now with \(i?.assignee.map(PersonName.clean) ?? "nobody")" + why)
-        case "Sprint": return ("\(e.key) moves to \(e.to)", "\(i?.summary ?? ""), now \(i?.sprint ?? "in no sprint")" + why)
-        case JiraBook.targetStart, JiraBook.targetEnd:
-            let was = e.field == JiraBook.targetStart ? i?.targetStart : i?.targetEnd
-            return ("\(e.key) \(e.field == JiraBook.targetStart ? "starts" : "ends") \(JiraBook.day(e.to).map(JiraReview.day) ?? e.to)", "\(i?.summary ?? "")\(was.map { ", was \(JiraReview.day($0))" } ?? "")" + why)
-        default: return (e.to, e.key)
-        }
+    private func about(_ e: JiraFix.Edit, _ o: JiraFix.Option) -> String {
+        o.edits.contains { $0.act == "create" && $0.key == e.key } ? "The new ticket" : "\(e.key), \(store.jira.item(e.key)?.summary ?? "")"
     }
 
     private func ticket(_ e: JiraFix.Edit) -> some View {

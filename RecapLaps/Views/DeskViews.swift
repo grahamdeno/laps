@@ -47,6 +47,8 @@ enum DeskRoute: Hashable {
     case report(UUID)
     /// End of sprint: a report for each project (0.46).
     case sprintReports
+    /// One thing that needs the user, with everything it rests on (0.49).
+    case matter(String)
     /// A project planned back from a date (0.41).
     case planBack(String)
     case myWork(String)

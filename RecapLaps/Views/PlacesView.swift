@@ -205,7 +205,7 @@ struct PlacesView: View {
     }
 
     /// How many cards wait on Today: the same number the page counts.
-    private var waiting: Int { store.todayStack(now: Date(), hasKey: hasKey, triage: 0).count }
+    private var waiting: Int { store.todayCount(now: Date(), hasKey: hasKey) }
 
     /// Talk it through opens over the tab that asked for it, not over all three.
     private func chat(for key: String) -> Binding<Bool> {
@@ -645,6 +645,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jiraChanges: JiraSendView(push: push)
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
+        case .matter(let id): MatterRoute(id: id, push: push)
         }
     }
 }

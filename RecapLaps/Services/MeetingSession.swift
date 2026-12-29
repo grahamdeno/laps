@@ -1236,6 +1236,8 @@ enum Summarizer {
                     if firstSummary { await Starter.shared.afterMeeting(meetingID, store: store) }
                     // And what it changed that Jira doesn't show (0.45).
                     if firstSummary { await JiraFixer.shared.listen(store) }
+                    // Then what it answered of what the user wanted to know and, late in the day, everything together (0.49).
+                    if firstSummary { await DayWorker.shared.afterMeeting(meetingID, store: store) }
                 }
             }
             return nil
