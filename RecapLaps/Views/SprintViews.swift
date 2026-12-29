@@ -178,32 +178,7 @@ private struct SprintSections: View {
         let list = store.sprintSetup.sections
         VStack(alignment: .leading, spacing: 6) {
             PicLabel("YOUR SECTIONS, FOR EVERY PROJECT")
-            ForEach(Array(list.enumerated()), id: \.element.id) { i, x in
-                if i > 0 { Divider() }
-                HStack(spacing: 8) {
-                    Button { store.setSprint(x.on ? "Left out \(x.title)" : "Added \(x.title)") { s in if let n = s.sections.firstIndex(where: { $0.id == x.id }) { s.sections[n].on.toggle() } } } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: x.on ? "checkmark.square.fill" : "square").font(Theme.title3).foregroundStyle(x.on ? Theme.accentText : Theme.inkSecondary)
-                            Text(x.title).font(Theme.Pic.plain).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 0)
-                        }
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).accessibilityAddTraits(x.on ? .isSelected : [])
-                    Menu {
-                        if i > 0 { Button("Move up") { move(x.id, to: i - 1) } }
-                        if i < list.count - 1 { Button("Move down") { move(x.id, to: i + 1) } }
-                        if x.part == nil { Button("Remove", role: .destructive) { store.setSprint("Removed \(x.title)") { $0.sections.removeAll { $0.id == x.id } } } }
-                    } label: { Image(systemName: "line.3.horizontal").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                        .foregroundStyle(Theme.inkSecondary).accessibilityLabel("Move \(x.title)")
-                }
-                .draggable(x.id)
-                .dropDestination(for: String.self) { ids, _ in
-                    guard let id = ids.first, list.contains(where: { $0.id == id }) else { return false }
-                    move(id, to: i)
-                    return true
-                }
-            }
+            ForEach(Array(list.enumerated()), id: \.element.id) { i, x in row(x, i, list) }
             HStack(spacing: 8) {
                 TextField("Add a section, such as costs", text: $words).textFieldStyle(.plain).font(Theme.Pic.plain).submitLabel(.done).onSubmit(add)
                     .padding(.horizontal, 14).frame(minHeight: 48)
@@ -213,6 +188,41 @@ private struct SprintSections: View {
             .padding(.top, 6)
         }
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+    }
+
+    private func toggle(_ x: SprintSetup.Section) {
+        store.setSprint(x.on ? "Left out \(x.title)" : "Added \(x.title)") { (s: inout SprintSetup) in
+            if let n = s.sections.firstIndex(where: { $0.id == x.id }) { s.sections[n].on.toggle() }
+        }
+    }
+    private func remove(_ x: SprintSetup.Section) { store.setSprint("Removed \(x.title)") { (s: inout SprintSetup) in s.sections.removeAll { $0.id == x.id } } }
+
+    @ViewBuilder private func row(_ x: SprintSetup.Section, _ i: Int, _ list: [SprintSetup.Section]) -> some View {
+        if i > 0 { Divider() }
+        HStack(spacing: 8) {
+            Button { toggle(x) } label: { mark(x) }.buttonStyle(.plain).accessibilityAddTraits(x.on ? .isSelected : [])
+            Menu {
+                if i > 0 { Button("Move up") { move(x.id, to: i - 1) } }
+                if i < list.count - 1 { Button("Move down") { move(x.id, to: i + 1) } }
+                if x.part == nil { Button("Remove", role: .destructive) { remove(x) } }
+            } label: { Image(systemName: "line.3.horizontal").frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .foregroundStyle(Theme.inkSecondary).accessibilityLabel("Move \(x.title)")
+        }
+        .draggable(x.id)
+        .dropDestination(for: String.self) { (ids: [String], _: CGPoint) -> Bool in
+            guard let id = ids.first, list.contains(where: { $0.id == id }) else { return false }
+            move(id, to: i)
+            return true
+        }
+    }
+
+    private func mark(_ x: SprintSetup.Section) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: x.on ? "checkmark.square.fill" : "square").font(Theme.iconLarge).foregroundStyle(x.on ? Theme.accentText : Theme.inkSecondary)
+            Text(x.title).font(Theme.Pic.plain).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: 44).contentShape(Rectangle())
     }
 
     private func move(_ id: String, to n: Int) {
