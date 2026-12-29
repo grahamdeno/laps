@@ -431,7 +431,7 @@ struct DeskInboxView: View {
         let r = RankedActions(store: store, mineOnly: false)
         let due = m.flatMap { ActionDue.date(from: a.due, meetingDate: $0.startedAt) }
         return VStack(alignment: .leading, spacing: 14) {
-            Text(a.text).font(Theme.title()).foregroundStyle(Theme.ink).textSelection(.enabled)
+            ReadingText(a.text, .title)
             HStack(spacing: 8) {
                 DueBadge(due: due)
                 Text((ActionSize(words: a.size) ?? ActionSize.guess(a.text)).words).font(Theme.caption).foregroundStyle(Theme.inkSecondary)

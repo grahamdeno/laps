@@ -158,19 +158,17 @@ private struct WrittenReportView: View {
         .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
     }
 
+    private func paragraphs(_ s: WrittenReport.Section) -> [ReadingPart] {
+        var out = [ReadingPart(s.head, .heading)]
+        if s.lines.isEmpty { out.append(ReadingPart("Nothing heard", .subheadline, color: Theme.inkSecondary, before: 5)) }
+        for l in s.lines { out.append(ReadingPart(l.text, .body, tail: l.note.isEmpty ? "" : "  " + l.note, before: 5, mark: "\u{2022}")) }
+        return out
+    }
+
     private func section(_ s: WrittenReport.Section) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(s.head).font(Theme.Pic.text).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-            if s.lines.isEmpty { Text("Nothing heard").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-            ForEach(Array(s.lines.enumerated()), id: \.offset) { _, l in
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\u{2022}").accessibilityHidden(true)
-                    (Text(l.text).foregroundColor(Theme.ink) + Text(l.note.isEmpty ? "" : "  " + l.note).foregroundColor(Theme.inkSecondary)).fixedSize(horizontal: false, vertical: true)
-                }
-                .font(Theme.Pic.plain).foregroundStyle(Theme.ink)
-            }
+            ReadingDoc(paragraphs(s))
         }
-        .textSelection(.enabled)
     }
 
     private var buttons: some View {

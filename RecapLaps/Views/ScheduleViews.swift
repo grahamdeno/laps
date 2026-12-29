@@ -100,18 +100,19 @@ struct ScheduleView: View {
         }
     }
 
+    private func paragraphs(_ d: MailDraft) -> [ReadingPart] {
+        var out = [ReadingPart(d.subject, .heading), ReadingPart(d.purpose ?? "", before: 8)]
+        for (i, a) in (d.agenda ?? []).enumerated() { out.append(ReadingPart(a, before: 8, mark: "\(i + 1).")) }
+        return out
+    }
+
     private func details(_ d: MailDraft) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("FILLED IN FROM YOUR MEETINGS").sectionLabel()
-            Text(d.subject).font(Theme.heading()).foregroundStyle(Theme.ink)
-            if let p = d.purpose { Text(p).font(Theme.callout).foregroundStyle(Theme.ink) }
-            ForEach(Array((d.agenda ?? []).enumerated()), id: \.offset) { i, a in
-                Text("\(i + 1). \(a)").font(Theme.callout).foregroundStyle(Theme.ink)
-            }
+            ReadingDoc(paragraphs(d))
             Button(working ? "Writing it again…" : "Write it again") { Task { await write() } }
                 .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44).disabled(working)
         }
-        .textSelection(.enabled)
         .glassCard()
     }
 

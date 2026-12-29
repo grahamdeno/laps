@@ -113,8 +113,8 @@ extension TodayTalkView {
             if run == nil, v.moment != .between {
                 let said = under(v.coming, now)
                 if !said.isEmpty {
-                    VStack(alignment: .leading, spacing: 6) { ForEach(Array(said.enumerated()), id: \.offset) { _, t in Text(t).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) } }
-                        .frame(maxWidth: 760, alignment: .leading).textSelection(.enabled).padding(.top, 6)
+                    ReadingDoc(said.map { ReadingPart($0, .body, before: 6) })
+                        .frame(maxWidth: 760, alignment: .leading).padding(.top, 6)
                 }
             }
         }

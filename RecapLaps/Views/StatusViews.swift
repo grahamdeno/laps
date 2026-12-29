@@ -422,6 +422,16 @@ struct StatusReportView: View {
 
     private var status: ProjectStatus? { store.project(named: name) }
 
+    private func reportParts(_ s: ProjectStatus) -> [ReadingPart] {
+        var out: [ReadingPart] = []
+        for sec in StatusReport.sections(s, format: format, signals: store.statusSignals(s)) {
+            var gap: CGFloat = out.isEmpty ? 0 : 12
+            if !sec.title.isEmpty { out.append(.label(sec.title, before: gap)); gap = 3 }
+            for l in sec.lines { out.append(ReadingPart(l, .subheadline, before: gap)); gap = 3 }
+        }
+        return out
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -434,18 +444,9 @@ struct StatusReportView: View {
                             ForEach(StatusReport.Format.allCases) { Text($0.rawValue).tag($0) }
                         }
                         .pickerStyle(.segmented)
-                        VStack(alignment: .leading, spacing: 12) {
-                            ForEach(StatusReport.sections(s, format: format, signals: store.statusSignals(s)), id: \.title) { sec in
-                                VStack(alignment: .leading, spacing: 3) {
-                                    if !sec.title.isEmpty { Text(sec.title).sectionLabel() }
-                                    ForEach(sec.lines, id: \.self) { ReadingText($0, .subheadline) }
-                                }
-                            }
-                        }
+                        ReadingDoc(reportParts(s))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .textSelection(.enabled)
                         .glassCard()
-                        .textSelection(.enabled)
                         if !s.openGaps.isEmpty {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("REPORT GAPS · \(s.openGaps.count)").font(Theme.caption.weight(.bold)).foregroundStyle(Theme.warning)

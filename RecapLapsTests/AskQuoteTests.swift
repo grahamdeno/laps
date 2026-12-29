@@ -41,6 +41,15 @@ final class AskQuoteTests: XCTestCase {
         ask.end()
     }
 
+    /// One text, so a selection runs across lines; a bar covers neighbors in someone's words (0.51).
+    func testSeveralLinesAreOneText() {
+        let made = ReadingDoc.made(AnswerText.parts([.text("First line"), .item(mark: "\u{2022}", text: "A point", deep: false), .quote("It passed", from: "Priya"), .text("Last")]))
+        XCTAssertEqual(made.text.string, "First line\n\u{2022}\tA point\nIt passed\nPriya\nLast")
+        XCTAssertEqual(made.bars.count, 1)
+        XCTAssertEqual((made.text.string as NSString).substring(with: made.bars[0]), "It passed\nPriya")
+        XCTAssertEqual(ReadingDoc.made([]).text.length, 0)
+    }
+
     func testBoldStaysBold() {
         let t = ReadingText.styled(BriefCard.markdown("**At risk.** The test failed"), .body, Theme.ink)
         XCTAssertEqual(t.string, "At risk. The test failed")
