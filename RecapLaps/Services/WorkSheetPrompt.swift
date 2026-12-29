@@ -48,7 +48,7 @@ enum WorkSheetPrompt {
     }
 
     /// Puts what came back into a sheet. Lines said before keep who was asked and when.
-    private static func fill(_ was: WorkSheet, _ w: Wire, book: JiraBook, keys: Set<String>, person: (String) -> String?, now: Date, full: (String) -> String) -> WorkSheet {
+    private static func fill(_ was: TalkSheet, _ w: Wire, book: JiraBook, keys: Set<String>, person: (String) -> String?, now: Date, full: (String) -> String) -> TalkSheet {
         var s = was
         s.known = (w.known ?? []).compactMap(\.value).compactMap { k in
             let t = clean(k.text, full)
@@ -63,7 +63,7 @@ enum WorkSheetPrompt {
         }
         s.days = (w.days ?? []).compactMap(\.value).prefix(6).compactMap { d in
             guard let day = JiraBook.day(JiraFixPrompt.clean(d.date)), !clean(d.text, full).isEmpty else { return nil }
-            let x = WorkSheet.Day(date: JiraBook.dayText(day), text: clean(d.text, full), note: clean(d.note, full))
+            let x = TalkSheet.Day(date: JiraBook.dayText(day), text: clean(d.text, full), note: clean(d.note, full))
             return was.days.first { $0.date == x.date && $0.text == x.text && $0.note == x.note } ?? x
         }.sorted { $0.date < $1.date }
         s.doneWhen = (w.done_when ?? []).compactMap(\.value).map { clean($0, full) }.filter { !$0.isEmpty }.prefix(6).map { $0 }
@@ -73,7 +73,7 @@ enum WorkSheetPrompt {
     }
 
     /// `sheets`: by handle, as they were (empty for a new one).
-    static func read(_ reply: String, sheets: [String: WorkSheet], book: JiraBook, keys: Set<String>, person: (String) -> String?, now: Date = Date(), full: (String) -> String = { $0 }) -> [WorkSheet]? {
+    static func read(_ reply: String, sheets: [String: TalkSheet], book: JiraBook, keys: Set<String>, person: (String) -> String?, now: Date = Date(), full: (String) -> String = { $0 }) -> [TalkSheet]? {
         guard let d = object(reply), let m = try? JSONDecoder().decode(Many.self, from: d), let list = m.sheets else { return nil }
         var seen = Set<UUID>()
         return list.compactMap(\.value).compactMap { w in
@@ -82,7 +82,7 @@ enum WorkSheetPrompt {
         }
     }
 
-    static func readTalk(_ reply: String, you: String, was: WorkSheet, book: JiraBook, keys: Set<String>, person: (String) -> String?, now: Date = Date(), full: (String) -> String = { $0 }) -> WorkSheet? {
+    static func readTalk(_ reply: String, you: String, was: TalkSheet, book: JiraBook, keys: Set<String>, person: (String) -> String?, now: Date = Date(), full: (String) -> String = { $0 }) -> TalkSheet? {
         guard let d = object(reply), let t = try? JSONDecoder().decode(Talk.self, from: d) else { return nil }
         let say = clean(t.say, full), ask = clean(t.ask, full)
         guard !say.isEmpty || !ask.isEmpty else { return nil }
@@ -90,7 +90,7 @@ enum WorkSheetPrompt {
         var s = t.sheet?.value.map { fill(was, $0, book: book, keys: keys, person: person, now: now, full: full) } ?? was
         // A reply that lost the sheet never empties it.
         if s.known.isEmpty, s.open.isEmpty, !(was.known.isEmpty && was.open.isEmpty) { let talk = s.talk; s = was; s.talk = talk; s.changedAt = now }
-        var said = WorkSheet.Said(you: you, jonas: say, ask: ask, answers: (t.answers ?? []).compactMap(\.value).map { clean($0, full) }.filter { !$0.isEmpty }.prefix(3).map { $0 }, at: now)
+        var said = TalkSheet.Said(you: you, jonas: say, ask: ask, answers: (t.answers ?? []).compactMap(\.value).map { clean($0, full) }.filter { !$0.isEmpty }.prefix(3).map { $0 }, at: now)
         said.added = s.added(since: was)
         s.talk.append(said)
         s.talk = Array(s.talk.suffix(40))

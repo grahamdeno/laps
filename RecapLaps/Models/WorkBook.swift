@@ -152,7 +152,7 @@ struct WorkBook: Codable, Equatable {
     var told: [Told] = []
     var answers: [HeardAnswer] = []
     /// Actions talked through (0.50).
-    var sheets: [WorkSheet] = []
+    var sheets: [TalkSheet] = []
     var updatedAt: Date = .distantPast
     var isEmpty: Bool { sheets.isEmpty && days.isEmpty && matters.isEmpty && told.isEmpty && answers.isEmpty && sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
 
@@ -171,7 +171,7 @@ struct WorkBook: Codable, Equatable {
         matters = ((try? c.decodeIfPresent([Lossy<MatterMark>].self, forKey: .matters)) ?? []).compactMap(\.value)
         told = ((try? c.decodeIfPresent([Lossy<Told>].self, forKey: .told)) ?? []).compactMap(\.value)
         answers = ((try? c.decodeIfPresent([Lossy<HeardAnswer>].self, forKey: .answers)) ?? []).compactMap(\.value)
-        sheets = ((try? c.decodeIfPresent([Lossy<WorkSheet>].self, forKey: .sheets)) ?? []).compactMap(\.value)
+        sheets = ((try? c.decodeIfPresent([Lossy<TalkSheet>].self, forKey: .sheets)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -199,7 +199,7 @@ struct WorkBook: Codable, Equatable {
         out.matters = SyncMerge.list(mine.matters, theirs.matters, base?.matters, preferMine: p, key: { $0.id }, both: { m, t, _ in m == t ? m : MatterMark.both(m, t) })
         out.told = SyncMerge.list(mine.told, theirs.told, base?.told, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
         out.answers = SyncMerge.list(mine.answers, theirs.answers, base?.answers, preferMine: p, key: { $0.id }, both: { m, t, b in m.state == t.state ? m : b.map { $0.state == m.state ? t : m } ?? (m.state.isEmpty ? t : m) })
-        out.sheets = SyncMerge.list(mine.sheets, theirs.sheets, base?.sheets, preferMine: p, key: { $0.id }, both: { m, t, _ in m == t ? m : WorkSheet.both(m, t) })
+        out.sheets = SyncMerge.list(mine.sheets, theirs.sheets, base?.sheets, preferMine: p, key: { $0.id }, both: { m, t, _ in m == t ? m : TalkSheet.both(m, t) })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()
     }

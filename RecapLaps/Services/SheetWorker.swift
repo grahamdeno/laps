@@ -37,7 +37,7 @@ final class SheetWorker: ObservableObject {
     }
 
     /// What the user said about it, or that they'd like to begin. The answer goes on the sheet as one change.
-    func talk(_ sheet: WorkSheet, you: String, store: MeetingStore) async {
+    func talk(_ sheet: TalkSheet, you: String, store: MeetingStore) async {
         guard !working.contains(sheet.id), let m = store.meeting(sheet.meetingID), let a = m.actions?.first(where: { $0.id == sheet.id }) else { return }
         guard let client = ClaudeClient.current(deep: true) else { problem[sheet.id] = ClaudeError.noKey.userMessage; return }
         working.insert(sheet.id)
@@ -79,7 +79,7 @@ final class SheetWorker: ObservableObject {
 
 @MainActor
 extension MeetingStore {
-    func sheet(_ action: UUID) -> WorkSheet? { work.sheets.first { $0.id == action } }
+    func sheet(_ action: UUID) -> TalkSheet? { work.sheets.first { $0.id == action } }
 
     func openAction(_ id: UUID) -> (item: ActionItem, meeting: Meeting)? {
         for m in keptMeetings { if let a = m.actions?.first(where: { $0.id == id }) { return a.done || a.isDismissed ? nil : (a, m) } }
@@ -95,13 +95,13 @@ extension MeetingStore {
     }
 
     /// The first version, kept quietly: working something out isn't a change to undo.
-    func keepSheets(_ list: [WorkSheet]) {
+    func keepSheets(_ list: [TalkSheet]) {
         guard !list.isEmpty else { return }
         changeWork { b in for s in list { b.sheets.removeAll { $0.id == s.id }; b.sheets.append(s) } }
     }
 
     /// `label`: nil when only the talk went on.
-    func changeSheet(_ s: WorkSheet, _ label: String?) {
+    func changeSheet(_ s: TalkSheet, _ label: String?) {
         let was = sheet(s.id)
         keepSheets([s])
         guard let label else { return }
@@ -114,7 +114,7 @@ extension MeetingStore {
         }
     }
 
-    func editSheet(_ id: UUID, _ label: String, _ change: (inout WorkSheet) -> Void) {
+    func editSheet(_ id: UUID, _ label: String, _ change: (inout TalkSheet) -> Void) {
         guard var s = sheet(id) else { return }
         change(&s)
         s.changedAt = Date()
@@ -123,7 +123,7 @@ extension MeetingStore {
 
     /// Someone answered: it's known now. A question also open on the project's page is answered there too.
     /// `line`: how it reads on the sheet.
-    func answerSheet(_ id: UUID, _ open: WorkSheet.Open, _ text: String, line: String, from: String) {
+    func answerSheet(_ id: UUID, _ open: TalkSheet.Open, _ text: String, line: String, from: String) {
         UndoCenter.shared.together("Answered: \(open.text)") {
             let p = sheet(id)?.project ?? ""
             editSheet(id, "Answered") { $0.answer(open.id, line, from: from) }
@@ -150,7 +150,7 @@ extension MeetingStore {
     }
 
     /// Onto the list for Jira, and off the sheet.
-    func sheetInJira(_ s: WorkSheet, _ edits: [JiraFix.Edit]) {
+    func sheetInJira(_ s: TalkSheet, _ edits: [JiraFix.Edit]) {
         guard jiraChangeable else { return }
         UndoCenter.shared.together("Added to your Jira list") {
             addToJira(edits, why: s.title)
@@ -159,7 +159,7 @@ extension MeetingStore {
     }
 
     /// Everything to ask one person: on their own actions, and on anyone's where they're the one who would know.
-    func toAsk(_ person: String) -> [(sheet: WorkSheet, open: [WorkSheet.Open])] {
+    func toAsk(_ person: String) -> [(sheet: TalkSheet, open: [TalkSheet.Open])] {
         let k = KnowHow.plain(person)
         return work.sheets.compactMap { s in
             guard openAction(s.id) != nil else { return nil }
@@ -179,7 +179,7 @@ extension MeetingStore {
     }
 
     /// To ask in a meeting they're coming to: on every sheet, and on that meeting's brief.
-    func askThere(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])], at m: UpcomingMeeting) {
+    func askThere(_ list: [(sheet: TalkSheet, open: [TalkSheet.Open])], at m: UpcomingMeeting) {
         let id = MeetingBrief.id(m.title, m.start)
         UndoCenter.shared.together("To ask in \(m.title)") {
             for x in list {
@@ -193,7 +193,7 @@ extension MeetingStore {
         }
     }
 
-    func askedThem(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])]) {
+    func askedThem(_ list: [(sheet: TalkSheet, open: [TalkSheet.Open])]) {
         UndoCenter.shared.together("Asked") {
             for x in list {
                 let ids = Set(x.open.map(\.id))
@@ -215,13 +215,13 @@ extension MeetingStore {
     // MARK: What goes with it
 
     /// The actions with handles, what was said about each, their projects' pages and tickets.
-    func sheetRecords(_ list: [(item: ActionItem, meeting: Meeting)]) -> (text: String, sheets: [String: WorkSheet], keys: Set<String>) {
+    func sheetRecords(_ list: [(item: ActionItem, meeting: Meeting)]) -> (text: String, sheets: [String: TalkSheet], keys: Set<String>) {
         func day(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
-        var t = "", sheets: [String: WorkSheet] = [:], keys = Set<String>(), pages: [ProjectStatus] = []
+        var t = "", sheets: [String: TalkSheet] = [:], keys = Set<String>(), pages: [ProjectStatus] = []
         for (n, x) in list.enumerated() {
             let on = x.item.projects(in: x.meeting).first.flatMap { project(named: $0) }
             if let on, !pages.contains(where: { $0.id == on.id }) { pages.append(on) }
-            var s = sheet(x.item.id) ?? WorkSheet(id: x.item.id, meetingID: x.meeting.id)
+            var s = sheet(x.item.id) ?? TalkSheet(id: x.item.id, meetingID: x.meeting.id)
             s.title = x.item.text; s.project = on?.name ?? ""
             t += "\nACTION A\(n + 1): \(x.item.text)\n"
             t += "Who has it: \(x.item.mine == true ? "the reader" : x.item.owner ?? "nobody"). "

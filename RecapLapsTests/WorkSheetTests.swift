@@ -20,8 +20,8 @@ final class WorkSheetTests: XCTestCase {
         s.importJira([JiraItem(key: "ORION-44", summary: "Rollback plan", type: "Story", status: "To Do")], source: "Sample")
         return (s, mine, his)
     }
-    private func sheet(_ a: ActionItem, _ s: MeetingStore) -> WorkSheet {
-        var w = WorkSheet(id: a.id, meetingID: s.keptMeetings[0].id, project: "Orion", title: a.text)
+    private func sheet(_ a: ActionItem, _ s: MeetingStore) -> TalkSheet {
+        var w = TalkSheet(id: a.id, meetingID: s.keptMeetings[0].id, project: "Orion", title: a.text)
         w.known = [.init(text: "Kim did the last one", from: "Orion sync")]
         w.open = [.init(text: "We go back the same day", who: "Ravi Shah", assumed: true), .init(text: "How long does going back take?", who: "Ravi Shah")]
         return w
@@ -114,12 +114,12 @@ final class WorkSheetTests: XCTestCase {
     func testKeptMergedAndForgotten() throws {
         let (s, mine, _) = store()
         let a = sheet(mine, s)
-        let back = try JSONDecoder().decode(WorkSheet.self, from: JSONEncoder().encode(a))
+        let back = try JSONDecoder().decode(TalkSheet.self, from: JSONEncoder().encode(a))
         XCTAssertEqual(back.known, a.known); XCTAssertEqual(back.open, a.open)
-        let odd = try JSONDecoder().decode(WorkSheet.self, from: Data("{\"id\": \"\(UUID())\", \"meetingID\": \"\(UUID())\", \"known\": [{\"text\": \"One\"}, 4], \"open\": \"no\"}".utf8))
+        let odd = try JSONDecoder().decode(TalkSheet.self, from: Data("{\"id\": \"\(UUID())\", \"meetingID\": \"\(UUID())\", \"known\": [{\"text\": \"One\"}, 4], \"open\": \"no\"}".utf8))
         XCTAssertEqual(odd.known.map(\.text), ["One"])
         var b = a; b.changedAt = a.changedAt.addingTimeInterval(-60); b.talk = [.init(you: "Hi")]; b.known.append(.init(text: "Only here"))
-        XCTAssertTrue(WorkSheet.both(a, b).known.contains { $0.text == "Only here" })
+        XCTAssertTrue(TalkSheet.both(a, b).known.contains { $0.text == "Only here" })
         s.keepSheets([a])
         var w = s.work; w.forget(a.meetingID)
         XCTAssertTrue(w.sheets.isEmpty)

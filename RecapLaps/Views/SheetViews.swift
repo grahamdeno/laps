@@ -84,7 +84,7 @@ struct SheetPage: View {
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()
     }
 
-    private func state(_ s: WorkSheet, _ a: (item: ActionItem, meeting: Meeting)) -> some View {
+    private func state(_ s: TalkSheet, _ a: (item: ActionItem, meeting: Meeting)) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             PicLabel("HOW COMPLETE IT IS")
             Text(s.words).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -105,7 +105,7 @@ struct SheetPage: View {
 
     // MARK: What's on it
 
-    @ViewBuilder private func lines(_ s: WorkSheet) -> some View {
+    @ViewBuilder private func lines(_ s: TalkSheet) -> some View {
         if !s.known.isEmpty { card("WHAT WE KNOW") { ForEach(s.known) { k in dot(k.text, k.from) } } }
         if !s.assumed.isEmpty { card("ASSUMING, TO CHECK") { ForEach(Array(s.assumed.enumerated()), id: \.element.id) { n, o in if n > 0 { hair }; assumed(o) } } }
         if !s.missing.isEmpty { card("WHAT WE DON\u{2019}T KNOW") { ForEach(Array(s.missing.enumerated()), id: \.element.id) { n, o in if n > 0 { hair }; missing(o) } } }
@@ -135,7 +135,7 @@ struct SheetPage: View {
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .combine)
     }
 
-    private func assumed(_ o: WorkSheet.Open) -> some View {
+    private func assumed(_ o: TalkSheet.Open) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             dot(o.text, under(o), warn: true)
             if open == o.id { answerBox(o, "What\u{2019}s right?") } else {
@@ -148,7 +148,7 @@ struct SheetPage: View {
         }
     }
 
-    private func missing(_ o: WorkSheet.Open) -> some View {
+    private func missing(_ o: TalkSheet.Open) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             dot(o.text, under(o), warn: true)
             if open == o.id { answerBox(o, "The answer") } else {
@@ -161,12 +161,12 @@ struct SheetPage: View {
         }
     }
 
-    @ViewBuilder private func ask(_ o: WorkSheet.Open) -> some View {
+    @ViewBuilder private func ask(_ o: TalkSheet.Open) -> some View {
         if !o.who.isEmpty, !store.isMe(o.who) { Button("Ask \(MeetingBrief.first(o.who))") { push(.askPerson(o.who)) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
     }
 
     /// "Marcus would know. You see him at 2:00."
-    private func under(_ o: WorkSheet.Open) -> String {
+    private func under(_ o: TalkSheet.Open) -> String {
         var out = o.why.isEmpty ? [] : [MeetingBrief.ended(o.why)]
         if let a = o.askedAt { out.append("Asked \(MeetingBrief.first(o.who)) \(ShelfView.day(a)).") } else if !o.who.isEmpty, !store.isMe(o.who) {
             let first = MeetingBrief.first(o.who)
@@ -175,9 +175,9 @@ struct SheetPage: View {
         return out.joined(separator: " ")
     }
 
-    private func begin(_ o: WorkSheet.Open) { text = ""; open = o.id; Task { try? await Task.sleep(nanoseconds: 80_000_000); typing = true } }
+    private func begin(_ o: TalkSheet.Open) { text = ""; open = o.id; Task { try? await Task.sleep(nanoseconds: 80_000_000); typing = true } }
 
-    private func answerBox(_ o: WorkSheet.Open, _ prompt: String) -> some View {
+    private func answerBox(_ o: TalkSheet.Open, _ prompt: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(prompt, text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.plain).font(Theme.Pic.plain).focused($typing).returnSends($text) { save(o) }.padding(.horizontal, 15).padding(.vertical, 12)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
@@ -187,14 +187,14 @@ struct SheetPage: View {
             }
         }
     }
-    private func save(_ o: WorkSheet.Open) {
+    private func save(_ o: TalkSheet.Open) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         store.answerSheet(id, o, t, line: o.assumed ? t : "\(o.text) \(t)", from: "You, \(ShelfView.day(Date()))")
         open = nil
     }
 
-    @ViewBuilder private func jira(_ s: WorkSheet, _ a: (item: ActionItem, meeting: Meeting)) -> some View {
+    @ViewBuilder private func jira(_ s: TalkSheet, _ a: (item: ActionItem, meeting: Meeting)) -> some View {
         let edits = s.edits.filter { store.jira.item($0.key) != nil }
         if !edits.isEmpty {
             card("IN JIRA, NOW AND NEW") {
@@ -208,7 +208,7 @@ struct SheetPage: View {
 
 /// The conversation about it, and what it just added.
 struct SheetTalkCard: View {
-    let sheet: WorkSheet
+    let sheet: TalkSheet
     let wide: Bool
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var worker = SheetWorker.shared
@@ -273,7 +273,7 @@ struct SheetTalkCard: View {
         .onDisappear { voice.cancel() }
     }
 
-    @ViewBuilder private func turn(_ t: WorkSheet.Said, last: Bool) -> some View {
+    @ViewBuilder private func turn(_ t: TalkSheet.Said, last: Bool) -> some View {
         if !t.you.isEmpty { QuestionBubble(text: t.you) }
         (Text(t.jonas).font(Theme.Pic.plain) + Text(t.ask.isEmpty ? "" : (t.jonas.isEmpty ? "" : " ") + t.ask).font(Theme.Pic.button)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         if last, !busy {
@@ -351,7 +351,7 @@ struct AskPersonPage: View {
     private func small(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
     private var hair: some View { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
-    @ViewBuilder private func asks(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])], _ left: [(item: ActionItem, meeting: Meeting)], _ busy: Bool) -> some View {
+    @ViewBuilder private func asks(_ list: [(sheet: TalkSheet, open: [TalkSheet.Open])], _ left: [(item: ActionItem, meeting: Meeting)], _ busy: Bool) -> some View {
         let n = list.reduce(0) { $0 + $1.open.count }
         VStack(alignment: .leading, spacing: 4) {
             BigTitle("Ask \(first)")
@@ -373,7 +373,7 @@ struct AskPersonPage: View {
         ForEach(list, id: \.sheet.id) { x in one(x.sheet, x.open) }
     }
 
-    private func how(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])], _ n: Int) -> some View {
+    private func how(_ list: [(sheet: TalkSheet, open: [TalkSheet.Open])], _ n: Int) -> some View {
         let m = store.nextWith(name), set = m.map { m in list.allSatisfy { $0.open.allSatisfy { $0.askIn == MeetingBrief.id(m.title, m.start) } } } ?? false
         return VStack(alignment: .leading, spacing: 10) {
             Text(when(m) ?? "No meeting with \(first) in the next week.").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
@@ -401,7 +401,7 @@ struct AskPersonPage: View {
         guard let o = a?.owner, !o.isEmpty else { return "NOBODY HAS THIS ONE" }
         return "FOR \(MeetingBrief.first(o).uppercased())\u{2019}S"
     }
-    private func under(_ o: WorkSheet.Open) -> String {
+    private func under(_ o: TalkSheet.Open) -> String {
         var out: [String] = []
         if o.assumed { out.append("Assumed for now.") }
         if !o.why.isEmpty { out.append(MeetingBrief.ended(o.why)) }
@@ -409,7 +409,7 @@ struct AskPersonPage: View {
         return out.joined(separator: " ")
     }
 
-    private func write(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])]) {
+    private func write(_ list: [(sheet: TalkSheet, open: [TalkSheet.Open])]) {
         let all = list.flatMap(\.open), keep = store
         let words = all.count == 1 ? "\(first), \(Tell.lower(all[0].text))" : "\(first), \(all.count) quick questions:\n" + all.enumerated().map { "\($0.offset + 1). \($0.element.text)" }.joined(separator: "\n")
         var t = Tell(who: name, project: list.first?.sheet.project ?? "", words: words, subject: all.count == 1 ? "A question" : "\(all.count) questions")
@@ -417,7 +417,7 @@ struct AskPersonPage: View {
         UndoCenter.shared.telling = t
     }
 
-    private func one(_ s: WorkSheet, _ list: [WorkSheet.Open]) -> some View {
+    private func one(_ s: TalkSheet, _ list: [TalkSheet.Open]) -> some View {
         let a = store.openAction(s.id), due = a.flatMap { ActionDue.date(from: $0.item.due, meetingDate: $0.meeting.startedAt) }
         return VStack(alignment: .leading, spacing: 10) {
             Button { push(.sheet(s.id)) } label: {
@@ -458,7 +458,7 @@ struct AskPersonPage: View {
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()
     }
 
-    private func save(_ s: WorkSheet, _ o: WorkSheet.Open) {
+    private func save(_ s: TalkSheet, _ o: TalkSheet.Open) {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return }
         store.answerSheet(s.id, o, t, line: "\(o.text) \(t)", from: "\(name), \(ShelfView.day(Date()))")

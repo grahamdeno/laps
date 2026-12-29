@@ -3,7 +3,7 @@ import Foundation
 // An action, talked through (0.50, drawing 38 approved 2026-12-29). For each action Jonas keeps one sheet: what's known, what's only assumed, what nobody knows yet and who could say, the dates, what done looks like, and what should
 // change in Jira. Talking about it, and what people answer, fill it in. Kept in jobs.json; every change to it can be undone.
 
-struct WorkSheet: Codable, Equatable, Identifiable {
+struct TalkSheet: Codable, Equatable, Identifiable {
     struct Line: Codable, Equatable, Identifiable {
         var id = UUID()
         var text = ""
@@ -71,7 +71,7 @@ struct WorkSheet: Codable, Equatable, Identifiable {
     }
 
     /// What a new version says that the one before didn't, in its own words.
-    func added(since was: WorkSheet) -> [String] {
+    func added(since was: TalkSheet) -> [String] {
         func new(_ a: [String], _ b: [String]) -> [String] {
             let had = Set(b.map { MeetingLibrary.key($0) })
             return a.filter { !had.contains(MeetingLibrary.key($0)) }
@@ -91,7 +91,7 @@ struct WorkSheet: Codable, Equatable, Identifiable {
     }
 
     /// Takes back what `made` changed from `was`, and nothing that came after it.
-    func without(_ made: WorkSheet, was: WorkSheet) -> WorkSheet {
+    func without(_ made: TalkSheet, was: TalkSheet) -> TalkSheet {
         func back<T: Equatable>(_ now: [T], _ new: [T], _ old: [T], same: (T, T) -> Bool) -> [T] {
             var out = now.compactMap { x -> T? in
                 guard let n = new.first(where: { same($0, x) }) else { return x }
@@ -126,7 +126,7 @@ struct WorkSheet: Codable, Equatable, Identifiable {
     }
 
     /// Two devices' sheets for one action: the newer one, with what only the other has been told.
-    static func both(_ a: WorkSheet, _ b: WorkSheet) -> WorkSheet {
+    static func both(_ a: TalkSheet, _ b: TalkSheet) -> TalkSheet {
         var k = a.changedAt >= b.changedAt ? a : b
         let o = a.changedAt >= b.changedAt ? b : a
         let had = Set(k.known.map { MeetingLibrary.key($0.text) }), talked = Set(k.talk.map(\.id))
@@ -145,25 +145,25 @@ private extension KeyedDecodingContainer {
     func maybe<T: Decodable>(_ k: Key) -> T? { (try? decodeIfPresent(T.self, forKey: k)) ?? nil }
     func list<T: Decodable>(_ k: Key) -> [T] { ((try? decodeIfPresent([Lossy<T>].self, forKey: k)) ?? []).compactMap(\.value) }
 }
-extension WorkSheet.Line {
+extension TalkSheet.Line {
     init(from d: Decoder) throws { let c = try d.container(keyedBy: CodingKeys.self); self.init(id: c.get(.id, UUID()), text: c.get(.text, ""), from: c.get(.from, "")) }
 }
-extension WorkSheet.Open {
+extension TalkSheet.Open {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(id: c.get(.id, UUID()), text: c.get(.text, ""), why: c.get(.why, ""), who: c.get(.who, ""), assumed: c.get(.assumed, false), askIn: c.maybe(.askIn), askedAt: c.maybe(.askedAt))
     }
 }
-extension WorkSheet.Day {
+extension TalkSheet.Day {
     init(from d: Decoder) throws { let c = try d.container(keyedBy: CodingKeys.self); self.init(id: c.get(.id, UUID()), date: c.get(.date, ""), text: c.get(.text, ""), note: c.get(.note, "")) }
 }
-extension WorkSheet.Said {
+extension TalkSheet.Said {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(id: c.get(.id, UUID()), you: c.get(.you, ""), jonas: c.get(.jonas, ""), ask: c.get(.ask, ""), answers: c.get(.answers, []), added: c.get(.added, []), at: c.get(.at, Date()))
     }
 }
-extension WorkSheet {
+extension TalkSheet {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(UUID.self, forKey: .id), meetingID: try c.decode(UUID.self, forKey: .meetingID), project: c.get(.project, ""), title: c.get(.title, ""), known: c.list(.known), open: c.list(.open), days: c.list(.days),

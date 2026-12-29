@@ -234,7 +234,7 @@ enum Demo {
         store.importJira([JiraItem(key: "ORION-44", summary: "Rollback plan", type: "Story", status: "To Do")], source: "Sample")
         guard let m = store.keptMeetings.first(where: { $0.title == "Orion sync" && !($0.actions ?? []).isEmpty }), let mine = m.actions?.first(where: { $0.mine == true }), let his = m.actions?.first(where: { $0.mine != true }) else { return }
         func on(_ n: Int) -> String { JiraBook.dayText(BackPlan.workday(now, n, .current)) }
-        var a = WorkSheet(id: mine.id, meetingID: m.id, project: "Orion", title: mine.text)
+        var a = TalkSheet(id: mine.id, meetingID: m.id, project: "Orion", title: mine.text)
         a.known = [.init(text: "It must work before the cutover", from: "Orion sync, Monday"), .init(text: "Kim did the last one", from: "Vega sync, December 9")]
         a.open = [.init(text: "We go back the same day", why: "Nobody has said it", who: "Ravi Shah", assumed: true), .init(text: "Who decides to go back?", who: "Marcus Lee"), .init(text: "How long does going back take?", why: "The plan can\u{2019}t be written without it", who: "Ravi Shah")]
         a.days = [.init(date: on(9), text: "Rollback plan written", note: "Your date"), .init(date: on(14), text: "Cutover", note: "Waits on this")]
@@ -243,7 +243,7 @@ enum Demo {
         a.talk = [.init(jonas: "Two things are known, and the time it takes isn\u{2019}t.", ask: "What would make you say go back? A failed copy, or something else?", answers: ["A failed copy", "No sign-in"], at: now.addingTimeInterval(-300)),
                   .init(you: "If people can\u{2019}t sign in for an hour", jonas: "Then the plan needs someone watching sign-in that day. I put that under What done looks like.", ask: "Who decides when the hour is up?", answers: ["Marcus", "Me"], added: ["Done when: Someone watches sign-in on the day"], at: now.addingTimeInterval(-60))]
         a.doneWhen.append("Someone watches sign-in on the day")
-        var b = WorkSheet(id: his.id, meetingID: m.id, project: "Orion", title: his.text)
+        var b = TalkSheet(id: his.id, meetingID: m.id, project: "Orion", title: his.text)
         b.known = [.init(text: "The first run failed", from: "Orion sync, Monday")]
         b.open = [.init(text: "Did the second run finish?", why: "He said it would by Monday", who: "Ravi Shah")]
         a.meetings = [m.id]; b.meetings = [m.id]
