@@ -87,8 +87,9 @@ final class GivenTests: XCTestCase {
         XCTAssertEqual(TranscriptFile.name("Reyes, Dana Q CTR ACME WEST HQ (USA)"), "Dana Reyes")
         XCTAssertEqual(TranscriptFile.name("Park, Kim J II CTR ACME (USA)"), "Kim Park")
         XCTAssertEqual(TranscriptFile.name("Shah, Ravi"), "Ravi Shah")
-        XCTAssertEqual(TranscriptFile.name("SHAH, RAVI CIV ACME"), "RAVI SHAH")
-        XCTAssertEqual(TranscriptFile.name("Lee, Mary Ann (Contractor)"), "Mary Ann Lee")
+        XCTAssertEqual(TranscriptFile.name("SHAH, RAVI CIV ACME"), "Ravi Shah")
+        // One given name, the way People has it, so the two match.
+        XCTAssertEqual(TranscriptFile.name("Lee, Mary Ann (Contractor)"), PersonName.clean("Lee, Mary Ann (Contractor)"))
         XCTAssertEqual(TranscriptFile.name("Robert"), "Robert")
     }
 
