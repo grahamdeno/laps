@@ -227,7 +227,12 @@ private struct TextBox: UIViewRepresentable {
     func makeCoordinator() -> Helper { Helper() }
 
     func makeUIView(context: Context) -> BarTextView {
-        let v = BarTextView(usingTextLayoutManager: false)
+        // Its text system is made by hand: Apple's shortcut for it skips the setup of a subclass's own values, and reading them then crashes.
+        let layout = NSLayoutManager(), box = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        context.coordinator.storage.addLayoutManager(layout)
+        layout.addTextContainer(box)
+        box.widthTracksTextView = true
+        let v = BarTextView(frame: .zero, textContainer: box)
         v.isEditable = false
         v.isSelectable = true
         v.isScrollEnabled = false
@@ -260,6 +265,8 @@ private struct TextBox: UIViewRepresentable {
     final class Helper: NSObject, UITextViewDelegate {
         var ask: (@MainActor (String) -> Void)?
         var key = ""
+        /// Kept here: the view alone doesn't hold on to it.
+        let storage = NSTextStorage()
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             guard range.length > 0, let ask, let r = Range(range, in: textView.text) else { return UIMenu(children: suggestedActions) }
