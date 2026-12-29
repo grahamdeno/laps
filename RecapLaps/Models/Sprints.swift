@@ -266,62 +266,9 @@ struct SprintReport: Codable, Equatable, Identifiable {
             let mine = s.lines.filter(\.mine)
             guard !mine.isEmpty else { continue }
             if let i = sections.firstIndex(where: { $0.id == s.id }) {
-                let own = Set(mine.map { KnowHow.plain($0.text) })
-                sections[i].lines = mine + sections[i].lines.filter { !own.contains(KnowHow.plain($0.text)) }
+                let own = Set(mine.map { $0.text.lowercased() })
+                sections[i].lines = mine + sections[i].lines.filter { !own.contains($0.text.lowercased()) }
             } else { sections.append(Section(id: s.id, title: s.title, lines: mine)) }
         }
-    }
-}
-
-/// A plain Word file: a title, headings and bullets.
-enum WordFile {
-    static func make(_ pages: [(title: String, under: String, parts: [(head: String, lines: [String])])]) -> Data {
-        func esc(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").filter { c in !c.unicodeScalars.contains { $0.value < 32 && $0.value != 9 } } }
-        func p(_ s: String, size: Int, bold: Bool = false, before: Int = 0, bullet: Bool = false, breaks: Bool = false) -> String {
-            let props = "<w:pPr>" + (breaks ? "<w:pageBreakBefore/>" : "") + "<w:spacing w:before=\"\(before)\" w:after=\"60\"/>" + (bullet ? "<w:ind w:left=\"360\" w:hanging=\"220\"/>" : "") + "</w:pPr>"
-            let run = "<w:rPr><w:rFonts w:ascii=\"Calibri\" w:hAnsi=\"Calibri\"/>" + (bold ? "<w:b/>" : "") + "<w:sz w:val=\"\(size * 2)\"/></w:rPr>"
-            return "<w:p>" + props + "<w:r>" + run + "<w:t xml:space=\"preserve\">" + (bullet ? "\u{2022}  " : "") + esc(s) + "</w:t></w:r></w:p>"
-        }
-        var body = ""
-        for (n, page) in pages.enumerated() {
-            body += p(page.title, size: 20, bold: true, breaks: n > 0) + p(page.under, size: 11)
-            for part in page.parts {
-                body += p(part.head, size: 14, bold: true, before: 240)
-                for l in part.lines { body += p(l, size: 11, bullet: true) }
-            }
-        }
-        let head = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
-        let doc = head + "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body>" + body
-            + "<w:sectPr><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/></w:sectPr></w:body></w:document>"
-        let types = head + "<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/></Types>"
-        let rels = head + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/></Relationships>"
-        return zip([("[Content_Types].xml", types), ("_rels/.rels", rels), ("word/document.xml", doc)])
-    }
-
-    /// Files side by side, not squeezed: all a Word file needs.
-    static func zip(_ files: [(name: String, text: String)]) -> Data {
-        var out = Data(), list = Data()
-        func n16(_ v: Int) -> [UInt8] { [UInt8(v & 255), UInt8((v >> 8) & 255)] }
-        func n32(_ v: Int) -> [UInt8] { n16(v & 0xFFFF) + n16((v >> 16) & 0xFFFF) }
-        for f in files {
-            let name = Array(f.name.utf8), data = Array(f.text.utf8), at = out.count
-            var common: [UInt8] = n16(20) + n16(0x0800) + n16(0) + n16(0) + n16(0x21)
-            common += n32(Int(crc(data)))
-            common += n32(data.count) + n32(data.count) + n16(name.count) + n16(0)
-            out.append(contentsOf: n32(0x0403_4B50) + common + name)
-            out.append(contentsOf: data)
-            list.append(contentsOf: n32(0x0201_4B50) + n16(20) + common)
-            list.append(contentsOf: n16(0) + n16(0) + n16(0) + n32(0) + n32(at) + name)
-        }
-        let at = out.count
-        out.append(list)
-        out.append(contentsOf: n32(0x0605_4B50) + n16(0) + n16(0) + n16(files.count))
-        out.append(contentsOf: n16(files.count) + n32(list.count) + n32(at) + n16(0))
-        return out
-    }
-    static func crc(_ data: [UInt8]) -> UInt32 {
-        var c: UInt32 = 0xFFFF_FFFF
-        for b in data { c ^= UInt32(b); for _ in 0..<8 { c = c & 1 == 1 ? (c >> 1) ^ 0xEDB8_8320 : c >> 1 } }
-        return c ^ 0xFFFF_FFFF
     }
 }

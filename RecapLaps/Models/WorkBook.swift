@@ -143,8 +143,11 @@ struct WorkBook: Codable, Equatable {
     var started: [Started] = []
     /// Reports the user keeps (0.39).
     var reports: [KeptReport] = []
+    /// Each sprint's tickets on its first day and at its end, and how the user wants the reports (0.46).
+    var sprints: [SprintList] = []
+    var sprintSetup: SprintSetup?
     var updatedAt: Date = .distantPast
-    var isEmpty: Bool { runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
+    var isEmpty: Bool { sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -155,6 +158,8 @@ struct WorkBook: Codable, Equatable {
         marks = ((try? c.decodeIfPresent([Lossy<WorkMark>].self, forKey: .marks)) ?? []).compactMap(\.value)
         started = ((try? c.decodeIfPresent([Lossy<Started>].self, forKey: .started)) ?? []).compactMap(\.value)
         reports = ((try? c.decodeIfPresent([Lossy<KeptReport>].self, forKey: .reports)) ?? []).compactMap(\.value)
+        sprints = ((try? c.decodeIfPresent([Lossy<SprintList>].self, forKey: .sprints)) ?? []).compactMap(\.value)
+        sprintSetup = try? c.decodeIfPresent(SprintSetup.self, forKey: .sprintSetup)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -176,6 +181,8 @@ struct WorkBook: Codable, Equatable {
         })
         out.reports = SyncMerge.list(mine.reports, theirs.reports, base?.reports, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.started = SyncMerge.list(mine.started, theirs.started, base?.started, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
+        out.sprints = SyncMerge.list(mine.sprints, theirs.sprints, base?.sprints, preferMine: p, key: { $0.id }, both: { m, t, _ in SprintList.both(m, t) })
+        out.sprintSetup = [mine.sprintSetup, theirs.sprintSetup].compactMap { $0 }.max { $0.changedAt < $1.changedAt }
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()
     }
@@ -185,6 +192,7 @@ struct WorkBook: Codable, Equatable {
         b.runs = Array(b.runs.sorted { $0.madeAt < $1.madeAt }.suffix(60))
         b.did = Array(b.did.sorted { $0.at < $1.at }.suffix(200))
         b.uses = Array(b.uses.sorted { $0.day < $1.day }.suffix(800))
+        b.sprints = Array(b.sprints.sorted { $0.start < $1.start }.suffix(12))
         b.started = Array(b.started.sorted { $0.madeAt < $1.madeAt }.suffix(200))
         return b
     }

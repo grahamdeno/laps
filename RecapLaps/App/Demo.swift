@@ -161,6 +161,7 @@ enum Demo {
         }
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
+        defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
@@ -204,6 +205,42 @@ enum Demo {
                 store.save(m)
             }
         }
+    }
+
+    // MARK: End of sprint (0.46)
+
+    /// A sprint three projects just finished, with a report drafted for each. All made up.
+    @MainActor private static func seedSprint(_ store: MeetingStore, _ now: Date) {
+        let cal = Calendar.current, today = cal.startOfDay(for: now)
+        let ends = screen != "p-sprint-start"
+        let begin = cal.date(byAdding: .day, value: ends ? -18 : 0, to: today) ?? today
+        var list: [JiraItem] = []
+        for (p, planned, done, added) in [("ORION", 12, 9, 2), ("VEGA", 11, 11, 0), ("LYRA", 8, 3, 0)] {
+            for n in 1...(planned + added) {
+                var i = JiraItem(key: "\(p)-\(100 + n)", summary: "Step \(n)", type: "Story", status: ends && (n <= done || n > planned) ? "Done" : "To Do")
+                i.projectName = p.capitalized; i.sprint = "Sprint 4"; i.acceptance = "[ ] It works"
+                list.append(i)
+            }
+        }
+        store.importJira(list, source: "Sample")
+        store.changeWork { b in var s = SprintSetup(); s.firstDay = begin; s.changedAt = now; b.sprintSetup = s }
+        guard ends, let on = SprintCalendar.sprint(store.sprintSetup, on: now) else { return }
+        let planned = list.filter { i in !(i.project == "ORION" && ["ORION-113", "ORION-114"].contains(i.key)) }.map { i -> SprintTicket in var t = SprintTicket(i); t.done = false; t.status = "To Do"; return t }
+        store.changeWork { $0.sprints = [SprintList(name: "Sprint 4", names: ["Sprint 4"], start: on.start, end: on.end, planned: planned, now: begin)] }
+        guard screen != "p-sprint-today" else { return }
+        let id = SprintCalendar.id(on.start)
+        func made(_ p: String, _ met: SprintReport.Met) -> SprintReport { var r = SprintReport(sprint: id, project: p); r.met = met; return r }
+        var o = made("Orion", .mostly)
+        o.goal = "People sign in the new way"; o.serves = "PI objective 2, one way to sign in"; o.metWhy = "Staff sign in the new way. Visitors wait for Sprint 5."
+        func l(_ t: String, _ n: String) -> SprintReport.Line { .init(text: t, note: n) }
+        o.sections = [.init(id: "new", title: "", lines: [l("Staff sign in with one password", "4 tickets"), l("Three wrong tries lock the account", "3 tickets"), l("Support can see why a sign-in failed", "2 tickets, and 2 added midway")]),
+                      .init(id: "carried", title: "", lines: [l("Sign-in for visitors", "Waited 6 days for Cyber\u{2019}s answer"), l("Copy test, part 2", "Ravi was out for 3 days")]),
+                      .init(id: "decided", title: "", lines: [l("Lock an account after three tries", "Decided in Orion sync"), l("The test data may not be ready", "A risk, Kim has it")]),
+                      .init(id: "next", title: "", lines: [l("Finish sign-in for visitors", "Waits on Cyber"), l("Start the practice restore", "PI objective 3")])]
+        o.questions = [.init(text: "Was staff sign-in accepted?", why: "Jira says Done. Nobody said it was accepted at the review.", answers: [.init(label: "Yes, accepted", line: "Staff sign-in was accepted at the review"), .init(label: "Not yet", line: "Staff sign-in still has to be accepted")])]
+        SprintWriter.shared.put(o)
+        SprintWriter.shared.put(made("Vega", .met))
+        SprintWriter.shared.put(made("Lyra", .not))
     }
 
     // MARK: Jira, worked out (0.45)

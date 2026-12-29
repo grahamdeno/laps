@@ -106,3 +106,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Sort people into teams (new in 0.43) | one at a time on a person's page | People, Sort |
 | Work for a whole team (new in 0.44) | on every project of the meeting | Projects, Teams; People, a team; an item's menu, Who is it for? |
 | Jira, worked out: the fix, the questions and the evidence (new in 0.45) | advice cards in Review Jira | Work, Jira, Review; Today when a meeting changed something |
+| End of sprint reports, one for each project (new in 0.46) | not in the app before | Projects, Reports, End of sprint; Today when a sprint starts or ends |

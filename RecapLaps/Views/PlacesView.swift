@@ -463,6 +463,7 @@ struct PlacesView: View {
         case "p-close": open(.closeOut, in: .work)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
+        case "p-sprint", "p-sprint-report": open(.sprintReports)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
@@ -600,6 +601,7 @@ private struct PlaceRoutes: ViewModifier {
         case .update(let k): UpdateView(kind: DailyUpdate.Kind(rawValue: k), wide: !phone)
         case .planBack(let p): PlanBackPage(project: p, wide: !phone)
         case .report(let id): UpdateView(report: id, wide: !phone)
+        case .sprintReports: UpdateView(sprint: true, wide: !phone)
         case .allMeetings: AllMeetingsView(push: push)
         case .shelf(let k, let name):
             ShelfView(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: name, wide: !phone, open: { push(.meeting($0)) },
