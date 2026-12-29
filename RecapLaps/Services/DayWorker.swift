@@ -246,7 +246,7 @@ extension MeetingStore {
             }
         }
         let over = work.matters.filter { (k: MatterMark) -> Bool in ["done", "dropped"].contains(k.state) && k.at > now.addingTimeInterval(-14 * 86_400) && isFollowed(k.project) }.suffix(30)
-        if !over.isEmpty { t += "\nDEALT WITH OR DROPPED BY THE READER: don't bring one back unless something new was said about it since:\n"; for k in over { t += "- \(k.title) (\(k.state), \(day(k.at)))\n" } } }
+        if !over.isEmpty { t += "\nDEALT WITH OR DROPPED BY THE READER: don't bring one back unless something new was said about it since:\n"; for k in over { t += "- \(k.title) (\(k.state), \(day(k.at)))\n" } }
         for k in work.matters.suffix(60) where isFollowed(k.project) { for (other, yes) in k.same { t += "The reader said \u{201C}\(k.title)\u{201D} and \u{201C}\(other)\u{201D} are \(yes ? "the same" : "separate").\n" } }
         f.text = shortNames(t)
         return f
