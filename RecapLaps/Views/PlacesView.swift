@@ -187,10 +187,13 @@ struct PlacesView: View {
                 .padding(.horizontal, 16).padding(.vertical, 8)
             }
         }
-        // The page fades out on its way under the bars, so its words never show through behind "Ask or find".
+        .frame(maxWidth: .infinity)
+        // The page fades out on its way under the bars, so its words never show through behind "Ask or find". With nothing here, nothing is drawn.
         .background {
+            if ask.here != nil, !ask.full {
             LinearGradient(stops: [.init(color: Theme.ground.opacity(0), location: 0), .init(color: Theme.ground.opacity(0.92), location: 0.3), .init(color: Theme.ground, location: 1)], startPoint: .top, endPoint: .bottom)
                 .padding(.top, -22).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+            }
         }
         .animation(.easeOut(duration: 0.2), value: store.recentlyPutAside)
     }
