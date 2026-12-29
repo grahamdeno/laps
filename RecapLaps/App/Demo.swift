@@ -472,7 +472,7 @@ enum Demo {
         } else if screen == "p-ready" {
             p.items.append(.init(id: UUID(), kind: .risk, text: "The login rule may block the copy", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: "owned", roamOwner: "Owen Clark", likelihood: 3, impact: 3, area: "Security"))
             store.saveProject(p)
-        } else if screen.hasPrefix("p-jira") {
+        } else if screen.hasPrefix("p-jira"), !screen.hasPrefix("p-jirafix") {
             seedPictureJira(store, now)
         } else if screen == "p-risks" {
             func risk(_ t: String, _ page: String, _ owner: String?, _ roam: String?) {
