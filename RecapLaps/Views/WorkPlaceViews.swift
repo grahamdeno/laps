@@ -301,9 +301,10 @@ struct NewActionView: View {
                         Text("No date").tag("")
                         ForEach(days, id: \.self) { Text($0).tag($0) }
                     }
-                    Picker("Project", selection: Binding(get: { chosen }, set: { chosen = $0; touched.insert("project") })) {
+                    Picker("For", selection: Binding(get: { chosen }, set: { chosen = $0; touched.insert("project") })) {
                         Text("None").tag("")
-                        ForEach(store.projects.map(\.name).sorted(), id: \.self) { Text($0).tag($0) }
+                        ForEach(store.products.map(\.name).sorted(), id: \.self) { Text($0).tag($0) }
+                        if !store.knowHow.areas.isEmpty { Section("A whole team") { ForEach(store.knowHow.areas) { Text($0.name).tag($0.name) } } }
                     }
                 }
                 Section {
@@ -417,6 +418,7 @@ struct NewActionView: View {
                 id = made.actionID
             }
             guard let place, let id else { return }
+            store.makeTeamPage(chosen)
             // Said today, whatever day the meeting was, so the date is written out.
             let date = ActionDue.date(from: due, meetingDate: Date()).map { $0.formatted(.dateTime.month(.abbreviated).day()) }
             store.updateAction(meetingID: place, actionID: id, label: "Added") {

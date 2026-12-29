@@ -1146,7 +1146,10 @@ enum Summarizer {
 
     @MainActor
     static func summarize(meetingID: UUID, store: MeetingStore, foldStatus: Bool = true, quietly: Bool = false) async -> String? {
+        // A series that's for a whole team stays that way (0.44).
+        store.takeSeriesTeam(meetingID)
         guard let meeting = store.meeting(meetingID) else { return nil }
+        let team = store.wholeTeam(meeting.project)
         let about = (meeting.project.map { [$0] } ?? []) + MeetingLibrary.projects(of: meeting)
         let own = Array(store.knowHow.notes(about: meeting.title + " " + meeting.laps.map(\.transcript).joined(separator: " "), projects: about).prefix(30))
         // The user's saved answers go numbered with the notes, so a meeting that says otherwise is caught (0.10).
@@ -1154,7 +1157,7 @@ enum Summarizer {
         let answers = store.answers(on: Set(pages.map(ProjectStatus.key))).prefix(10)
         let notes = own + answers.map { a in StandingNote(text: "\(a.gap.text) \(a.gap.answer ?? "")", scope: .project, about: a.project) }
         let org = store.knowHow.orgText
-        let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule + KnowHow.teamRule) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
+        let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule + (team.map { WholeTeam.summaryRule($0.name) } ?? KnowHow.teamRule)) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
             + (store.projectOrderText.isEmpty ? "" : store.projectOrderText + ProjectOrder.heardRule)
             + store.learned.styleText("summary") + store.learned.correctionsText(meetingID)
         guard let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
@@ -1195,7 +1198,7 @@ enum Summarizer {
                 let firstName = me.split(separator: " ").first.map(String.init) ?? me
                 let userName = AppSettings.userName.isEmpty ? "You" : AppSettings.userName
                 let people = store.people
-                let pairs: [(item: (owner: String?, text: String, due: String?, size: String?, area: String?), maybe: Bool)] = parsed.actionItems.map { (item: $0, maybe: false) }
+                let pairs: [(item: (owner: String?, text: String, due: String?, size: String?, area: String?, project: String?), maybe: Bool)] = parsed.actionItems.map { (item: $0, maybe: false) }
                     + parsed.maybeItems.map { (item: $0, maybe: true) }
                 var claude: [ActionItem] = []
                 for (a, maybe) in pairs {
@@ -1207,6 +1210,7 @@ enum Summarizer {
                     let owner: String? = isYou ? userName : said.map { MeetingFocus.matchPerson($0, people: people)?.name ?? $0 }
                     claude.append(ActionItem(id: UUID(), text: a.text, done: false, owner: owner,
                                              due: a.due, mine: mine, kind: maybe ? "maybe" : nil, size: a.size,
+                                             project: team.map { WholeTeam.place(a.text, said: a.project, projects: store.products, team: $0.name) },
                                              area: store.knowHow.area(named: a.area)?.name))
                 }
                 latest.actions = MeetingSession.keepMade(made, adding: claude)

@@ -313,7 +313,7 @@ enum ChatProposal {
     What "do" can be:
     done, reopen, not_action: "id"
     owner, due, wording: "id" and "value" (a name or "you"; when, in words like "Friday" or "Jan 5"; the new wording)
-    move: "id" and "value" (a project's name)
+    move: "id" and "value" (a project's name, or one of the reader's teams when the work is for the whole team and no single project)
     action_order: where an action sits in the reader's list: "id" and "value" (first, last, above or below), and "other" (the id of the action it goes above or below)
     answer: "project", "question" (copied exactly from what isn't known yet) and "value" (the answer)
     status: "project", "value" (on_track, at_risk or off_track) and "reason"
@@ -323,7 +323,7 @@ enum ChatProposal {
     add_question: "project" and "value" (the question)
     line_wording: "id" and "value" (any line on a project's page)
     risk_owner: "id" and "value" (a name or "you"). risk_board: "id" and "value" (nobody, owned, mitigated, accepted or \
-    resolved). risk_score: "id", "likelihood" and "impact" (each 1 to 3). risk_move: "id" (any line on a project's page: a risk, milestone, ask or decision) and "value" (the project it goes to)
+    resolved). risk_score: "id", "likelihood" and "impact" (each 1 to 3). risk_move: "id" (any line on a project's page: a risk, milestone, ask or decision) and "value" (the project it goes to, or a team's name when it is for that whole team)
     merge_lines: "ids" (a list of two or more risks, milestones, asks or decisions of one kind on one project), "value" (the one \
     wording that says what all of them say), and for risks "owner" and "board" when known
     merge_actions: "ids", "value", and "owner" and "due" when known
@@ -337,7 +337,7 @@ enum ChatProposal {
     "name" (the one that goes) and "value" (the one that stays), one line for each name that goes. team: "name" and "value" (a team's name; \
     one that isn't on their list yet is made with the same tap)
     term: "term" and "value" (what it means). note: "value" (how they do things, in their words) and "project" when it's about one
-    meeting_name: "id" and "value". meeting_project: "id" (a meeting's) and "value" (a project's name)
+    meeting_name: "id" and "value". meeting_project: "id" (a meeting's) and "value" (a project's name, or a team's when the meeting is for that whole team, like its sprint planning)
     Asked to merge or clean up, look at the page first, then propose each change on its own line. Merge only what is truly the \
     same thing, and lose nothing either one says. You can't delete anything for good, send mail, change Jira, or see addresses.
     """

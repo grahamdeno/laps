@@ -91,6 +91,8 @@ final class ReportWriter: ObservableObject {
     /// The words `out` was written from.
     @Published private(set) var ask = ""
     @Published var problem: String?
+    /// Words to start with, from another page (0.44).
+    var draft: String?
     private var run = 0
 
     func clear() { run += 1; working = false; out = nil; problem = nil; ask = "" }
@@ -114,7 +116,9 @@ final class ReportWriter: ObservableObject {
         do {
             let said = try await quick.send(ReportPrompt.understand(ask, projects: projects, people: people.keys.sorted(), reader: me.isEmpty ? "not known" : TeamName.short(me), now: now))
             guard run == mine else { return }
-            guard let plan = ReportPrompt.plan(said, projects: projects, people: people, now: now) else { problem = "I couldn\u{2019}t read that request. Try saying it another way."; return }
+            guard var plan = ReportPrompt.plan(said, projects: projects, people: people, now: now) else { problem = "I couldn\u{2019}t read that request. Try saying it another way."; return }
+            // A team is known, though it's no project or person.
+            plan.unknown.removeAll { u in store.knowHow.areas.contains { Subject.names($0.name, in: u) } }
             let r = Self.records(plan, store: store, now: now)
             let reply = try await deep.send(ReportPrompt.write(plan, ask: ask, records: r.text, standing: store.standingText(about: ask, projects: plan.projects, action: nil, area: nil)))
             store.used("reports", calls: 2)
@@ -143,6 +147,7 @@ final class ReportWriter: ObservableObject {
             var bits: [String] = [a.who.isEmpty ? "nobody has it" : a.who.map { TeamName.owner($0) }.joined(separator: ", ")]
             if let d = a.due, !a.done { bits.append("due " + day(d) + (d < today ? ", late" : "")) }
             if let p = a.projects.first { bits.append(p) }
+            if let t = a.team, t != a.projects.first { bits.append(t + " team") }
             if let d = a.doneAt, a.done { bits.append("done " + day(d)) }
             return "- \(a.text) (\(bits.joined(separator: ", ")))"
         }
@@ -160,6 +165,14 @@ final class ReportWriter: ObservableObject {
             }
             for i in page.items where i.updatedAt >= start && i.updatedAt < end && i.outOfPlan != true && (i.closed || i.kind == .decision) { out += "- \(i.closed ? "Closed" : "Decided") \(day(i.updatedAt)): \(i.text)\n" }
         }
+        if !store.knowHow.areas.isEmpty {
+            out += "\nTEAMS (when the request names one, use only its work and its people's): " + store.knowHow.areas.map { a in "\(a.name): \(a.everyone.map { TeamName.owner($0) }.joined(separator: ", "))" }.joined(separator: "; ") + "\n"
+            for t in store.teamPages where p.projects.isEmpty {
+                let lines = t.items.filter { !$0.closed }.prefix(15).map { "- \($0.kind.single): \($0.text)" } + t.openGaps.prefix(8).map { "- Question: \($0)" }
+                if !lines.isEmpty { out += "FOR THE WHOLE \(t.name) TEAM:\n" + lines.joined(separator: "\n") + "\n" }
+            }
+        }
+        out += store.projectOrderText
         out += "\nMEETINGS IN THOSE DAYS:\n" + (said.isEmpty ? "none" : said)
         return (out, said, finished.flatMap(\.who))
     }

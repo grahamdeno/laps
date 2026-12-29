@@ -21,6 +21,7 @@ enum ChatChanges {
             Platform.announce(why)
         }
         guard let kind = c.known else { return fail("This version of the app can't make that change.") }
+        if [.move, .riskMove, .questionMove].contains(kind) { store.makeTeamPage(c.value) }
         if let why = changedSince(c, kind, store: store) { return fail(why) }
 
         let before = UndoCenter.shared.recent.first?.id
@@ -244,7 +245,7 @@ enum ChatChanges {
 extension MeetingStore {
     /// What proposals in a chat are matched against.
     func chatRecords(this action: UUID? = nil, addTo meeting: UUID? = nil, excluding live: UUID? = nil) -> ChatProposal.Records {
-        ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects, people: people, known: everyone,
+        ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects + knowHow.areas.filter { project(named: $0.name) == nil }.map { ProjectStatus(name: $0.name, updatedAt: .distantPast) }, people: people, known: everyone,
                              readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, inOrder: productsInOrder, hasOrder: !ranking.projects.isEmpty, terms: glossary)
     }
 

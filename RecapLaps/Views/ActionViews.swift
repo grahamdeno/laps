@@ -78,6 +78,7 @@ struct ActionRow: View {
     @State private var noting = false
     @State private var scheduling = false
     @State private var toJira = false
+    @State private var placing = false
 
     /// Shown as done: done, or checked in the last 4 seconds.
     private var showsDone: Bool { item.done || pendingDone.isPending(item.id) }
@@ -145,6 +146,16 @@ struct ActionRow: View {
         .sheet(isPresented: $editing) { ActionEditSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $noting) { NoteSheet(action: item, meetingID: meeting.id, moves: isMaybe).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $placing) {
+            ForWhomSheet(item: item.text, now: item.project ?? { let p = item.projects(in: meeting); return p.count == 1 ? p[0] : nil }(),
+                         back: item.project == nil ? nil : { store.updateAction(meetingID: meeting.id, actionID: item.id, label: "Back to its meeting's projects") { $0.project = nil } }) { n in
+                UndoCenter.shared.together("Moved to \(n)") {
+                    store.makeTeamPage(n)
+                    store.updateAction(meetingID: meeting.id, actionID: item.id, label: "Moved to \(n)") { $0.project = n }
+                }
+            }
+            .environmentObject(store).sheetStyle()
+        }
         .sheet(isPresented: $toJira) { ToJiraSheet(actionID: item.id, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $chatting) {
             ActionChatView(actionID: item.id, meetingID: meeting.id,
@@ -188,24 +199,7 @@ struct ActionRow: View {
             }
         }
         // Meetings cover several projects: put the action on the right one (0.9.2).
-        Menu {
-            let mine = MeetingLibrary.projects(of: meeting)
-            let others = store.projects.map(\.name).filter { n in !mine.contains { MeetingLibrary.key($0) == MeetingLibrary.key(n) } }
-                .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-            ForEach(mine + others, id: \.self) { n in
-                Button {
-                    store.updateAction(meetingID: meeting.id, actionID: item.id, label: "Moved to \(n)") { $0.project = n }
-                } label: {
-                    if item.project.map({ MeetingLibrary.key($0) == MeetingLibrary.key(n) }) == true { Label(n, systemImage: "checkmark") } else { Text(n) }
-                }
-            }
-            if item.project != nil {
-                Divider()
-                Button("Back to its meeting's projects") {
-                    store.updateAction(meetingID: meeting.id, actionID: item.id, label: "Back to its meeting's projects") { $0.project = nil }
-                }
-            }
-        } label: { Label(item.project.map { "Project: \($0)" } ?? "Move to a project", systemImage: "folder") }
+        Button { placing = true } label: { Label(item.project.map { "For: \($0)" } ?? "Who is it for?", systemImage: "folder") }
         Button { chatting = true } label: { Label("Ask about this", systemImage: "bubble.left.and.text.bubble.right") }
         Button { noting = true } label: { Label("Add a note", systemImage: "note.text.badge.plus") }
         Button { scheduling = true } label: { Label("Schedule a meeting", systemImage: "calendar.badge.plus") }

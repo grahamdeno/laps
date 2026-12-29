@@ -27,6 +27,8 @@ enum MeetingLibrary {
     /// names the user said aren't projects (deleted pages). Set by MeetingStore whenever the pages change (0.8.2).
     nonisolated(unsafe) static var aliases: [String: String] = [:]
     nonisolated(unsafe) static var notProjects: Set<String> = []
+    /// The user's teams, by key: a meeting for one can cover more projects (0.44).
+    nonisolated(unsafe) static var teams: Set<String> = []
 
     /// The projects a meeting is about, as Claude named them in the summary, with merged names folded into the
     /// page they were merged into and names the user deleted left out (0.8.2).
@@ -41,7 +43,8 @@ enum MeetingLibrary {
             return t
         }
         // At most 3 per meeting, as the summary is told (0.8.2; earlier summaries listed up to 10).
-        return Array(names.prefix(3))
+        // One for a whole team, like sprint planning, covers up to 6 and the team (0.44).
+        return Array(names.prefix(m.project.map { teams.contains(key($0)) } == true ? 7 : 3))
     }
 
     /// A project name, not a description: anything in brackets or after a dash or colon goes, and a name longer

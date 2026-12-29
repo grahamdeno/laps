@@ -702,9 +702,9 @@ enum BriefParser {
         var title: String?
         var summary: String
         var actions: [String]
-        var actionItems: [(owner: String?, text: String, due: String?, size: String?, area: String?)]
+        var actionItems: [(owner: String?, text: String, due: String?, size: String?, area: String?, project: String?)]
         /// Ideas and suggestions nobody took on (0.8.3): shown under Maybe, never dropped.
-        var maybeItems: [(owner: String?, text: String, due: String?, size: String?, area: String?)] = []
+        var maybeItems: [(owner: String?, text: String, due: String?, size: String?, area: String?, project: String?)] = []
         var record: MeetingRecord
     }
 
@@ -749,15 +749,15 @@ enum BriefParser {
     }
 
     /// "Ravi S. | write the rollback plan | Friday" → owner, text, due. A line without pipes is all text.
-    static func parseAction(_ line: String) -> (owner: String?, text: String, due: String?, size: String?, area: String?) {
+    static func parseAction(_ line: String) -> (owner: String?, text: String, due: String?, size: String?, area: String?, project: String?) {
         let parts = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
-        guard parts.count >= 2 else { return (nil, line, nil, nil, nil) }
+        guard parts.count >= 2 else { return (nil, line, nil, nil, nil, nil) }
         func clean(_ s: String) -> String? {
             let l = s.lowercased()
             return s.isEmpty || l == "none" || l == "unknown" || l == "n/a" ? nil : s
         }
         let text = parts[1].isEmpty ? line : parts[1]
         return (clean(parts[0]), text, parts.count > 2 ? clean(parts[2]) : nil, parts.count > 3 ? clean(parts[3]) : nil,
-                parts.count > 4 ? clean(parts[4]) : nil)
+                parts.count > 4 ? clean(parts[4]) : nil, parts.count > 5 ? clean(parts[5]) : nil)
     }
 }

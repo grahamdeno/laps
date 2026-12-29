@@ -31,7 +31,9 @@ final class MeetingStore: ObservableObject {
     }
 
     /// Standing notes, addresses and who handles what (0.10, knowhow.json).
-    @Published var knowHow = KnowHow() { didSet { noticedMade = nil } }
+    @Published var knowHow = KnowHow() {
+        didSet { noticedMade = nil; MeetingLibrary.teams = Set(knowHow.areas.map { MeetingLibrary.key($0.name) }) }
+    }
     /// The user's maps: their organization and how work runs (0.15, maps.json).
     @Published var mapBook = MapBook()
     var mapsReadable = true

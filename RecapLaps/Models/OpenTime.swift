@@ -96,7 +96,7 @@ enum OpenTime {
     }
 }
 
-/// The event as a file, for the Mac's calendar app.
+/// The event as a file: for the Mac's calendar app, and for Outlook by email (0.44).
 enum EventFile {
     static func text(_ p: CalendarPut, start: Date, now: Date = Date()) -> String {
         let f = DateFormatter()
@@ -105,11 +105,35 @@ enum EventFile {
             s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: ";", with: "\\;").replacingOccurrences(of: ",", with: "\\,")
                 .replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "\\n")
         }
-        var l = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Meeting//EN", "BEGIN:VEVENT", "UID:\(p.id.uuidString)", "DTSTAMP:\(f.string(from: now))", "DTSTART:\(f.string(from: start))",
+        var l = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Meeting//EN", "METHOD:PUBLISH", "BEGIN:VEVENT", "UID:\(p.id.uuidString)", "DTSTAMP:\(f.string(from: now))", "DTSTART:\(f.string(from: start))",
                  "DTEND:\(f.string(from: start.addingTimeInterval(Double(p.minutes) * 60)))", "SUMMARY:\(safe(p.title))"]
         if !p.notes.isEmpty { l.append("DESCRIPTION:\(safe(p.notes))") }
         if let w = p.everyWeeks { l.append("RRULE:FREQ=WEEKLY;INTERVAL=\(w)") }
         l += ["END:VEVENT", "END:VCALENDAR"]
-        return l.joined(separator: "\r\n") + "\r\n"
+        return l.map(folded).joined(separator: "\r\n") + "\r\n"
+    }
+
+    /// Lines over 75 bytes go on to the next one after a space, as the format asks. A letter is never cut in half.
+    static func folded(_ line: String) -> String {
+        var out = "", n = 0
+        for ch in line {
+            let size = String(ch).utf8.count
+            if n + size > 74 { out += "\r\n "; n = 1 }
+            out.append(ch)
+            n += size
+        }
+        return out
+    }
+
+    /// A name any computer takes.
+    static func name(_ title: String) -> String {
+        let t = title.map { $0.isLetter || $0.isNumber || $0 == " " || $0 == "-" ? $0 : " " }
+        let clean = String(t).split(separator: " ").joined(separator: " ")
+        return (clean.isEmpty ? "Meeting" : String(clean.prefix(60))) + ".ics"
+    }
+
+    /// Said first in the email that carries the file.
+    static func note(_ start: Date) -> String {
+        "Open the attached file in Outlook. It starts \(start.formatted(.dateTime.weekday(.wide).month(.wide).day().hour().minute())); change the time if you need to, then add the people and send it.\n\n"
     }
 }

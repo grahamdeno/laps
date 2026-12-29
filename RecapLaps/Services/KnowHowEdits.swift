@@ -132,9 +132,14 @@ extension MeetingStore {
         var now = was
         change(&now)
         guard now != was else { return }
-        changeKnowHow { k in if let i = k.areas.firstIndex(where: { $0.id == id }) { k.areas[i] = now } }
-        UndoCenter.shared.record(label) { [weak self] in
-            self?.changeKnowHow { k in if let i = k.areas.firstIndex(of: now) { k.areas[i] = was } }
+        // Its page, with the team's own work, takes the new name too (0.44): otherwise it would turn into a project.
+        let page = now.name != was.name ? project(named: was.name).flatMap { ProjectStatus.key($0.name) == ProjectStatus.key(was.name) ? $0 : nil } : nil
+        UndoCenter.shared.together(label) {
+            changeKnowHow { k in if let i = k.areas.firstIndex(where: { $0.id == id }) { k.areas[i] = now } }
+            UndoCenter.shared.record(label) { [weak self] in
+                self?.changeKnowHow { k in if let i = k.areas.firstIndex(of: now) { k.areas[i] = was } }
+            }
+            if let page, canRename(page.name, to: now.name) { renameProject(page.name, to: now.name) }
         }
     }
 

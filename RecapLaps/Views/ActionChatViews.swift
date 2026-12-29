@@ -44,6 +44,7 @@ struct ActionChatView: View {
         let to: [String]
         let subject: String
         let body: String
+        var files: [URL] = []
     }
 
     /// Asked as soon as the chat opens, when it was opened for something in particular (0.10).
@@ -122,7 +123,7 @@ struct ActionChatView: View {
         .puttingOnCalendar($put) { said in if let putting { record(putting, outcome: said) }; say(said) }
         #if os(iOS)
         .sheet(item: $composing) { c in
-            MailComposer(to: c.to, subject: c.subject, body: c.body) { outcome in
+            MailComposer(to: c.to, subject: c.subject, body: c.body, files: c.files) { outcome in
                 record(c.turnID, outcome: outcome)
                 composing = nil
             }
@@ -434,6 +435,9 @@ struct ActionChatView: View {
             }
             to = [AppSettings.workEmail]
         }
+        // A meeting comes with a file Outlook opens (0.44).
+        let event = d.kind == .meeting ? PutOnCalendar.file(d) : (note: "", files: [])
+        let body = event.note + mailBody(d)
         #if os(iOS)
         guard MFMailComposeViewController.canSendMail() else {
             Platform.pasteboardString = d.mailSubject + "\n\n" + mailBody(d)
@@ -442,13 +446,13 @@ struct ActionChatView: View {
         }
         // Kept even if the sheet closes without Mail saying how it ended; Mail's answer replaces it (Fable).
         record(turnID, outcome: "Opened in Mail")
-        composing = Compose(turnID: turnID, to: to, subject: d.mailSubject, body: mailBody(d))
+        composing = Compose(turnID: turnID, to: to, subject: d.mailSubject, body: body, files: event.files)
         #else
         let service = NSSharingService(named: .composeEmail)
         service?.recipients = to
         service?.subject = d.mailSubject
-        if service?.canPerform(withItems: [mailBody(d)]) == true {
-            service?.perform(withItems: [mailBody(d)])
+        if service?.canPerform(withItems: ([body] as [Any]) + event.files) == true {
+            service?.perform(withItems: ([body] as [Any]) + event.files)
             record(turnID, outcome: "Opened in Mail")
         } else {
             Platform.pasteboardString = d.mailSubject + "\n\n" + mailBody(d)
@@ -549,7 +553,7 @@ struct MailComposer: UIViewControllerRepresentable {
         vc.setToRecipients(to)
         vc.setSubject(subject)
         vc.setMessageBody(body, isHTML: false)
-        for f in files { if let d = try? Data(contentsOf: f) { vc.addAttachmentData(d, mimeType: "text/csv", fileName: f.lastPathComponent) } }
+        for f in files { if let d = try? Data(contentsOf: f) { vc.addAttachmentData(d, mimeType: f.pathExtension == "ics" ? "text/calendar" : "text/csv", fileName: f.lastPathComponent) } }
         return vc
     }
 

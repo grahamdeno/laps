@@ -181,11 +181,14 @@ struct StartedCard: View {
         guard !AppSettings.workEmail.isEmpty else { askingEmail = true; return }
         notice = nil
         let m: (subject: String, body: String)
+        var files: [URL] = []
         if item.isTicket { m = item.ticketMail } else if let d = item.draft {
             let invite = d.to.compactMap { store.knowHow.address(for: $0) }
-            m = (d.mailSubject, (invite.isEmpty ? "" : "Invite (paste into the invite's To line):\n\(invite.joined(separator: "; "))\n\n") + d.meetingDetails)
+            let f = PutOnCalendar.file(d)
+            files = f.files
+            m = (d.mailSubject, f.note + (invite.isEmpty ? "" : "Invite (paste into the invite's To line):\n\(invite.joined(separator: "; "))\n\n") + d.meetingDetails)
         } else { return }
-        mail = OutgoingMail(to: [AppSettings.workEmail], subject: m.subject, body: m.body)
+        mail = OutgoingMail(to: [AppSettings.workEmail], subject: m.subject, body: m.body, files: files)
     }
 }
 

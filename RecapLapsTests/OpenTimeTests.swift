@@ -58,4 +58,29 @@ final class OpenTimeTests: XCTestCase {
         XCTAssertTrue(t.contains("SUMMARY:Fix\\, or replace\\; it\r\n"))
         XCTAssertTrue(t.contains("RRULE:FREQ=WEEKLY;INTERVAL=2\r\n"))
     }
+
+    // MARK: 0.44: the file for Outlook
+
+    func testLongLinesAreFoldedAndNamesAreSafe() {
+        var d = MailDraft(kind: .meeting, subject: "Fix/replace: the copy test?")
+        d.length = "30 minutes"
+        d.purpose = String(repeating: "Choose what to do about the caf\u{e9} system. ", count: 6)
+        let t = EventFile.text(CalendarPut(d), start: at(12, 31, 14))
+        XCTAssertTrue(t.contains("METHOD:PUBLISH"))
+        XCTAssertTrue(t.components(separatedBy: "\r\n").allSatisfy { $0.utf8.count <= 75 })
+        XCTAssertTrue(t.replacingOccurrences(of: "\r\n ", with: "").contains(d.purpose?.trimmingCharacters(in: .whitespaces) ?? "?"))
+        XCTAssertFalse(t.contains("ATTENDEE"))
+        XCTAssertEqual(EventFile.name("Fix/replace: the copy test?"), "Fix replace the copy test.ics")
+        XCTAssertEqual(EventFile.name("??"), "Meeting.ics")
+    }
+
+    @MainActor
+    func testTheFileIsWritten() throws {
+        var d = MailDraft(kind: .meeting, subject: "Copy test")
+        d.length = "30 minutes"
+        let f = PutOnCalendar.file(d)
+        XCTAssertEqual(f.files.map(\.lastPathComponent), ["Copy test.ics"])
+        XCTAssertTrue(try String(contentsOf: f.files[0], encoding: .utf8).contains("SUMMARY:Copy test"))
+        XCTAssertTrue(f.note.hasPrefix("Open the attached file in Outlook"))
+    }
 }
