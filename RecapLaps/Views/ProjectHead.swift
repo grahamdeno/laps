@@ -41,8 +41,8 @@ struct ProjectHead: View {
             if wide, !beside {
                 HStack(alignment: .top, spacing: 16) {
                     lists(work).frame(maxWidth: .infinity, alignment: .top)
-                    way.frame(maxWidth: .infinity, alignment: .top)
-                    who.frame(maxWidth: .infinity, alignment: .top)
+                    // Half the width for the work, so titles keep their room (0.48).
+                    VStack(alignment: .leading, spacing: 16) { way; who }.frame(maxWidth: .infinity, alignment: .top)
                 }
             } else { lists(work) }
         }
