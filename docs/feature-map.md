@@ -50,6 +50,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.31): Settings in five groups, with a search and what's wrong first | Settings | Ask or find, Settings; the sidebar on iPad and Mac (0.35) |
 | New (0.30): go through what's off in Jira, one card at a time, and email the files with steps | none | Work, Jira; Projects, Jira |
 | New (0.30): bring in old meetings from another recorder | none | Ask or find |
+| New (0.53): Note this, the note for the ticket being talked about, with the agenda and every note afterward | none | The meeting screen, on both devices; getting ready for a meeting; a meeting's page |
 | New (0.52): old meetings from Teams, Word or .vtt, several at once, with dates asked, names matched and photos | none | Bring in old meetings |
 | New (0.52): a person's photo | none | Their page; shown wherever their circle is |
 | New (0.52): where a date came from (each meeting, email or photo, and what waits on it) | What it said before | A line that changed; What was said |
