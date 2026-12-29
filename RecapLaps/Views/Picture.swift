@@ -222,6 +222,8 @@ struct RecordRound: View {
 struct AskField: View {
     let text: String
     var small = false
+    /// The + that gives Jonas an email, photo or file (0.52), about this page.
+    var gives: AskAbout? = nil
     let open: () -> Void
     let talk: () -> Void
     /// What was said while the microphone was held. Nil: a hold does the same as a tap.
@@ -240,12 +242,13 @@ struct AskField: View {
 
     var body: some View {
         HStack(spacing: 0) {
+            if let gives, !hearing { GivePlus(about: gives).padding(.leading, 4) }
             Button(action: open) {
                 HStack(spacing: 10) {
-                    if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }
+                    if gives != nil, !hearing { EmptyView() } else if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }
                     Text(line).font(Theme.Pic.plain).foregroundStyle(hearing ? Theme.ink : Theme.inkSecondary).lineLimit(1).truncationMode(hearing ? .head : .tail).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .padding(.leading, 18).frame(maxHeight: .infinity).contentShape(Rectangle())
+                .padding(.leading, gives == nil || hearing ? 18 : 6).frame(maxHeight: .infinity).contentShape(Rectangle())
             }
             .buttonStyle(.plain).disabled(hearing)
             .accessibilityHint("Opens a conversation")

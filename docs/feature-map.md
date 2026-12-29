@@ -50,6 +50,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.31): Settings in five groups, with a search and what's wrong first | Settings | Ask or find, Settings; the sidebar on iPad and Mac (0.35) |
 | New (0.30): go through what's off in Jira, one card at a time, and email the files with steps | none | Work, Jira; Projects, Jira |
 | New (0.30): bring in old meetings from another recorder | none | Ask or find |
+| New (0.52): give Jonas an email, photo or file, read like a meeting | none | + in the Ask bar; dropped on iPad and Mac |
 | New (0.26): What needs you, milestones you can change, a roadmap to drag, and how it got here | none | A project's page |
 | New (0.25): Not a risk, and Clean up risks | none | Work, Risks; any risk |
 | New (0.24): your morning, out loud, in two voices | none | Today |

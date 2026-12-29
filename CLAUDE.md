@@ -684,6 +684,11 @@ Merging anything else to `main` uploads and deploys nothing.
   Drive; a sheet goes when its meeting, or one it rests on, is deleted for good).
 - **Select across lines (0.51, asked for 2026-12-29):** text to read is one system text view (`ReadingDoc`, `ReadingPart` in `Views/ReadingText.swift`), so a selection runs across lines and a brief's
   sections; VoiceOver still reads it a paragraph at a time. Use it for any new page with more than one line to read. On iPhone, Settings opens from a gear on Today. No stored data changed.
+- **Give Jonas something (0.52, approved 2026-12-29):** an email, photo, file or pasted words is read like a meeting (`Models/Given.swift`, `Models/EmailText.swift`, `Services/GivenReader.swift`,
+  `Views/GiveViews.swift`): the + in the Ask bar, or dropped anywhere on iPad and Mac. Kept as a record beside the meetings (optional `Meeting.given`; older files load; an older version shows it as a
+  meeting), so the summary, project changes, settling, sources and Undo are the meeting's own. One extra AI call takes the words out of a picture or file; a word it can't read is asked (`Given.Unsure`),
+  never guessed, before anything is worked out. It keeps the day it was written, so a newer meeting still wins. Email addresses are taken out of its words. **The email, picture or file never goes to Google Drive**, only
+  what was found. Nothing is saved or sent before Read it. The Share button (an app extension) needs its App ID first.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

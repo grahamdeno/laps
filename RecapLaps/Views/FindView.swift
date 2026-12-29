@@ -210,6 +210,9 @@ struct AllMeetingsView: View {
     @EnvironmentObject private var store: MeetingStore
     @AppStorage("allMeetingsKind") private var kindRaw = MeetingLibrary.Kind.date.rawValue
     @State private var rewriting = 0
+    /// Meetings, or what was given to Jonas (0.52). Asked only once something was.
+    @State private var show = Self.shows[0]
+    private static let shows = ["All", "Meetings", "Emails and files"]
     @State private var coming: [UpcomingMeeting] = []
 
     private var kind: MeetingLibrary.Kind { MeetingLibrary.Kind(rawValue: kindRaw) ?? .date }
@@ -217,6 +220,7 @@ struct AllMeetingsView: View {
 
     var body: some View {
         let shelves = kind == .date ? [] : MeetingLibrary.shelves(store.activeMeetings, kind: kind)
+        let given = store.activeMeetings.contains { $0.given != nil }
         List {
             Group {
                 if place {
@@ -234,7 +238,8 @@ struct AllMeetingsView: View {
                     .accessibilityHint("The AI writes each one again, with its projects. One call per meeting.")
                 }
                 if kind == .date {
-                    ForEach(store.activeMeetings) { m in
+                    if given { PicSegments(choices: Self.shows, picked: $show, wide: wide) }
+                    ForEach(store.activeMeetings.filter { !given || show == Self.shows[0] || ($0.given != nil) == (show == Self.shows[2]) }) { m in
                         Button { push(.meeting(m.id)) } label: { MeetingRow(meeting: m).glassCard() }
                             .buttonStyle(.plain)
                             .swipeActions(edge: .trailing, allowsFullSwipe: true) {

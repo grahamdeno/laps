@@ -232,7 +232,7 @@ extension AskSpot {
     private func bar(_ about: AskAbout) -> some View {
         Group {
             if let t = ask.talk { AskPutDown(talk: t) } else {
-                AskField(text: about.field, small: true) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
+                AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
             }
         }
         .frame(width: 290)

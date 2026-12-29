@@ -265,8 +265,8 @@ struct AddChoices: View {
 }
 
 extension View {
-    func adding(_ kind: Binding<AddKind?>, photo: @escaping (Data) -> Bool, file: @escaping (String, String, Data) -> Bool) -> some View {
-        modifier(AddPickers(kind: kind, addPhoto: photo, addFile: file))
+    func adding(_ kind: Binding<AddKind?>, photo: @escaping (Data) -> Bool, file: @escaping (String, String, Data) -> Bool, email: Bool = false) -> some View {
+        modifier(AddPickers(kind: kind, addPhoto: photo, addFile: file, email: email))
     }
 }
 
@@ -274,6 +274,8 @@ private struct AddPickers: ViewModifier {
     @Binding var kind: AddKind?
     let addPhoto: (Data) -> Bool
     let addFile: (String, String, Data) -> Bool
+    /// A saved email can be chosen too (0.52).
+    var email = false
     @State private var item: PhotosPickerItem?
     @State private var failed = false
 
@@ -292,7 +294,7 @@ private struct AddPickers: ViewModifier {
                     item = nil
                 }
             }
-            .fileImporter(isPresented: on(.file), allowedContentTypes: [.pdf, .image, .plainText, .text]) { result in
+            .fileImporter(isPresented: on(.file), allowedContentTypes: [.pdf, .image, .plainText, .text] + (email ? [.emailMessage] : [])) { result in
                 guard case .success(let url) = result else { return }
                 failed = !AddButton.read(url, into: addFile)
             }
