@@ -193,6 +193,8 @@ struct Meeting: Codable, Identifiable, Equatable {
     var own: Bool? = nil
     /// Not a meeting: an email, photo, file or words the user gave Jonas to read like one (0.52). Optional; older files load.
     var given: Given? = nil
+    /// The items on its agenda, when each was talked about, and the note written for it (0.53). Optional; older files load.
+    var items: [MeetingItem]? = nil
 
     /// What was decided and still stands: one the user said is no longer true is kept with the settled lines, and the record keeps its words (0.36).
     var standingDecisions: [String] {
@@ -403,6 +405,7 @@ enum MeetingExport {
             out += "\n## Action items\n\n"
             for a in actions { out += "- [\(a.done ? "x" : " ")] \(a.text)\n" }
         }
+        if (m.items ?? []).contains(where: { $0.note != nil }) { out += "\n## Notes for each item\n\n\(m.itemNotesText)\n" }
         for lap in m.laps {
             out += "\n## Lap \(lap.number)"
             if let who = lap.speakers, !who.isEmpty { out += " (\(who.joined(separator: ", ")))" }

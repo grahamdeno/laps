@@ -33,17 +33,23 @@ struct LinkState: Codable, Equatable {
     var stops: [LinkStop]? = nil
     /// Notes already made into actions.
     var made: [String]? = nil
+    // 0.53: the agenda and Note this.
+    var items: [MeetingItem]? = nil
+    var noteOn: UUID? = nil
+    var noteWriting: Bool? = nil
+    var noteProblem: String? = nil
 
     /// The light part sent every second; the desk fields go separately, only when they change (Fable 0.9.2 #3).
     var light: LinkState {
         var s = self
         s.entries = nil; s.project = nil; s.contextLine = nil; s.suggested = nil; s.choices = nil
         s.open = nil; s.speakers = nil; s.saved = nil; s.talking = nil; s.stops = nil; s.made = nil
+        s.items = nil; s.noteOn = nil; s.noteProblem = nil
         return s
     }
     var desk: LinkDesk {
         LinkDesk(entries: entries ?? [], project: project, contextLine: contextLine, suggested: suggested, choices: choices ?? [],
-                 open: open ?? [], speakers: speakers ?? [], saved: saved ?? [], talking: talking ?? [], stops: stops, made: made)
+                 open: open ?? [], speakers: speakers ?? [], saved: saved ?? [], talking: talking ?? [], stops: stops, made: made, items: items, noteOn: noteOn, noteProblem: noteProblem)
     }
     func with(_ d: LinkDesk?) -> LinkState {
         guard let d else { return self }
@@ -51,6 +57,7 @@ struct LinkState: Codable, Equatable {
         s.entries = d.entries; s.project = d.project; s.contextLine = d.contextLine; s.suggested = d.suggested
         s.choices = d.choices; s.open = d.open; s.speakers = d.speakers; s.saved = d.saved; s.talking = d.talking
         s.stops = d.stops; s.made = d.made
+        s.items = d.items; s.noteOn = d.noteOn; s.noteProblem = d.noteProblem
         return s
     }
 }
@@ -68,6 +75,9 @@ struct LinkDesk: Codable, Equatable {
     var talking: [String]
     var stops: [LinkStop]? = nil
     var made: [String]? = nil
+    var items: [MeetingItem]? = nil
+    var noteOn: UUID? = nil
+    var noteProblem: String? = nil
 }
 
 /// A place Brief me can reach back to.
@@ -121,6 +131,13 @@ enum LinkMessage: Codable, Equatable {
     case change(ChatChange)
     case retry(UUID)
     case end
+    // 0.53
+    case noteThis(UUID?)
+    case onItem(UUID)
+    case onItemNamed(String)
+    case setNote(UUID, ItemNote)
+    case moveNote(UUID, UUID)
+    case agenda([MeetingItem])
     /// From the recording device: it's over. The meeting, or nil when nothing was kept.
     case ended(UUID?)
 
@@ -262,6 +279,7 @@ final class DeviceLink: NSObject, ObservableObject {
         st.notice = s.notice
         st.startedAt = s.meeting.startedAt
         st.meeting = s.meeting.id
+        st.noteWriting = s.noteWriting ? true : nil
         st.trouble = trouble(s)
         #if os(iOS)
         st.readsAloud = AppSettings.speakBriefs ? true : nil
@@ -289,6 +307,9 @@ final class DeviceLink: NSObject, ObservableObject {
         }
         st.stops = s.stops.map { LinkStop(id: $0.id, at: $0.at, title: stopTitle($0)) }
         st.made = s.madeActions(notes)
+        st.items = s.meeting.items
+        st.noteOn = s.noteOn
+        st.noteProblem = s.noteProblem
         st.project = s.focusProject
         st.contextLine = s.contextLine
         st.suggested = s.suggestedProject
@@ -300,6 +321,7 @@ final class DeviceLink: NSObject, ObservableObject {
         st.notice = s.notice
         st.startedAt = s.meeting.startedAt
         st.meeting = s.meeting.id
+        st.noteWriting = s.noteWriting ? true : nil
         st.trouble = trouble(s)
         #if os(iOS)
         st.readsAloud = AppSettings.speakBriefs ? true : nil
@@ -403,6 +425,12 @@ final class DeviceLink: NSObject, ObservableObject {
     func keepChange(_ c: ChatChange) { send(.change(c)) }
     func retry(_ entry: UUID) { send(.retry(entry)) }
     func endMeeting() { send(.end) }
+    func noteThis(_ another: UUID? = nil) { send(.noteThis(another)) }
+    func onItem(_ id: UUID) { send(.onItem(id)) }
+    func onItem(named line: String) { send(.onItemNamed(line)) }
+    func setNote(_ id: UUID, _ n: ItemNote) { send(.setNote(id, n)) }
+    func moveNote(_ from: UUID, to: UUID) { send(.moveNote(from, to)) }
+    func setAgenda(_ items: [MeetingItem]) { send(.agenda(items)) }
     /// Photos go scaled (as the recording device keeps them); other files up to 5 MB, since the link is slow and a
     /// waiting file is held in memory (Fable 0.9.2 #10). Returns false with a reason in `problem`.
     @discardableResult
@@ -435,7 +463,7 @@ final class DeviceLink: NSObject, ObservableObject {
 
     nonisolated static func keepsWhileApart(_ m: LinkMessage) -> Bool {
         switch m {
-        case .briefMe, .briefFrom, .retry, .end, .ended, .speaker, .state, .desk: return false
+        case .briefMe, .briefFrom, .noteThis, .onItem, .retry, .end, .ended, .speaker, .state, .desk: return false
         default: return true
         }
     }
@@ -456,6 +484,9 @@ final class DeviceLink: NSObject, ObservableObject {
             switch m {
             case .note(let t), .makeAction(let t), .ask(let t, _), .save(let t): return t
             case .file(let f): return "Not added: \(f.name)"
+            case .setNote(_, let n): return ([n.decision] + n.lines).joined(separator: "\n")
+            case .onItemNamed(let t): return t
+            case .agenda(let items): return items.map(\.name).joined(separator: "\n")
             default: return nil
             }
         }
@@ -585,6 +616,30 @@ final class DeviceLink: NSObject, ObservableObject {
         case .retry(let id):
             guard role == .hosting else { return }
             hostSession?.tryAgain(id)
+            deskChanged()
+        case .noteThis(let id):
+            guard role == .hosting else { return }
+            hostSession?.noteThis(another: id)
+            deskChanged()
+        case .onItem(let id):
+            guard role == .hosting else { return }
+            hostSession?.setItem(id)
+            deskChanged()
+        case .onItemNamed(let line):
+            guard role == .hosting else { return }
+            hostSession?.setItem(named: line)
+            deskChanged()
+        case .setNote(let id, let n):
+            guard role == .hosting else { return }
+            hostSession?.setNote(id, n)
+            deskChanged()
+        case .moveNote(let a, let b):
+            guard role == .hosting else { return }
+            hostSession?.moveNote(a, to: b)
+            deskChanged()
+        case .agenda(let items):
+            guard role == .hosting else { return }
+            hostSession?.setAgenda(items)
             deskChanged()
         case .end:
             guard role == .hosting, let s = hostSession, s.isListening else { return }

@@ -460,7 +460,7 @@ struct PlacesView: View {
     private func openDemo() {
         guard Demo.isOn, paths.isEmpty else { return }
         switch Demo.screen {
-        case "p-ready", "brief": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
+        case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
         case "p-projects", "p-ranked", "p-ordering": selection = "projects"
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-follow": open(.follows)

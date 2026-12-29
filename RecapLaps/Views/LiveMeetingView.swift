@@ -28,6 +28,11 @@ struct LiveMeetingView: View {
     @State private var showTools = false
     @State private var adding: AddKind?
     @State private var needsKey: KeyFor?
+    /// Note this (0.53): the note is open here, an item is being named, the agenda is open.
+    @State private var noteOpen = false
+    @State private var namingItem = false
+    @State private var itemText = ""
+    @State private var showAgenda = false
     @State private var moreBelow = false
     /// While holding Brief me and sliding up: which stop is chosen (0 = the newest), nil when not sliding (0.6).
     @State private var slideIndex: Int?
@@ -131,7 +136,7 @@ struct LiveMeetingView: View {
 
     var body: some View {
         if let id = endedID {
-            SettleView(meetingID: id) { dismiss() }.environmentObject(store)
+            AfterMeeting(meetingID: id) { dismiss() }.environmentObject(store)
         } else {
             liveBody
         }
@@ -139,10 +144,17 @@ struct LiveMeetingView: View {
 
     private var liveBody: some View {
         HStack(alignment: .top, spacing: 34) {
-            if roomy { SoFar(rows: timelineRows, selected: shown?.id, newWaiting: newWaiting, select: select, latest: showLatest).frame(width: 230) }
+            if roomy {
+                VStack(alignment: .leading, spacing: 18) {
+                    if !items.isEmpty { AgendaColumn(items: items, current: session.meeting.currentItem?.id, pick: { session.setItem($0) }, open: { showAgenda = true }).frame(maxHeight: CGFloat(items.count) * 74 + 40).layoutPriority(1) }
+                    SoFar(rows: timelineRows, selected: shown?.id, newWaiting: newWaiting, select: select, latest: showLatest)
+                }
+                .frame(width: 230)
+            }
             VStack(alignment: .leading, spacing: wide ? 15 : 13) {
                 topRow
                 waveOrAway
+                if !roomy, !items.isEmpty { ItemStrip(items: items, current: session.meeting.currentItem, pick: { session.setItem($0) }, name: { namingItem = true }, agenda: { showAgenda = true }) }
                 briefArea.layoutPriority(1)   // the brief takes every bit of spare height
                 undoBar
                 controlBar
@@ -150,14 +162,20 @@ struct LiveMeetingView: View {
             .frame(maxWidth: 640)
             if wide {
                 VStack(alignment: .leading, spacing: 12) {
-                    PicLabel("STILL OPEN")
-                    openRows
+                    if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
+                        PicLabel("STILL OPEN")
+                        openRows
+                    }
                     NotesHead { session.addPhoto($0) }
                     NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
                 }
-                .frame(width: roomy ? 250 : 280)
+                .frame(width: noteOpen ? (roomy ? 340 : 310) : roomy ? 250 : 280)
             }
         }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: noteOpen)
+        .sheet(isPresented: Binding(get: { noteOpen && !wide }, set: { if !$0 { noteOpen = false } })) { NoteSheet { noteCard } }
+        .sheet(isPresented: $showAgenda) { AgendaSheet(title: session.meeting.title, when: "", items: items, save: { session.setAgenda($0) }).sheetStyle() }
+        .namingItem($namingItem, $itemText) { session.setItem(named: $0) }
         .overlay(alignment: .top) { if let cue { cueBanner(cue).frame(maxWidth: 640).transition(.move(edge: .top).combined(with: .opacity)) } }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: cue)
         .padding(.horizontal, wide ? 44 : 18)
@@ -179,7 +197,7 @@ struct LiveMeetingView: View {
 
         .sheet(isPresented: $showTools) { MeetingTools(session: session, transcriber: transcriber).environmentObject(store).sheetStyle() }
         .adding($adding, photo: { session.addPhoto($0) }, file: { session.addFile(name: $0, type: $1, data: $2) })
-        .sheet(item: $needsKey) { k in KeySheet(then: k.id == "ask" ? "ask" : "brief me") { keyAdded(k) }.sheetStyle() }
+        .sheet(item: $needsKey) { k in KeySheet(then: k.id == "ask" ? "ask" : k.id == "note" ? "write the note" : "brief me") { keyAdded(k) }.sheetStyle() }
         .sheet(isPresented: $showNote) { noteSheet.sheetStyle() }
         .sheet(item: $openTerm) { t in TermSheet(term: t).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showLink) { ShowOnDeviceSheet().sheetStyle() }
@@ -232,6 +250,8 @@ struct LiveMeetingView: View {
                 case "questions": showQuestions = true
                 case "ask": showAsk = true
                 case "topic": openTopic = TopicRef(name: "Database cutover")
+                case "p-note-open", "p-note-standup": noteOpen = true
+                case "p-note-after": endedID = session.meeting.id
                 case "summary": endedID = Demo.pastID
                 default: break
                 }
@@ -243,6 +263,23 @@ struct LiveMeetingView: View {
             cue = nil
             if new > old { Platform.announce("New brief.") }
         }
+    }
+
+    // MARK: Note this (0.53)
+
+    private var items: [MeetingItem] { session.meeting.items ?? [] }
+
+    private func noteThis() {
+        if keyMissing { needsKey = .note; return }
+        noteOpen = true
+        session.noteThis()
+    }
+
+    private var noteCard: some View {
+        NoteCard(item: items.first { $0.id == session.noteOn }, items: items, meeting: session.meeting.title, day: session.meeting.startedAt, writing: session.noteWriting, problem: session.noteProblem,
+                 doing: NoteDoing(set: { session.setNote($0, $1) }, another: { session.noteThis(another: $0) }, move: { session.moveNote($0, to: $1) },
+                                  ask: { session.addNote(NotesPanel.stamped("Ask: " + $0)) }, retry: { session.noteThis() }),
+                 column: wide, close: { noteOpen = false })
     }
 
     // MARK: Top row
@@ -314,6 +351,7 @@ struct LiveMeetingView: View {
                         Button { showTools = true } label: { Label(session.unnamedVoice == nil ? "Who's talking" : "Who is this talking?", systemImage: "person.wave.2") }
                     }
                     Button { showTools = true } label: { Label(session.suggestedProject.map { "Is this about \($0)?" } ?? session.focusProject.map { "About \($0)" } ?? "What this is about", systemImage: "folder") }
+                    Button { showAgenda = true } label: { Label("Agenda", systemImage: "list.number") }
                     Button { showQuestions = true } label: { Label("My questions", systemImage: "questionmark.bubble") }
                     if !wide { Button { showTools = true } label: { Label("Still open", systemImage: "circle.dashed") } }
                     if let say = shown?.data?.toSay, !say.isEmpty {
@@ -692,8 +730,8 @@ struct LiveMeetingView: View {
     // MARK: The key, when it's first needed (0.31)
 
     enum KeyFor: Identifiable {
-        case now, from(MeetingSession.Stop), ask
-        var id: String { switch self { case .now: return "now"; case .from: return "from"; case .ask: return "ask" } }
+        case now, from(MeetingSession.Stop), ask, note
+        var id: String { switch self { case .now: return "now"; case .from: return "from"; case .ask: return "ask"; case .note: return "note" } }
     }
 
     private var keyMissing: Bool { Demo.isOn ? Demo.screen == "p-key" : Keychain.readAPIKey() == nil }
@@ -720,6 +758,7 @@ struct LiveMeetingView: View {
             case .now: await session.lap()
             case .from(let stop): await session.brief(from: stop)
             case .ask: showAsk = true
+            case .note: noteThis()
             }
         }
     }
@@ -734,7 +773,7 @@ struct LiveMeetingView: View {
                 .font(Theme.Pic.buttonWide)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
-            if let tip = chosen.map(stopDetail) ?? (slideTipSeen || Demo.isOn ? nil : "hold and slide up to go back") { Text(tip).font(Theme.caption2).lineLimit(1).opacity(0.85) }
+            if let tip = chosen.map(stopDetail) ?? (slideTipSeen || Demo.isOn ? nil : "hold and slide up to go back") { Text(tip).font(Theme.caption2).lineLimit(1).minimumScaleFactor(0.7).opacity(0.85) }
         }
         .foregroundStyle(Theme.onButton)
         .frame(maxWidth: .infinity, minHeight: 58)
@@ -831,8 +870,9 @@ struct LiveMeetingView: View {
     private var controlBar: some View {
         HStack(spacing: 10) {
             briefMeControl
+            NoteThisButton(tap: noteThis)
             Button { askNow() } label: {
-                Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, 24).frame(minHeight: 58)
+                Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, wide ? 24 : 17).frame(minHeight: 58)
                     .floating(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                     .contentShape(Rectangle())
             }

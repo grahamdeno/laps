@@ -17,6 +17,14 @@ struct CompanionDesk: View {
     @State private var showTools = false
     @State private var showHeard = false
     @State private var confirmEnd = false
+    @State private var noteOpen = Demo.isOn && Demo.screen == "p-note-desk"
+    @State private var namingItem = false
+    @State private var itemText = ""
+    @State private var showAgenda = false
+    private var items: [MeetingItem] { state.items ?? [] }
+    private var current: MeetingItem? { items.first { $0.talked?.last.map { $0.to == nil } ?? false } }
+    /// Tapped here, and the recording device hasn't said it's writing yet.
+    @State private var noteAsked = false
     @State private var ending = false
     @State private var moreBelow = false
     @State private var screenWidth: CGFloat = 0
@@ -55,9 +63,15 @@ struct CompanionDesk: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 34) {
-            if roomy { SoFar(rows: rows, selected: shown?.id, newWaiting: newWaiting, select: { pick($0) }, latest: { pick(nil) }).frame(width: 230) }
+            if roomy {
+                VStack(alignment: .leading, spacing: 18) {
+                    if !items.isEmpty { AgendaColumn(items: items, current: current?.id, pick: { link.onItem($0) }, open: { showAgenda = true }).frame(maxHeight: CGFloat(items.count) * 74 + 40).layoutPriority(1) }
+                    SoFar(rows: rows, selected: shown?.id, newWaiting: newWaiting, select: { pick($0) }, latest: { pick(nil) })
+                }
+                .frame(width: 230)
+            }
             middle.frame(maxWidth: 640)
-            if wide { right.frame(width: roomy ? 250 : 280) }
+            if wide { right.frame(width: noteOpen ? (roomy ? 340 : 310) : roomy ? 250 : 280) }
         }
         .padding(.horizontal, wide ? 44 : 18).padding(.top, wide ? 32 : 12).padding(.bottom, wide ? 24 : 8)
         .frame(maxWidth: wide ? 1300 : 640, maxHeight: .infinity)
@@ -65,6 +79,11 @@ struct CompanionDesk: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
         .screenBackground()
         .environment(\.colorScheme, .dark)
+        .sheet(isPresented: Binding(get: { noteOpen && !wide }, set: { if !$0 { noteOpen = false } })) { NoteSheet { noteCard } }
+        .sheet(isPresented: $showAgenda) { AgendaSheet(title: state.title, when: "", items: items, save: { link.setAgenda($0) }).sheetStyle() }
+        .namingItem($namingItem, $itemText) { link.onItem(named: $0) }
+        .onChange(of: state.noteWriting) { _, _ in noteAsked = false }
+        .task(id: noteAsked) { if noteAsked { try? await Task.sleep(nanoseconds: 4_000_000_000); if !Task.isCancelled { noteAsked = false } } }
         .fileDrop { name, type, data in link.addFile(name: name, type: type, data: data) }
         .sheet(isPresented: $showNotes) { page("Notes", $showNotes) { notes.padding(16) } }
         .sheet(isPresented: $showOpen) { page("Still open", $showOpen) { ScrollView { VStack(alignment: .leading, spacing: 12) { openRows(all: true) }.padding(18) } } }
@@ -100,6 +119,7 @@ struct CompanionDesk: View {
             topRow
             trouble
             wave
+            if !roomy, !items.isEmpty { ItemStrip(items: items, current: current, pick: { link.onItem($0) }, name: { namingItem = true }, agenda: { showAgenda = true }) }
             briefArea.layoutPriority(1)
             bar
         }
@@ -147,6 +167,7 @@ struct CompanionDesk: View {
         CalmMenu(key: menuKey) {
             Section {
                 if !wide { Button { showNotes = true } label: { Label("Notes", systemImage: "pencil") } }
+                Button { showAgenda = true } label: { Label("Agenda", systemImage: "list.number") }
                 Button { showTools = true } label: { Label("Add a photo or file", systemImage: "paperclip") }
                 if !(state.speakers ?? []).isEmpty {
                     Menu {
@@ -267,8 +288,9 @@ struct CompanionDesk: View {
             } primaryAction: { pick(nil); link.briefMe() }
             .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).menuOrder(.fixed)
             .accessibilityHint("Briefs what's being said now. Hold to reach further back.")
+            NoteThisButton { noteOpen = true; noteAsked = true; link.noteThis() }
             Button { question = ""; asking = true } label: {
-                Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, 24).frame(minHeight: 58)
+                Text("Ask").font(Theme.Pic.buttonWide).lineLimit(1).foregroundStyle(Theme.ink).padding(.horizontal, wide ? 24 : 17).frame(minHeight: 58)
                     .floating(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)).contentShape(Rectangle())
             }
             .buttonStyle(.plain).fixedSize().accessibilityLabel("Ask about this meeting")
@@ -278,12 +300,21 @@ struct CompanionDesk: View {
         .opacity(state.listening && linked && !ending ? 1 : 0.5)
     }
 
+    private var noteCard: some View {
+        NoteCard(item: items.first { $0.id == state.noteOn }, items: items, meeting: state.title, day: state.startedAt ?? Date(), writing: noteAsked || state.noteWriting == true, problem: state.noteProblem,
+                 doing: NoteDoing(set: { link.setNote($0, $1) }, another: { noteAsked = true; link.noteThis($0) }, move: { link.moveNote($0, to: $1) },
+                                  ask: { link.addNote(NotesPanel.stamped("Ask: " + $0)) }, retry: { noteAsked = true; link.noteThis() }),
+                 column: wide, close: { noteOpen = false })
+    }
+
     // MARK: Right
 
     private var right: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PicLabel("STILL OPEN")
-            openRows(all: false)
+            if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
+                PicLabel("STILL OPEN")
+                openRows(all: false)
+            }
             NotesHead { link.addFile(name: "Sketch.jpg", type: "public.jpeg", data: $0) }
             notes
         }

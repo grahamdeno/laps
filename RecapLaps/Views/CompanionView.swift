@@ -169,7 +169,7 @@ struct CompanionView: View {
     /// The meeting ended: what changed, as soon as its summary arrives from the recording device through iCloud.
     @ViewBuilder private func over(_ e: DeviceLink.Ended) -> some View {
         if e.unsent.isEmpty, let id = e.id, let m = store.meeting(id), m.summary != nil, !m.isDeleted {
-            SettleView(meetingID: id) { dismiss() }
+            AfterMeeting(meetingID: id) { dismiss() }
         } else {
             VStack(alignment: .leading, spacing: 14) {
                 Text(e.title.isEmpty ? "The meeting" : e.title).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)

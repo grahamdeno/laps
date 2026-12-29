@@ -27,7 +27,7 @@ struct HomeView: View {
         #endif
     }
     /// Sample screens shown over the places; the others are opened there.
-    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-key", "p-away", "p-asked"]
+    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-key", "p-away", "p-asked", "p-note", "p-note-open", "p-note-standup", "p-note-after"]
 
     private func finishSetup() {
         setupDone = true
@@ -88,7 +88,7 @@ struct HomeView: View {
                 case "setup": showSetup = true
                 case "settings": showSettings = true
                 case "p-join": showJoin = true
-                case "p-desk", "p-left":
+                case "p-desk", "p-left", "p-note-desk":
                     // As if the user's iPhone were recording.
                     Task {
                         let s = MeetingSession(store: store)

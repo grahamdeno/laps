@@ -176,8 +176,10 @@ final class MeetingSession: ObservableObject {
         }
         let fresh = pieces.count > seenPieces ? pieces[seenPieces...].joined(separator: " ") : ""
         let before = seenPieces > 0 && seenPieces <= pieces.count ? pieces[seenPieces - 1] : ""
+        let first = seenPieces + carryPieces.count
         seenPieces = pieces.count
         checkName(in: fresh, before: before)
+        followAgenda(fresh, before: before, piece: first)
     }
 
     private func checkName(in fresh: String, before: String) {
@@ -189,6 +191,114 @@ final class MeetingSession: ObservableObject {
         nameCue = NameCue(quote: quote, at: Date())
         refreshActivity()
         if Platform.isAway { SpeakUpCue.notify(quote: quote) }
+    }
+
+    // MARK: Note this (0.53)
+
+    /// The item whose note was asked for last, and whether it's still being written.
+    @Published private(set) var noteOn: UUID?
+    @Published private(set) var noteWriting = false
+    @Published private(set) var noteProblem: String?
+    private var follow = AgendaFollow()
+
+    /// Everything heard since the last lap, in phrases.
+    private var piecesNow: [String] { carryPieces + transcriber.settledPieces + [transcriber.draft].filter { !$0.isEmpty } }
+
+    /// Turns to the item being talked about when its number or its title comes up.
+    private func followAgenda(_ fresh: String, before: String, piece: Int) {
+        guard var items = meeting.items, !items.isEmpty, !fresh.isEmpty else { return }
+        let was = meeting.currentItem?.id
+        var next = follow.turn(to: fresh, before: before, items: items, current: was)
+        if next == nil, let n = AgendaFollow.newNumber(in: fresh, items: items), items.count < AgendaText.most {
+            let new = MeetingItem(number: n)
+            items.append(new)
+            // Only the new one, so a list of numbers read out doesn't move it.
+            next = follow.turn(to: fresh, before: before, items: [new], current: was)
+            if next == nil { return }
+        }
+        guard let next else { return }
+        items.start(next, at: Date(), lap: nextLapNumber, piece: piece)
+        meeting.items = items
+        persist()
+    }
+
+    /// The user says what it's on.
+    func setItem(_ id: UUID) {
+        guard var items = meeting.items, items.contains(where: { $0.id == id }) else { return }
+        items.start(id, at: Date(), lap: nextLapNumber, piece: carryPieces.count + transcriber.settledPieces.count)
+        meeting.items = items
+        persist()
+    }
+
+    /// One they name themselves: "CR-19" or a few words.
+    func setItem(named line: String) {
+        guard let new = AgendaText.item(line) else { return }
+        let there = meeting.items?.first { AgendaText.same($0, new) }
+        if there == nil { meeting.items = (meeting.items ?? []) + [new] }
+        setItem(there?.id ?? new.id)
+    }
+
+    func setAgenda(_ items: [MeetingItem]) {
+        let merged = AgendaText.merged(items, over: meeting.items ?? [])
+        meeting.items = merged.isEmpty ? nil : merged
+        persist()
+    }
+
+    /// Writes the note for what's being talked about, without closing the lap or stopping anything. `another`: the open one, said another way.
+    func noteThis(another: UUID? = nil) {
+        guard !noteWriting else { return }
+        let it = meeting.items?.first { $0.id == another } ?? (another == nil ? meeting.currentItem : nil)
+        noteProblem = nil
+        noteOn = it?.id
+        guard let client = ClaudeClient.current() else { noteProblem = ClaudeError.noKey.userMessage; return }
+        let now = piecesNow
+        guard let request = NotePrompt.request(meeting, item: it, sure: another != nil, now: now, instead: another == nil ? nil : it?.note, past: contextPast(), glossary: store.glossary, people: store.people)
+        else { noteProblem = "Nothing heard yet to write about."; return }
+        let said = meeting.allTranscript + " " + now.joined(separator: " ")
+        noteWriting = true
+        Task {
+            do {
+                if let r = NotePrompt.parse(try await client.send(request), said: said) { self.landed(r, thought: it?.id, sure: another != nil) }
+                else { self.noteProblem = "The note couldn't be written. Try again." }
+            } catch { self.noteProblem = ClaudeClient.message(for: error) }
+            self.noteWriting = false
+        }
+    }
+
+    private func landed(_ r: NotePrompt.Reply, thought: UUID?, sure: Bool) {
+        // The meeting ended while it was being written: the note goes to its page.
+        let live = meeting.endedAt == nil
+        var items = (live ? meeting : store.meeting(meeting.id) ?? meeting).items ?? []
+        let was = items
+        let id = NotePrompt.place(r, in: &items, thought: thought, sure: sure)
+        noteOn = id
+        guard live else { store.changeItems(meeting.id, "Wrote the note") { $0 = items }; return }
+        // It named the item: that's what the meeting is on.
+        if id != thought, meeting.currentItem?.id == thought { items.start(id, at: Date(), lap: nextLapNumber, piece: carryPieces.count + transcriber.settledPieces.count) }
+        meeting.items = items
+        persist()
+        // One already kept can be put back.
+        if let before = was.first(where: { $0.id == id })?.note, before.kept == true { UndoCenter.shared.record("Wrote the note again") { [weak self] in self?.setNote(id, before) } }
+    }
+
+    /// Changed, kept, or a question settled.
+    func setNote(_ id: UUID, _ note: ItemNote?) {
+        guard meeting.endedAt == nil else {
+            store.changeItems(meeting.id, "Changed the note") { items in if let i = items.firstIndex(where: { $0.id == id }) { items[i].note = note } }
+            return
+        }
+        guard let i = meeting.items?.firstIndex(where: { $0.id == id }) else { return }
+        meeting.items?[i].note = note
+        persist()
+    }
+
+    /// The note was for another item.
+    func moveNote(_ from: UUID, to: UUID) {
+        guard var items = meeting.items, items.contains(where: { $0.id == to }) else { return }
+        items.move(from, to: to)
+        meeting.items = items
+        noteOn = to
+        persist()
     }
 
     /// Where to slide back to: the latest turns, your last brief and the start, newest first (0.6).
@@ -450,6 +560,8 @@ final class MeetingSession: ObservableObject {
             lapStartedAt = meeting.laps.last?.endedAt ?? Date()
             isListening = true
             transcriber.showDemo(Demo.heard)
+            noteOn = meeting.currentItem?.id
+            if Demo.screen == "p-note-after" { meeting.endedAt = Date(); store.save(meeting) }
             return true
         }
         guard await LiveTranscriber.requestMicrophone() else {
@@ -472,6 +584,10 @@ final class MeetingSession: ObservableObject {
         if let now, now.title == calendarTitle {
             if !now.attendees.isEmpty { meeting.attendees = now.attendees }
             meeting.agenda = now.agenda
+            // The agenda given ahead, else the numbers the invite lists (0.53).
+            let ahead = Agendas.near(now.title)
+            let items = ahead.isEmpty ? AgendaText.fromInvite(now.agenda) : ahead
+            if !items.isEmpty { meeting.items = items }
         }
         lapStartedAt = meeting.startedAt
         isListening = true
@@ -725,14 +841,14 @@ final class MeetingSession: ObservableObject {
     /// way (Fable review #4: a brief already sent made "nothing sent" untrue).
     func inDiscardWindow(now: Date = Date()) -> Bool {
         isListening && !Demo.isOn && now.timeIntervalSince(meeting.startedAt) < Self.discardWindow
-            && meeting.laps.isEmpty && working.isEmpty && pendingNotes.isEmpty && !Self.hasBriefs(meeting)
+            && meeting.laps.isEmpty && working.isEmpty && !noteWriting && pendingNotes.isEmpty && !Self.hasBriefs(meeting)
     }
 
     /// A brief, re-brief, Ask, note or photo: signs the recording was a real meeting (notes and photos, Fable #12).
     nonisolated static func hasBriefs(_ m: Meeting) -> Bool {
         m.laps.contains { $0.brief != nil || $0.briefData != nil || !($0.notes ?? []).isEmpty || !($0.photos ?? []).isEmpty }
             || !m.rebriefs.isEmpty || !(m.liveAsks ?? []).isEmpty
-            || !(m.files ?? []).isEmpty || !(m.savedForLater ?? []).isEmpty || !(m.actions ?? []).isEmpty
+            || (m.items ?? []).contains { $0.note != nil } || !(m.files ?? []).isEmpty || !(m.savedForLater ?? []).isEmpty || !(m.actions ?? []).isEmpty
     }
 
     /// Too short and untouched to be a real meeting: no summary, kept in Recently Deleted, and Home offers Undo.
@@ -772,6 +888,7 @@ final class MeetingSession: ObservableObject {
         if !rest.isEmpty || !pendingNotes.isEmpty || !carryPieces.isEmpty { closeLap(pieces: rest) }
         keepVoices()
         meeting.endedAt = Date()
+        meeting.items?.close(at: Date(), lap: meeting.laps.count, piece: meeting.laps.last?.threadPieces.count ?? 0)
         persist()
         if meeting.laps.isEmpty && !Self.hasBriefs(meeting) {
             store.delete(meeting.id) // nothing was heard or added; don't keep an empty meeting
@@ -1088,6 +1205,7 @@ final class MeetingSession: ObservableObject {
             // Once it has ended, voices are named on the meeting's own page, and words can come from a Teams transcript (0.14).
             if meeting.endedAt != nil, stored.endedAt != nil {
                 meeting.voices = stored.voices
+                meeting.items = stored.items
                 meeting.summary = stored.summary ?? meeting.summary
                 meeting.record = stored.record ?? meeting.record
                 for i in meeting.laps.indices {
