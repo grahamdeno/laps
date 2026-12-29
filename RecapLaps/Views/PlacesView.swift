@@ -463,6 +463,7 @@ struct PlacesView: View {
         case "p-close": open(.closeOut, in: .work)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
+        case "p-run": open(.project("Orion"))
         case "p-sprint", "p-sprint-report": open(.sprintReports)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)

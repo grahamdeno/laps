@@ -162,12 +162,22 @@ struct MilestoneControls: View {
     let item: ProjectStatus.Item
     let step: WorkStep
     let project: String
-    let done: () -> Void
+    /// Dealt with, in a few words: the next one can come.
+    let done: (String) -> Void
+    /// Just finished, so the button rests.
+    var resting = false
+    var reopened: () -> Void = {}
+    /// The team, and what it waits on.
+    var more: AnyView = AnyView(EmptyView())
+    /// What was said, and asking about it.
+    var links: AnyView = AnyView(EmptyView())
     @EnvironmentObject private var store: MeetingStore
     @State private var ask: DateAsk?
     @State private var wording = false
     @State private var typed = ""
     @State private var dropping = false
+
+    private func newDate() { ask = DateAsk(id: item.id, title: step.title, date: step.date.map { max($0, Date()) } ?? Date().addingTimeInterval(7 * 86_400)) }
 
     /// Heard on the wrong project: it goes with its date, who has it and what was said (0.34.1).
     @ViewBuilder private var projectRow: some View {
@@ -178,8 +188,8 @@ struct MilestoneControls: View {
                 Text("Project").font(Theme.callout).foregroundStyle(Theme.ink)
                 Spacer(minLength: 12)
                 Menu {
-                    if !store.knowHow.areas.isEmpty { Section("A whole team") { ForEach(store.knowHow.areas.filter { MeetingLibrary.key($0.name) != MeetingLibrary.key(project) }) { a in Button(a.name) { store.moveRisks([item.id], from: project, to: a.name); done() } } } }
-                    Section("Move it to") { ForEach(others, id: \.self) { n in Button(n) { store.moveRisks([item.id], from: project, to: n); done() } } }
+                    if !store.knowHow.areas.isEmpty { Section("A whole team") { ForEach(store.knowHow.areas.filter { MeetingLibrary.key($0.name) != MeetingLibrary.key(project) }) { a in Button(a.name) { store.moveRisks([item.id], from: project, to: a.name); done("Moved to \(a.name)") } } } }
+                    Section("Move it to") { ForEach(others, id: \.self) { n in Button(n) { store.moveRisks([item.id], from: project, to: n); done("Moved to \(n)") } } }
                 } label: {
                     HStack(spacing: 4) { Text(here?.name ?? project).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
                         .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
@@ -192,28 +202,40 @@ struct MilestoneControls: View {
 
     var body: some View {
         Group {
-            if item.closed {
-                Button("Not done yet") { store.finishMilestone(item.id, false, in: project) }.buttonStyle(SecondaryButtonStyle())
+            if resting {
+                Label("Done", systemImage: "checkmark.circle.fill").font(Theme.Pic.text).foregroundStyle(Theme.ink).frame(minHeight: 52)
+            } else if item.closed {
+                Button("Not done yet") { store.finishMilestone(item.id, false, in: project); reopened() }.buttonStyle(SecondaryButtonStyle())
             } else {
-                Button { store.finishMilestone(item.id, true, in: project); TubeDrums.play(.done); done() } label: { Label("Mark it done", systemImage: "checkmark") }.buttonStyle(PrimaryButtonStyle())
+                HStack(spacing: 10) {
+                    Button { store.finishMilestone(item.id, true, in: project); TubeDrums.play(.done); done(StepRun.done) } label: { Label("Mark it done", systemImage: "checkmark") }.buttonStyle(PrimaryButtonStyle())
+                    Button("New date", action: newDate).buttonStyle(SmallButtonStyle(primary: false)).fixedSize()
+                }
             }
             DeskCard {
                 HStack {
                     Text("Date").font(Theme.callout).foregroundStyle(Theme.ink)
                     Spacer(minLength: 12)
-                    Button(step.date.map(short) ?? "Set a date") { ask = DateAsk(id: item.id, title: step.title, date: step.date.map { max($0, Date()) } ?? Date().addingTimeInterval(7 * 86_400)) }
-                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44).accessibilityLabel("Date: \(step.date.map(short) ?? "none"). Change it")
+                    Button(action: newDate) {
+                        HStack(spacing: 4) { Text(step.date.map { short($0) + (step.state == .late ? ", late" : "") } ?? "Set a date"); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Date: \(step.date.map(short) ?? "none"). Change it")
                 }
                 Divider().overlay(Theme.hairline)
                 OwnerRow(owner: item.roamOwner ?? step.who) { store.setMilestoneOwner(item.id, $0, in: project) }
                 Divider().overlay(Theme.hairline)
                 projectRow
-                HStack {
-                    Button("Change the words") { typed = item.text; wording = true }
-                    Spacer(minLength: 12)
-                    Button("Not needed") { dropping = true }
+                more
+            }
+            DeskCard {
+                FlowButtons {
+                    Button("Change the words") { typed = item.text; wording = true }.buttonStyle(SmallButtonStyle(primary: false))
+                    links
                 }
-                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+            }
+            if !item.closed, !resting {
+                Button("Take it off the plan") { dropping = true }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
             }
         }
         .sheet(item: $ask) { MilestoneDateSheet(ask: $0, project: project).environmentObject(store).sheetStyle() }
@@ -223,7 +245,7 @@ struct MilestoneControls: View {
             Button("Cancel", role: .cancel) {}
         }
         .confirmationDialog("Take it off the plan?", isPresented: $dropping, titleVisibility: .visible) {
-            Button("Take it off") { store.dropMilestone(item.id, in: project); done() }
+            Button("Take it off") { store.dropMilestone(item.id, in: project); done("Taken off the plan") }
         } message: { Text("Jonas won't bring it back after a meeting. You can undo it.") }
     }
 }

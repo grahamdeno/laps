@@ -386,6 +386,8 @@ struct StepSheet: View {
     let stepID: String
     let project: String
     let push: (DeskRoute) -> Void
+    /// Going through the page's list one after another (0.47). Nobody else's: one step, and it closes.
+    @ObservedObject var runner = StepRunner()
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var leave
     @Environment(\.closeDetail) private var closeDetail
@@ -398,7 +400,9 @@ struct StepSheet: View {
         let w = store.work(for: project)
         NavigationStack {
             ScrollView {
-                if let s = w.step(stepID) { page(s, w) }
+                if runner.run.ended { end }
+                else if let id = runner.run.at, let gone = runner.run.left[id], gone.words != StepRun.done { left(gone) }
+                else if let s = w.step(runner.run.at ?? stepID) { page(s, w).id(s.id) }
                 else { Text("This isn't on the project any more.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
             }
             .screenBackground()
@@ -410,30 +414,74 @@ struct StepSheet: View {
         #endif
     }
 
+    /// "2 of 3 late", back and next.
+    @ViewBuilder private var steps: some View {
+        if runner.run.isOn, runner.run.list.count > 1 || runner.run.ended {
+            HStack(spacing: 8) {
+                Text(runner.run.place).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary)
+                Spacer(minLength: 8)
+                Button { runner.earlier() } label: { Image(systemName: "chevron.left") }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().disabled(!runner.run.hasEarlier).accessibilityLabel("The one before")
+                if !runner.run.ended { Button("Next") { runner.next() }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityHint("Leaves this one as it is") }
+            }
+        }
+    }
+
+    /// Gone from this project: moved, or off the plan.
+    private func left(_ l: StepRun.Left) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            steps
+            deskTitle(runner.run.entry?.title ?? "", l.words)
+            if let u = l.undo, UndoCenter.shared.recent.contains(where: { $0.id == u }) { Button("Undo") { UndoCenter.shared.undo(u) }.buttonStyle(SecondaryButtonStyle()) }
+        }
+        .padding(20).frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity)
+    }
+
+    private var end: some View {
+        let done = runner.run.finished, late = runner.run.stillLate
+        return VStack(alignment: .leading, spacing: 14) {
+            steps
+            deskTitle("That\u{2019}s the end of the list", "")
+            DeskCard {
+                if !done.isEmpty {
+                    Text("\(done.count) done").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(done.map(\.title).joined(separator: "; ")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    if !late.isEmpty { Divider().overlay(Theme.hairline) }
+                }
+                if !late.isEmpty {
+                    Text("\(late.count) still late").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(late.map(\.title).joined(separator: "; ")).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                } else { Text("Nothing is late.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            }
+            FlowButtons {
+                if let l = late.first { Button(late.count == 1 ? "Go to the one still late" : "Go to the first still late") { runner.show(l.id) }.buttonStyle(SmallButtonStyle(primary: true)) }
+                Button("Close") { dismiss() }.buttonStyle(SmallButtonStyle(primary: late.isEmpty))
+            }
+        }
+        .padding(20).frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity)
+    }
+
+    /// Dealt with: the next one, or closed when it was opened by itself.
+    private func dealt(_ s: WorkStep, _ words: String) { if runner.run.isOn { runner.finished(s.id, words) } else { dismiss() } }
+
     private func page(_ s: WorkStep, _ w: ProductWork) -> some View {
         VStack(alignment: .leading, spacing: 14) {
+            steps
             deskTitle(s.title, [s.state == .done ? "Done" : s.date.map { (s.state == .late ? "Was due " : "Due ") + shortDay($0) } ?? "No date", s.who].compactMap { $0 }.joined(separator: ". "))
             if let id = s.itemID, let it = store.project(named: project)?.items.first(where: { $0.id == id }) {
-                MilestoneControls(item: it, step: s, project: project) { dismiss() }
-            } else { Text("This date comes from Jira, so change it there. It updates with your next import.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-            area(s, w)
-            DeskCard(title: "WAITS ON") { waits(s, w) }
+                MilestoneControls(item: it, step: s, project: project, done: { dealt(s, $0) }, resting: runner.resting && runner.run.left[s.id] != nil, reopened: { runner.reopened(s.id) },
+                                  more: AnyView(Group { area(s, w); Divider().overlay(Theme.hairline); waitsRow(s, w) }), links: AnyView(links(s)))
+            } else {
+                Text("This date comes from Jira, so change it there. It updates with your next import.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+                DeskCard { area(s, w); Divider().overlay(Theme.hairline); waitsRow(s, w) }
+                FlowButtons { links(s) }
+            }
+            if w.waits.contains(where: { $0.to == s.id }) { DeskCard(title: "WAITS ON") { waits(s, w) } }
             let after = w.waits.filter { $0.from == s.id }.compactMap { x in w.step(x.to).map { (wait: x, step: $0) } }
             if !after.isEmpty {
                 DeskCard(title: "HOLDS UP") {
                     ForEach(after, id: \.wait.id) { x in line(x.step, x.wait, w) }
                 }
             }
-            if let id = s.itemID, let it = store.project(named: project)?.items.first(where: { $0.id == id }), !it.sources.isEmpty {
-                Button("What was said") { said = it }.buttonStyle(SecondaryButtonStyle())
-            }
-            Button("Ask about this") {
-                let about = AskAbout.milestone(s.title, on: store.project(named: project)?.name ?? project)
-                dismiss()
-                // Once this sheet is gone, or the conversation can't open on iPhone.
-                Task { try? await Task.sleep(nanoseconds: 450_000_000); AskAnywhere.shared.start(store, about: about) }
-            }
-            .buttonStyle(SecondaryButtonStyle())
             if let k = s.key {
                 Button { dismiss(); push(.jiraItem(k)) } label: { Text("Open ") + store.jira.keyText(k) }.buttonStyle(SecondaryButtonStyle())
             }
@@ -443,16 +491,33 @@ struct StepSheet: View {
         .frame(maxWidth: .infinity)
     }
 
+    @ViewBuilder private func links(_ s: WorkStep) -> some View {
+        if let id = s.itemID, let it = store.project(named: project)?.items.first(where: { $0.id == id }), !it.sources.isEmpty {
+            Button("What was said") { said = it }.buttonStyle(SmallButtonStyle(primary: false))
+        }
+        Button("Ask about this") {
+            let about = AskAbout.milestone(s.title, on: store.project(named: project)?.name ?? project)
+            dismiss()
+            // Once this sheet is gone, or the conversation can't open on iPhone.
+            Task { try? await Task.sleep(nanoseconds: 450_000_000); AskAnywhere.shared.start(store, about: about) }
+        }
+        .buttonStyle(SmallButtonStyle(primary: false))
+    }
+
     private func area(_ s: WorkStep, _ w: ProductWork) -> some View {
-        DeskCard(title: "TEAM") {
+        VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(s.area ?? ProductWork.unplaced).font(Theme.callout).foregroundStyle(Theme.ink)
-                Spacer()
+                Text("Team").font(Theme.callout).foregroundStyle(Theme.ink)
+                Spacer(minLength: 12)
                 if let id = s.itemID, !store.knowHow.areas.isEmpty {
                     Menu {
                         ForEach(store.knowHow.areas) { a in Button(a.name) { store.setArea(id, to: a.name, in: project) } }
-                    } label: { Text(s.area == nil ? "Choose" : "Change").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
-                }
+                    } label: {
+                        HStack(spacing: 4) { Text(s.area ?? ProductWork.unplaced).multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    }
+                    .accessibilityLabel("Team: \(s.area ?? "none"). Change it")
+                } else { Text(s.area ?? ProductWork.unplaced).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(minHeight: 44) }
             }
             if s.itemID == nil { Text("From its component in Jira.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
         }
@@ -460,9 +525,17 @@ struct StepSheet: View {
 
     @ViewBuilder private func waits(_ s: WorkStep, _ w: ProductWork) -> some View {
         let list = w.waits.filter { $0.to == s.id }.compactMap { x in w.step(x.from).map { (wait: x, step: $0) } }
-        if list.isEmpty { Text("Nothing, as far as Jonas knows.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
         ForEach(list, id: \.wait.id) { x in line(x.step, x.wait, w) }
-        if s.state != .done, store.project(named: project) != nil {
+    }
+
+    /// What it waits on, in a line, with a way to add one.
+    private func waitsRow(_ s: WorkStep, _ w: ProductWork) -> some View {
+        let list = w.waits.filter { $0.to == s.id }.compactMap { x in w.step(x.from).map { (wait: x, step: $0) } }
+        let words = list.isEmpty ? "Nothing yet" : list.count == 1 ? "1 thing" : "\(list.count) things"
+        return HStack {
+            Text("Waits on").font(Theme.callout).foregroundStyle(Theme.ink)
+            Spacer(minLength: 12)
+            if s.state != .done, store.project(named: project) != nil {
             Menu {
                 ForEach(w.areas) { a in
                     let open = a.steps.filter { o in o.state != .done && !w.goesInCircles(from: o.id, to: s.id) && !list.contains { $0.step.id == o.id } }
@@ -471,8 +544,10 @@ struct StepSheet: View {
                     }
                 }
             } label: {
-                Label("Add what it waits on", systemImage: "plus").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                HStack(spacing: 4) { Text(words); Image(systemName: "plus").font(Theme.caption).accessibilityHidden(true) }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
             }
+            .accessibilityLabel("Waits on \(words.lowercased()). Add what it waits on")
+            } else { Text(words).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(minHeight: 44) }
         }
     }
 

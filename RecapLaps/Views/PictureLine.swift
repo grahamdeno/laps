@@ -12,6 +12,8 @@ struct PicLine: Equatable {
         var meetingID: UUID?
         var itemID: UUID?
         var key: String?
+        /// More than one late date is one mark, "3 late" (0.47).
+        var count = 1
     }
     var points: [Point]
     var moved: Bool { points.contains { $0.kind == .was } }
@@ -30,6 +32,14 @@ struct PicLine: Equatable {
         if let was { out.append(Point(id: "was", kind: .was, date: was)) }
         // The next date of a project in trouble is the one in doubt, until it's been moved.
         let doubt = was == nil && (page?.level == .atRisk || page?.level == .offTrack)
+        // Late ones are one mark, at the newest of them, so the line and the list agree.
+        let today = calendar.startOfDay(for: now)
+        let late = MilestoneOrder.rows((page?.open(.milestone) ?? []).filter { $0.outOfPlan != true }, calendar: calendar).filter { $0.due.map { $0 < today } ?? false }
+        if late.count > 1, let last = late.last, let due = last.due {
+            out.append(Point(id: "late", kind: .late, date: due, itemID: last.item.id, count: late.count))
+            for (n, a) in line.ahead.filter({ !$0.late }).prefix(2).enumerated() { out.append(Point(id: a.id, kind: doubt && n == 0 ? .late : .next, date: a.date, word: a.text, itemID: a.itemID, key: a.key)) }
+            return PicLine(points: out)
+        }
         for (n, a) in line.ahead.prefix(was == nil ? 2 : afterMove).enumerated() { out.append(Point(id: a.id, kind: a.late || (doubt && n == 0) ? .late : .next, date: a.date, word: a.text, itemID: a.itemID, key: a.key)) }
         return PicLine(points: out)
     }
@@ -71,7 +81,7 @@ struct PicLineView: View {
     var open: ((PicLine.Point) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private static func words(_ p: PicLine.Point) -> String { p.kind == .now ? "Today" : p.date.formatted(.dateTime.month(.abbreviated).day()) }
+    private static func words(_ p: PicLine.Point) -> String { p.kind == .now ? "Today" : p.count > 1 ? "\(p.count) late" : p.date.formatted(.dateTime.month(.abbreviated).day()) }
 
     var body: some View {
         if typeSize.isAccessibilitySize {
@@ -106,6 +116,8 @@ struct PicLineView: View {
                                 }
                                 .frame(maxWidth: wordRoom)
                             } else if p.kind == .next || p.kind == .late { Text(p.word).font(Theme.Pic.lineWord).foregroundStyle(Theme.inkSecondary).lineLimit(1).frame(maxWidth: wordRoom) }
+                            // What a dot is.
+                            if p.kind == .past { Text("Meeting").font(Theme.Pic.lineWord).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
                         }
                         .fixedSize(horizontal: false, vertical: true)
                         // Every date starts at the same height, with a name under it or not.
@@ -116,7 +128,7 @@ struct PicLineView: View {
                     if p.kind != .now {
                         Button { open?(p) } label: { Color.clear.contentShape(Rectangle()) }.buttonStyle(.plain).disabled(open == nil || p.kind == .was)
                             .frame(width: 48, height: 60).position(x: x, y: y + 8)
-                            .accessibilityLabel(p.kind == .past ? "Meeting, \(Self.words(p)): \(p.word)" : p.kind == .was ? "It was \(Self.words(p))" : "\(p.kind == .late ? (p.date < Date() ? "Was due" : "In doubt") : "Next"), \(Self.words(p)): \(p.word)")
+                            .accessibilityLabel(p.count > 1 ? "\(p.count) late dates. Opens the newest" : p.kind == .past ? "Meeting, \(Self.words(p)): \(p.word)" : p.kind == .was ? "It was \(Self.words(p))" : "\(p.kind == .late ? (p.date < Date() ? "Was due" : "In doubt") : "Next"), \(Self.words(p)): \(p.word)")
                     }
                 }
             }

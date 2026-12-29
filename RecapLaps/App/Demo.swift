@@ -482,6 +482,19 @@ enum Demo {
     @MainActor private static func pictureChanges(_ store: MeetingStore, _ now: Date) {
         let day: TimeInterval = 86_400, short = Date.FormatStyle.dateTime.month(.abbreviated).day()
         guard var p = store.project(named: "Orion") else { return }
+        if screen == "p-run" {
+            // Three late and two ahead, under a page marked on track (0.47).
+            p.level = .onTrack
+            p.items.removeAll { $0.kind == .milestone }
+            func add(_ t: String, _ days: Double?, _ who: String?) {
+                let text = days.map { t + "; " + now.addingTimeInterval($0 * day).formatted(short) } ?? t
+                p.items.append(.init(id: UUID(), kind: .milestone, text: text, heardCount: 1, confirmed: true, closed: false, sources: [.init(meetingID: UUID(), meetingTitle: "Orion sync", date: now.addingTimeInterval(-20 * day), heard: nil)], updatedAt: now, roamOwner: who))
+            }
+            add("Review the access request", -9, nil); add("Ravi updates the sign-in diagram", -12, nil); add("Confirm the storage plan", -12, nil)
+            add("Pilot opens", 25, "Dana Reyes"); add("Agree where traces are kept", nil, nil)
+            store.saveProject(p)
+            return
+        }
         if screen.hasPrefix("p-settle") {
             var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
             m.title = "Orion sync"
