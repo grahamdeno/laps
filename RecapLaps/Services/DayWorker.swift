@@ -123,39 +123,56 @@ extension MeetingStore {
         func day(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
         func who(_ s: String?) -> String { (s ?? "").isEmpty ? "nobody" : TeamName.owner(s ?? "") }
         var f = DayFacts(), t = "", keys: [String] = []
-        let pages = Array(followedPages.prefix(10)), week = now.addingTimeInterval(-7 * 86_400)
+        let pages = Array(followedPages.prefix(10)), week = now.addingTimeInterval(-7 * 86_400), today = Calendar.current.startOfDay(for: now)
         for p in pages {
             f.projects[MeetingLibrary.key(p.name)] = p.name
-            t += "\nPROJECT: \(p.name)\nStatus: \(p.level.words)" + (p.levelChangedAt.map { " since \(day($0))" } ?? "") + ". \(StatusReport.say(p, signals: statusSignals(p)))\n"
+            let since: String = p.levelChangedAt.map { " since \(day($0))" } ?? ""
+            t += "\nPROJECT: \(p.name)\nStatus: \(p.level.words)\(since). \(StatusReport.say(p, signals: statusSignals(p)))\n"
             t += p.leadText + p.positionText + p.answersText
             let items = jiraItems(forPage: p.name)
-            for r in MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true && follows($0, on: p) }).prefix(12) {
+            let dates = p.open(.milestone).filter { $0.outOfPlan != true && follows($0, on: p) }
+            for r in MilestoneOrder.rows(dates).prefix(12) {
                 let h = f.add("M", .init(kind: "date", id: r.item.id.uuidString, project: p.name, was: r.item.text))
-                var l = "\(h) [date] \(r.item.text)" + (r.due.map { " (\(day($0))\($0 < Calendar.current.startOfDay(for: now) ? ", passed" : ""))" } ?? " (no date)") + " | \(who(r.item.holder)) has it"
-                if let j = JiraMilestones.link(r.item, among: items) { keys.append(j.item.key); l += " | \(j.suggested ? "maybe " : "")ticket \(j.item.key)" }
+                var when = " (no date)"
+                if let d = r.due { when = " (\(day(d))" + (d < today ? ", passed)" : ")") }
+                var l = "\(h) [date] \(r.item.text)\(when) | \(who(r.item.holder)) has it"
+                if let j = JiraMilestones.link(r.item, among: items) { keys.append(j.item.key); l += " | " + (j.suggested ? "maybe " : "") + "ticket \(j.item.key)" }
                 if !r.item.isFirm { l += " | heard once" }
                 t += l + "\n"
             }
-            for r in p.open(.risk).filter({ $0.outOfPlan != true && $0.column != .resolved && follows($0, on: p) }).prefix(10) {
+            let risks = p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && follows($0, on: p) }
+            for r in risks.prefix(10) {
                 let h = f.add("R", .init(kind: "risk", id: r.id.uuidString, project: p.name, was: r.text))
-                t += "\(h) [risk] \(r.text) | \(who(r.holder)) has it" + ((r.likelihood ?? 0) * (r.impact ?? 0) >= ChangeLines.serious ? " | serious" : "") + "\n"
+                let weight = (r.likelihood ?? 0) * (r.impact ?? 0)
+                t += "\(h) [risk] \(r.text) | \(who(r.holder)) has it" + (weight >= ChangeLines.serious ? " | serious" : "") + "\n"
             }
             for g in p.openGaps.prefix(10) {
                 let q = OpenQuestion(text: g, projects: [p.name], meetingID: p.lastMeetingID, area: p.gapAreas[MeetingLibrary.key(g)])
                 guard follows(q) else { continue }
-                let h = f.add("Q", .init(kind: "question", id: g, project: p.name, was: g)), can = whoCanAnswer(q).prefix(2).map { TeamName.short($0.name) }
-                t += "\(h) [question] \(g)" + (can.isEmpty ? "" : " | \(can.joined(separator: " or ")) could say") + (p.gapState(g)?.state == .asked ? " | asked, no answer yet" : "") + "\n"
+                let h = f.add("Q", .init(kind: "question", id: g, project: p.name, was: g))
+                let can: [String] = whoCanAnswer(q).prefix(2).map { TeamName.short($0.name) }
+                var l = "\(h) [question] \(g)"
+                if !can.isEmpty { l += " | " + can.joined(separator: " or ") + " could say" }
+                if p.gapState(g)?.state == .asked { l += " | asked, no answer yet" }
+                t += l + "\n"
             }
             for w in p.needs where w.state == .yes {
-                if let a = p.items.first(where: { "item:" + $0.id.uuidString == w.from }), let b = p.items.first(where: { "item:" + $0.id.uuidString == w.to }) { t += "Waits: \u{201C}\(ProjectLine.title(a.text))\u{201D} waits on \u{201C}\(ProjectLine.title(b.text))\u{201D}\n" }
+                guard let a = p.items.first(where: { "item:" + $0.id.uuidString == w.from }), let b = p.items.first(where: { "item:" + $0.id.uuidString == w.to }) else { continue }
+                t += "Waits: \u{201C}\(ProjectLine.title(a.text))\u{201D} waits on \u{201C}\(ProjectLine.title(b.text))\u{201D}\n"
             }
-            for d in p.items.filter({ $0.kind == .decision && !$0.closed && !$0.isPast && $0.outOfPlan != true && $0.updatedAt >= week }).suffix(6) { t += "Decided \(day(d.updatedAt)): \(d.text)\n" }
+            let decided = p.items.filter { (i: ProjectStatus.Item) -> Bool in i.kind == .decision && !i.closed && !i.isPast && i.outOfPlan != true && i.updatedAt >= week }
+            for d in decided.suffix(6) { t += "Decided \(day(d.updatedAt)): \(d.text)\n" }
         }
         let ranked = RankedActions(store: self, mineOnly: false)
         t += "\nOPEN ACTIONS, in the reader's order:\n"
-        for r in ranked.list.compactMap({ ranked.rows[$0] }).filter({ follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }).prefix(45) {
-            let on = r.item.projects(in: r.meeting).first ?? "", h = f.add("A", .init(kind: "action", id: r.id.uuidString, project: project(named: on)?.name ?? "", was: r.item.text, meeting: r.meeting.id))
-            t += "\(h) \(r.item.mine == true ? "THE READER" : who(r.item.owner)): \(r.item.text)" + (r.input.due.map { " | due \(day($0))" } ?? "") + (on.isEmpty ? "" : " | \(on)") + " | from \(r.meeting.title), \(day(r.meeting.startedAt))\n"
+        let rows: [RankedActions.Row] = ranked.list.compactMap { ranked.rows[$0] }.filter { follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }
+        for r in rows.prefix(45) {
+            let on = r.item.projects(in: r.meeting).first ?? "", page = project(named: on)?.name ?? ""
+            let h = f.add("A", .init(kind: "action", id: r.id.uuidString, project: page, was: r.item.text, meeting: r.meeting.id))
+            var l = "\(h) \(r.item.mine == true ? "THE READER" : who(r.item.owner)): \(r.item.text)"
+            if let d = r.input.due { l += " | due \(day(d))" }
+            if !on.isEmpty { l += " | \(on)" }
+            t += l + " | from \(r.meeting.title), \(day(r.meeting.startedAt))\n"
         }
         // Tickets: the ones linked, talked about, late, or in the sprint now.
         if !jira.isEmpty {
@@ -164,7 +181,9 @@ extension MeetingStore {
             let said = recent.reduce(into: Set<String>()) { $0.formUnion(JiraMentions.keys(in: ($1.summary ?? "") + " " + $1.allTranscript)) }
             let open = jira.items.filter { !$0.isDone && !$0.proposed && ours.contains($0.project) }
             var list = keys.compactMap(jira.item) + open.filter { said.contains($0.key.lowercased()) }
-            list += open.filter { i in i.targetEnd.map { $0 < now.addingTimeInterval(21 * 86_400) } ?? false }.sorted { ($0.targetEnd ?? now) < ($1.targetEnd ?? now) }
+            let soon = now.addingTimeInterval(21 * 86_400)
+            let near: [JiraItem] = open.filter { (i: JiraItem) -> Bool in (i.targetEnd ?? .distantFuture) < soon }
+            list += near.sorted { ($0.targetEnd ?? now) < ($1.targetEnd ?? now) }
             var seen = Set<String>()
             t += "\nTICKETS IN JIRA:\n"
             for i in list where seen.insert(i.key).inserted && seen.count <= 45 {
@@ -174,7 +193,15 @@ extension MeetingStore {
             let mine = jira.changes.filter { c in isFollowed(jira.item(c.key).flatMap { pageName(forJira: $0.project) } ?? "") }
             if !mine.isEmpty { t += "Already on the reader's list for Jira: " + mine.suffix(12).map { "\($0.key) \($0.field) to \(String($0.to.prefix(60)))" }.joined(separator: "; ") + "\n" }
         }
-        if let plan = piPlan { t += "\nTHE PLAN, \(plan.words):\n" + plan.objectives.prefix(20).map { "- \($0.title)" + ($0.team.map { " (\($0))" } ?? "") + ($0.iteration.map { ", \($0)" } ?? "") }.joined(separator: "\n") + "\n" }
+        if let plan = piPlan {
+            t += "\nTHE PLAN, \(plan.words):\n"
+            for o in plan.objectives.prefix(20) {
+                var l = "- " + o.title
+                if let x = o.team { l += " (\(x))" }
+                if let x = o.iteration { l += ", \(x)" }
+                t += l + "\n"
+            }
+        }
 
         let since = min(dayRun?.madeAt ?? .distantFuture, now.addingTimeInterval(-30 * 3600))
         t += "\nMEETINGS SINCE \(day(max(since, week))):\n"
@@ -200,23 +227,26 @@ extension MeetingStore {
             }
         }
         let told = work.told.filter { $0.at > now.addingTimeInterval(-14 * 86_400) && ($0.projects.isEmpty || $0.projects.contains(where: isFollowed)) }.suffix(8)
-        if !told.isEmpty { t += "\nWHAT THE READER TOLD PEOPLE:\n" + told.map { "- \(day($0.at)), to \(TeamName.owner($0.to)): \(String($0.words.prefix(700)))" }.joined(separator: "\n") + "\n" }
+        if !told.isEmpty { t += "\nWHAT THE READER TOLD PEOPLE:\n"; for x in told { t += "- \(day(x.at)), to \(TeamName.owner(x.to)): \(String(x.words.prefix(700)))\n" } }
         if let last = dayRun, !last.matters.isEmpty {
             t += "\nLAST TIME (\(last.madeAt.formatted(.dateTime.weekday(.wide).hour().minute()))), and what became of it:\n"
             for m in last.matters where isFollowed(m.project) {
-                let k = work.matterMark(m.id)
-                let end: String
+                let k = work.matterMark(m.id), left: [String] = DayRules.left(m, k ?? .init(id: m.id)).map { TeamName.owner($0.who) }
+                var end = "still open"
                 switch k?.state ?? "" {
                 case "done": end = "the reader dealt with it"
                 case "dropped": end = "the reader dropped it"
-                case "settled": end = "decided" + ((k?.date ?? "").isEmpty ? "" : ", \(k?.date ?? "")") + (DayRules.left(m, k ?? .init(id: m.id)).isEmpty ? "" : "; still to tell: " + DayRules.left(m, k ?? .init(id: m.id)).map { TeamName.owner($0.who) }.joined(separator: ", "))
-                default: end = (k?.putOff.isEmpty ?? true) ? "still open" : "put off \(k?.putOff.count ?? 0) times"
+                case "settled":
+                    end = "decided"
+                    if let d = k?.date, !d.isEmpty { end += ", " + d }
+                    if !left.isEmpty { end += "; still to tell: " + left.joined(separator: ", ") }
+                default: if let n = k?.putOff.count, n > 0 { end = "put off \(n) times" }
                 }
                 t += "- \(m.title). You said: \(m.best?.label ?? "nothing to choose"). \(end)\n"
             }
         }
-        let over = work.matters.filter { k in ["done", "dropped"].contains(k.state) && k.at > now.addingTimeInterval(-14 * 86_400) && isFollowed(k.project) }.suffix(30)
-        if !over.isEmpty { t += "\nDEALT WITH OR DROPPED BY THE READER: don't bring one back unless something new was said about it since:\n" + over.map { "- \($0.title) (\($0.state), \(day($0.at)))" }.joined(separator: "\n") + "\n" }
+        let over = work.matters.filter { (k: MatterMark) -> Bool in ["done", "dropped"].contains(k.state) && k.at > now.addingTimeInterval(-14 * 86_400) && isFollowed(k.project) }.suffix(30)
+        if !over.isEmpty { t += "\nDEALT WITH OR DROPPED BY THE READER: don't bring one back unless something new was said about it since:\n"; for k in over { t += "- \(k.title) (\(k.state), \(day(k.at)))\n" } } }
         for k in work.matters.suffix(60) where isFollowed(k.project) { for (other, yes) in k.same { t += "The reader said \u{201C}\(k.title)\u{201D} and \u{201C}\(other)\u{201D} are \(yes ? "the same" : "separate").\n" } }
         f.text = shortNames(t)
         return f
