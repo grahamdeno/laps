@@ -1,0 +1,34 @@
+# Compiles and tests one branch on one machine (fast branch only, never merged). Uploads nothing.
+name: Fast
+on:
+  push:
+    branches: [fast, fast34]
+permissions:
+  contents: read
+concurrency:
+  group: fast-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [xcode-27, macos-15-intel]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$XC" ] || XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcodebuild -downloadComponent MetalToolchain || true
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp
+          /tmp/xcodegen/bin/xcodegen generate
+          if [ "${{ matrix.machine }}" = xcode-27 ]; then
+            NAME=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+[^(]*' | head -1 | sed 's/ *$//')
+            xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLaps -destination "platform=iOS Simulator,name=$NAME" CODE_SIGNING_ALLOWED=NO > s.log 2>&1 || true
+          else
+            xcodebuild build -project RecapLaps.xcodeproj -scheme RecapLapsMac -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO > s.log 2>&1 || true
+          fi
+          grep -E "error:|failed \(|TEST |BUILD |Executed" s.log | sort -u | head -80
+          grep -qE "TEST SUCCEEDED|BUILD SUCCEEDED" s.log
