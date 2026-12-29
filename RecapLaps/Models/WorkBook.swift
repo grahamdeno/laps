@@ -193,9 +193,9 @@ struct WorkBook: Codable, Equatable {
         out.sprints = SyncMerge.list(mine.sprints, theirs.sprints, base?.sprints, preferMine: p, key: { $0.id }, both: { m, t, _ in SprintList.both(m, t) })
         out.sprintSetup = [mine.sprintSetup, theirs.sprintSetup].compactMap { $0 }.max { $0.changedAt < $1.changedAt }
         out.days = SyncMerge.list(mine.days, theirs.days, base?.days, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
-        out.matters = SyncMerge.list(mine.matters, theirs.matters, base?.matters, preferMine: p, key: { $0.id }, both: { m, t, _ in m.at >= t.at ? m : t })
+        out.matters = SyncMerge.list(mine.matters, theirs.matters, base?.matters, preferMine: p, key: { $0.id }, both: { m, t, _ in m == t ? m : MatterMark.both(m, t) })
         out.told = SyncMerge.list(mine.told, theirs.told, base?.told, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
-        out.answers = SyncMerge.list(mine.answers, theirs.answers, base?.answers, preferMine: p, key: { $0.id }, both: { m, t, _ in m.state.isEmpty ? t : m })
+        out.answers = SyncMerge.list(mine.answers, theirs.answers, base?.answers, preferMine: p, key: { $0.id }, both: { m, t, b in m.state == t.state ? m : b.map { $0.state == m.state ? t : m } ?? (m.state.isEmpty ? t : m) })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()
     }
@@ -220,6 +220,7 @@ struct WorkBook: Codable, Equatable {
         started.removeAll { $0.meetingID == meeting }
         days.removeAll { $0.meetings.contains(meeting) }
         answers.removeAll { $0.meetingID == meeting }
+        matters.removeAll { $0.meetings.contains(meeting) }
         did.removeAll { $0.meetingID == meeting || $0.proposals.contains { $0.meetingID == meeting } }
     }
 

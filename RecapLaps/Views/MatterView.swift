@@ -10,7 +10,8 @@ struct MatterPage: View {
     /// Something typed or said about it, answered in Ask.
     var ask: (String) -> Void = { _ in }
     @EnvironmentObject private var store: MeetingStore
-    @State private var picked: UUID?
+    /// By its words, so working things through again doesn't change what was picked.
+    @State private var picked: String?
     @State private var other = false
     @State private var day = Date()
     @State private var words: [String: String] = [:]
@@ -24,7 +25,11 @@ struct MatterPage: View {
 
     private var mark: MatterMark? { store.work.matterMark(matter.id) }
     private var isSettled: Bool { mark?.state == "settled" }
-    private var choice: Matter.Choice? { matter.choices.first { $0.id == picked } ?? matter.best }
+    private var choice: Matter.Choice? {
+        // Decided: the one with that date, or none when it was a date of the user's own.
+        if isSettled, let d = mark?.date, !d.isEmpty { return matter.choices.first { $0.date == d } }
+        return matter.choices.first { $0.label == picked } ?? matter.best
+    }
     private var canDate: Bool { matter.choices.contains { !$0.date.isEmpty } }
     private var chosenDay: Date? { isSettled ? JiraBook.day(mark?.date ?? "") : other ? day : choice?.day }
 
@@ -63,7 +68,8 @@ struct MatterPage: View {
         VStack(alignment: .leading, spacing: 10) {
             PicLabel(canDate ? "CHOOSE A DATE" : matter.choices.contains { !$0.who.isEmpty } ? "CHOOSE WHO" : "WHAT I\u{2019}D CHANGE")
             ForEach(matter.choices) { c in
-                option(c.label + (c.best && matter.choices.count > 1 ? ", what I\u{2019}d do" : ""), c.why, on: !other && choice?.id == c.id) { other = false; picked = c.id }
+                option(c.label + (c.best && matter.choices.count > 1 ? ", what I\u{2019}d do" : ""), c.why, on: !other && choice?.id == c.id) { other = false; picked = c.label }
+                if c.edits.count > 0, c.date.isEmpty, c.who.isEmpty, choice?.id == c.id { NowNewList(edits: c.edits).padding(.leading, matter.choices.count > 1 ? 38 : 0) }
             }
             if canDate {
                 option("Another date", "", on: other) { other = true }
@@ -118,19 +124,25 @@ struct MatterPage: View {
     }
     /// What a tap does, said beside the button.
     private var effect: String {
-        if chosenDay != nil { return "Changes the date in Jonas only. Nobody is told, and Jira stays the same. You can undo it." }
-        if let c = choice, !c.who.isEmpty { return "\(MeetingBrief.first(c.who)) isn\u{2019}t told until you do it. You can undo it." }
+        if chosenDay != nil { return "Changes \(what) in Jonas only. Nobody is told, and Jira stays the same. You can undo it." }
+        if let c = choice, !c.who.isEmpty { return "\(MeetingBrief.first(c.who)) gets \(what), in Jonas only. You tell them. You can undo it." }
         return "Nothing changes in Jira until you load it. You can undo it."
     }
 
+    /// The one thing a choice changes, by its own words.
+    private var what: String {
+        guard let r = (choice ?? matter.best)?.ref else { return "the date" }
+        return "\u{201C}\(ProjectLine.title(r.was))\u{201D}"
+    }
+
     @ViewBuilder private var later: some View {
-        if let m = meeting, !matter.unknown.isEmpty { Button("Decide after \(m.start.clock)") { store.putOff(matter); done() }.buttonStyle(SmallButtonStyle(primary: false)) }
+        if let m = meeting, !matter.unknown.isEmpty { Button("Decide after \(m.start.clock)") { store.hide(matter, until: m.end ?? m.start.addingTimeInterval(1800)); done() }.buttonStyle(SmallButtonStyle(primary: false)) }
         else { Button("Not today") { store.putOff(matter); done() }.buttonStyle(SmallButtonStyle(primary: false)) }
     }
 
     private func take() {
         guard var c = choice else { return }
-        if other { c = Matter.Choice(label: day.formatted(.dateTime.month(.wide).day()), date: JiraBook.dayText(day)) }
+        if other { c = Matter.Choice(label: day.formatted(.dateTime.month(.wide).day()), date: JiraBook.dayText(day), ref: matter.choices.first { !$0.date.isEmpty }?.ref) }
         store.settle(matter, c)
         TubeDrums.play(.right)
         // Someone still has to hear about it: it stays open for that.
@@ -148,7 +160,7 @@ struct MatterPage: View {
     // MARK: Nothing to choose
 
     @ViewBuilder private var act: some View {
-        let r = matter.ref("action"), item = r.flatMap { r in r.meeting.flatMap { store.meeting($0) }?.actions?.first { $0.id.uuidString == r.id } }
+        let r = matter.lead.flatMap { $0.kind == "action" ? $0 : nil }, item = r.flatMap { r in r.meeting.flatMap { store.meeting($0) }?.actions?.first { $0.id.uuidString == r.id } }
         VStack(alignment: .leading, spacing: 10) {
             unknown
             if answering {
@@ -161,7 +173,7 @@ struct MatterPage: View {
                     if item.mine == true { Button("Help me with it") { chatting = .init(item: item, meetingID: mid, start: "Help me get this done. If it needs an email, draft it.") }.buttonStyle(SmallButtonStyle(primary: false)) }
                     else if let o = item.owner, !o.isEmpty { Button("Ask \(MeetingBrief.first(o))") { UndoCenter.shared.telling = .status(item.text, who: o, project: matter.project, due: ActionDue.date(from: item.due, meetingDate: store.meeting(mid)?.startedAt ?? Date())) }.buttonStyle(SmallButtonStyle(primary: false)) }
                 } else if let q = matter.ref("question") {
-                    if answering { Button("Save the answer") { store.setGap(q.id, .answered, answer: answer, in: q.project); store.finish(matter); done() }.buttonStyle(SmallButtonStyle(primary: true)).disabled(answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                    if answering { Button("Save the answer") { store.answer(matter, q, answer); if matter.tell.isEmpty { done() } }.buttonStyle(SmallButtonStyle(primary: true)).disabled(answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
                     else { Button("I know it") { answering = true; typing = true }.buttonStyle(SmallButtonStyle(primary: left.isEmpty)) }
                     if !matter.askWho.isEmpty { Button("Ask \(MeetingBrief.first(matter.askWho))") { UndoCenter.shared.telling = .question(q.id, who: matter.askWho, project: q.project) }.buttonStyle(SmallButtonStyle(primary: false)) }
                 } else { Button("Dealt with") { store.finish(matter); done() }.buttonStyle(SmallButtonStyle(primary: left.isEmpty)) }
@@ -336,16 +348,19 @@ struct MatterRoute: View {
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
+    /// As it was when it was opened: a new run doesn't change it under the user.
+    @State private var opened: Matter?
 
     var body: some View {
         ScrollView {
             Group {
-                if let m = store.dayRun?.matters.first(where: { $0.id == id }) {
+                if let m = opened ?? store.dayRun?.matters.first(where: { $0.id == id }) {
                     MatterPage(matter: m, push: push, done: { dismiss() }, ask: { push(.newDiscussion($0, m.project.isEmpty ? "all" : DiscussionScope.project(m.project).raw)) })
                 } else { Text("This has moved on. Go back to Today for what\u{2019}s there now.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary) }
             }
             .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14)
         }
         .screenBackground().navigationTitle("").inlineTitle()
+        .onAppear { if opened == nil { opened = store.dayRun?.matters.first { $0.id == id } } }
     }
 }

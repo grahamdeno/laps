@@ -119,6 +119,47 @@ final class DayBookTests: XCTestCase {
         XCTAssertFalse(s.liveMatters().contains { $0.id == m.id })
     }
 
+    func testAChoiceChangesOnlyWhatItNames() throws {
+        let s = store(), day = JiraBook.dayText(BackPlan.workday(Date(), 8, cal))
+        func one(_ f: String) -> DayRun? { DayPrompt.read("{\"matters\": [{\"refs\": [\"M1\", \"A1\"], \"title\": \"Send it\", \"choices\": [{\"label\": \"x\", \"date\": \"\(day)\"\(f)}]}]}", facts: s.dayFacts(), book: s.jira, known: s.dayPeople) }
+        XCTAssertEqual(one("")?.matters[0].choices.count, 0)
+        let r = try XCTUnwrap(one(", \"for\": \"A1\""))
+        XCTAssertEqual(r.matters[0].choices[0].ref?.kind, "action")
+        s.changeWork { $0.days = [r] }
+        s.settle(r.matters[0], r.matters[0].choices[0])
+        XCTAssertEqual(s.project(named: "Orion")?.items[0].text, "Cutover Jan 8")
+        XCTAssertNotNil(s.keptMeetings[0].actions?[0].due)
+    }
+
+    func testDecideLaterComesBackTheSameDayAndDoesNotCount() throws {
+        let s = store(), (r, _) = try run(s), m = r.matters[0]
+        s.hide(m, until: Date().addingTimeInterval(1800))
+        XCTAssertFalse(s.liveMatters().contains { $0.id == m.id })
+        XCTAssertTrue(DayRules.live(s.dayRun, marks: s.work.matters, today: "x", now: Date().addingTimeInterval(3600), open: { _ in true }).contains { $0.id == m.id })
+        XCTAssertEqual(s.work.matterMark(m.id)?.putOff, [])
+    }
+
+    func testAnOldAnswerDoesNotStickToANewerRun() throws {
+        let s = store(), (r, _) = try run(s), m = r.matters[0]
+        s.changeWork { $0.mark(m) { $0.state = "settled"; $0.told = ["Leaders"]; $0.date = "2020-01-01" } }
+        XCTAssertEqual(s.work.matterMark(m.id)?.state, "settled")
+        var n = r; n.id = UUID(); n.madeAt = Date().addingTimeInterval(60)
+        s.changeWork { $0.days.append(n) }
+        XCTAssertEqual(s.work.matterMark(m.id)?.state, "")
+        XCTAssertEqual(s.work.matterMark(m.id)?.told, [])
+    }
+
+    func testTwoDevicesKeepEveryoneTold() {
+        var a = MatterMark(id: "m", state: "settled"), b = a
+        a.told = ["Leaders"]; b.told = ["Dana Reyes"]; b.putOff = ["1"]
+        XCTAssertEqual(Set(MatterMark.both(a, b).told), ["Leaders", "Dana Reyes"])
+        XCTAssertEqual(MatterMark.both(a, b).putOff, ["1"])
+    }
+
+    func testNoAddressOrWholeNameGoes() {
+        XCTAssertEqual(store().shortNames("Dana Reyes, dana@example.com"), "Dana R., (address)")
+    }
+
     func testDroppedStaysDroppedUntilItIsBroughtUpAgain() {
         let m = Matter(id: "m-a", refs: [.init(kind: "risk", id: "a")])
         var r = DayRun(); r.madeAt = Date().addingTimeInterval(-60); r.matters = [m]
@@ -129,13 +170,15 @@ final class DayBookTests: XCTestCase {
     }
 
     func testWhenItWorksThingsThrough() {
-        XCTAssertTrue(DayRules.isDue(last: nil, newest: nil, today: 0, now: at(9)))
+        XCTAssertTrue(DayRules.isDue(last: nil, tried: nil, fresh: true, today: 0, now: at(9)))
+        // A try that failed waits like any other, and four a day is the most.
+        XCTAssertFalse(DayRules.isDue(last: nil, tried: at(9).addingTimeInterval(-60), fresh: true, today: 1, now: at(9)))
+        XCTAssertFalse(DayRules.isDue(last: nil, tried: at(8), fresh: true, today: 4, now: at(10)))
         // Last evening's work opens the morning when nothing is new.
-        XCTAssertFalse(DayRules.isDue(last: at(18, -1), newest: at(17, -1), today: 0, now: at(8)))
-        XCTAssertTrue(DayRules.isDue(last: at(18, -1), newest: at(20, -1), today: 0, now: at(8)))
-        XCTAssertFalse(DayRules.isDue(last: at(8), newest: at(13), today: 1, now: at(14)))
-        XCTAssertTrue(DayRules.isDue(last: at(8), newest: at(13), today: 1, now: at(17)))
-        XCTAssertFalse(DayRules.isDue(last: at(8), newest: at(13), today: 4, now: at(17)))
+        XCTAssertFalse(DayRules.isDue(last: at(18, -1), tried: at(18, -1), fresh: false, today: 0, now: at(8)))
+        XCTAssertTrue(DayRules.isDue(last: at(18, -1), tried: at(18, -1), fresh: true, today: 0, now: at(8)))
+        XCTAssertFalse(DayRules.isDue(last: at(8), tried: at(8), fresh: true, today: 1, now: at(14)))
+        XCTAssertTrue(DayRules.isDue(last: at(8), tried: at(8), fresh: true, today: 1, now: at(17)))
         XCTAssertEqual(DayMoment.now(at(8), had: false, next: at(10)), .morning)
         XCTAssertEqual(DayMoment.now(at(11), had: true, next: at(14)), .between)
         XCTAssertEqual(DayMoment.now(at(17), had: true, next: nil), .evening)
@@ -159,7 +202,7 @@ final class DayBookTests: XCTestCase {
 
     func testItIsKeptMergedAndForgotten() throws {
         let s = store(), (r, _) = try run(s)
-        s.putOff(r.matters[0])
+        s.putOff(r.matters[1])
         let back = try MeetingStore.decoder.decode(WorkBook.self, from: MeetingStore.encoder.encode(s.work))
         XCTAssertEqual(back.days.first?.matters.map(\.id), r.matters.map(\.id))
         XCTAssertEqual(back.matters.count, 1)
@@ -169,6 +212,7 @@ final class DayBookTests: XCTestCase {
         var w = s.work
         w.forget(s.keptMeetings[0].id)
         XCTAssertTrue(w.days.isEmpty)
+        XCTAssertTrue(w.matters.isEmpty)
     }
 
     func testNowAndNew() {

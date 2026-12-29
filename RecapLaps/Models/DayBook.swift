@@ -27,6 +27,8 @@ struct Matter: Codable, Equatable, Identifiable {
         /// What it changes in Jira, on the user's list only.
         var edits: [JiraFix.Edit] = []
         var best = false
+        /// The one thing in the matter it changes.
+        var ref: Ref?
         var day: Date? { JiraBook.day(date) }
     }
     struct Step: Codable, Equatable { var label = ""; var text = ""; var from = ""; var meeting: UUID? }
@@ -53,10 +55,14 @@ struct Matter: Codable, Equatable, Identifiable {
 
     /// The same matter keeps its id from one run to the next: it goes by the weightiest thing in it.
     static func id(_ refs: [Ref]) -> String {
-        let order = ["date", "risk", "action", "question", "ticket"]
-        let first = refs.min { (order.firstIndex(of: $0.kind) ?? 9, $0.id) < (order.firstIndex(of: $1.kind) ?? 9, $1.id) }
-        return first.map { "m-\($0.kind)-" + ($0.kind == "question" ? MeetingLibrary.key($0.id) : $0.id) } ?? "m-"
+        lead(refs).map { "m-\($0.kind)-" + ($0.kind == "question" ? MeetingLibrary.key($0.id) : $0.id) } ?? "m-"
     }
+    static func lead(_ refs: [Ref]) -> Ref? {
+        let order = ["date", "risk", "action", "question", "ticket"]
+        return refs.min { (order.firstIndex(of: $0.kind) ?? 9, $0.id) < (order.firstIndex(of: $1.kind) ?? 9, $1.id) }
+    }
+    /// What it's named for: only this is ever finished with it.
+    var lead: Ref? { Self.lead(refs) }
     func ref(_ kind: String) -> Ref? { refs.first { $0.kind == kind } }
     var best: Choice? { choices.first(where: \.best) ?? choices.first }
 
@@ -98,10 +104,16 @@ struct MatterMark: Codable, Equatable, Identifiable {
     /// Their answer to "Same thing?", by the other one's id.
     var same: [String: Bool] = [:]
     var inJira = false
+    /// "Decide after 10:00": away until then, and not counted as put off.
+    var hiddenUntil: Date?
+    var project = ""
+    /// Meetings it came from: one deleted for good takes it along.
+    var meetings: [UUID] = []
     var at = Date()
 
     /// After this many days it asks what to do with it.
     static let tooOften = 3
+    func isAway(_ today: String, _ now: Date) -> Bool { putOff.contains(today) || (hiddenUntil ?? .distantPast) > now }
     var isStuck: Bool { state.isEmpty && Set(putOff).count >= Self.tooOften }
 }
 
@@ -143,11 +155,12 @@ enum DayMoment: Equatable {
 }
 
 enum DayRules {
-    /// Whether everything should be worked through again. `newest`: when the newest thing it hasn't read ended.
-    static func isDue(last: Date?, newest: Date?, today: Int, now: Date, calendar: Calendar = .current) -> Bool {
+    /// Whether everything should be worked through again. `tried`: the last attempt, whether or not it worked. `fresh`: there's something it hasn't read.
+    static func isDue(last: Date?, tried: Date?, fresh: Bool, today: Int, now: Date, calendar: Calendar = .current) -> Bool {
+        guard today < 4, tried.map({ now.timeIntervalSince($0) > 45 * 60 }) ?? true else { return false }
         guard let last else { return true }
-        let age = now.timeIntervalSince(last), fresh = (newest ?? .distantPast) > last
-        guard age > 45 * 60, today < 4 else { return false }
+        let age = now.timeIntervalSince(last)
+        guard age > 45 * 60 else { return false }
         switch calendar.component(.hour, from: now) {
         case 4..<12: return fresh || age > 20 * 3600
         case 12..<16: return age > 20 * 3600
@@ -156,12 +169,12 @@ enum DayRules {
     }
 
     /// The matters still to deal with, in Jonas's order, without what was put off today. `open`: whether what it's about is still open.
-    static func live(_ run: DayRun?, marks: [MatterMark], today: String, open: (Matter) -> Bool) -> [Matter] {
+    static func live(_ run: DayRun?, marks: [MatterMark], today: String, now: Date = Date(), open: (Matter) -> Bool) -> [Matter] {
         guard let run else { return [] }
         let by = Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { a, b in a.at >= b.at ? a : b })
         return run.matters.filter { m in
             guard let k = by[m.id] else { return open(m) }
-            if k.putOff.contains(today) { return false }
+            if k.isAway(today, now) { return false }
             switch k.state {
             // Finished or dropped, and brought up again by something newer.
             case "done", "dropped": return run.madeAt > k.at && open(m)
@@ -176,10 +189,17 @@ enum DayRules {
 }
 
 extension WorkBook {
-    func matterMark(_ id: String) -> MatterMark? { matters.last { $0.id == id } }
+    /// What the user did with it. Brought up again by a newer run, what they decided the time before no longer counts.
+    func matterMark(_ id: String) -> MatterMark? {
+        guard var k = matters.last(where: { $0.id == id }) else { return nil }
+        if !k.state.isEmpty, let r = days.map(\.madeAt).max(), r > k.at { k.state = ""; k.date = ""; k.told = []; k.inJira = false }
+        return k
+    }
     mutating func mark(_ m: Matter, _ change: (inout MatterMark) -> Void) {
         var k = matterMark(m.id) ?? MatterMark(id: m.id, title: m.title)
         k.title = m.title
+        k.project = m.project
+        k.meetings = Array(Set(k.meetings + m.refs.compactMap(\.meeting) + m.how.compactMap(\.meeting)))
         change(&k)
         k.at = Date()
         matters.removeAll { $0.id == m.id }
@@ -262,5 +282,57 @@ extension JiraItem {
         case JiraBook.targetEnd: return JiraBook.dayText(targetEnd)
         default: return ""
         }
+    }
+}
+
+// MARK: Reading it
+
+/// A field that's missing or of another shape reads as its default, so one odd field never loses the rest.
+private extension KeyedDecodingContainer {
+    func get<T: Decodable>(_ k: Key, _ or: T) -> T { ((try? decodeIfPresent(T.self, forKey: k)) ?? nil) ?? or }
+    func maybe<T: Decodable>(_ k: Key) -> T? { (try? decodeIfPresent(T.self, forKey: k)) ?? nil }
+    func list<T: Decodable>(_ k: Key) -> [T] { ((try? decodeIfPresent([Lossy<T>].self, forKey: k)) ?? []).compactMap(\.value) }
+}
+
+extension Matter.Ref {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(kind: try c.decode(String.self, forKey: .kind), id: try c.decode(String.self, forKey: .id), project: c.get(.project, ""), was: c.get(.was, ""), meeting: c.maybe(.meeting))
+    }
+}
+extension Matter.Choice {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(id: c.get(.id, UUID()), label: c.get(.label, ""), why: c.get(.why, ""), date: c.get(.date, ""), who: c.get(.who, ""), edits: c.list(.edits), best: c.get(.best, false), ref: c.maybe(.ref))
+    }
+}
+extension Matter {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id), project: c.get(.project, ""), title: c.get(.title, ""), line: c.get(.line, ""), check: c.get(.check, ""), refs: c.list(.refs), choices: c.list(.choices), unknown: c.get(.unknown, ""),
+                  askWho: c.get(.askWho, ""), minutes: c.maybe(.minutes), how: c.list(.how), tell: c.list(.tell), same: c.maybe(.same), team: c.get(.team, []))
+    }
+}
+extension DayRun {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(id: c.get(.id, UUID()), madeAt: try c.decode(Date.self, forKey: .madeAt), changed: c.get(.changed, []), known: c.get(.known, []), plan: c.get(.plan, ""), say: c.list(.say), matters: c.list(.matters), meetings: c.get(.meetings, []), jiraAt: c.maybe(.jiraAt))
+    }
+}
+extension MatterMark {
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(id: try c.decode(String.self, forKey: .id), state: c.get(.state, ""), title: c.get(.title, ""), date: c.get(.date, ""), putOff: c.get(.putOff, []), told: c.get(.told, []), same: c.get(.same, [:]), inJira: c.get(.inJira, false),
+                  hiddenUntil: c.maybe(.hiddenUntil), project: c.get(.project, ""), meetings: c.get(.meetings, []), at: c.get(.at, .distantPast))
+    }
+    /// Two devices' marks: the later decision, with everyone told and every day put off on either.
+    static func both(_ a: MatterMark, _ b: MatterMark) -> MatterMark {
+        var k = a.at >= b.at ? a : b
+        let o = a.at >= b.at ? b : a
+        if k.state == o.state { k.told += o.told.filter { !k.told.contains($0) } }
+        k.putOff += o.putOff.filter { !k.putOff.contains($0) }
+        k.same.merge(o.same) { mine, _ in mine }
+        k.meetings += o.meetings.filter { !k.meetings.contains($0) }
+        return k
     }
 }

@@ -7,6 +7,8 @@ struct DayFacts {
     var refs: [String: Matter.Ref] = [:]
     /// "N1": a meeting.
     var meetings: [String: UUID] = [:]
+    /// Every meeting it knew of, whether or not there was room for its summary.
+    var read: [UUID] = []
     /// Projects it holds, by key.
     var projects: [String: String] = [:]
 
@@ -38,7 +40,7 @@ enum DayPrompt {
         - An item a matter already holds is not in another matter.
 
         Reply with one JSON object and nothing else:
-        {"changed": [""], "known": [""], "plan": "", "say": [{"project": "", "line": ""}], "matters": [{"refs": ["M1"], "title": "", "line": "", "check": "", "choices": [{"label": "", "why": "", "date": "", "who": "", "edits": [], \
+        {"changed": [""], "known": [""], "plan": "", "say": [{"project": "", "line": ""}], "matters": [{"refs": ["M1"], "title": "", "line": "", "check": "", "choices": [{"label": "", "why": "", "date": "", "who": "", "for": "M1", "edits": [], \
         "best": true}], "unknown": "", "ask_who": "", "minutes": 5, "how": [{"label": "", "text": "", "from": "", "meeting": "N1"}], "tell": [{"who": "", "words": ""}], "same": {"ref": "", "why": ""}, "team": [""]}]}
 
         "changed": at most 3 sentences, what moved since last time. "known": at most 2, something that was open and now has an answer, each saying who said it. "plan": one sentence, only when a date or a sprint moved. \
@@ -46,7 +48,7 @@ enum DayPrompt {
         "refs": every handle the matter is about, at least one. "title": what needs doing, starting with a verb, at most 8 words. "line": what's wrong and what it holds up, at most 22 words. "check": the question to ask in the \
         evening, at most 12 words.
         "choices": only a real decision. A new date for a milestone (M) or an action of the reader's: "date" as yyyy-mm-dd, a work day from today on, "label" the day in words ("January 19"). Someone to take it: "who", with \
-        "label" their name. A change in Jira: "edits", as below, with "label" what it does. The best first with "best": true, at most 3, "why" at most 14 words. No choice needed: [].
+        "label" their name. A change in Jira: "edits", as below, with "label" what it does. "for": the one handle in "refs" that the new date or person is for. The best first with "best": true, at most 3, "why" at most 14 words. No choice needed: [].
         "unknown": the one thing not known that could change it, as a question, or "". "ask_who": the person who would know, or "". "minutes": how long it takes the reader.
         "how": 2 to 5 steps from what was heard to what you'd do. "label" is one of HEARD, THE TICKET, THE PLAN, WHAT IT TOUCHES, WHAT YOU SAID, NOT SURE YET. "text" at most 12 words, "from" who and when, or what follows. "meeting" \
         only when a meeting listed here said it.
@@ -57,7 +59,7 @@ enum DayPrompt {
         """
 
     private struct Wire: Decodable {
-        struct C: Decodable { let label: String?, why: String?, date: String?, who: String?; let edits: [Lossy<JiraFixPrompt.Wire.E>]?; let best: Bool? }
+        struct C: Decodable { let label: String?, why: String?, date: String?, who: String?, `for`: String?; let edits: [Lossy<JiraFixPrompt.Wire.E>]?; let best: Bool? }
         struct H: Decodable { let label: String?, text: String?, from: String?, meeting: String? }
         struct T: Decodable { let who: String?, words: String? }
         struct S: Decodable { let ref: String?, why: String? }
@@ -89,7 +91,7 @@ enum DayPrompt {
         run.changed = lines(w.changed, 3)
         run.known = lines(w.known, 2)
         run.plan = clean(w.plan)
-        run.meetings = Array(facts.meetings.values)
+        run.meetings = facts.read
         run.jiraAt = book.importedAt
         var said = Set<String>()
         run.say = (w.say ?? []).compactMap(\.value).compactMap { l in
@@ -109,15 +111,23 @@ enum DayPrompt {
             x.project = refs.first { !$0.project.isEmpty }?.project ?? ""
             x.line = clean(m.line); x.check = clean(m.check); x.unknown = clean(m.unknown); x.minutes = m.minutes?.value.map { min(max($0, 1), 240) }
             x.askWho = person(clean(m.ask_who)) ?? ""
-            let dated = refs.contains { $0.kind == "date" || $0.kind == "action" }, given = refs.contains { ["date", "risk", "action"].contains($0.kind) }
             for c in (m.choices ?? []).compactMap(\.value).prefix(3) {
                 var o = Matter.Choice(label: clean(c.label), why: clean(c.why), best: c.best == true)
-                if dated, let day = JiraBook.day(JiraFixPrompt.clean(c.date)), day >= today {
+                // The one thing it changes: named, or the only one it could be. Never a guess.
+                let named = c.for.flatMap { facts.refs[$0.trimmingCharacters(in: .whitespaces).uppercased()] }.flatMap { refs.contains($0) ? $0 : nil }
+                func target(_ kinds: [String]) -> Matter.Ref? {
+                    if let n = named { return kinds.contains(n.kind) ? n : nil }
+                    let fit = refs.filter { kinds.contains($0.kind) }
+                    return fit.count == 1 ? fit[0] : nil
+                }
+                let when = target(["date", "action"]), given = target(["date", "risk", "action"])
+                if let when, let day = JiraBook.day(JiraFixPrompt.clean(c.date)), day >= today {
                     o.date = JiraBook.dayText(day)
+                    o.ref = when
                     // The day it is, whatever the words said.
                     o.label = day.formatted(.dateTime.month(.wide).day())
                 }
-                if o.date.isEmpty, given, let p = person(clean(c.who)) { o.who = p; o.label = p }
+                if o.date.isEmpty, let given, let p = person(clean(c.who)) { o.who = p; o.label = p; o.ref = given }
                 // Only items it was given.
                 o.edits = JiraFixPrompt.edits((c.edits ?? []).compactMap(\.value), book, now, full).filter { $0.act != "create" && facts.refs[$0.key] != nil }
                 guard !o.label.isEmpty, !(o.date.isEmpty && o.who.isEmpty && o.edits.isEmpty), !x.choices.contains(where: { $0.label == o.label }) else { continue }
@@ -132,18 +142,21 @@ enum DayPrompt {
                 let t = clean(h.text)
                 return t.isEmpty ? nil : .init(label: clean(h.label).uppercased(), text: t, from: clean(h.from), meeting: h.meeting.flatMap { facts.meetings[$0.trimmingCharacters(in: .whitespaces).uppercased()] })
             }
-            x.tell = (m.tell ?? []).compactMap(\.value).prefix(3).compactMap { t in
+            var heard = Set<String>()
+            let tell: [Matter.Say] = (m.tell ?? []).compactMap(\.value).prefix(3).compactMap { t in
                 let who = clean(t.who), words = clean(t.words)
                 guard !words.isEmpty else { return nil }
                 if let p = person(who) { return .init(who: p, words: words) }
                 // A group: leaders, a team. Copied, not sent to one person.
                 return who.isEmpty ? nil : .init(who: who.prefix(1).uppercased() + who.dropFirst(), words: words)
             }
+            x.tell = tell.filter { heard.insert(KnowHow.plain($0.who)).inserted }
             if let s = m.same?.value, let r = s.ref.flatMap({ facts.refs[$0.trimmingCharacters(in: .whitespaces).uppercased()] }), !refs.contains(r) {
                 x.same = .init(ref: r, title: r.kind == "ticket" ? book.item(r.id)?.summary ?? r.id : r.was, why: clean(s.why))
             }
             x.team = lines(m.team, 4)
             used.formUnion(refs)
+            run.meetings += (refs.compactMap(\.meeting) + x.how.compactMap(\.meeting)).filter { !run.meetings.contains($0) }
             run.matters.append(x)
             if run.matters.count == most { break }
         }

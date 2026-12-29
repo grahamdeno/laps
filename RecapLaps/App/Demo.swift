@@ -262,7 +262,7 @@ enum Demo {
         run.known = ["Marcus approves Vega\u{2019}s data. You were waiting for that."]
         run.plan = "Orion\u{2019}s cutover now falls in the next sprint."
         run.changed = ["Ravi said the copy test failed."]
-        run.matters = [a, b, c].map { x in var y = x; y.id = Matter.id(x.refs); return y }
+        run.matters = [a, b, c].map { x in var y = x; y.id = Matter.id(x.refs); for i in y.choices.indices { y.choices[i].ref = y.refs[0] }; return y }
         store.changeWork { w in
             w.days = [run]
             guard moment == .between else { return }

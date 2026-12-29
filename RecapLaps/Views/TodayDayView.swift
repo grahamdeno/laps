@@ -6,12 +6,16 @@ import SwiftUI
 extension MeetingStore {
     /// What the tab and the sidebar count: the same as the page.
     func todayCount(now: Date, hasKey: Bool) -> Int {
+        if UserDefaults.standard.string(forKey: "dayDone") == TodayLog.day(now) { return 0 }
         let live = liveMatters(now), stack = todayStack(now: now, hasKey: hasKey, triage: 0)
-        return live.isEmpty ? stack.count : live.count + stack.filter(\.isReady).count
+        guard live.isEmpty else { return live.count + stack.filter(\.isReady).count }
+        let covered = covered(by: [], now: now), left = stack.filter { !covered.contains($0.id) }
+        return left.filter(\.isReady).count + min(left.filter(\.isTopic).count, 5)
     }
 }
 
 extension TodayCard {
+    var isTopic: Bool { if case .topic = self { return true } else { return false } }
     /// Something Jonas has ready, or that's due by itself: never folded away.
     var isReady: Bool {
         switch self {
@@ -22,6 +26,7 @@ extension TodayCard {
 }
 
 extension TodayTalkView {
+    struct MovedLine { var lead: String; var text: String }
     /// What the page shows, worked out once per redraw.
     struct Shown {
         var moment: DayMoment
@@ -39,9 +44,9 @@ extension TodayTalkView {
     }
 
     func dayPage(_ cards: [TodayCard], _ coming: [UpcomingMeeting], _ todays: [UpcomingMeeting], _ lines: [ProjectStatus], _ headline: String, _ now: Date) -> some View {
-        let live = Array(store.liveMatters(now).prefix(DayPrompt.most)), covered = store.covered(by: live)
+        let live = Array(store.liveMatters(now).prefix(DayPrompt.most)), covered = store.covered(by: live, now: now)
         let left = cards.filter { !covered.contains($0.id) }, ready = left.filter(\.isReady), other = left.filter { !$0.isReady }
-        let topics = live.isEmpty ? Array(other.filter { if case .topic = $0 { return true } else { return false } }.prefix(5)) : []
+        let topics = live.isEmpty ? Array(other.filter(\.isTopic).prefix(5)) : []
         let next = coming.first { $0.start > now }
         let had = todays.contains { $0.start <= now } || store.keptMeetings.contains { !$0.isOwn && Calendar.current.isDate($0.startedAt, inSameDayAs: now) }
         let moment = Demo.isOn ? Demo.moment ?? .now(now, had: had, next: next?.start) : DayMoment.now(now, had: had, next: next?.start)
@@ -124,7 +129,7 @@ extension TodayTalkView {
         } else {
             HStack(spacing: 4) {
                 if let run {
-                    small("Worked out \(when(run.madeAt))." + (run.jiraAt.map { " Jira from \(TodayTalk.near($0, Date()).prefix(1).uppercased() + TodayTalk.near($0, Date()).dropFirst())." } ?? ""))
+                    small("Worked out \(when(run.madeAt))." + (run.jiraAt.map { " Jira from \(TodayTalk.near($0, Date()))." } ?? ""))
                 } else if hasKey, !store.followedPages.isEmpty { small("I haven\u{2019}t worked through today yet.") }
                 if hasKey, !store.followedPages.isEmpty {
                     Button { Task { await worker.run(store) } } label: { Image(systemName: "arrow.clockwise").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 44, height: 34).contentShape(Rectangle().inset(by: -5)) }
@@ -137,7 +142,7 @@ extension TodayTalkView {
 
     private func when(_ d: Date) -> String {
         let t = d.formatted(date: .omitted, time: .shortened)
-        return Calendar.current.isDateInToday(d) ? "at \(t)" : "\(TodayTalk.near(d, Date()).prefix(1).uppercased() + TodayTalk.near(d, Date()).dropFirst()) at \(t)"
+        return Calendar.current.isDateInToday(d) ? "at \(t)" : "\(TodayTalk.near(d, Date())) at \(t)"
     }
 
     /// The round play button: the morning out loud while it's morning, else this page read aloud.
@@ -234,6 +239,7 @@ extension TodayTalkView {
                     if n > 0, on?.id != m.id, on?.id != list[n - 1].id { hair }
                     matterRow(m, n, first: n == 0 && !wide, on: on?.id == m.id, v.moment)
                 }
+                if v.live.count > list.count { small("\(v.live.count - list.count) more can wait until morning").padding(.top, 8) }
             }
             .glassCard()
         } else if !v.first.isEmpty {
@@ -253,7 +259,9 @@ extension TodayTalkView {
         let mark = store.work.matterMark(m.id), told = mark?.state == "settled", who = DayRules.left(m, mark ?? MatterMark(id: m.id)).first?.who
         let title = told ? "Tell \(who ?? "them") about \(m.project.isEmpty ? "it" : m.project)" : moment == .evening && !m.check.isEmpty ? m.check : "\(n + 1). \(m.title)"
         let minutes = m.minutes.map { moment == .between ? "\($0) \($0 == 1 ? "minute" : "minutes"). " : "" } ?? ""
-        let mine = m.ref("action") != nil && m.choices.isEmpty
+        // Only the user's own action, and only when that's what it's about.
+        let own = m.lead.flatMap { r in r.kind == "action" ? r.meeting.flatMap { store.meeting($0) }?.actions?.first { $0.id.uuidString == r.id } : nil }
+        let mine = own?.mine == true && m.choices.isEmpty
         return VStack(alignment: .leading, spacing: 8) {
             Button { show(m) } label: {
                 HStack(spacing: 10) {
@@ -340,7 +348,7 @@ extension TodayTalkView {
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 PicLabel(v.moment == .between ? "LATER TODAY" : "YOUR DAY").padding(.bottom, 5)
-                ForEach(Array((showMeetings ? list : Array(list.prefix(large ? 3 : 5))).enumerated()), id: \.element.start) { _, m in meetingRow(m, now) }
+                ForEach(Array((showMeetings ? list : Array(list.prefix(large ? 3 : 5))).enumerated()), id: \.element) { _, m in meetingRow(m, now) }
                 if list.count > (large ? 3 : 5) { fold(showMeetings ? "Show fewer" : "\(list.count - (large ? 3 : 5)) more today", open: showMeetings) { showMeetings.toggle() }.padding(.bottom, -8) }
             }
             .glassCard()
@@ -391,7 +399,7 @@ extension TodayTalkView {
 
     @ViewBuilder private func moved(_ now: Date, _ title: String) -> some View {
         if let r = store.dayRun, now.timeIntervalSince(r.madeAt) < 36 * 3600 {
-            let lines = r.known.map { (lead: "Now known: ", text: $0) } + r.changed.map { (lead: "", text: $0) } + (r.plan.isEmpty ? [] : [(lead: "The plan: ", text: r.plan)])
+            let lines: [MovedLine] = r.known.map { MovedLine(lead: "Now known: ", text: $0) } + r.changed.map { MovedLine(lead: "", text: $0) } + (r.plan.isEmpty ? [] : [MovedLine(lead: "The plan: ", text: r.plan)])
             if !lines.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     PicLabel(title)
