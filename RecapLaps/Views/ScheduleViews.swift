@@ -306,8 +306,9 @@ struct ScheduleView: View {
 
     private func email() {
         guard let d = keep(), let meeting else { return }
+        let f = PutOnCalendar.file(d)
         outgoing = OutgoingMail(to: [AppSettings.workEmail], subject: d.mailSubject,
-                                body: d.mailBody(action: item.text, meetingTitle: meeting.title, meetingDate: meeting.startedAt, invite: addresses))
+                                body: f.note + d.mailBody(action: item.text, meetingTitle: meeting.title, meetingDate: meeting.startedAt, invite: addresses), files: f.files)
     }
 
     /// Kept with the action's chat, so it shows as under way and can be opened again.

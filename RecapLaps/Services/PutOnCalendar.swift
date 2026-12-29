@@ -30,6 +30,17 @@ enum PutOnCalendar {
             .compactMap { e in e.endDate > e.startDate ? DateInterval(start: e.startDate, end: e.endDate) : nil }
     }
 
+    /// The meeting as a file to email to the user's own work address, for Outlook (0.44, approved 2026-12-28). No one's address is in it: they're in the email, to paste.
+    static func file(_ d: MailDraft) -> (note: String, files: [URL]) {
+        let p = CalendarPut(d), start = OpenTime.start(p, busy: busy(), now: Date())
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("invite", isDirectory: true)
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let u = folder.appendingPathComponent(EventFile.name(p.title))
+        guard (try? Data(EventFile.text(p, start: start).utf8).write(to: u, options: [.atomic])) != nil else { return ("", []) }
+        return (EventFile.note(start), [u])
+    }
+
     static func event(_ p: CalendarPut) -> EKEvent {
         let e = EKEvent(eventStore: store)
         e.title = p.title

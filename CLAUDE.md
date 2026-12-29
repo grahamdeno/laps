@@ -654,6 +654,8 @@ Merging anything else to `main` uploads and deploys nothing.
   team before its summary is written. The summary call then lists up to 6 projects and puts each action on a project or the team (sixth field); the status call keeps the team's page to what belongs to no single project.
   "Who is it for?" moves an action, risk, date or question; a chat can too. The team's page shows its own work, then its work on every project in the user's order, and opens a report ready to ask. Renaming a team
   renames its page.
+- **A calendar file for Outlook (0.44, approved 2026-12-28):** "Email it to me" on a meeting attaches an .ics file (`EventFile`, `PutOnCalendar.file`) to the email to the user's own work address, so Outlook opens it
+  filled in. No invitee is in the file; their addresses are in the email, to paste.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
