@@ -24,7 +24,8 @@ struct MatterPage: View {
     @FocusState private var typing: Bool
 
     private var mark: MatterMark? { store.work.matterMark(matter.id) }
-    private var isSettled: Bool { mark?.state == "settled" }
+    /// Decided, whether or not everyone has heard.
+    private var isSettled: Bool { ["settled", "done"].contains(mark?.state ?? "") }
     private var choice: Matter.Choice? {
         // Decided: the one with that date, or none when it was a date of the user's own.
         if isSettled, let d = mark?.date, !d.isEmpty { return matter.choices.first { $0.date == d } }
@@ -204,7 +205,11 @@ struct MatterPage: View {
                         copy(s.who, text.wrappedValue)
                         ShareLink(item: text.wrappedValue) { Text("Send") }.buttonStyle(SmallButtonStyle(primary: false))
                     }
-                    Button("They know") { store.toldThem(matter, s, words: text.wrappedValue); if left.count <= 1, isSettled || matter.choices.isEmpty { done() } }.buttonStyle(SmallButtonStyle(primary: false))
+                    Button("They know") {
+                        let last = left.count == 1 && (isSettled || matter.choices.isEmpty)
+                        store.toldThem(matter, s, words: text.wrappedValue)
+                        if last { done() }
+                    }.buttonStyle(SmallButtonStyle(primary: false))
                 }
             }
             small("Jonas doesn\u{2019}t send this. You do.")
