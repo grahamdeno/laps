@@ -175,7 +175,7 @@ struct SheetPage: View {
         return out.joined(separator: " ")
     }
 
-    private func begin(_ o: WorkSheet.Open) { text = ""; open = o.id; typing = true }
+    private func begin(_ o: WorkSheet.Open) { text = ""; open = o.id; Task { try? await Task.sleep(nanoseconds: 80_000_000); typing = true } }
 
     private func answerBox(_ o: WorkSheet.Open, _ prompt: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -265,7 +265,7 @@ struct SheetTalkCard: View {
             guard let w else { return }
             bar.want = nil
             switch w {
-            case .type: writing = true; typing = true
+            case .type: writing = true; Task { try? await Task.sleep(nanoseconds: 80_000_000); typing = true }
             case .listen: Task { await voice.begin(terms: terms()); voice.latch() }
             case .said(let t): send(t, spoken: true)
             }
@@ -362,7 +362,7 @@ struct AskPersonPage: View {
             HStack(spacing: 10) { ProgressView(); Text("Going through what \(first) has").font(Theme.Pic.text).foregroundStyle(Theme.ink) }.frame(maxWidth: .infinity, alignment: .leading).glassCard()
         } else if !left.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
-                Text("\(left.count) more of \(first)\u{2019}s \(left.count == 1 ? "actions" : "actions") not gone through yet").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                Text("Not gone through yet: \(left.count) of \(first)\u{2019}s actions").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 if let p = left.compactMap({ worker.problem[$0.item.id] }).first { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
                 Button("Go through them") { Task { await worker.work(left, store: store) } }.buttonStyle(SmallButtonStyle(primary: n == 0))
             }
@@ -376,7 +376,7 @@ struct AskPersonPage: View {
     private func how(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])], _ n: Int) -> some View {
         let m = store.nextWith(name), set = m.map { m in list.allSatisfy { $0.open.allSatisfy { $0.askIn == MeetingBrief.id(m.title, m.start) } } } ?? false
         return VStack(alignment: .leading, spacing: 10) {
-            Text(m.map { "You see \(first) \(TodayTalk.near($0.start, Date())) at \($0.start.clock), in \($0.title)." } ?? "No meeting with \(first) in the next week.").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(when(m) ?? "No meeting with \(first) in the next week.").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             FlowButtons {
                 if let m {
                     if set { Label("On your list for it", systemImage: "checkmark").font(Theme.Pic.subStrong).foregroundStyle(Theme.live).frame(minHeight: 44) }
@@ -387,6 +387,26 @@ struct AskPersonPage: View {
             small(set ? "They\u{2019}re in that meeting\u{2019}s brief. Afterwards Jonas looks for the answers." : n == 1 ? "One message, in your words." : "One message with all \(n), in your words.")
         }
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+    }
+
+    private func when(_ m: UpcomingMeeting?) -> String? {
+        guard let m else { return nil }
+        let day = TodayTalk.near(m.start, Date())
+        return "You see \(first) \(day) at \(m.start.clock), in \(m.title)."
+    }
+
+    /// "FOR YOURS", "FOR RAVI'S".
+    private func whose(_ a: ActionItem?) -> String {
+        if a?.mine == true { return "FOR YOURS" }
+        guard let o = a?.owner, !o.isEmpty else { return "NOBODY HAS THIS ONE" }
+        return "FOR \(MeetingBrief.first(o).uppercased())\u{2019}S"
+    }
+    private func under(_ o: WorkSheet.Open) -> String {
+        var out: [String] = []
+        if o.assumed { out.append("Assumed for now.") }
+        if !o.why.isEmpty { out.append(MeetingBrief.ended(o.why)) }
+        if let d = o.askedAt { out.append("Asked \(ShelfView.day(d)).") }
+        return out.joined(separator: " ")
     }
 
     private func write(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])]) {
@@ -403,7 +423,7 @@ struct AskPersonPage: View {
             Button { push(.sheet(s.id)) } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        PicLabel(a?.item.mine == true ? "FOR YOURS" : KnowHow.plain(a?.item.owner ?? "") == KnowHow.plain(name) ? "FOR \(first.uppercased())\u{2019}S" : "FOR \((a?.item.owner.map(MeetingBrief.first) ?? "nobody").uppercased())\u{2019}S")
+                        PicLabel(whose(a?.item))
                         Text(s.title + (due.map { ", due \(TodayTalk.near($0, Date()))" } ?? "")).font(Theme.Pic.sub).foregroundStyle(Theme.link)
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -417,7 +437,7 @@ struct AskPersonPage: View {
                 VStack(alignment: .leading, spacing: 7) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(o.text).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                        small((o.assumed ? "Assumed for now. " : "") + (o.why.isEmpty ? "" : MeetingBrief.ended(o.why)) + (o.askedAt.map { " Asked \(ShelfView.day($0))." } ?? ""))
+                        if !under(o).isEmpty { small(under(o)) }
                     }
                     if open == o.id {
                         TextField("What \(first) said", text: $text, axis: .vertical).lineLimit(1...4).textFieldStyle(.plain).font(Theme.Pic.plain).focused($typing).returnSends($text) { save(s, o) }.padding(.horizontal, 15).padding(.vertical, 12)
@@ -428,7 +448,7 @@ struct AskPersonPage: View {
                         }
                     } else {
                         FlowButtons {
-                            Button("I have the answer") { text = ""; open = o.id; typing = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                            Button("I have the answer") { text = ""; open = o.id; Task { try? await Task.sleep(nanoseconds: 80_000_000); typing = true } }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                             Button("Not needed") { store.editSheet(s.id, "Not needed: \(o.text)") { x in x.open.removeAll { $0.id == o.id } } }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                         }
                     }
@@ -483,7 +503,7 @@ struct AskPersonPage: View {
                     Button { push(.sheet(s.id)) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             if worker.working.contains(s.id) { Text("Working it into \u{201C}\(s.title)\u{201D}").font(Theme.Pic.text).foregroundStyle(Theme.ink) } else {
-                                Text((s.talk.last?.added.first).map { $0 } ?? s.known.last?.text ?? s.words).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                                Text(s.talk.last?.added.first ?? s.known.last?.text ?? s.words).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                             }
                             small("In \u{201C}\(s.title)\u{201D}: \(s.words)")
                         }
@@ -494,7 +514,7 @@ struct AskPersonPage: View {
                 ForEach(still) { a in
                     let next = store.nextWith(name)
                     Text("Still open: \(Tell.lower(a.question))").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                    if let next { small("You see \(first) \(TodayTalk.near(next.start, Date())) at \(next.start.clock), in \(next.title).") }
+                    if let w = when(next) { small(w) }
                     FlowButtons {
                         if let next { Button("Ask then") { store.askLater(a, at: next) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
                         Button("Write to \(first)") { let keep = store; var t = Tell.question(a.question, who: name, project: a.project.isEmpty ? nil : a.project); t.done = { keep.dropAnswer(a) }; UndoCenter.shared.telling = t }.buttonStyle(SmallButtonStyle(primary: false, compact: true))

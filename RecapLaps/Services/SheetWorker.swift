@@ -9,6 +9,8 @@ final class SheetWorker: ObservableObject {
     @Published var problem: [UUID: String] = [:]
     /// Takes back what the last answer added.
     @Published private(set) var undos: [UUID: UUID] = [:]
+    /// The next meeting with someone, looked up at most once a minute: the calendar is slow to ask.
+    var nextSeen: [String: (at: Date, meeting: UpcomingMeeting?)] = [:]
     private var toWeave: [UUID: [String]] = [:]
     private var weaving: Task<Void, Never>?
 
@@ -202,8 +204,12 @@ extension MeetingStore {
 
     /// The next meeting they're in, over the next days.
     func nextWith(_ person: String, now: Date = Date()) -> UpcomingMeeting? {
+        let k = KnowHow.plain(person), kept = SheetWorker.shared.nextSeen[k]
+        if let kept, now.timeIntervalSince(kept.at) < 60, kept.meeting.map({ $0.start > now }) ?? true { return kept.meeting }
         let ahead = Demo.isOn ? CalendarReminders.shared.todaysMeetings(now: now) : CalendarReminders.shared.meetings(from: now, to: now.addingTimeInterval(7 * 86_400))
-        return ahead.filter { $0.start > now && MeetingBrief.isHere(person, $0.attendees) }.min { $0.start < $1.start }
+        let found = ahead.filter { $0.start > now && MeetingBrief.isHere(person, $0.attendees) }.min { $0.start < $1.start }
+        SheetWorker.shared.nextSeen[k] = (now, found)
+        return found
     }
 
     // MARK: What goes with it

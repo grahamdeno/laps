@@ -72,10 +72,22 @@ struct WorkSheet: Codable, Equatable, Identifiable {
 
     /// What a new version says that the one before didn't, in its own words.
     func added(since was: WorkSheet) -> [String] {
-        func new(_ a: [String], _ b: [String]) -> [String] { a.filter { x in !b.contains { MeetingLibrary.key($0) == MeetingLibrary.key(x) } } }
-        return new(known.map(\.text), was.known.map(\.text)) + new(doneWhen, was.doneWhen).map { "Done when: \($0)" } + new(open.map(\.text), was.open.map(\.text)).map { "To find out: \($0)" }
-            + new(days.map { "\($0.date) \($0.text)" }, was.days.map { "\($0.date) \($0.text)" }).map { d in days.first { "\($0.date) \($0.text)" == d }.map { "\($0.text), \(JiraBook.day($0.date).map(JiraReview.day) ?? $0.date)" } ?? d }
-            + edits.filter { e in !was.edits.contains { $0.key == e.key && $0.field == e.field && $0.to == e.to } }.map { "For Jira: \(NowNew.title($0.act == "link" ? "Issue link" : $0.field).lowercased())" }
+        func new(_ a: [String], _ b: [String]) -> [String] {
+            let had = Set(b.map { MeetingLibrary.key($0) })
+            return a.filter { !had.contains(MeetingLibrary.key($0)) }
+        }
+        var out: [String] = new(known.map(\.text), was.known.map(\.text))
+        for t in new(doneWhen, was.doneWhen) { out.append("Done when: " + t) }
+        for t in new(self.open.map(\.text), was.open.map(\.text)) { out.append("To find out: " + t) }
+        for d in days where !was.days.contains(where: { $0.date == d.date && MeetingLibrary.key($0.text) == MeetingLibrary.key(d.text) }) {
+            let day = JiraBook.day(d.date).map { JiraReview.day($0) } ?? d.date
+            out.append("\(d.text), \(day)")
+        }
+        for e in edits where !was.edits.contains(where: { $0.key == e.key && $0.field == e.field && $0.to == e.to }) {
+            let what = NowNew.title(e.act == "link" ? "Issue link" : e.field).lowercased()
+            out.append("For Jira: \(what)")
+        }
+        return out
     }
 
     /// Takes back what `made` changed from `was`, and nothing that came after it.
