@@ -1,0 +1,265 @@
+import Foundation
+
+/// Fills in actions' sheets and talks them through (0.50). Only when the user opens or answers one.
+@MainActor
+final class SheetWorker: ObservableObject {
+    static let shared = SheetWorker()
+    /// Actions being worked on.
+    @Published private(set) var working = Set<UUID>()
+    @Published var problem: [UUID: String] = [:]
+    /// Takes back what the last answer added.
+    @Published private(set) var undos: [UUID: UUID] = [:]
+    private var toWeave: [UUID: [String]] = [:]
+    private var weaving: Task<Void, Never>?
+
+    /// Makes the sheets for these actions in one call: one the user opened, or everything one person has.
+    func work(_ actions: [(item: ActionItem, meeting: Meeting)], store: MeetingStore) async {
+        let list = actions.filter { !working.contains($0.item.id) }.prefix(8)
+        guard !list.isEmpty else { return }
+        guard let client = ClaudeClient.current(deep: true) else { for a in list { problem[a.item.id] = ClaudeError.noKey.userMessage }; return }
+        let ids = Set(list.map(\.item.id))
+        working.formUnion(ids)
+        for i in ids { problem[i] = nil }
+        defer { working.subtract(ids) }
+        let r = store.sheetRecords(Array(list)), names = store.fullNames
+        do {
+            let reply = try await client.send(BriefRequest(instructions: WorkSheetPrompt.rules + "\n" + WorkSheetPrompt.workTask, background: store.dayBackground, meetingSoFar: r.text, ask: "Fill in the sheets now.", maxTokens: 7000, mustBeComplete: true), onText: { _ in })
+            store.used("sheet", calls: 1)
+            guard let made = WorkSheetPrompt.read(reply, sheets: r.sheets, book: store.jira, keys: r.keys, person: store.sheetPerson, full: { names.whole($0) }), !made.isEmpty else {
+                for i in ids { problem[i] = "It didn\u{2019}t come back right. Try again." }
+                return
+            }
+            store.keepSheets(made)
+            Platform.announce(made.count == 1 ? "What we know is ready" : "What to ask is ready")
+        } catch { for i in ids { problem[i] = ClaudeClient.message(for: error) } }
+    }
+
+    /// What the user said about it, or that they'd like to begin. The answer goes on the sheet as one change.
+    func talk(_ sheet: WorkSheet, you: String, store: MeetingStore) async {
+        guard !working.contains(sheet.id), let m = store.meeting(sheet.meetingID), let a = m.actions?.first(where: { $0.id == sheet.id }) else { return }
+        guard let client = ClaudeClient.current(deep: true) else { problem[sheet.id] = ClaudeError.noKey.userMessage; return }
+        working.insert(sheet.id)
+        problem[sheet.id] = nil
+        defer { working.remove(sheet.id) }
+        let r = store.sheetRecords([(item: a, meeting: m)]), names = store.fullNames
+        var ask = "THE SHEET NOW:\n" + sheet.text() + "\nTHE TALK SO FAR:\n"
+        for t in sheet.talk.suffix(12) { ask += (t.you.isEmpty ? "" : "READER: \(t.you)\n") + "YOU: \(t.jonas) \(t.ask)\n" }
+        ask += you.isEmpty ? "\nThe reader is ready to begin. Say in a sentence where this stands, and ask your first question." : "\nREADER NOW:\n\(you)"
+        do {
+            let reply = try await client.send(BriefRequest(instructions: WorkSheetPrompt.rules + "\n" + WorkSheetPrompt.talkTask, background: store.dayBackground, meetingSoFar: r.text, ask: store.shortNames(ask), maxTokens: 5000, mustBeComplete: true), onText: { _ in })
+            store.used("sheet", calls: 1)
+            // Answered meanwhile on the page or another device: that's what it's added to.
+            let now = store.sheet(sheet.id) ?? sheet
+            guard let made = WorkSheetPrompt.readTalk(reply, you: you, was: now, book: store.jira, keys: r.keys, person: store.sheetPerson, full: { names.whole($0) }) else { problem[sheet.id] = "It didn\u{2019}t come back right. Say it again."; return }
+            let added = !(made.talk.last?.added.isEmpty ?? true)
+            store.changeSheet(made, added ? "Added to \(made.title)" : nil)
+            undos[sheet.id] = added ? UndoCenter.shared.recent.first?.id : nil
+            Platform.announce("Jonas answered")
+        } catch { problem[sheet.id] = ClaudeClient.message(for: error) }
+    }
+
+    /// Answers someone gave, worked into the sheets a few seconds after the last one, so several go together.
+    func weave(_ ids: [UUID], _ words: String, store: MeetingStore) {
+        guard !ids.isEmpty, !Demo.isOn else { return }
+        for i in ids { toWeave[i, default: []].append(words) }
+        weaving?.cancel()
+        weaving = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            guard let self, !Task.isCancelled else { return }
+            let list = toWeave
+            toWeave = [:]
+            // From here a later answer starts a round of its own.
+            weaving = nil
+            for (i, said) in list { if let s = store.sheet(i) { await self.talk(s, you: said.joined(separator: "\n"), store: store) } }
+        }
+    }
+}
+
+@MainActor
+extension MeetingStore {
+    func sheet(_ action: UUID) -> WorkSheet? { work.sheets.first { $0.id == action } }
+
+    func openAction(_ id: UUID) -> (item: ActionItem, meeting: Meeting)? {
+        for m in keptMeetings { if let a = m.actions?.first(where: { $0.id == id }) { return a.done || a.isDismissed ? nil : (a, m) } }
+        return nil
+    }
+
+    func sheetPerson(_ s: String) -> String? {
+        let k = KnowHow.plain(s)
+        guard !k.isEmpty else { return nil }
+        if let p = dayPeople.first(where: { KnowHow.plain($0) == k }) { return p }
+        let by = dayPeople.filter { MeetingBrief.first($0).lowercased() == k }
+        return Set(by.map(KnowHow.plain)).count == 1 ? by[0] : nil
+    }
+
+    /// The first version, kept quietly: working something out isn't a change to undo.
+    func keepSheets(_ list: [WorkSheet]) {
+        guard !list.isEmpty else { return }
+        changeWork { b in for s in list { b.sheets.removeAll { $0.id == s.id }; b.sheets.append(s) } }
+    }
+
+    /// `label`: nil when only the talk went on.
+    func changeSheet(_ s: WorkSheet, _ label: String?) {
+        let was = sheet(s.id)
+        keepSheets([s])
+        guard let label else { return }
+        UndoCenter.shared.record(label) { [weak self] in
+            guard let self else { return }
+            // What was said stays said; the sheet goes back.
+            guard let now = self.sheet(s.id) else { return }
+            guard let was else { self.changeWork { $0.sheets.removeAll { $0.id == s.id } }; return }
+            self.keepSheets([now.without(s, was: was)])
+        }
+    }
+
+    func editSheet(_ id: UUID, _ label: String, _ change: (inout WorkSheet) -> Void) {
+        guard var s = sheet(id) else { return }
+        change(&s)
+        s.changedAt = Date()
+        changeSheet(s, label)
+    }
+
+    /// Someone answered: it's known now. A question also open on the project's page is answered there too.
+    /// `line`: how it reads on the sheet.
+    func answerSheet(_ id: UUID, _ open: WorkSheet.Open, _ text: String, line: String, from: String) {
+        UndoCenter.shared.together("Answered: \(open.text)") {
+            let p = sheet(id)?.project ?? ""
+            editSheet(id, "Answered") { $0.answer(open.id, line, from: from) }
+            if let page = project(named: p), let g = page.openGaps.first(where: { GapMatch.similar($0, open.text) }) { setGap(g, .answered, answer: text.isEmpty ? "Yes" : text, in: page.name) }
+        }
+    }
+
+    /// Puts what a meeting answered on every sheet that was waiting for it. Returns the actions changed.
+    @discardableResult func answerSheets(_ a: HeardAnswer) -> [UUID] {
+        var out: [UUID] = []
+        for s in work.sheets { for o in s.open where GapMatch.similar(o.text, a.question) {
+            editSheet(s.id, "Answered") { $0.answer(o.id, a.answer, from: "\(a.meetingTitle), \(ShelfView.day(a.at))") }
+            out.append(s.id)
+        } }
+        return out
+    }
+
+    func sheets(waitingFor a: HeardAnswer) -> [UUID] { work.sheets.filter { s in s.open.contains { GapMatch.similar($0.text, a.question) } }.map(\.id) }
+
+    /// What a meeting answered, or didn't, of what this person was to be asked.
+    func answers(from person: String) -> [HeardAnswer] {
+        let k = KnowHow.plain(person), asked = work.sheets.flatMap(\.open).filter { KnowHow.plain($0.who) == k }
+        return openAnswers().filter { a in asked.contains { GapMatch.similar($0.text, a.question) } }
+    }
+
+    /// Onto the list for Jira, and off the sheet.
+    func sheetInJira(_ s: WorkSheet, _ edits: [JiraFix.Edit]) {
+        guard jiraChangeable else { return }
+        UndoCenter.shared.together("Added to your Jira list") {
+            addToJira(edits, why: s.title)
+            editSheet(s.id, "Added to your Jira list") { $0.edits = [] }
+        }
+    }
+
+    /// Everything to ask one person: on their own actions, and on anyone's where they're the one who would know.
+    func toAsk(_ person: String) -> [(sheet: WorkSheet, open: [WorkSheet.Open])] {
+        let k = KnowHow.plain(person)
+        return work.sheets.compactMap { s in
+            guard openAction(s.id) != nil else { return nil }
+            let l = s.open.filter { KnowHow.plain($0.who) == k }
+            return l.isEmpty ? nil : (s, l)
+        }.sorted { ($0.sheet.project, $0.sheet.title) < ($1.sheet.project, $1.sheet.title) }
+    }
+
+    /// Their open actions without a sheet yet, that the user follows.
+    func unworked(_ person: String) -> [(item: ActionItem, meeting: Meeting)] {
+        let k = KnowHow.plain(person)
+        return keptMeetings.flatMap { m in
+            (m.actions ?? []).filter { a in
+                !a.done && !a.isDismissed && !a.isMaybe && a.mine != true && sheet(a.id) == nil && follows(a, in: m) && a.owner.map { KnowHow.plain(MeetingFocus.matchPerson($0, people: people)?.name ?? $0) == k } == true
+            }.map { (item: $0, meeting: m) }
+        }
+    }
+
+    /// To ask in a meeting they're coming to: on every sheet, and on that meeting's brief.
+    func askThere(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])], at m: UpcomingMeeting) {
+        let id = MeetingBrief.id(m.title, m.start)
+        UndoCenter.shared.together("To ask in \(m.title)") {
+            for x in list {
+                for o in x.open where !AskAt.questions(id).contains(o.text) {
+                    AskAt.set(o.text, id, true)
+                    UndoCenter.shared.record("To ask") { [weak self] in AskAt.set(o.text, id, false); self?.objectWillChange.send() }
+                }
+                let ids = Set(x.open.map(\.id))
+                editSheet(x.sheet.id, "To ask") { s in for i in s.open.indices where ids.contains(s.open[i].id) { s.open[i].askIn = id } }
+            }
+        }
+    }
+
+    func askedThem(_ list: [(sheet: WorkSheet, open: [WorkSheet.Open])]) {
+        UndoCenter.shared.together("Asked") {
+            for x in list {
+                let ids = Set(x.open.map(\.id))
+                editSheet(x.sheet.id, "Asked") { s in for i in s.open.indices where ids.contains(s.open[i].id) { s.open[i].askedAt = Date() } }
+            }
+        }
+    }
+
+    /// The next meeting they're in, over the next days.
+    func nextWith(_ person: String, now: Date = Date()) -> UpcomingMeeting? {
+        let ahead = Demo.isOn ? CalendarReminders.shared.todaysMeetings(now: now) : CalendarReminders.shared.meetings(from: now, to: now.addingTimeInterval(7 * 86_400))
+        return ahead.filter { $0.start > now && MeetingBrief.isHere(person, $0.attendees) }.min { $0.start < $1.start }
+    }
+
+    // MARK: What goes with it
+
+    /// The actions with handles, what was said about each, their projects' pages and tickets.
+    func sheetRecords(_ list: [(item: ActionItem, meeting: Meeting)]) -> (text: String, sheets: [String: WorkSheet], keys: Set<String>) {
+        func day(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
+        var t = "", sheets: [String: WorkSheet] = [:], keys = Set<String>(), pages: [ProjectStatus] = []
+        for (n, x) in list.enumerated() {
+            let on = x.item.projects(in: x.meeting).first.flatMap { project(named: $0) }
+            if let on, !pages.contains(where: { $0.id == on.id }) { pages.append(on) }
+            var s = sheet(x.item.id) ?? WorkSheet(id: x.item.id, meetingID: x.meeting.id)
+            s.title = x.item.text; s.project = on?.name ?? ""
+            t += "\nACTION A\(n + 1): \(x.item.text)\n"
+            t += "Who has it: \(x.item.mine == true ? "the reader" : x.item.owner ?? "nobody"). "
+            if let d = ActionDue.date(from: x.item.due, meetingDate: x.meeting.startedAt) { t += "Due \(JiraBook.dayText(d)), \(day(d)). " }
+            t += "From \(x.meeting.title), \(day(x.meeting.startedAt)).\n"
+            if let k = ticket(for: x.item.id)?.key { keys.insert(k) }
+            let words = GapMatch.words(x.item.text)
+            // What was said about it, where it came up and since.
+            let about = [x.meeting] + keptMeetings.filter { m in m.id != x.meeting.id && !m.isOwn && m.startedAt > x.meeting.startedAt && Quiet.mentions(m, words) }.sorted { $0.startedAt > $1.startedAt }.prefix(4)
+            for m in about {
+                if !s.meetings.contains(m.id) { s.meetings.append(m.id) }
+                let lines = Self.said(m, words)
+                if !lines.isEmpty { t += "Said in \(m.title), \(day(m.startedAt)):\n" + lines.joined(separator: "\n") + "\n" }
+            }
+            for i in jira.items where !i.proposed && !i.isDone && JiraMilestones.words(i.summary).count > 1 {
+                let w = JiraMilestones.words(i.summary)
+                if w.intersection(words).count >= max(2, w.count * 2 / 3) { keys.insert(i.key) }
+            }
+            keys.formUnion(JiraMentions.keys(in: x.item.text).map { $0.uppercased() })
+            sheets["A\(n + 1)"] = s
+        }
+        for m in Dictionary(grouping: list, by: { $0.meeting.id }).values.compactMap({ $0.first?.meeting }) { t += "\nTHE MEETING \(m.title), \(day(m.startedAt)):\n" + String((m.summary ?? "").prefix(2500)) + "\n" }
+        for p in pages {
+            t += "\nPROJECT \(p.name): \(p.level.words). \(StatusReport.say(p, signals: statusSignals(p)))\n" + p.positionText + p.answersText
+            for r in MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }).prefix(12) { t += "- date: \(r.item.text)" + (r.due.map { " [\(JiraBook.dayText($0))]" } ?? "") + " | \(r.item.holder ?? "nobody") has it\n" }
+            for r in p.open(.risk).filter({ $0.outOfPlan != true }).prefix(8) { t += "- risk: \(r.text) | \(r.holder ?? "nobody") has it\n" }
+            for g in p.openGaps.prefix(8) { t += "- open question: \(g)\n" }
+        }
+        let tickets = keys.compactMap(jira.item)
+        if !tickets.isEmpty { t += "\nTICKETS THAT MAY BE FOR THESE:\n" + tickets.map(JiraFixContext.whole).joined(separator: "\n") + "\n" }
+        t += standingText(about: list.map(\.item.text).joined(separator: " "), projects: pages.map(\.name))
+        return (shortNames(t), sheets, Set(tickets.map(\.key)))
+    }
+
+    /// The lines around where it was talked about.
+    private static func said(_ m: Meeting, _ words: Set<String>) -> [String] {
+        let all = HeardContext.phrases(m)
+        guard words.count > 1 else { return [] }
+        var keep = Set<Int>()
+        for i in all.indices {
+            let near = all[i].text + " " + (i + 1 < all.count ? all[i + 1].text : "")
+            if GapMatch.words(near).intersection(words).count >= max(2, words.count / 2) { for j in max(0, i - 2)...min(all.count - 1, i + 4) { keep.insert(j) } }
+            if keep.count > 40 { break }
+        }
+        return keep.sorted().map { i in (all[i].speakers.count == 1 ? all[i].speakers[0] + ": " : "") + all[i].text }
+    }
+}

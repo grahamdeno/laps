@@ -172,6 +172,10 @@ extension MeetingStore {
             var l = "\(h) \(r.item.mine == true ? "THE READER" : who(r.item.owner)): \(r.item.text)"
             if let d = r.input.due { l += " | due \(day(d))" }
             if !on.isEmpty { l += " | \(on)" }
+            if let s = sheet(r.id) {
+                if !s.missing.isEmpty { l += " | not known yet: " + s.missing.prefix(3).map(\.text).joined(separator: "; ") }
+                if !s.assumed.isEmpty { l += " | only assumed: " + s.assumed.prefix(2).map(\.text).joined(separator: "; ") }
+            }
             t += l + " | from \(r.meeting.title), \(day(r.meeting.startedAt))\n"
         }
         // Tickets: the ones linked, talked about, late, or in the sprint now.
@@ -260,8 +264,10 @@ extension MeetingStore {
             return abs(at - m.startedAt.timeIntervalSince1970) < 45 * 60
         }.flatMap(\.value)
         var out: [(text: String, project: String)] = []
-        func add(_ q: String, _ p: String) { if !out.contains(where: { GapMatch.similar($0.text, q) }), out.count < 8 { out.append((q, p)) } }
+        func add(_ q: String, _ p: String) { if !out.contains(where: { GapMatch.similar($0.text, q) }), out.count < 14 { out.append((q, p)) } }
         for q in near { add(q, projects.first { $0.gaps.contains { GapMatch.similar($0, q) } }?.name ?? "") }
+        // Put on it from another device (0.50).
+        for s in work.sheets { for o in s.open { if let i = o.askIn, let at = i.split(separator: "|").last.flatMap({ Double($0) }), abs(at - m.startedAt.timeIntervalSince1970) < 45 * 60 { add(o.text, s.project) } } }
         let on = MeetingLibrary.projects(of: m).compactMap { project(named: $0) }.filter { follow.level($0.name) != .nothing }
         // Ones the last run was waiting for, by who was in the room.
         for x in dayRun?.matters ?? [] where !x.unknown.isEmpty && (on.contains { $0.name == x.project } || MeetingBrief.isHere(x.askWho, m.attendees ?? [])) && work.matterMark(x.id)?.state != "dropped" { add(x.unknown, x.project) }
@@ -406,6 +412,7 @@ extension MeetingStore {
     func keepAnswer(_ a: HeardAnswer) {
         UndoCenter.shared.together("Answered: \(a.question)") {
             if let p = project(named: a.project) { setGap(p.gaps.first { GapMatch.similar($0, a.question) } ?? a.question, .answered, answer: a.answer, in: p.name) }
+            answerSheets(a)
             markAnswer(a, "yes", "Answered")
         }
     }

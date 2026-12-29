@@ -28,6 +28,7 @@ struct PlacesView: View {
     @ObservedObject private var startRequest = StartRequest.shared
     @StateObject private var jira = JiraChat()
     @ObservedObject private var ask = AskAnywhere.shared
+    @ObservedObject private var sheetTalk = SheetTalk.shared
     @ObservedObject private var undo = UndoCenter.shared
     @ObservedObject private var beside = BesidePage.shared
     /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
@@ -179,9 +180,9 @@ struct PlacesView: View {
             if let about = ask.here, !ask.full {
                 HStack(spacing: 10) {
                     if let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: about.field, open: { if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
-                                 talk: { if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
-                                 say: about.explains ? nil : { said in ask.start(store, about: about, asking: said, spoken: true) })
+                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                                 talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
+                                 say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
                     }
                     Button(action: record) { RecordRound() }.buttonStyle(.plain)
                         .accessibilityLabel("Record").accessibilityHint("Starts listening at once. A meeting on your calendar now gives it its name.")
@@ -469,6 +470,8 @@ struct PlacesView: View {
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
         case "p-run": open(.project("Orion"))
+        case "p-sheet", "p-sheet-talk": if let id = store.work.sheets.first?.id { open(.sheet(id), in: .work) }
+        case "p-askperson", "p-askperson-after": open(.askPerson("Ravi Shah"), in: .work)
         case "p-sprint", "p-sprint-report": open(.sprintReports)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
@@ -683,6 +686,8 @@ private struct PlaceRoutes: ViewModifier {
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
+        case .sheet(let id): SheetPage(id: id, wide: !phone, push: push)
+        case .askPerson(let n): AskPersonPage(name: n, wide: !phone, push: push)
         }
     }
 }

@@ -195,11 +195,12 @@ enum ActionChatPrompt {
     """
 
     static func request(action: ActionItem, meeting: Meeting, question: String, earlier: [Discussion.Turn],
-                        glossary: [GlossaryTerm], people: [Person], readerName: String, standing: String = "", others: String = "") -> BriefRequest {
+                        glossary: [GlossaryTerm], people: [Person], readerName: String, standing: String = "", others: String = "", sheet: String = "") -> BriefRequest {
         var a = "THE ACTION (its id is \"this\"\(action.done ? "; marked done" : "")): \(action.text)"
         if let o = action.owner { a += "\nOwner: \(TeamName.owner(o))" }
         if let d = action.due { a += "\nDue, as said: \(d)" }
         a += "\nFrom the meeting \u{201C}\(meeting.title)\u{201D}, \(meeting.startedAt.formatted(date: .abbreviated, time: .omitted))."
+        if !sheet.isEmpty { a += "\nWhat the reader has worked out about it:\n" + sheet }
         var thread = ""
         for t in earlier.suffix(10) where t.answer != nil {
             thread += "\nREADER: \(t.question)\nYOU: \(t.answer ?? "")\n"

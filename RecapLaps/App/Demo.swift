@@ -179,7 +179,7 @@ enum Demo {
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
-        defer { if screen.hasPrefix("p-matter") { seedDay(store, now) } }
+        defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if isSheet { seedSheet(store, now) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
@@ -228,6 +228,34 @@ enum Demo {
     // MARK: Today, worked through (0.49)
 
     /// The approved drawing's own story, all made up.
+    /// An action talked through, and what to ask one person (0.50). All made up.
+    static var isSheet: Bool { screen.hasPrefix("p-sheet") || screen.hasPrefix("p-askperson") }
+    @MainActor private static func seedSheet(_ store: MeetingStore, _ now: Date) {
+        store.importJira([JiraItem(key: "ORION-44", summary: "Rollback plan", type: "Story", status: "To Do")], source: "Sample")
+        guard let m = store.keptMeetings.first(where: { $0.title == "Orion sync" && !($0.actions ?? []).isEmpty }), let mine = m.actions?.first(where: { $0.mine == true }), let his = m.actions?.first(where: { $0.mine != true }) else { return }
+        func on(_ n: Int) -> String { JiraBook.dayText(BackPlan.workday(now, n, .current)) }
+        var a = WorkSheet(id: mine.id, meetingID: m.id, project: "Orion", title: mine.text)
+        a.known = [.init(text: "It must work before the cutover", from: "Orion sync, Monday"), .init(text: "Kim did the last one", from: "Vega sync, December 9")]
+        a.open = [.init(text: "We go back the same day", why: "Nobody has said it", who: "Ravi Shah", assumed: true), .init(text: "Who decides to go back?", who: "Marcus Lee"), .init(text: "How long does going back take?", why: "The plan can\u{2019}t be written without it", who: "Ravi Shah")]
+        a.days = [.init(date: on(9), text: "Rollback plan written", note: "Your date"), .init(date: on(14), text: "Cutover", note: "Waits on this")]
+        a.doneWhen = ["Marcus agrees who decides", "Kim has practiced it once"]
+        a.edits = [.init(act: "set", key: "ORION-44", field: JiraBook.targetEnd, to: on(9))]
+        a.talk = [.init(jonas: "Two things are known, and the time it takes isn\u{2019}t.", ask: "What would make you say go back? A failed copy, or something else?", answers: ["A failed copy", "No sign-in"], at: now.addingTimeInterval(-300)),
+                  .init(you: "If people can\u{2019}t sign in for an hour", jonas: "Then the plan needs someone watching sign-in that day. I put that under What done looks like.", ask: "Who decides when the hour is up?", answers: ["Marcus", "Me"], added: ["Done when: Someone watches sign-in on the day"], at: now.addingTimeInterval(-60))]
+        a.doneWhen.append("Someone watches sign-in on the day")
+        var b = WorkSheet(id: his.id, meetingID: m.id, project: "Orion", title: his.text)
+        b.known = [.init(text: "The first run failed", from: "Orion sync, Monday")]
+        b.open = [.init(text: "Did the second run finish?", why: "He said it would by Monday", who: "Ravi Shah")]
+        a.meetings = [m.id]; b.meetings = [m.id]
+        store.keepSheets([a, b])
+        guard screen == "p-askperson-after" else { return }
+        store.changeWork { w in
+            w.answers = [HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "How long does going back take?", project: "Orion", answered: true, answer: "Going back takes about 4 hours", quote: "Four hours if we start before noon"),
+                         HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Did the second run finish?", project: "Orion", answered: true, answer: "The second run finished", quote: "It passed this morning"),
+                         HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "We go back the same day", project: "Orion", answered: false)]
+        }
+    }
+
     @MainActor private static func seedDay(_ store: MeetingStore, _ now: Date) {
         func d(_ n: Int) -> Date { BackPlan.workday(now, n, .current) }
         func word(_ x: Date) -> String { x.formatted(.dateTime.month(.wide).day()) }

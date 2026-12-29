@@ -251,6 +251,9 @@ struct ActionPage: View {
         }
     }
 
+    /// Its own page, in place of this one.
+    private func talkThrough(_ a: ActionItem) { AskAnywhere.shared.go = .sheet(a.id); dismiss() }
+
     private func page(_ a: ActionItem, _ m: Meeting) -> some View {
         let due = ActionDue.date(from: a.due, meetingDate: m.startedAt)
         let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "Nobody has it" : "\(a.owner ?? "") \(Tell.several(a.owner ?? "") ? "have" : "has") it"
@@ -268,13 +271,17 @@ struct ActionPage: View {
                     Button { toJira = true } label: { Label(words, systemImage: "list.bullet.rectangle").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
                 }
                 ForEach(store.notes(on: a.id)) { NoteRow(note: $0) }
+                if !a.done, let s = store.sheet(a.id) {
+                    Button { talkThrough(a) } label: { Label(s.words, systemImage: "list.bullet.clipboard").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what we know about it")
+                }
                 FlowButtons {
+                    if !a.done { Button("Talk it through") { talkThrough(a) }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityHint("What we know, what we don't, and what Jira should say") }
                     Button(a.done ? "Not done" : "Done") {
                         if !a.done { TubeDrums.play(.done) }
                         store.setAction(meetingID: m.id, actionID: a.id, done: !a.done)
                         dismiss()
                     }
-                    .buttonStyle(SmallButtonStyle(primary: true))
+                    .buttonStyle(SmallButtonStyle(primary: a.done))
                     Button("Schedule it") { scheduling = true }.buttonStyle(SmallButtonStyle(primary: false))
                     if a.mine != true, let who = a.owner, !who.isEmpty {
                         Button("Ask \(MeetingBrief.first(who))") { telling = .status(a.text, who: who, project: a.project ?? m.title, due: due) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Asks how it's going, in Teams or Mail")
