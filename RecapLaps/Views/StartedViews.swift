@@ -329,6 +329,7 @@ struct CloseOutPage: View {
                 if closer.working {
                     BigTitle("Going through everything open", wide: wide)
                     PicWave().frame(height: 140)
+                    if !closer.reading.isEmpty { Text(closer.reading).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                     Text("You can leave. It keeps going, and it\u{2019}s here when you come back.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 } else if let out = closer.out { found(out) } else if let p = closer.problem {
                     BigTitle("That didn\u{2019}t work", wide: wide)

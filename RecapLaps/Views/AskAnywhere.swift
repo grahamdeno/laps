@@ -38,6 +38,9 @@ struct AskAbout: Equatable {
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
             return AskAbout(scope: .meeting(id), title: m.title)
+        case .matter(let id):
+            guard let m = store.dayRun?.matters.first(where: { $0.id == id }) else { return AskAbout() }
+            return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)")
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
             return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()

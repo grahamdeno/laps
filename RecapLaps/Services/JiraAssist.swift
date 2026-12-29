@@ -110,7 +110,7 @@ final class JiraChat: ObservableObject {
     @Published private(set) var lines: [Line] = []
     @Published private(set) var busy = false
     /// A change waiting for the user's tap. The conversation pauses until they answer (0.9.6).
-    struct Waiting: Equatable { var title: String; var lines: [String]; var button: String }
+    struct Waiting: Equatable { var title: String; var lines: [String]; var button: String; var changes: [NowNew] = [] }
     @Published private(set) var waiting: Waiting?
     private var answer: CheckedContinuation<String?, Never>?
     /// The item on screen, so "this" means something.
@@ -313,9 +313,9 @@ final class JiraChat: ObservableObject {
                 if let v = s("parent_key") { f["Parent Link"] = v }
                 guard !f.isEmpty else { return ("Nothing to change.", true) }
                 guard let i = b.item(k) else { return ("Not found.", true) }
-                var shown = [i.summary]
-                for field in f.keys.sorted() { shown.append("\(field): \(f[field] ?? "")") }
-                if let no = await ask(Waiting(title: "Change \(k)?", lines: shown, button: "Change it")) { return (no, false) }
+                let shown = [i.summary], book = store.jira
+                let changes = f.keys.sorted().map { field in NowNew.make(field, from: i.value(field), to: f[field] ?? "") { k in book.item(k)?.summary } }
+                if let no = await ask(Waiting(title: "Change \(k)?", lines: shown, button: "Change it", changes: changes)) { return (no, false) }
                 guard store.jiraChangeable else { return (blocked, true) }
                 guard store.jira.item(k) == i else { return ("The item changed while the reader was deciding. Read it again.", true) }
                 try store.jiraUpdate(k, f, why: "From asking about it")

@@ -145,6 +145,9 @@ final class Closer: ObservableObject {
         return (out, heard, (n, q, r))
     }
 
+    /// What it's going through, for the page while it works (0.49).
+    @Published private(set) var reading = ""
+
     func run(_ store: MeetingStore) async {
         guard !working else { return }
         guard let client = ClaudeClient.current(deep: true) else { problem = ClaudeError.noKey.userMessage; return }
@@ -154,6 +157,9 @@ final class Closer: ObservableObject {
         problem = nil
         defer { working = false }
         let recent = store.keptMeetings.filter { $0.summary != nil && $0.startedAt > Date().addingTimeInterval(-45 * 86_400) }.sorted { $0.startedAt > $1.startedAt }.prefix(25)
+        func many(_ n: Int, _ one: String) -> String? { n == 0 ? nil : n == 1 ? "1 \(one)" : "\(n) \(one)s" }
+        let what = [many(open.counts.actions, "action"), many(open.counts.questions, "question"), many(open.counts.risks, "risk")].compactMap { $0 }
+        reading = "\(NextStep.list(what)), set against \(many(recent.count, "meeting") ?? "no meetings") from the last 45 days."
         var said: [String: (title: String, day: String, at: Date, text: String)] = [:], text = ""
         for (i, m) in recent.enumerated() {
             let d = m.startedAt.formatted(.dateTime.month(.abbreviated).day())

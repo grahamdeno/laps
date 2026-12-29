@@ -491,8 +491,8 @@ struct JiraSendView: View {
                         ForEach(others) { c in
                             HStack(alignment: .top) {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Button { push(.jiraItem(c.key)) } label: { b.keyText(c.key) + Text(" · \(c.field)") }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
-                                    Text(String(c.to.prefix(160))).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                                    Button { push(.jiraItem(c.key)) } label: { b.keyText(c.key) + Text(b.item(c.key).map { ", \($0.summary)" } ?? "") }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText)
+                                    NowNewView(change: c.kind == .link ? NowNew(field: "Link", now: [], new: [c.to]) : NowNew.make(c.field, from: c.from, to: c.to) { b.item($0)?.summary })
                                 }
                                 Spacer()
                                 Button("Undo") { store.jiraUndoChange(c.id) }.buttonStyle(SmallButtonStyle(primary: false))
@@ -616,6 +616,7 @@ struct JiraChatPanel: View {
                 ForEach(Array(w.lines.enumerated()), id: \.offset) { _, l in
                     Text(l).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 }
+                ForEach(w.changes) { NowNewView(change: $0) }
             }
             .accessibilityElement(children: .combine)
             FlowButtons {

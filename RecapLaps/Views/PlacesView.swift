@@ -154,11 +154,7 @@ struct PlacesView: View {
                         .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: openSettings))
                 }
                 // Over the page, not an inset on the stack: iOS doesn't pass that on to the pages in it, so the last row ended behind the bar (0.48).
-                .overlay(alignment: .bottom) {
-                    if !typing, tab == p.rawValue {
-                        bottom.background(GeometryReader { g in Color.clear.onAppear { BarRoom.shared.height = g.size.height }.onChange(of: g.size.height) { _, h in BarRoom.shared.height = h } })
-                    }
-                }
+                .overlay { if !typing, tab == p.rawValue { AboveTabs { bottom } } }
                 #if os(iOS)
                 .toolbar(ask.full ? .hidden : .visible, for: .tabBar)
                 #endif
@@ -205,7 +201,7 @@ struct PlacesView: View {
     }
 
     /// How many cards wait on Today: the same number the page counts.
-    private var waiting: Int { store.todayStack(now: Date(), hasKey: hasKey, triage: 0).count }
+    private var waiting: Int { store.todayCount(now: Date(), hasKey: hasKey) }
 
     /// Talk it through opens over the tab that asked for it, not over all three.
     private func chat(for key: String) -> Binding<Bool> {
@@ -545,12 +541,53 @@ struct PlacesView: View {
 }
 
 /// Every page that opens from a place.
-/// How tall the bar over the pages is on iPhone.
+/// How tall the bar over the pages is on iPhone, and where the tab bar under it really starts.
 @MainActor
 private final class BarRoom: ObservableObject {
     static let shared = BarRoom()
     @Published var height: CGFloat = 0
     @Published var typing = false
+    /// The tab bar's own top in the window, asked of the system. iOS can lose track of the room it takes after a chat or the keyboard, and what's above it then slid down behind it (0.49).
+    @Published private(set) var tabsTop: CGFloat = .infinity
+
+    func look() {
+        #if os(iOS)
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let bar = Self.tabBar(window.rootViewController), !bar.isHidden, bar.window != nil else { return }
+        let top = bar.convert(bar.bounds, to: nil).minY
+        // Only a bar that's in its place: on its way in or out it says nothing.
+        guard top > window.bounds.height * 0.6, top < window.bounds.height - 40, abs(top - tabsTop) > 0.5 || tabsTop == .infinity else { return }
+        tabsTop = top
+        #endif
+    }
+    #if os(iOS)
+    private static func tabBar(_ v: UIViewController?) -> UITabBar? {
+        guard let v else { return nil }
+        if let t = v as? UITabBarController { return t.tabBar }
+        for c in v.children { if let t = tabBar(c) { return t } }
+        return tabBar(v.presentedViewController)
+    }
+    #endif
+}
+
+/// Holds the bar just above the tab bar, wherever iOS says the page ends.
+private struct AboveTabs<Bar: View>: View {
+    @ViewBuilder let bar: Bar
+    @ObservedObject private var room = BarRoom.shared
+
+    var body: some View {
+        GeometryReader { g in
+            let end = g.frame(in: .global).maxY, under = end - room.tabsTop, lift = under > 4 ? under : 0
+            bar
+                .background(GeometryReader { b in Color.clear.onAppear { room.height = b.size.height + lift }.onChange(of: b.size.height + lift) { _, h in room.height = h } })
+                .padding(.bottom, lift)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .onAppear { room.look() }
+                .onChange(of: end) { _, _ in
+                    room.look()
+                    Task { try? await Task.sleep(nanoseconds: 600_000_000); room.look() }
+                }
+        }
+    }
 }
 
 /// Room at the end of a page for the bar over it, so its last row can always be read and tapped.
@@ -645,6 +682,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jiraChanges: JiraSendView(push: push)
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
+        case .matter(let id): MatterRoute(id: id, push: push)
         }
     }
 }

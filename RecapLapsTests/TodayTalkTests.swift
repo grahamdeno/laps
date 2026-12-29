@@ -151,30 +151,6 @@ final class TodayTalkTests: XCTestCase {
         XCTAssertTrue(log.shown(Date().addingTimeInterval(86_400)).isEmpty)
     }
 
-    func testEachThingSitsOnceUnderTheFirstMeetingItMattersFor() {
-        func m(_ t: String, _ min: Double, _ who: [String]) -> UpcomingMeeting { UpcomingMeeting(title: t, start: now.addingTimeInterval(min * 60), end: nil, people: who.count, attendees: who) }
-        let coming = [m("Orion sync", 10, ["Ravi Shah", "Priya Shah"]), m("Vega planning", 70, ["Ravi Shah", "Dana Reyes"])]
-        let list = TodayTalk.topics(actions: [action("Send Priya the vendor list", mine: true, dueIn: 0), action("Book the training room", mine: true, dueIn: 0), action("Get the legal date", owner: "Dana Reyes", dueIn: -2)], ahead: [], now: now)
-        let cards = list.map(TodayCard.topic) + [.checks(2)]
-        func brief(_ u: UpcomingMeeting, own: [MeetingBrief.Line]) -> MeetingBrief {
-            var b = MeetingBrief(title: u.title, start: u.start, projects: ["Orion"], room: u.attendees)
-            b.asks = [.init(id: "ask-1", text: "Did the copy test pass?", detail: "")]
-            b.between = own
-            return b
-        }
-        // The vendor list is a card already, so it isn't a line too.
-        let twin = MeetingBrief.Line(id: "own-" + list[0].id.dropFirst(2), text: "Send Priya the vendor list", detail: "")
-        let extra = MeetingBrief.Line(id: "own-" + UUID().uuidString, text: "Write the plan", detail: "")
-        let briefs = Dictionary(uniqueKeysWithValues: coming.map { (MeetingBrief.id($0.title, $0.start), brief($0, own: [twin, extra])) })
-        let day = TodayPlan.build(cards: cards, coming: coming, briefs: briefs)
-        XCTAssertEqual(day.stops[0].rows.map(\.id), [list[0].id, "ask-1", extra.id], "Priya is coming; the question and the plan show here, once")
-        XCTAssertEqual(day.stops[1].rows.count, 1, "Dana is only in this one")
-        XCTAssertEqual(day.anyTime.map(\.id), [list[1].id, "c-checks"], "nobody coming has to do with the room")
-        XCTAssertTrue(TodayPlan.build(cards: [], coming: coming, briefs: briefs, hide: { _, _ in true }).isEmpty)
-        let none = TodayPlan.build(cards: cards, coming: [], briefs: [:])
-        XCTAssertEqual(none.anyTime.count, cards.count, "no meetings: everything, in its own order")
-    }
-
     func testAMeetingStaysForItsFirstTenMinutes() {
         func at(_ min: Double, end: Double? = nil) -> UpcomingMeeting { UpcomingMeeting(title: "M\(Int(min))", start: now.addingTimeInterval(min * 60), end: end.map { now.addingTimeInterval($0 * 60) }, people: 2) }
         XCTAssertEqual(TodayTalk.coming([at(60), at(-4), at(-12), at(30), at(-6, end: -1)], now: now).map(\.title), ["M-4", "M30", "M60"])

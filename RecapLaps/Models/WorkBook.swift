@@ -146,8 +146,13 @@ struct WorkBook: Codable, Equatable {
     /// Each sprint's tickets on its first day and at its end, and how the user wants the reports (0.46).
     var sprints: [SprintList] = []
     var sprintSetup: SprintSetup?
+    /// Each time everything was worked through, what the user did with each matter, what they told people, and what meetings answered (0.49).
+    var days: [DayRun] = []
+    var matters: [MatterMark] = []
+    var told: [Told] = []
+    var answers: [HeardAnswer] = []
     var updatedAt: Date = .distantPast
-    var isEmpty: Bool { sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
+    var isEmpty: Bool { days.isEmpty && matters.isEmpty && told.isEmpty && answers.isEmpty && sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -160,6 +165,10 @@ struct WorkBook: Codable, Equatable {
         reports = ((try? c.decodeIfPresent([Lossy<KeptReport>].self, forKey: .reports)) ?? []).compactMap(\.value)
         sprints = ((try? c.decodeIfPresent([Lossy<SprintList>].self, forKey: .sprints)) ?? []).compactMap(\.value)
         sprintSetup = try? c.decodeIfPresent(SprintSetup.self, forKey: .sprintSetup)
+        days = ((try? c.decodeIfPresent([Lossy<DayRun>].self, forKey: .days)) ?? []).compactMap(\.value)
+        matters = ((try? c.decodeIfPresent([Lossy<MatterMark>].self, forKey: .matters)) ?? []).compactMap(\.value)
+        told = ((try? c.decodeIfPresent([Lossy<Told>].self, forKey: .told)) ?? []).compactMap(\.value)
+        answers = ((try? c.decodeIfPresent([Lossy<HeardAnswer>].self, forKey: .answers)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -183,6 +192,10 @@ struct WorkBook: Codable, Equatable {
         out.started = SyncMerge.list(mine.started, theirs.started, base?.started, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.sprints = SyncMerge.list(mine.sprints, theirs.sprints, base?.sprints, preferMine: p, key: { $0.id }, both: { m, t, _ in SprintList.both(m, t) })
         out.sprintSetup = [mine.sprintSetup, theirs.sprintSetup].compactMap { $0 }.max { $0.changedAt < $1.changedAt }
+        out.days = SyncMerge.list(mine.days, theirs.days, base?.days, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
+        out.matters = SyncMerge.list(mine.matters, theirs.matters, base?.matters, preferMine: p, key: { $0.id }, both: { m, t, _ in m == t ? m : MatterMark.both(m, t) })
+        out.told = SyncMerge.list(mine.told, theirs.told, base?.told, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
+        out.answers = SyncMerge.list(mine.answers, theirs.answers, base?.answers, preferMine: p, key: { $0.id }, both: { m, t, b in m.state == t.state ? m : b.map { $0.state == m.state ? t : m } ?? (m.state.isEmpty ? t : m) })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()
     }
@@ -193,6 +206,10 @@ struct WorkBook: Codable, Equatable {
         b.did = Array(b.did.sorted { $0.at < $1.at }.suffix(200))
         b.uses = Array(b.uses.sorted { $0.day < $1.day }.suffix(800))
         b.sprints = Array(b.sprints.sorted { $0.start < $1.start }.suffix(12))
+        b.days = Array(b.days.sorted { $0.madeAt < $1.madeAt }.suffix(6))
+        b.matters = Array(b.matters.sorted { $0.at < $1.at }.suffix(300))
+        b.told = Array(b.told.sorted { $0.at < $1.at }.suffix(60))
+        b.answers = Array(b.answers.sorted { $0.at < $1.at }.suffix(80))
         b.started = Array(b.started.sorted { $0.madeAt < $1.madeAt }.suffix(200))
         return b
     }
@@ -201,6 +218,9 @@ struct WorkBook: Codable, Equatable {
     mutating func forget(_ meeting: UUID) {
         for i in runs.indices { for j in runs[i].parts.indices { runs[i].parts[j].meetings.removeAll { $0 == meeting } } }
         started.removeAll { $0.meetingID == meeting }
+        days.removeAll { $0.meetings.contains(meeting) }
+        answers.removeAll { $0.meetingID == meeting }
+        matters.removeAll { $0.meetings.contains(meeting) }
         did.removeAll { $0.meetingID == meeting || $0.proposals.contains { $0.meetingID == meeting } }
     }
 

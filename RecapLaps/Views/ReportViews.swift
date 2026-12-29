@@ -133,6 +133,7 @@ private struct WrittenReportView: View {
     @State private var keeping = false
     @State private var said = ""
     @State private var copied = false
+    @State private var sentIt = false
     @State private var mail: OutgoingMail?
     @State private var notice: String?
 
@@ -176,6 +177,7 @@ private struct WrittenReportView: View {
         FlowButtons {
             Button(copied ? "Copied" : "Copy") { Platform.pasteboardString = report.text; copied = true; Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: true))
             Button("Email") { mail = OutgoingMail(to: [], subject: report.plan.title, body: report.text) }.buttonStyle(SmallButtonStyle(primary: false))
+            if !sentIt { Button("I sent this") { store.sent(report.text, to: "People who get this report", projects: report.plan.projects); sentIt = true; Platform.announce("Kept") }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Jonas tells you when something in it stops being true") }
             Button("Change it") { changing.toggle() }.buttonStyle(SmallButtonStyle(primary: false))
             if kept == nil { Button("Keep it") { keeping.toggle() }.buttonStyle(SmallButtonStyle(primary: false)) }
         }

@@ -130,6 +130,7 @@ struct UpdateView: View {
     @State private var editing = false
     @State private var text = ""
     @State private var copied = false
+    @State private var sentIt = false
 
     /// Asking for one in words, instead of a ready-made kind (0.39).
     @State private var asking: Bool
@@ -205,13 +206,13 @@ struct UpdateView: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom) {
-            if !asking { HStack(spacing: 10) {
+            if !asking { FlowButtons {
                 Button(editing ? "Start over" : "Change words") {
                     if editing { editing = false } else { text = written; editing = true }
                 }
                 .buttonStyle(SmallButtonStyle(primary: false))
-                Spacer(minLength: 0)
                 ShareLink(item: now) { Image(systemName: "square.and.arrow.up").frame(width: 44, height: 44) }.accessibilityLabel("Share")
+                if !sentIt { Button("I sent this") { store.sent(now, to: kind == .leadership ? "Leaders" : "People who get my \(kind.rawValue.lowercased()) update", projects: chosen.map(\.name)); sentIt = true; Platform.announce("Kept") }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Jonas tells you when something in it stops being true") }
                 Button(copied ? "Copied" : "Copy") { Platform.pasteboardString = now; copied = true; Platform.announce("Copied") }
                     .buttonStyle(PrimaryButtonStyle())
                     .keyboardShortcut("c", modifiers: [.command, .shift])
@@ -222,7 +223,7 @@ struct UpdateView: View {
         }
         .screenBackground()
         .deskPageTitle("Reports")
-        .onChange(of: now) { _, _ in copied = false }
+        .onChange(of: now) { _, _ in copied = false; sentIt = false }
         // Another kind is another update: words changed for one don't carry over.
         .onChange(of: kind) { _, _ in editing = false }
         .onChange(of: viewRaw) { _, _ in editing = false }

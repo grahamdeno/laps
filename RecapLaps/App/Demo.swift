@@ -15,6 +15,11 @@ enum Demo {
         if screen.hasPrefix("p-") {
             guard screen != "p-ended", screen != "p-none" else { return [] }
             let cal = Calendar.current
+            if screen.hasPrefix("p-matter") {
+                func at(_ h: Double, _ t: String, _ who: [String]) -> UpcomingMeeting { UpcomingMeeting(title: t, start: now.addingTimeInterval(h * 3600), end: now.addingTimeInterval(h * 3600 + 1800), people: 3, attendees: who) }
+                let first = at(moment == .morning ? 1 : -1, "Orion sync", ["Ravi Shah", "Priya Shah"]), third = at(moment == .evening ? -2 : 5.5, "Lyra review", ["Dana Reyes"])
+                return moment == .evening ? [first, third] : [first, at(3, "Vega sync", ["Kim Park", "Marcus Lee"]), third]
+            }
             if screen.hasPrefix("p-day") {
                 // A full day: eight left, or the first one just started.
                 let first = screen == "p-day-end" ? now.addingTimeInterval(-240) : cal.date(bySettingHour: 9, minute: 0, second: 0, of: now.addingTimeInterval(86_400)) ?? now
@@ -27,6 +32,18 @@ enum Demo {
         let soon = UserDefaults.standard.bool(forKey: "demoSoon") || screen == "brief"
         return [UpcomingMeeting(title: "Sprint review · ORION", start: now.addingTimeInterval(soon ? 25 * 60 : 3 * 3600), end: nil, people: 3,
                                 attendees: ["Ravi S.", "Priya Shah", "Marcus Lee"])]
+    }
+
+    /// The part of the day a picture is of.
+    static var moment: DayMoment? {
+        guard screen.hasPrefix("p-matter") else { return nil }
+        return screen.hasSuffix("between") ? .between : screen.hasSuffix("evening") ? .evening : .morning
+    }
+
+    /// Tomorrow's first meeting, for the evening's picture.
+    static func tomorrow(_ now: Date) -> UpcomingMeeting? {
+        let nine = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: now.addingTimeInterval(86_400)) ?? now
+        return screen.hasPrefix("p-matter") ? UpcomingMeeting(title: "Orion sync", start: nine, end: nil, people: 3, attendees: ["Ravi Shah", "Priya Shah"]) : nil
     }
 
     static func directory() -> URL {
@@ -162,6 +179,7 @@ enum Demo {
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
+        defer { if screen.hasPrefix("p-matter") { seedDay(store, now) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
@@ -204,6 +222,52 @@ enum Demo {
                 }
                 store.save(m)
             }
+        }
+    }
+
+    // MARK: Today, worked through (0.49)
+
+    /// The approved drawing's own story, all made up.
+    @MainActor private static func seedDay(_ store: MeetingStore, _ now: Date) {
+        func d(_ n: Int) -> Date { BackPlan.workday(now, n, .current) }
+        func word(_ x: Date) -> String { x.formatted(.dateTime.month(.wide).day()) }
+        var t = JiraItem(key: "ORION-31", summary: "Copy test", type: "Story", status: "To Do"); t.sprint = "Sprint 5"; t.targetEnd = now.addingTimeInterval(13 * 86_400)
+        store.importJira([t, JiraItem(key: "ORION-40", summary: "Copy step is slow", type: "Story", status: "To Do")], source: "Sample")
+        guard let orion = store.project(named: "Orion"), let cut = orion.open(.milestone).first(where: { $0.text.hasPrefix("Cutover") }), let m = store.keptMeetings.first(where: { $0.title == "Orion sync" && !($0.actions ?? []).isEmpty }),
+              let mine = m.actions?.first(where: { $0.mine == true }), let his = m.actions?.first(where: { $0.mine != true }) else { return }
+        if var v = store.project(named: "Vega") { v.gaps = ["Can testing start without real data?"]; v.gapAreas = [MeetingLibrary.key(v.gaps[0]): Subject.key("Database")]; v.level = .atRisk; v.note = "The test needs access that nobody has asked for."; store.saveProject(v) }
+        let evening = moment == .evening
+        var a = Matter(id: "", project: "Orion", title: "Pick a new cutover date for Orion", line: "The copy test failed, so the date can\u{2019}t hold.")
+        a.check = "Leaders still have the old Orion date"
+        a.refs = [.init(kind: "date", id: cut.id.uuidString, project: "Orion", was: cut.text), .init(kind: "ticket", id: "ORION-31", project: "Orion", was: "Copy test")]
+        a.choices = [.init(label: word(d(18)), why: "The data team is free, and Vega\u{2019}s test stays where it is.", date: JiraBook.dayText(d(18)), best: true), .init(label: word(d(14)), why: "The data team is busy with Vega\u{2019}s test.", date: JiraBook.dayText(d(14)))]
+        a.unknown = "did the second copy test pass?"; a.askWho = "Priya Shah"; a.minutes = 3
+        a.how = [.init(label: "HEARD", text: "\u{201C}The copy test failed\u{201D}", from: "Ravi, Orion sync", meeting: m.id), .init(label: "THE TICKET", text: "Copy test", from: "Jira still has the old date"),
+                 .init(label: "THE PLAN", text: "The new system, objective 2", from: "Moves into the next sprint"), .init(label: "WHAT IT TOUCHES", text: "Vega\u{2019}s test", from: "Both need the data team"), .init(label: "NOT SURE YET", text: "Did the second copy test pass?", from: "Priya would know")]
+        a.tell = [.init(who: "Leaders", words: "Orion\u{2019}s cutover is now {date}. The first copy test failed. Vega\u{2019}s test dates don\u{2019}t change.")]
+        a.same = .init(ref: .init(kind: "ticket", id: "ORION-40", project: "Orion", was: ""), title: "Copy step is slow", why: "Both are about the copy taking too long.")
+        a.team = ["In Sprint 5, PI objective 2"]
+        var b = Matter(id: "", project: "Orion", title: "Send Priya the vendor list", line: "She\u{2019}s waiting for it. The message is written.")
+        b.check = "Did you send Priya the vendor list?"; b.minutes = 1
+        b.refs = [.init(kind: "action", id: mine.id.uuidString, project: "Orion", was: mine.text, meeting: m.id)]
+        b.tell = [.init(who: "Priya Shah", words: "Priya, here is the vendor list you asked for. Tell me if anything is missing.")]
+        var c = Matter(id: "", project: "Orion", title: "Find someone for the rollback plan", line: "Ravi has it, and he\u{2019}s on the copy test all week.")
+        c.check = "Is Kim taking the rollback plan?"; c.minutes = 5
+        c.refs = [.init(kind: "action", id: his.id.uuidString, project: "Orion", was: his.text, meeting: m.id)]
+        c.choices = [.init(label: "Kim Park", why: "She did the last one, and she has room this week.", who: "Kim Park", best: true), .init(label: "Marcus Lee", why: "He knows the system, and he\u{2019}s busy with Vega.", who: "Marcus Lee")]
+        var run = DayRun()
+        run.madeAt = evening ? now.addingTimeInterval(-600) : now.addingTimeInterval(-13 * 3600)
+        run.jiraAt = now.addingTimeInterval(-86_400)
+        run.say = [.init(project: "Orion", text: "The first copy test failed, so the cutover moves. We\u{2019}re looking at \(word(d(18)))."), .init(project: "Vega", text: "The test date still stands. We need someone to get access.")]
+        run.known = ["Marcus approves Vega\u{2019}s data. You were waiting for that."]
+        run.plan = "Orion\u{2019}s cutover now falls in the next sprint."
+        run.changed = ["Ravi said the copy test failed."]
+        run.matters = [a, b, c].map { x in var y = x; y.id = Matter.id(x.refs); for i in y.choices.indices { y.choices[i].ref = y.refs[0] }; return y }
+        store.changeWork { w in
+            w.days = [run]
+            guard moment == .between else { return }
+            w.answers = [HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Did the second copy test pass?", project: "Orion", answered: true, answer: "Priya: the second copy test passed", quote: "it passed this morning"),
+                         HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Who can undo the cutover?", project: "Orion", answered: false)]
         }
     }
 
