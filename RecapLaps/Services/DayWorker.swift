@@ -34,7 +34,7 @@ final class DayWorker: ObservableObject {
         Self.tries += 1
         UserDefaults.standard.set(Date(), forKey: Self.triedKey)
         let facts = store.dayFacts(), names = store.fullNames
-        let request = BriefRequest(instructions: DayPrompt.rules, background: store.dayBackground, meetingSoFar: facts.text, ask: "Work it through now.", maxTokens: 7000, mustBeComplete: true)
+        let request = BriefRequest(instructions: DayPrompt.rules, background: store.dayBackground, meetingSoFar: facts.text, ask: "Work it through now.", maxTokens: 10_000, mustBeComplete: true)
         do {
             // Read as it's written: a long answer never runs into the wait for the first word.
             let reply = try await client.send(request, onText: { _ in })

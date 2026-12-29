@@ -72,7 +72,7 @@ struct ActionRow: View {
     var moves: RankMoves? = nil
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var pendingDone = PendingDone.shared
-    @State private var opened = Demo.isOn && ["p-action", "p-tojira"].contains(Demo.screen)
+    @State private var opened = Demo.isOn && Demo.screen == "p-tojira"
     @State private var editing = false
     @State private var chatting = false
     @State private var noting = false

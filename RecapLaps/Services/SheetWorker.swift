@@ -27,7 +27,7 @@ final class SheetWorker: ObservableObject {
         defer { working.subtract(ids) }
         let r = store.sheetRecords(Array(list)), names = store.fullNames
         do {
-            let reply = try await client.send(BriefRequest(instructions: WorkSheetPrompt.rules + "\n" + WorkSheetPrompt.workTask, background: store.dayBackground, meetingSoFar: r.text, ask: "Fill in the sheets now.", maxTokens: 7000, mustBeComplete: true), onText: { _ in })
+            let reply = try await client.send(BriefRequest(instructions: WorkSheetPrompt.rules + "\n" + WorkSheetPrompt.workTask, background: store.dayBackground, meetingSoFar: r.text, ask: "Fill in the sheets now.", maxTokens: 10_000, mustBeComplete: true), onText: { _ in })
             store.used("sheet", calls: 1)
             guard let made = WorkSheetPrompt.read(reply, sheets: r.sheets, book: store.jira, keys: r.keys, person: store.sheetPerson, full: { names.whole($0) }), !made.isEmpty else {
                 for i in ids { problem[i] = "It didn\u{2019}t come back right. Try again." }

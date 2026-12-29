@@ -16,7 +16,7 @@ enum ClaudeError: Error, Equatable {
         case .noText(let reason):
             switch reason {
             case "refusal": return "Claude declined to write this one. Try again, or switch the model in Settings."
-            case "max_tokens": return "Claude ran out of room before writing. Try again."
+            case "max_tokens": return "The AI ran out of room before it finished. Try again."
             default: return "Claude sent back no text (\(reason)). Try again."
             }
         case .http(let status, let message):
@@ -46,6 +46,8 @@ enum ClaudeError: Error, Equatable {
 struct ClaudeClient {
     static let endpoint = URL(string: "https://api.anthropic.com/v1/messages")!
     static let apiVersion = "2023-06-01"
+    /// Room for the AI to think, on top of what the answer needs (0.50): its thinking counts toward the same limit, and a big day used all of it before a word was written. Only what's used is paid for.
+    static let thinkingRoom = 16_000
 
     var apiKey: String
     var model: String
@@ -68,7 +70,7 @@ struct ClaudeClient {
     func makeRequest(_ brief: BriefRequest) throws -> URLRequest {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
-        request.timeoutInterval = 90
+        request.timeoutInterval = 180
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
@@ -93,7 +95,7 @@ struct ClaudeClient {
         content.append(["type": "text", "text": Self.nonEmpty(brief.ask)])
         let body: [String: Any] = [
             "model": model,
-            "max_tokens": brief.maxTokens,
+            "max_tokens": brief.maxTokens + Self.thinkingRoom,
             "system": [
                 ["type": "text", "text": Self.nonEmpty(brief.instructions)] as [String: Any],
                 ["type": "text", "text": Self.nonEmpty(brief.background),
@@ -162,13 +164,13 @@ struct ClaudeClient {
         async throws -> (content: [[String: Any]], stop: String) {
         var request = URLRequest(url: Self.endpoint)
         request.httpMethod = "POST"
-        request.timeoutInterval = 90
+        request.timeoutInterval = 180
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue(Self.apiVersion, forHTTPHeaderField: "anthropic-version")
         let body: [String: Any] = [
             "model": model,
-            "max_tokens": maxTokens,
+            "max_tokens": maxTokens + Self.thinkingRoom,
             "system": [["type": "text", "text": Self.nonEmpty(system), "cache_control": ["type": "ephemeral"]] as [String: Any]],
             "messages": messages,
             "tools": tools,

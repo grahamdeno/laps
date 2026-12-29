@@ -388,7 +388,7 @@ struct AskPersonPage: View {
                 }
                 Button("Write to \(first)") { write(list) }.buttonStyle(SmallButtonStyle(primary: m == nil))
             }
-            small(set ? "They\u{2019}re in that meeting\u{2019}s brief. Afterwards Jonas looks for the answers." : n == 1 ? "One message, in your words." : "One message with all \(n), in your words.")
+            small(set ? "They\u{2019}re in that meeting\u{2019}s brief. Afterwards Jonas looks for the answers." : n == 1 ? "One message, in your words." : n == 2 ? "One message with both, in your words." : "One message with all \(n), in your words.")
         }
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()
     }

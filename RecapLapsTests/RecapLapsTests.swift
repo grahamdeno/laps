@@ -175,6 +175,8 @@ final class ClaudeClientTests: XCTestCase {
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
         let system = try XCTUnwrap(json["system"] as? [[String: Any]])
         XCTAssertEqual(system[1]["text"] as? String, "none")
+        // The AI's thinking counts toward the limit: the answer keeps its own room (0.50).
+        XCTAssertEqual(json["max_tokens"] as? Int, 100 + ClaudeClient.thinkingRoom)
     }
 
     func testDecodeTextAndErrors() throws {
