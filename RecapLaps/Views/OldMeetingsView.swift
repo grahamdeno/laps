@@ -200,6 +200,7 @@ struct OldMeetingsView: View {
                 if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
                 if found.isEmpty { bringTeams } else {
                     Button { withAnimation { asking = true } } label: { Text("Next: who\u{2019}s in them").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(files.contains { $0.start == nil })
+                    if files.contains(where: { $0.start == nil }) { Text("Set the missing dates first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
             }
         }
@@ -285,8 +286,12 @@ struct TeamsDates: View {
                 })
                 if setting == f.id {
                     VStack(alignment: .leading, spacing: 8) {
-                        TextField("Name", text: $files[i].title).textFieldStyle(.plain).font(Theme.Pic.plain).frame(minHeight: 44)
-                        DatePicker("When it started", selection: Binding(get: { files[i].start ?? Date() }, set: { files[i].start = $0; files[i].when = .byUser }), in: ...Date()).font(Theme.Pic.plain)
+                        HStack(spacing: 12) {
+                            Text("Name").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary)
+                            TextField("Name", text: $files[i].title).textFieldStyle(.plain).font(Theme.Pic.plain).padding(.horizontal, 12).frame(minHeight: 44)
+                                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1))
+                        }
+                        DatePicker("Started", selection: Binding(get: { files[i].start ?? Date() }, set: { files[i].start = $0; files[i].when = .byUser }), in: ...Date()).font(Theme.Pic.plain)
                         Button("That\u{2019}s it") {
                             if files[i].start == nil { files[i].start = Date() }
                             files[i].when = .byUser
@@ -422,6 +427,7 @@ struct MeetingFaces: View {
 struct SaidCard: View {
     let meeting: Meeting
     @State private var all = false
+    static func has(_ m: Meeting) -> Bool { m.laps.contains { ($0.said ?? []).contains { !$0.isEmpty } } }
     var body: some View {
         let runs = meeting.laps.flatMap { l in VoiceLabel.runs(l.threadPieces, l.said ?? []).map { (at: l.startedAt, run: $0) } }.filter { !$0.run.who.isEmpty }
         if !runs.isEmpty {

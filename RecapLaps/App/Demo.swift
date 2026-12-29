@@ -599,6 +599,7 @@ enum Demo {
         m.cameFrom = "Teams"
         m.summary = "- The copy test passed\n- Dana waits for read access"
         m.actions = [ActionItem(id: UUID(), text: "Give Dana read access", done: false, owner: "Ravi Shah"), ActionItem(id: UUID(), text: "Rerun the copy test", done: false, owner: "Kim Park")]
+        m.record = MeetingRecord(decisions: ["Cutover stays Jan 26"], openQuestions: [], risks: [], projects: ["Orion"])
         store.save(m)
         settledID = m.id
     }

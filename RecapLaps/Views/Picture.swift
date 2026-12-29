@@ -166,13 +166,15 @@ struct PersonFace: View {
 struct PicFace: View {
     let name: String?
     var large = false
+    /// Alone at the top of their page.
+    var huge = false
     static func initials(_ name: String) -> String {
         let p = name.split(separator: " ").filter { $0.first?.isLetter == true }
         guard let f = p.first?.first else { return "?" }
         return (String(f) + (p.count > 1 ? String(p[p.count - 1].prefix(1)) : "")).uppercased()
     }
     var body: some View {
-        let side: CGFloat = large ? 62 : 38
+        let side: CGFloat = huge ? 96 : large ? 62 : 38
         Group {
             if let name {
                 Text(name == "Me" ? "Me" : Self.initials(name)).foregroundStyle(Theme.onButton).frame(width: side, height: side).background(Circle().fill(Theme.button))
@@ -181,7 +183,7 @@ struct PicFace: View {
                     .background(Circle().strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
             }
         }
-        .font(large ? Theme.Pic.question : Theme.Pic.face)
+        .font(huge ? Theme.Pic.big : large ? Theme.Pic.question : Theme.Pic.face)
         .photo(of: name, side: side)
         .accessibilityLabel(name ?? "Nobody has it")
     }

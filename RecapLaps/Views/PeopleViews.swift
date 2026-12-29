@@ -530,15 +530,16 @@ struct PersonView: View {
 
     private func who(_ areas: [FunctionalArea], _ address: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
+            VStack(spacing: 6) {
                 PersonPhotoButton(name: name)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(name).font(Theme.Pic.question).foregroundStyle(Theme.ink)
+                VStack(spacing: 2) {
+                    Text(name).font(Theme.Pic.big).foregroundStyle(Theme.ink)
                     Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
-                .fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
             }
-            .accessibilityElement(children: .combine)
+            .frame(maxWidth: .infinity)
             FlowButtons {
                 Button("Give \(MeetingBrief.first(name)) something") { giving = true }.buttonStyle(SmallButtonStyle(primary: true))
                 Button("Teams") {
@@ -623,8 +624,8 @@ struct PersonPhotoButton: View {
             if photos.has(name) { Button { photos.set(nil, for: name) } label: { Label("Use initials instead", systemImage: "person.crop.circle") } }
         } label: {
             VStack(spacing: 4) {
-                PicFace(name: name, large: true)
-                Text(photos.has(name) ? "Change" : "Add photo").font(Theme.Pic.subStrong).foregroundStyle(Theme.link)
+                PicFace(name: name, huge: true)
+                Text(photos.has(name) ? "Change photo" : "Add a photo").font(Theme.Pic.subStrong).foregroundStyle(Theme.link)
             }
             .contentShape(Rectangle())
         }

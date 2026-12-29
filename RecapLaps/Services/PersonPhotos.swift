@@ -8,6 +8,8 @@ import SwiftUI
     static let shared = PersonPhotos()
     @Published private(set) var version = 0
     private var have: Set<String> = []
+    /// Counts what was written, so a look at the folder that began before a photo was added doesn't lose it.
+    private var writes = 0
     private var images: [String: Image] = [:]
     /// The people list, so "Kim P." or "Kim" finds Kim Park.
     private var people: [Person] = []
@@ -21,7 +23,7 @@ import SwiftUI
     func refresh(_ people: [Person]) {
         self.people = people
         keys = [:]
-        let dir = PhotoStore.directory
+        let dir = PhotoStore.directory, began = writes
         Task.detached(priority: .utility) {
             let all = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
             for n in all where n.hasPrefix(".person-") && n.hasSuffix(".icloud") {
@@ -30,6 +32,7 @@ import SwiftUI
             let found = Set(all.filter { $0.hasPrefix("person-") })
             await MainActor.run {
                 let p = PersonPhotos.shared
+                guard p.writes == began else { p.refresh(p.people); return }
                 guard p.have != found else { return }
                 p.have = found
                 p.images = p.images.filter { found.contains($0.key) }
@@ -81,6 +84,7 @@ import SwiftUI
     }
 
     private func write(_ d: Data?, _ file: String) {
+        writes += 1
         let url = PhotoStore.directory.appendingPathComponent(file)
         if let d {
             guard (try? d.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return }

@@ -47,11 +47,19 @@ struct MeetingDetailView: View {
                         if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
                         // Reading text can be selected and copied.
                         summarySection(m)
-                        SaidCard(meeting: m)
+                        if SaidCard.has(m) {
+                            // What was said beside what came of it, where there's room (0.52, drawing 41).
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .top, spacing: 14) {
+                                    SaidCard(meeting: m).frame(minWidth: 340, idealWidth: 340, maxWidth: .infinity)
+                                    VStack(alignment: .leading, spacing: 12) { cameOf(m) }.frame(minWidth: 340, idealWidth: 340, maxWidth: .infinity)
+                                }
+                                VStack(alignment: .leading, spacing: 12) { SaidCard(meeting: m); cameOf(m) }
+                            }
+                        }
                         statusRows(m)
                         topicsSection(m)
-                        if !(m.actions ?? []).isEmpty { actionsSection(m) }
-                        if let r = m.record { recordSection(r, attendees: m.attendees ?? [], agenda: m.agenda) }
+                        if !SaidCard.has(m) { cameOf(m) }
                         asksSection(m)
                         JiraMeetingCheck(meeting: m)
                         photosSection(m)
@@ -143,6 +151,12 @@ struct MeetingDetailView: View {
         }
         .screenBackground()
         .inlineTitle()
+    }
+
+    /// Who does what, and what was decided.
+    @ViewBuilder private func cameOf(_ m: Meeting) -> some View {
+        if !(m.actions ?? []).isEmpty { actionsSection(m) }
+        if let r = m.record { recordSection(r, attendees: m.attendees ?? [], agenda: m.agenda) }
     }
 
     private func header(_ m: Meeting) -> some View {
