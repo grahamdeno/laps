@@ -102,9 +102,15 @@ struct JiraFix: Codable, Equatable, Identifiable {
         var h: UInt64 = 14_695_981_039_346_656_037
         for k in keys.sorted() {
             let i = book.item(k)
-            let s = [k, i?.status ?? "", i?.summary ?? "", i?.description ?? "", i?.acceptance ?? "", i?.parent ?? "", i?.sprint ?? "", JiraBook.dayText(i?.targetEnd), i?.components.joined(separator: ",") ?? "",
-                     (i?.links ?? []).map { $0.relation + $0.key }.sorted().joined(separator: ",")].joined(separator: "|")
-            for b in s.utf8 { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
+            var parts: [String] = [k]
+            if let i {
+                parts += [i.status, i.summary, i.description, i.acceptance]
+                parts += [i.parent ?? "", i.sprint ?? "", JiraBook.dayText(i.targetEnd)]
+                parts.append(i.components.joined(separator: ","))
+                let links: [String] = i.links.map { $0.relation + $0.key }
+                parts.append(links.sorted().joined(separator: ","))
+            }
+            for b in parts.joined(separator: "|").utf8 { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
         }
         return String(h, radix: 16)
     }
@@ -132,18 +138,30 @@ enum JiraGaps {
         // What waits on what, in one direction: the key waits on the values.
         var waits: [String: Set<String>] = [:]
         for i in open { for l in i.links { if isWaiting(l.relation) { waits[i.key, default: []].insert(l.key) } else if isBlocking(l.relation) { waits[l.key, default: []].insert(i.key) } } }
-        let waitedOn = Set(waits.filter { k, _ in open.contains { $0.key == k } }.values.flatMap { $0 })
+        let openKeys = Set(open.map(\.key))
+        var waitedOn = Set<String>()
+        for (k, v) in waits where openKeys.contains(k) { waitedOn.formUnion(v) }
+        func dueSoon(_ i: JiraItem) -> Bool { i.targetEnd.map { $0 < soon } ?? false }
 
-        let bare = open.filter { $0.isWork && $0.acceptanceLines.isEmpty && ($0.sprint != nil || $0.commitment != nil || ($0.targetEnd.map { $0 < soon } ?? false)) }
+        let bare = open.filter { (i: JiraItem) -> Bool in
+            guard i.isWork, i.acceptanceLines.isEmpty else { return false }
+            return i.sprint != nil || i.commitment != nil || dueSoon(i)
+        }
         for i in top(bare, 12) { add(.criteria, [i.key], i.summary, "It has no acceptance criteria.", w(80, i)) }
 
-        let undated = open.filter { $0.targetEnd == nil && ($0.isEpic && !book.children(of: $0.key).allSatisfy(\.isDone) || $0.isMilestone || $0.isWork && (waitedOn.contains($0.key) || $0.commitment != nil)) }
+        let undated = open.filter { (i: JiraItem) -> Bool in
+            if i.targetEnd != nil { return false }
+            if i.isMilestone { return true }
+            if i.isEpic { return !book.children(of: i.key).allSatisfy(\.isDone) }
+            return i.isWork && (waitedOn.contains(i.key) || i.commitment != nil)
+        }
         for i in top(undated, 10) { add(.dates, [i.key], i.summary, waitedOn.contains(i.key) ? "It has no dates, and other work waits on it." : "It has no dates.", w(waitedOn.contains(i.key) ? 82 : 66, i)) }
 
         let comps = book.components
         var mixed: [(JiraItem, String)] = []
         for i in open where (i.isWork || i.isEpic) && !i.components.isEmpty {
-            let text = (i.summary + " " + i.description + " " + i.acceptance + " " + i.labels.joined(separator: " ")).lowercased()
+            let parts: [String] = [i.summary, i.description, i.acceptance, i.labels.joined(separator: " ")]
+            let text = parts.joined(separator: " ").lowercased()
             if let c = comps.first(where: { !i.components.contains($0) && JiraAdvisor.mentions(text, component: $0) }) { mixed.append((i, c)) }
         }
         for (i, c) in mixed.sorted(by: { w(0, $0.0) > w(0, $1.0) }).prefix(8) { add(.otherTeam, [i.key], i.summary, "It\u{2019}s marked \(i.components.joined(separator: ", ")), and it talks about \(c).", w(70, i)) }
@@ -152,24 +170,34 @@ enum JiraGaps {
         if !loose.isEmpty { add(.initiatives, top(loose, 25).map(\.key), loose.count == 1 ? "1 epic has no initiative" : "\(min(loose.count, 25)) epics have no initiative", "I\u{2019}ll look at them together.", 68) }
 
         // Too much on one person in one sprint, or something that waits on a later date.
-        let bySprint = Dictionary(grouping: open.filter { $0.isWork && $0.sprint != nil && $0.assignee != nil }) { ($0.assignee ?? "") + "|" + ($0.sprint ?? "") }
-        for (k, list) in bySprint.filter({ $0.value.count >= 5 }).sorted(by: { ($0.value.count, $1.key) > ($1.value.count, $0.key) }).prefix(4) {
+        var bySprint: [String: [JiraItem]] = [:]
+        for i in open where i.isWork { if let s = i.sprint, let a = i.assignee { bySprint[a + "|" + s, default: []].append(i) } }
+        let full: [(String, [JiraItem])] = bySprint.filter { $0.value.count >= 5 }.map { ($0.key, $0.value) }
+        for (k, list) in full.sorted(by: { ($0.1.count, $1.0) > ($1.1.count, $0.0) }).prefix(4) {
             let p = k.components(separatedBy: "|")
             add(.sprint, top(list, 15).map(\.key), "\(PersonName.clean(p[0])) has \(list.count) tickets in \(p[1])", "That may be more than one person can finish.", 74, about: "load-" + k)
         }
         for i in open {
-            guard let end = i.targetEnd, let late = (waits[i.key] ?? []).compactMap(book.item).filter({ !$0.isDone }).first(where: { ($0.targetEnd ?? .distantPast) > end }) else { continue }
+            guard let end = i.targetEnd, let late = (waits[i.key] ?? []).sorted().compactMap({ book.item($0) }).first(where: { !$0.isDone && ($0.targetEnd ?? .distantPast) > end }) else { continue }
             add(.sprint, [i.key, late.key], "\(i.key) is due before what it waits on", "\(late.key) ends \(JiraReview.day(late.targetEnd!)), and \(i.key) ends \(JiraReview.day(end)).", w(78, i))
         }
 
         for t in twins(open).prefix(6) { add(.twice, t.map(\.key), "Is this the same work twice?", t.map { "\($0.key): \($0.summary)" }.joined(separator: "\n"), w(44, t.first)) }
         let big = open.filter { $0.isWork && ((Double($0.points ?? "") ?? 0) >= 13 || $0.acceptanceLines.count >= 9) }
         for i in top(big, 6) { add(.split, [i.key], i.summary, "It looks too big for one sprint.", w(48, i)) }
-        let quiet = open.filter { $0.isWork && $0.sprint == nil && $0.targetEnd == nil && !said.contains($0.key.lowercased()) && JiraMilestones.notStarted($0) && ($0.created.map { now.timeIntervalSince($0) > 120 * 86_400 } ?? false) }
-        if quiet.count >= 2 { let l = Array(quiet.sorted { $0.created! < $1.created! }.prefix(12)); add(.old, l.map(\.key), "\(l.count) old tickets nobody mentions", "More than 4 months old, never planned, and not in any meeting.", 24) }
+        let quiet = open.filter { (i: JiraItem) -> Bool in
+            guard i.isWork, i.sprint == nil, i.targetEnd == nil, let made = i.created else { return false }
+            guard now.timeIntervalSince(made) > 120 * 86_400, !said.contains(i.key.lowercased()) else { return false }
+            return JiraMilestones.notStarted(i)
+        }
+        if quiet.count >= 2 { let l = Array(quiet.sorted { ($0.created ?? now) < ($1.created ?? now) }.prefix(12)); add(.old, l.map(\.key), "\(l.count) old tickets nobody mentions", "More than 4 months old, never planned, and not in any meeting.", 24) }
 
+        let month = now.addingTimeInterval(30 * 86_400)
         for i in open where JiraPriority(jira: i.priority).map({ $0 != .high }) ?? false {
-            guard let holds = open.first(where: { waits[$0.key]?.contains(i.key) == true && ((rank[$0.project] ?? 99) <= 2 || ($0.targetEnd.map { $0 < now.addingTimeInterval(30 * 86_400) } ?? false)) }) else { continue }
+            guard let holds = open.first(where: { (h: JiraItem) -> Bool in
+                guard waits[h.key]?.contains(i.key) == true else { return false }
+                return (rank[h.project] ?? 99) <= 2 || (h.targetEnd.map { $0 < month } ?? false)
+            }) else { continue }
             add(.priority, [i.key, holds.key], i.summary, "It\u{2019}s marked \(i.priority ?? ""), and \(holds.key) waits on it.", w(60, holds))
             if out.filter({ $0.kind == .priority }).count >= 6 { break }
         }
