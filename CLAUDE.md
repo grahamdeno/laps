@@ -688,7 +688,12 @@ Merging anything else to `main` uploads and deploys nothing.
   `Views/GiveViews.swift`): the + in the Ask bar, or dropped anywhere on iPad and Mac. Kept as a record beside the meetings (optional `Meeting.given`; older files load; an older version shows it as a
   meeting), so the summary, project changes, settling, sources and Undo are the meeting's own. One extra AI call takes the words out of a picture or file; a word it can't read is asked (`Given.Unsure`),
   never guessed, before anything is worked out. It keeps the day it was written, so a newer meeting still wins. Email addresses are taken out of its words. **The email, picture or file never goes to Google Drive**, only
-  what was found. Nothing is saved or sent before Read it. The Share button (an app extension) needs its App ID first.
+  what was found. Nothing is saved or sent before Read it. The Share button (an app extension) needs its App ID first. **Where a date came from** (`HistorySheet`): the date crossed out and now, each meeting, email
+  or photo that said it, and what waits on it.
+- **Old meetings from Teams (0.52, approved 2026-12-29, drawing 41):** Bring in old meetings takes several Word or .vtt transcripts at once (`Services/WordFile.swift` reads the .docx on the device; `Models/TeamsFile.swift` knows Teams' two layouts).
+  The day comes from the file, else from words like "tomorrow, December 30", else the user is asked. People are matched to the list; a first name alone is asked, never guessed; nothing about a person is kept until Bring them in.
+  A meeting already in Jonas isn't added twice, only its names and photos. **People's photos** (`Services/PersonPhotos.swift`): one 240-pixel picture each, `person-<hash of the name>.jpg` in Attachments, from a transcript or the person's page; Teams' drawn initials are left out.
+  They follow a corrected name, go with a removed person, and never go to the AI, Drive or another person's device (guard rule 10). No JSON changed; an older version ignores them.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

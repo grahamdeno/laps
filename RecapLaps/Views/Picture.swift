@@ -182,6 +182,7 @@ struct PicFace: View {
             }
         }
         .font(large ? Theme.Pic.question : Theme.Pic.face)
+        .photo(of: name, side: side)
         .accessibilityLabel(name ?? "Nobody has it")
     }
 }

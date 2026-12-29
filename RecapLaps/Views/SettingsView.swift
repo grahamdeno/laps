@@ -421,6 +421,7 @@ struct PrivacyNote: View {
                 Text("Email addresses come from the last year of invites on your calendar, or from you. They're kept with your meetings, in your own iCloud with sync on. They never go to the AI or to Google Drive; they're used only in the emails and invites you open.")
                 Text("When Today opens a meeting's brief, the AI is asked once for its first line. It gets the meeting's title, the first name and last initial of who's coming (unless you turned that off in From the calendar invite), and what the brief shows: open questions, what's owed, milestones, Jira items and recent changes. The rest of the brief, and Today, are worked out on this \(Platform.deviceWord).")
                 Text("Otherwise your calendar is read only on this \(Platform.deviceWord), for reminders, meeting names, Prep and finding an open time. Put it on my calendar opens a filled-in event; you add it, never Jonas.")
+                Text("People\u{2019}s photos, from a Teams transcript or added by you, stay on your devices and in your own iCloud. They never go to the AI or to Google Drive.")
                 Text("With sync on, meetings, your glossary, people list, notes, email addresses and project status pages are also kept in your own private iCloud, which only you can see.")
                 Text("Your AI key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")
                 Text("No account, no analytics.")

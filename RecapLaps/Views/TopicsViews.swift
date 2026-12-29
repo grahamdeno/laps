@@ -294,11 +294,11 @@ private struct AddPickers: ViewModifier {
                     item = nil
                 }
             }
-            .fileImporter(isPresented: on(.file), allowedContentTypes: [.pdf, .image, .plainText, .text] + (email ? [.emailMessage] : [])) { result in
+            .fileImporter(isPresented: on(.file), allowedContentTypes: [.pdf, .image, .plainText, .text] + (email ? [.emailMessage, UTType(filenameExtension: "docx") ?? .data] : [])) { result in
                 guard case .success(let url) = result else { return }
                 failed = !AddButton.read(url, into: addFile)
             }
-            .alert("That couldn't be added. PDFs, pictures and plain text work; save Word or PowerPoint as PDF.", isPresented: $failed) { Button("OK", role: .cancel) {} }
+            .alert("That couldn't be added. " + (email ? "PDFs, Word files, pictures and plain text work; save PowerPoint as PDF." : "PDFs, pictures and plain text work; save Word or PowerPoint as PDF.") + "", isPresented: $failed) { Button("OK", role: .cancel) {} }
     }
 }
 

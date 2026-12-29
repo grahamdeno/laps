@@ -40,11 +40,14 @@ struct MeetingDetailView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         header(m)
+                        let names = (m.voices ?? []).filter(\.isNamed).map(\.label)
+                        if !names.isEmpty { MeetingFaces(names: names) }
                         if let looked { said(looked, m) }
                         if !m.isDeleted { VoicesRow(meeting: m) }
                         if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
                         // Reading text can be selected and copied.
                         summarySection(m)
+                        SaidCard(meeting: m)
                         statusRows(m)
                         topicsSection(m)
                         if !(m.actions ?? []).isEmpty { actionsSection(m) }

@@ -64,6 +64,7 @@ extension MeetingStore {
         let k = OwnerNames.key(from)
         guard k != OwnerNames.key(to) || from != to else { return }
         UndoCenter.shared.together("\(from) is \(to)") {
+            PersonPhotos.shared.rename(from, to: to)
             var changed: [(meeting: UUID, before: ActionItem, after: ActionItem)] = []
             for m in meetings where (m.actions ?? []).contains(where: { ($0.owner.map { OwnerNames.renamed($0, from: from, to: to) } ?? "") != ($0.owner ?? "") }) {
                 var now = m

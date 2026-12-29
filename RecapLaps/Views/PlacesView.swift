@@ -487,6 +487,9 @@ struct PlacesView: View {
         case "p-settle", "p-settle-tell": settling = true
         case "p-give": Give.shared.draft = .words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Orion cutover moved\n\n" + Demo.giveEmail(Date()))
         case "p-give-found", "p-give-unsure": if let id = Demo.givenID { Give.shared.checking = .init(id: id) }
+        case "p-teams", "p-teams-people": open(.oldMeetings)
+        case "p-teams-meeting": if let id = Demo.givenID { open(.meeting(id)) }
+        case "p-teams-person": open(.person("Kim Park"))
         case "p-give-source": open(.learned)
         case "p-give-list": selection = "meetings"
         case "p-project", "p-ask", "p-tell":

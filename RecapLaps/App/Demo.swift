@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 
 /// Demo mode, for the screenshot run only (launch argument -demo). Seeds sample meetings in a temporary folder,
 /// opens one screen (-demoScreen live, questions, ask, topic, meeting, summary, settings, setup, home, status, report), never starts
@@ -567,6 +567,42 @@ enum Demo {
     static func giveEmail(_ now: Date) -> String {
         "Hi all,\n\nThe vendor can\u{2019}t staff that day, so the cutover moves one week.\n\nCan you send the site leads a new notice? Kim will rerun the copy test once the new date is set.\n\nNote the old license ends at the end of the month.\n\nRavi"
     }
+    /// Three files from Teams (0.52): one with its day, one whose day was said, one that has neither.
+    @MainActor static var teamsFiles: [TeamsFile] {
+        func l(_ s: Double, _ who: String, _ t: String) -> TranscriptFile.Line { .init(start: s, end: s + 40, who: who, text: t) }
+        let now = Date(), was = Calendar.current.date(bySettingHour: 11, minute: 3, second: 0, of: now.addingTimeInterval(-86_400)) ?? now
+        return [TeamsFile(id: "t1", title: "Orion scrum", start: was, when: .said, lines: [l(7, "Kim Park", "The copy test passed on the second run."), l(79, "Luis Vega", "Thanks, Kim. Dana, do you want to go next?"),
+                                                                                           l(88, "Dana Reyes", "Still waiting on read access. I\u{2019}ll ask Ravi today."), l(130, "Ravi Shah", "You\u{2019}ll have it by noon."), l(1035, "Kim Park", "Thanks.")],
+                          photos: ["Kim Park": face(0.55), "Dana Reyes": face(0.08), "Ravi Shah": face(0.3)]),
+                TeamsFile(id: "t2", title: "Orion standup", start: now, when: .heard("tomorrow, " + now.addingTimeInterval(86_400).formatted(.dateTime.month(.wide).day())),
+                          lines: [l(4, "Dana Reyes", "Alright."), l(19, "Robert", "I got the first version running yesterday, with sample questions."), l(1300, "Dana Reyes", "See you tomorrow.")]),
+                TeamsFile(id: "t3", title: "Vega draft review", start: nil, when: .unknown, lines: [l(5, "Dana Reyes", "Let me pull up the draft."), l(1100, "Robert", "Looks good.")])]
+    }
+    /// A made-up face, drawn.
+    @MainActor private static func face(_ hue: Double) -> Data {
+        let r = ImageRenderer(content: ZStack {
+            Color(hue: hue, saturation: 0.18, brightness: 0.86)
+            Circle().fill(Color(hue: 0.07, saturation: 0.45, brightness: 0.55 + hue / 2)).frame(width: 96, height: 112).offset(y: -14)
+            Capsule().fill(Color(hue: hue, saturation: 0.5, brightness: 0.35)).frame(width: 190, height: 120).offset(y: 106)
+            Capsule().fill(Color(hue: 0.06, saturation: 0.6, brightness: 0.22)).frame(width: 100, height: 44).offset(y: -62)
+        }.frame(width: 240, height: 240))
+        #if os(iOS)
+        return r.uiImage?.pngData() ?? Data()
+        #else
+        return r.nsImage?.tiffRepresentation ?? Data()
+        #endif
+    }
+    @MainActor private static func teamsPeople(_ store: MeetingStore) {
+        for (n, d) in teamsFiles[0].photos { PersonPhotos.shared.set(d, for: n) }
+        guard let r = teamsFiles[0].recording(names: [:]) else { return }
+        var m = TranscriptFile.meeting(r.speech.map { .init(start: $0.s, end: $0.e, who: $0.w, text: $0.t) }, title: r.title, startedAt: r.start, me: "")
+        m.cameFrom = "Teams"
+        m.summary = "- The copy test passed\n- Dana waits for read access"
+        m.actions = [ActionItem(id: UUID(), text: "Give Dana read access", done: false, owner: "Ravi Shah"), ActionItem(id: UUID(), text: "Rerun the copy test", done: false, owner: "Kim Park")]
+        store.save(m)
+        settledID = m.id
+    }
+
     @MainActor static var givenID: UUID? { settledID }
     /// The user moves the cutover a week, so the yellow bar offers to tell Ravi.
     @MainActor static func moveCutover(_ store: MeetingStore) {
@@ -591,6 +627,7 @@ enum Demo {
             store.saveProject(p)
             return
         }
+        if screen == "p-teams-meeting" || screen == "p-teams-person" { teamsPeople(store) }
         if screen.hasPrefix("p-give") {
             // An email read an hour ago, and a photo with a word he can't read (0.52).
             var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))

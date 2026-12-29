@@ -531,7 +531,7 @@ struct PersonView: View {
     private func who(_ areas: [FunctionalArea], _ address: String?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                PicFace(name: name, large: true)
+                PersonPhotoButton(name: name)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(name).font(Theme.Pic.question).foregroundStyle(Theme.ink)
                     Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
@@ -607,6 +607,30 @@ struct PersonView: View {
         }
         if a.lead.map(KnowHow.plain) == KnowHow.plain(name) { return "Leads \(a.name)" }
         return a.name + (a.lead.map { ". \($0) leads." } ?? "")
+    }
+}
+
+/// Someone's photo on their page: tap to choose one, take one, or go back to initials (0.52).
+struct PersonPhotoButton: View {
+    let name: String
+    @ObservedObject private var photos = PersonPhotos.shared
+    @State private var adding: AddKind?
+
+    var body: some View {
+        Menu {
+            Button { adding = .photo } label: { Label("Choose a photo", systemImage: "photo") }
+            if PhotoButton.hasCamera { Button { adding = .camera } label: { Label("Take a photo", systemImage: "camera") } }
+            if photos.has(name) { Button { photos.set(nil, for: name) } label: { Label("Use initials instead", systemImage: "person.crop.circle") } }
+        } label: {
+            VStack(spacing: 4) {
+                PicFace(name: name, large: true)
+                Text(photos.has(name) ? "Change" : "Add photo").font(Theme.Pic.subStrong).foregroundStyle(Theme.link)
+            }
+            .contentShape(Rectangle())
+        }
+        .menuOrder(.fixed).buttonStyle(.plain)
+        .accessibilityLabel(photos.has(name) ? "Change \(MeetingBrief.first(name))\u{2019}s photo" : "Add a photo of \(MeetingBrief.first(name))")
+        .adding($adding, photo: { photos.set($0, for: name) }, file: { _, _, d in photos.set(d, for: name) })
     }
 }
 

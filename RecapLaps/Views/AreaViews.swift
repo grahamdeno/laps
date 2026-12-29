@@ -37,6 +37,7 @@ struct Face: View {
             .foregroundStyle(worker.helping ? Theme.ink : Theme.onAccent)
             .frame(width: size, height: size)
             .background(Circle().fill(worker.helping ? Color.clear : Theme.accent))
+            .photo(of: worker.name, side: size)
             .overlay(Circle().strokeBorder(Theme.line, style: StrokeStyle(lineWidth: 1.5, dash: worker.helping ? [4, 3] : [])))
             .accessibilityHidden(true)
     }

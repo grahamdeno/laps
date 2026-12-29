@@ -40,6 +40,7 @@ extension MeetingStore {
     func removePerson(_ e: PersonEntry) {
         UndoCenter.shared.together("Removed \(e.name)") {
             setTeams([], for: e.name)
+            PersonPhotos.shared.set(nil, for: e.name)
             for c in knowHow.covers where c.yes && PersonName.key(c.person) == e.id { removeCover(c) }
             if !e.id.isEmpty, !knowHow.gone.contains(e.id) {
                 changeKnowHow { $0.gone.append(e.id) }

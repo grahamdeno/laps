@@ -57,6 +57,14 @@ final class Give: ObservableObject {
             d.text = String(e.body.prefix(GiveDraft.longest))
             return (d, nil)
         }
+        if let word = WordFile(data) {
+            let s = word.text
+            guard !s.isEmpty else { return (d, "That Word file has no words in it. If it's a picture, give Jonas the picture.") }
+            d.text = String(s.prefix(GiveDraft.longest))
+            let base = (name as NSString).deletingPathExtension
+            d.files = [.init(name: (base.isEmpty ? "Word file" : base) + ".txt", kind: .text, data: Data(d.text.utf8))]
+            return (d, nil)
+        }
         if let jpeg = PhotoStore.scaledJPEG(data) { d.photos = [jpeg]; return (d, nil) }
         guard let s = String(data: data, encoding: .utf8), !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         d = .words(s)
