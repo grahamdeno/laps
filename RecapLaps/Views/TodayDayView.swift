@@ -249,7 +249,7 @@ extension TodayTalkView {
         if wide { withAnimation(.easeOut(duration: 0.2)) { picked = picked == p.rawValue ? nil : p.rawValue } } else { push(.todayPart(p.rawValue)) }
     }
 
-    private func askLine(_ b: MeetingBrief?) -> String { b.flatMap(question).map { "Ask \($0)" } ?? "Nothing to ask" }
+    private func askLine(_ b: MeetingBrief?) -> String { b.flatMap(question) ?? "Nothing to ask" }
     private func toAsk(_ b: MeetingBrief?) -> Int { b.map { b in b.asks.filter { !store.wasAsked($0, b) }.count } ?? 0 }
 
     @ViewBuilder private func nextRow(_ v: Shown, _ now: Date) -> some View {
@@ -496,7 +496,7 @@ extension TodayTalkView {
         switch p {
         case .say:
             BigTitle("If someone asks", wide: wide)
-            sayCard(now, most: 20)
+            sayCard(now, most: 20, label: false)
             if store.dayRun == nil {
                 let said = under(v.coming, now)
                 if !said.isEmpty { ReadingDoc(said.map { ReadingPart($0, .body, before: 6) }).glassCard() }
@@ -568,11 +568,12 @@ extension TodayTalkView {
         .padding(.vertical, 8)
     }
 
-    @ViewBuilder private func sayCard(_ now: Date, most: Int) -> some View {
+    @ViewBuilder private func sayCard(_ now: Date, most: Int, label: Bool = true) -> some View {
         let all = store.sayable(now), list = Array(all.prefix(most))
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 9) {
-                PicLabel("IF SOMEONE ASKS")
+                // The page it's on says it already, except in the evening.
+                if label { PicLabel("IF SOMEONE ASKS") }
                 ForEach(list) { s in
                     Button { push(.project(s.project)) } label: {
                         VStack(alignment: .leading, spacing: 1) {
@@ -631,7 +632,7 @@ extension TodayTalkView {
 
     private func question(_ b: MeetingBrief) -> String? {
         guard let a = b.asks.first(where: { !store.wasAsked($0, b) }) else { return nil }
-        return a.who.map { "\($0): \(Tell.lower(a.text))" } ?? Tell.lower(a.text)
+        return "Ask" + (a.who.map { " \($0)" } ?? "") + ": " + Tell.lower(a.text)
     }
 
     private func meetingRow(_ m: UpcomingMeeting, _ now: Date) -> some View {
@@ -643,7 +644,7 @@ extension TodayTalkView {
                     Text(m.start <= now ? "Now" : m.start.clock).font(Theme.Pic.time).foregroundStyle(Theme.link).lineLimit(1).fixedSize().frame(minWidth: 50, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(m.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                        Text(q.map { "Ask \($0)" + (more > 0 ? " And \(more) more." : "") } ?? (more > 0 ? "\(more) \(more == 1 ? "thing" : "things") between you" : "Nothing to ask")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                        Text(q.map { $0 + (more > 0 ? " And \(more) more." : "") } ?? (more > 0 ? "\(more) \(more == 1 ? "thing" : "things") between you" : "Nothing to ask")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }
