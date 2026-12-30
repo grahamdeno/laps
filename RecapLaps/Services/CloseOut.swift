@@ -26,6 +26,14 @@ struct CloseOut: Equatable {
     var total: Int { counts.actions + counts.questions + counts.risks }
     var closing: Int { done.count + old.count + same.count }
 
+    /// Without the ones set aside meanwhile (0.59).
+    func without(_ gone: Set<Ref>) -> CloseOut {
+        guard !gone.isEmpty else { return self }
+        var out = self
+        out.done.removeAll { gone.contains($0.ref) }; out.old.removeAll { gone.contains($0.ref) }; out.same.removeAll { gone.contains($0.ref) }
+        return out
+    }
+
     static func == (a: CloseOut, b: CloseOut) -> Bool { a.done == b.done && a.old == b.old && a.same == b.same && a.stuck == b.stuck }
 }
 

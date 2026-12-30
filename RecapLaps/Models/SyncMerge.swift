@@ -314,6 +314,9 @@ extension ProjectStatus.Item {
         // A plan's start, length and where it came from go together, with whoever's date was set last.
         let plan = SyncMerge.pick(mine, theirs, base, preferMine: later) { [$0.startsAt.map { "\($0.timeIntervalSince1970)" }, $0.days.map { "\($0)" }, $0.daysFrom] } == [mine.startsAt.map { "\($0.timeIntervalSince1970)" }, mine.days.map { "\($0)" }, mine.daysFrom] ? mine : theirs
         out.startsAt = plan.startsAt; out.days = plan.days; out.daysFrom = plan.daysFrom
+        // Set aside on one device: closed, whatever the other's date says, until it's brought back or said again.
+        out.asideAt = SyncMerge.pick(mine, theirs, base, preferMine: base == nil && (mine.asideAt == nil) != (theirs.asideAt == nil) ? mine.asideAt != nil : preferMine) { $0.asideAt }
+        if let a = out.asideAt { if out.sources.contains(where: { $0.date >= a }) { out.asideAt = nil } else { out.closed = true } }
         out.apart = mine.apart == true || theirs.apart == true ? true : nil
         out.links = mergedLinks(mine.links, theirs.links)
         out.versions = ItemHistory.merge(mine, theirs, base, into: out)

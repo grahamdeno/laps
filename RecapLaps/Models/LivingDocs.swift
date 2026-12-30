@@ -137,7 +137,7 @@ enum LivingDocs {
         out += list("Not known yet", s.openGaps)
         out += list("Questions answered", s.gapStates.filter { $0.state == .answered }.suffix(20)
             .compactMap { g in g.answer.flatMap { $0.isEmpty ? nil : "\(g.text) \($0)" } })
-        let done = s.items.filter { $0.closed && $0.kind != .decision }.sorted { $0.updatedAt > $1.updatedAt }.prefix(15)
+        let done = s.items.filter { $0.closed && $0.asideAt == nil && $0.kind != .decision }.sorted { $0.updatedAt > $1.updatedAt }.prefix(15)
         out += list("Finished or no longer true", done.map { "\($0.text) (\(day($0.updatedAt)))" })
         return LivingDoc(id: projectID(s.name), name: "Jonas project page · \(s.name)", body: out)
     }

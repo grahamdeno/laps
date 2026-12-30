@@ -163,7 +163,7 @@ final class ReportWriter: ObservableObject {
                 if let past = ItemHistory.line(m.item, day: day) { l += ". How it changed: " + past }
                 out += l + "\n"
             }
-            for i in page.items where i.updatedAt >= start && i.updatedAt < end && i.outOfPlan != true && (i.closed || i.kind == .decision) { out += "- \(i.closed ? "Closed" : "Decided") \(day(i.updatedAt)): \(i.text)\n" }
+            for i in page.items where i.updatedAt >= start && i.updatedAt < end && i.outOfPlan != true && i.asideAt == nil && (i.closed || i.kind == .decision) { out += "- \(i.closed ? "Closed" : "Decided") \(day(i.updatedAt)): \(i.text)\n" }
         }
         if !store.knowHow.areas.isEmpty {
             out += "\nTEAMS (when the request names one, use only its work and its people's): " + store.knowHow.areas.map { a in "\(a.name): \(a.everyone.map { TeamName.owner($0) }.joined(separator: ", "))" }.joined(separator: "; ") + "\n"

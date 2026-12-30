@@ -108,6 +108,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var startsAt: Date? = nil
         var days: Int? = nil
         var daysFrom: String? = nil
+        /// When the user set it aside because nobody had said it for a while (0.59): closed, and never counted as done.
+        var asideAt: Date? = nil
 
         static let firmAt = 3
         var firmness: Int { confirmed ? 3 : min(heardCount, 2) }
@@ -211,6 +213,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var at: Date
         /// What a later meeting said that doesn't match the answer, until the user answers it (0.10).
         var differs: StandingNote.Differs? = nil
+        /// Set aside because nobody had said it for a while (0.59): raised again, it's back.
+        var asideAt: Date? = nil
         var id: String { key }
     }
 
@@ -453,6 +457,19 @@ enum StatusBook {
                 if s.movedAway.contains(where: { (kind == .risk || $0.became == nil) && sameRisk($0.text, text) }) { continue }
                 // Finished or taken off the plan by the user (0.26).
                 if kind == .milestone, MilestoneEdit.isSettled(text, on: s, now: date) { continue }
+                // Set aside, and a meeting brings it up again (0.59): it's back, with what was said before. An older meeting read later only adds that it said it.
+                if let i = s.items.firstIndex(where: { $0.asideAt != nil && $0.closed && $0.kind == kind && GapMatch.similar($0.text, text) }), let aside = s.items[i].asideAt {
+                    guard seen.insert(s.items[i].id).inserted else { continue }
+                    if let r = c.ref { added[r.lowercased()] = s.items[i].id }
+                    s.items[i].sources.append(source(c.heard))
+                    guard date >= aside else { continue }
+                    s.items[i].closed = false; s.items[i].asideAt = nil
+                    if s.items[i].text != text { s.items[i].previousText = s.items[i].text; s.items[i].text = text }
+                    s.items[i].heardCount += 1; s.items[i].confirmed = false; s.items[i].updatedAt = date
+                    suggest(c, at: i)
+                    s.proposals.append(proposal(.update, item: s.items[i].id, kind: kind, text: text, heard: c.heard))
+                    continue
+                }
                 // Already there in the same words: count it as heard again instead.
                 if let i = s.items.firstIndex(where: { !$0.closed && ProjectStatus.key($0.text) == ProjectStatus.key(text) }) {
                     if let r = c.ref { added[r.lowercased()] = s.items[i].id }
@@ -530,6 +547,8 @@ enum StatusBook {
         if isLatest {
             if let note = u.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty, s.levelSetByUser != true { s.note = note }
             s.gaps = Array(u.gaps.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.prefix(3))
+            // A question set aside that's raised again is a question again (0.59).
+            s.gapStates.removeAll { g in g.asideAt.map { date >= $0 } ?? false && s.gaps.contains { GapMatch.similar($0, g.text) } }
             // Only for questions still here, so the list never grows.
             let keys = Set(s.gaps.map(MeetingLibrary.key))
             s.gapAreas = s.gapAreas.merging(u.gapAreas) { a, _ in a }.filter { keys.contains($0.key) }
@@ -841,8 +860,8 @@ enum StatusReport {
         let statusLine = s.level.words + (s.previousLevel.map { $0 != s.level && $0 != .unknown ? " (was \($0.words))" : "" } ?? "")
             + (stands.isEmpty ? "." : ". " + stands + ".")
         // Deciding something isn't doing it: decisions have their own part (0.9.8).
-        let done = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && ($0.kind == .milestone || $0.kind == .ask) }.map(\.text)
-        let closedRisks = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && $0.kind == .risk }.map { "No longer a risk: \($0.text)" }
+        let done = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && $0.asideAt == nil && ($0.kind == .milestone || $0.kind == .ask) }.map(\.text)
+        let closedRisks = s.items.filter { $0.updatedAt >= weekAgo && $0.closed && $0.asideAt == nil && $0.kind == .risk }.map { "No longer a risk: \($0.text)" }
         let decided = s.items.filter { $0.updatedAt >= weekAgo && !$0.closed && $0.kind == .decision }.map(\.text)
         // Soonest first (0.12): they were in the order first heard.
         let next = MilestoneOrder.rows(s.open(.milestone)).map(\.item.text)
@@ -1023,7 +1042,7 @@ enum RiskBoard {
     /// The risks on the board: open ones in their columns, closed ones under Resolved. Outside-our-plan ones aside.
     static func cards(_ s: ProjectStatus) -> [Column: [ProjectStatus.Item]] {
         var out: [Column: [ProjectStatus.Item]] = [:]
-        for it in s.items where it.kind == .risk && it.outOfPlan != true {
+        for it in s.items where it.kind == .risk && it.outOfPlan != true && it.asideAt == nil {
             let col: Column = it.closed ? .resolved : it.column
             out[col, default: []].append(it)
         }

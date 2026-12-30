@@ -65,12 +65,12 @@ enum MilestoneEdit {
         let t = ProjectLine.title(text)
         // Taken off the plan, or moved to another project (0.34.1).
         if page.movedAway.contains(where: { ($0.became == dropped || $0.became == nil) && StatusBook.sameRisk(ProjectLine.title($0.text), t) }) { return true }
-        return page.items.contains { $0.kind == .milestone && $0.closed && $0.confirmed && now.timeIntervalSince($0.updatedAt) < 45 * 86_400 && ProjectStatus.key(ProjectLine.title($0.text)) == ProjectStatus.key(t) }
+        return page.items.contains { $0.kind == .milestone && $0.closed && $0.asideAt == nil && $0.confirmed && now.timeIntervalSince($0.updatedAt) < 45 * 86_400 && ProjectStatus.key(ProjectLine.title($0.text)) == ProjectStatus.key(t) }
     }
 
     /// Finished lately, for the AI.
     static func doneLately(_ page: ProjectStatus, now: Date = Date()) -> [String] {
-        page.items.filter { $0.kind == .milestone && $0.closed && now.timeIntervalSince($0.updatedAt) < 45 * 86_400 }.sorted { $0.updatedAt > $1.updatedAt }.prefix(10).map(\.text)
+        page.items.filter { $0.kind == .milestone && $0.closed && $0.asideAt == nil && now.timeIntervalSince($0.updatedAt) < 45 * 86_400 }.sorted { $0.updatedAt > $1.updatedAt }.prefix(10).map(\.text)
     }
 }
 
@@ -90,7 +90,7 @@ struct ProjectNeeds: Equatable {
         }
         if page.level == .atRisk || page.level == .offTrack, signals.isEmpty, out.late.isEmpty {
             let since = max(page.levelChangedAt ?? .distantPast, now.addingTimeInterval(-3 * 86_400))
-            out.backOnTrack = page.items.filter { $0.kind == .milestone && $0.closed && $0.updatedAt > since }.max { $0.updatedAt < $1.updatedAt }
+            out.backOnTrack = page.items.filter { $0.kind == .milestone && $0.closed && $0.asideAt == nil && $0.updatedAt > since }.max { $0.updatedAt < $1.updatedAt }
         }
         return out
     }
@@ -123,7 +123,7 @@ struct TurningPoints: Equatable {
         if let m = meetings.min(by: { $0.startedAt < $1.startedAt }) {
             all.append((m.startedAt, Event(id: "start", kind: .started, text: "First meeting: \(m.title)", itemID: nil, meetingID: m.id)))
         }
-        for i in page.items where i.outOfPlan != true {
+        for i in page.items where i.outOfPlan != true && i.asideAt == nil {
             let id = i.id.uuidString
             switch i.kind {
             case .decision:

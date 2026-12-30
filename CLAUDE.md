@@ -730,6 +730,10 @@ Merging anything else to `main` uploads and deploys nothing.
   It's asked ("Is this Priya?") with the reason, never decided; one clue is enough only for their own name or with the person on the invite too; two that disagree ask "Priya or Kim?". Live it shows for 20 seconds over the end of the brief
   (iPad and Mac: top of the right side), then waits in the menu and on the meeting's page; a voice with no clue never shows there. No is kept on this device (`VoiceNo`, UserDefaults). An unknown voice's sound is never kept from one meeting to the next. No stored data changed.
 - **A question (0.58):** everyone listed under "Don't know yet? Ask" can be asked. Not mine to ask chooses who should: the message is written (`Tell.yourQuestion`), the user sends it, and the question waits with the asked ones. Not needed drops it.
+- **Gone quiet (0.59, drawing 55 approved 2026-12-30):** first on What can we close?: open actions, questions, dates and risks nobody has said in 60 days (30, 60 or 90, this device), by the meeting that said them last (`Models/GoneQuiet.swift`, on the device).
+  Set aside, never called done: actions `dismissed == "aside"`, lines closed with `Item.asideAt`, questions not needed with `GapState.asideAt` (both optional in projects.json; older pages load). Never in reports, "done" lists or the AI's list of what not to ask.
+  A later meeting that brings one up brings it back. Kept open: a date ahead, something waits on it, a serious risk, asked and waiting, being worked on. One tap sets all aside, also ones not looked at (his yes); one Undo, and a list to bring any back.
+  An older version that saves a page drops `asideAt`: the line then reads as done. Every device should run 0.59.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

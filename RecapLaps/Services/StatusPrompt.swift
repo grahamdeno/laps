@@ -111,7 +111,7 @@ extension BriefPrompt {
         if !answered.isEmpty {
             current += "The reader answered:\n" + answered.suffix(10).map { "- \($0.text) → \($0.answer ?? "answered")" }.joined(separator: "\n") + "\n"
         }
-        let dropped = project.gapStates.filter { $0.state == .notNeeded }
+        let dropped = project.gapStates.filter { $0.state == .notNeeded && $0.asideAt == nil }
         if !dropped.isEmpty {
             current += "The reader said these are not needed; never list them as gaps again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }

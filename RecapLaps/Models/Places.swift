@@ -186,7 +186,7 @@ enum DailyUpdate {
                 more.append(Row(head: page.level == .onTrack ? .done : .blocked, text: "Now \(page.level.words.lowercased())"
                                 + (was.map { ", was \($0.words.lowercased())" } ?? "")))
             }
-            for i in s.items where i.updatedAt >= from {
+            for i in s.items where i.updatedAt >= from && i.asideAt == nil {
                 if i.closed, i.kind != .decision { more.append(Row(head: .done, text: i.kind == .risk ? "No longer a risk: \(i.text)" : i.text, confirmed: i.isFirm)) }
                 else if !i.closed, i.kind == .decision { more.append(Row(head: .done, text: "Decided: \(i.text)", confirmed: i.isFirm)) }
             }

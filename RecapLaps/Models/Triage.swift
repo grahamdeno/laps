@@ -227,7 +227,7 @@ struct Triage: Equatable {
                 l.lastHeard = m.startedAt
                 break
             }
-            if let page, let p = pages.first(where: { $0.matches(page) }) { l.saidDone = p.items.first { $0.closed && $0.kind == .milestone && Objective.alike($0.text, i.summary) }?.text }
+            if let page, let p = pages.first(where: { $0.matches(page) }) { l.saidDone = p.items.first { $0.closed && $0.asideAt == nil && $0.kind == .milestone && Objective.alike($0.text, i.summary) }?.text }
             l.twin = book.items.first { o in o.key != i.key && !o.isDone && !o.proposed && o.type == i.type && o.project == i.project && Objective.alike(o.summary, i.summary) && Self.first(o, before: i) }
             if i.assignee == nil { l.owner = areas.first { a in i.components.contains { Subject.key($0) == a.id } }.flatMap { $0.lead ?? $0.members.first } }
             judge(&l, rules: t.rules, hasPlan: plan != nil, now: now)

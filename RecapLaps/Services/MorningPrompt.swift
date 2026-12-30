@@ -60,7 +60,7 @@ struct MorningFacts: Equatable {
         var f = MorningFacts()
         let order = pages.sorted { (place($0), rank($0), $1.updatedAt) < (place($1), rank($1), $0.updatedAt) }
         for p in order {
-            let known = p.items.filter { $0.outOfPlan != true }
+            let known = p.items.filter { $0.outOfPlan != true && $0.asideAt == nil }
             let new = known.filter { $0.updatedAt >= since }.prefix(8)
             // On track with nothing new isn't morning news.
             guard rank(p) < 2 || !new.isEmpty else { continue }

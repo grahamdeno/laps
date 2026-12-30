@@ -182,6 +182,20 @@ enum Demo {
         defer { pictureChanges(store, now) }
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
         defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if screen == "p-decisions" || screen.hasPrefix("p-meetings") { seedDecisions(store, now) }; if isSheet { seedSheet(store, now) } }
+        defer {
+            // Old meetings with things nobody has said since (0.59).
+            if screen.hasPrefix("p-quiet") {
+                for (title, ago, list, owner) in [("Orion sync", 78.0, ["Book the room for the demo", "Ask legal for the old contract", "Print the badges"], "Dana Reyes"), ("Lyra planning", 85, ["Compare the two vendors", "Draft the poster"], "Kim Park"),
+                                                  ("Vega review", 92, ["Move the old photos", "Count the spare laptops", "Write the visitor list"], "Ravi Shah"), ("Orion kickoff", 99, ["Choose a logo"], "Dana Reyes"), ("Lyra kickoff", 104, ["Order the banner"], "Kim Park")] {
+                    var m = Meeting.new(startedAt: now.addingTimeInterval(-ago * day)); m.title = title; m.endedAt = m.startedAt.addingTimeInterval(1800); m.summary = "- \(title)"
+                    m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [title.components(separatedBy: " ")[0]])
+                    m.actions = list.map { ActionItem(id: UUID(), text: $0, done: false, owner: owner) }
+                    store.save(m)
+                }
+                Closer.shared.pretend(CloseOut())
+                if screen == "p-quiet-after" { store.setAside(store.goneQuiet().groups.flatMap(\.things)) }
+            }
+        }
         defer { if screen == "p-voices" { var m = pictureLive(); m.endedAt = now; m.summary = "- Orion waits on test access"; m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"]); store.save(m) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
