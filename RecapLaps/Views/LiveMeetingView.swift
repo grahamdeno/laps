@@ -146,7 +146,7 @@ struct LiveMeetingView: View {
         HStack(alignment: .top, spacing: 34) {
             if roomy {
                 VStack(alignment: .leading, spacing: 18) {
-                    if !items.isEmpty { AgendaColumn(items: items, current: session.meeting.currentItem?.id, pick: { session.setItem($0) }, open: { showAgenda = true }).frame(maxHeight: CGFloat(items.count) * 74 + 40).layoutPriority(1) }
+                    if !items.isEmpty { AgendaColumn(items: items, current: session.meeting.currentItem?.id, pick: { session.setItem($0) }, open: { showAgenda = true }).frame(maxHeight: items.count > 6 ? 420 : nil).layoutPriority(1) }
                     SoFar(rows: timelineRows, selected: shown?.id, newWaiting: newWaiting, select: select, latest: showLatest)
                 }
                 .frame(width: 230)

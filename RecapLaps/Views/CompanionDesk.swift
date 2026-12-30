@@ -65,7 +65,7 @@ struct CompanionDesk: View {
         HStack(alignment: .top, spacing: 34) {
             if roomy {
                 VStack(alignment: .leading, spacing: 18) {
-                    if !items.isEmpty { AgendaColumn(items: items, current: current?.id, pick: { link.onItem($0) }, open: { showAgenda = true }).frame(maxHeight: CGFloat(items.count) * 74 + 40).layoutPriority(1) }
+                    if !items.isEmpty { AgendaColumn(items: items, current: current?.id, pick: { link.onItem($0) }, open: { showAgenda = true }).frame(maxHeight: items.count > 6 ? 420 : nil).layoutPriority(1) }
                     SoFar(rows: rows, selected: shown?.id, newWaiting: newWaiting, select: { pick($0) }, latest: { pick(nil) })
                 }
                 .frame(width: 230)

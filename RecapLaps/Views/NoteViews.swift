@@ -88,25 +88,27 @@ struct AgendaColumn: View {
                 Button(action: open) { Image(systemName: "pencil").font(Theme.icon).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain).padding(.vertical, -14).accessibilityLabel("Fix the agenda")
             }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(items) { i in
-                        Button { pick(i.id) } label: {
-                            HStack(alignment: .top, spacing: 12) {
-                                ItemMark(done: i.note != nil && i.id != current, now: i.id == current)
-                                VStack(alignment: .leading, spacing: 0) {
-                                    Text(i.name).font(Theme.Pic.button).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
-                                    if i.id == current { Text("Now").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else if let n = i.note { Text(n.decision).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.leading) }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                            .frame(minHeight: 44, alignment: .top).contentShape(Rectangle())
+            // A short list takes only its own height, so what's under it follows on.
+            if items.count > 6 { ScrollView { rows }.scrollBounceBehavior(.basedOnSize) } else { rows.fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(items) { i in
+                Button { pick(i.id) } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        ItemMark(done: i.note != nil && i.id != current, now: i.id == current)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(i.name).font(Theme.Pic.button).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                            if i.id == current { Text("Now").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else if let n = i.note { Text(n.decision).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.leading) }
                         }
-                        .buttonStyle(.plain).accessibilityHint("Says the meeting is on this item").accessibilityAddTraits(i.id == current ? .isSelected : [])
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
+                    .frame(minHeight: 44, alignment: .top).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain).accessibilityHint("Says the meeting is on this item").accessibilityAddTraits(i.id == current ? .isSelected : [])
             }
-            .scrollBounceBehavior(.basedOnSize)
         }
     }
 }
@@ -119,26 +121,42 @@ struct NoteWords: View {
     var change: ((ItemNote) -> Void)?
     @State private var editing: Editing?
     @State private var words = ""
+    @FocusState private var typing: Bool
     private struct Editing: Equatable { var line: Int? }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(stamp.uppercased()).font(Theme.Pic.label).tracking(0.26).foregroundStyle(Theme.inkSecondary)
-            piece(nil, note.decision) { Text(note.decision).font(Theme.Pic.question).foregroundStyle(Theme.ink) }
+            if editing == Editing(line: nil) { editor } else { piece(nil, note.decision) { Text(note.decision).font(Theme.Pic.question).foregroundStyle(Theme.ink) } }
             ForEach(Array(note.lines.enumerated()), id: \.offset) { i, l in
-                piece(i, l) {
-                    HStack(alignment: .firstTextBaseline, spacing: 11) {
-                        Circle().fill(Theme.pink).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }
-                        Text(l).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
+                if editing == Editing(line: i) { editor } else {
+                    piece(i, l) {
+                        HStack(alignment: .firstTextBaseline, spacing: 11) {
+                            Circle().fill(Theme.pink).frame(width: 6, height: 6).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 3 }
+                            Text(l).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
+                        }
                     }
                 }
             }
         }
-        .alert(editing?.line == nil ? "What was decided" : "Change this line", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            TextField("Words", text: $words, axis: .vertical)
-            Button("Save", action: save)
-            if editing?.line != nil { Button("Take it out", role: .destructive) { words = ""; save() } }
-            Button("Cancel", role: .cancel) {}
+        // Written again meanwhile: the line being changed isn't there any more.
+        .onChange(of: note) { _, _ in editing = nil }
+    }
+
+    /// The whole line, where it stands.
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            TextField(editing?.line == nil ? "What was decided" : "The line", text: $words, axis: .vertical).textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...5).focused($typing)
+                .returnSends($words, save)
+                .padding(12).frame(minHeight: 48)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.link, lineWidth: 1.5))
+                .onAppear { typing = true }
+            FlowButtons {
+                Button("Save", action: save).buttonStyle(SmallButtonStyle(primary: true, compact: true))
+                if editing?.line != nil { Button("Take it out") { words = ""; save() }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
+                Button("Cancel") { editing = nil }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+            }
         }
     }
 
@@ -186,7 +204,7 @@ struct NoteCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                if column { PicLabel(item.map { "NOTE FOR \($0.short.uppercased())" } ?? "NOTE").frame(maxWidth: .infinity, alignment: .leading) }
+                if column { PicLabel(over ? "CHANGE THE NOTE" : item.map { "NOTE FOR \($0.short.uppercased())" } ?? "NOTE").frame(maxWidth: .infinity, alignment: .leading) }
                 else { Text(item?.name ?? "Note").font(Theme.Pic.text).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading) }
                 if let item, items.count > 1, !writing {
                     Menu("Change") { ItemChoices(items: items, current: item.id) { to in if to != item.id { doing.move(item.id, to) } } }

@@ -13,7 +13,7 @@ enum Demo {
     /// One made-up meeting: 25 minutes away for the brief's picture, otherwise later in the day.
     static func today(_ now: Date) -> [UpcomingMeeting] {
         if screen.hasPrefix("p-") {
-            if screen == "p-note-agenda" { return [UpcomingMeeting(title: "Change board", start: now.addingTimeInterval(300), end: nil, people: 3, attendees: ["Ravi Shah", "Dana Reyes"])] }
+            if screen == "p-note-agenda" { return [UpcomingMeeting(title: "Change board", start: noteStart, end: nil, people: 3, attendees: ["Ravi Shah", "Dana Reyes"])] }
             guard screen != "p-ended", screen != "p-none" else { return [] }
             let cal = Calendar.current
             if screen.hasPrefix("p-matter") {
@@ -1249,10 +1249,12 @@ enum Demo {
     }
 
     /// The approved Brief me picture's meeting: 12 minutes in, on the third brief. "p-away": the user missed a stretch. "p-asked": someone asked them for something.
-    static var agenda: [MeetingItem] {
-        [MeetingItem(number: "CR-12", title: "Move the Orion database"), MeetingItem(number: "CR-14", title: "New sign-in page"),
+    /// The same each time it's asked, so the page finds its meeting again.
+    static let noteStart = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded() * 60 + 300)
+    static let agenda: [MeetingItem] = {
+        return [MeetingItem(number: "CR-12", title: "Move the Orion database"), MeetingItem(number: "CR-14", title: "New sign-in page"),
          MeetingItem(number: "CR-15", title: "Retire the old file share"), MeetingItem(number: "CR-17", title: "Add a second node")]
-    }
+    }()
 
     /// Note this (0.53): a change board on its first item, a standup, or a change board that's over.
     static func noteLive() -> Meeting {
