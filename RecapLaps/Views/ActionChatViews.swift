@@ -252,6 +252,7 @@ struct ActionChatView: View {
 
     private var inputBar: some View {
         VStack(spacing: 0) {
+            InlineUndo().padding(.horizontal, 16).padding(.top, 6)
             VoiceStatus(voice: voice, onStage: busy)
             if let next = queued { NextQuestionLine(next: next) { queued = nil } }
             if let quote { QuoteBar(quote: quote, send: { send($0) }, drop: { self.quote = nil }) }
