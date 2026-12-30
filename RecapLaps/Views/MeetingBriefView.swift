@@ -113,6 +113,7 @@ extension MeetingStore {
         if let g = gap(for: l.text, b) { setGap(g.text, on ? .asked : nil, in: g.page.name) }
         else if on, let m = l.from { markAsked(l.text, inMeeting: m); return }
         AskedHere.shared.set(l.text, b.id, on)
+        if on { counted(.asked) }
         let back: () -> Void = { AskedHere.shared.set(l.text, b.id, !on) }
         if let made = UndoCenter.shared.recent.first?.id, made != before { UndoCenter.shared.whenUndone(made, back) }
         else { UndoCenter.shared.record(on ? "Marked asked" : "Back to ask", undo: back) }
@@ -126,15 +127,20 @@ struct ReadyPage: View {
     let push: (DeskRoute) -> Void
     @StateObject private var voice = VoiceTalk()
 
+    /// Today's, or one in the next days, from the evening (0.54).
+    private func meeting(_ now: Date) -> UpcomingMeeting? {
+        (CalendarReminders.shared.todaysMeetings(now: now) + (Demo.isOn ? [Demo.tomorrow(now)].compactMap { $0 } : CalendarReminders.shared.meetings(from: now, to: now.addingTimeInterval(4 * 86_400)))).first { MeetingBrief.id($0.title, $0.start) == id }
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { ctx in
             ScrollView {
-                if let m = CalendarReminders.shared.todaysMeetings(now: ctx.date).first(where: { MeetingBrief.id($0.title, $0.start) == id }) {
+                if let m = meeting(ctx.date) {
                     MeetingBriefView(meeting: m, wide: wide, now: ctx.date, push: push, voice: voice)
                         .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, wide ? 24 : 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    Text("This meeting isn't on today's calendar any more.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).padding(28)
+                    Text("This meeting isn't on your calendar any more.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).padding(28)
                 }
             }
         }
@@ -190,7 +196,7 @@ struct MeetingBriefView: View {
             if everything { rest(b, lead) }
             Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
-        .onChange(of: b.id, initial: true) { old, new in if old != new { everything = false }; if Demo.isOn, Demo.screen == "p-note-agenda" { showAgenda = true } }
+        .onChange(of: b.id, initial: true) { old, new in if old != new { everything = false }; store.offered(b); if Demo.isOn, Demo.screen == "p-note-agenda" { showAgenda = true } }
         .alert("The agenda couldn\u{2019}t be saved. Try again.", isPresented: $agendaProblem) { Button("OK", role: .cancel) {} }
         .sheet(isPresented: $showAgenda) {
             AgendaSheet(title: b.title, when: "Today at \(meeting.start.clock)", items: agenda, save: { if !store.setAgendaAhead($0, title: meeting.title, start: meeting.start) { agendaProblem = true } }, start: { StartRequest.shared.title = meeting.title })

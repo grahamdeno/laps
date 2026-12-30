@@ -329,7 +329,7 @@ struct MiniLine: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 PlaceNumber(place: place)
-                Pic(late ? .warn : .check, 18, color: late ? Theme.warning : Theme.live)
+                LevelMark(level: level, size: 18, late: late)
                 Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink)
             }
             Canvas { c, size in

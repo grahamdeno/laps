@@ -45,11 +45,12 @@ enum DayPrompt {
 
         "changed": at most 3 sentences, what moved since last time. "known": at most 2, something that was open and now has an answer, each saying who said it. "plan": one sentence, only when a date or a sprint moved. \
         "say": one line for each project that is late, at risk or waiting on the reader, in words the reader can say out loud when someone asks how it's going, at most 22 words.
-        "refs": every handle the matter is about, at least one. "title": what needs doing, starting with a verb, at most 8 words. "line": what's wrong and what it holds up, at most 22 words. "check": the question to ask in the \
-        evening, at most 12 words.
+        "refs": every handle the matter is about, at least one. "title": what needs doing, starting with a verb, at most 8 words. "line": what's wrong and what it holds up, at most 22 words, in words someone who isn't technical would say out loud: what people can't do, not the names of tools. "check": the question to ask the \
+        reader this evening, at most 12 words, one they can answer themselves with yes or not yet ("Did you send Dana the vendor list?"). Never about a meeting listed under MEETINGS AHEAD: it hasn't happened. Never something only \
+        someone else would know. Nothing fair to ask tonight: "".
         "choices": only a real decision. A new date for a milestone (M) or an action of the reader's: "date" as yyyy-mm-dd, a work day from today on, "label" the day in words ("January 19"). Someone to take it: "who", with \
         "label" their name. A change in Jira: "edits", as below, with "label" what it does. "for": the one handle in "refs" that the new date or person is for. The best first with "best": true, at most 3, "why" at most 14 words. No choice needed: [].
-        "unknown": the one thing not known that could change it, as a question, or "". "ask_who": the person who would know, or "". "minutes": how long it takes the reader.
+        "unknown": the one thing not known whose answer could change the choice you give for this very matter, as a question, or "". A question about other work, even on the same project, is never put here: leave it "". "ask_who": the person who would know, or "". "minutes": how long it takes the reader.
         "how": 2 to 5 steps from what was heard to what you'd do. "label" is one of HEARD, THE TICKET, THE PLAN, WHAT IT TOUCHES, WHAT YOU SAID, NOT SURE YET. "text" at most 12 words, "from" who and when, or what follows. "meeting" \
         only when a meeting listed here said it.
         "tell": people who have the wrong idea or are waiting, with the exact words to send, ready to use: short, friendly, first name first. "who" is a person from the records, or "Leaders". Write {date} where the chosen date goes.

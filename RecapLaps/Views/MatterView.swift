@@ -4,6 +4,8 @@ import SwiftUI
 struct MatterPage: View {
     let matter: Matter
     var wide = false
+    /// Its title and line are already beside it (0.54).
+    var bare = false
     let push: (DeskRoute) -> Void
     /// Dealt with, or put off: on to the next.
     var done: () -> Void = {}
@@ -36,18 +38,20 @@ struct MatterPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
+            if !bare { VStack(alignment: .leading, spacing: 6) {
                 if wide { Text(matter.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) } else { BigTitle(matter.title) }
                 if !matter.line.isEmpty { ReadingText(matter.line, .body, color: Theme.inkSecondary) }
-            }
+            } }
+            // Why comes first when there's nothing to choose.
+            if bare, matter.choices.isEmpty, !matter.how.isEmpty { how }
             if mark?.isStuck == true, let n = mark?.putOff.count { Text("You\u{2019}ve put this off \(n) times. Do it, give it to someone, or drop it.").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             if isSettled { settled } else if !matter.choices.isEmpty { choose } else { act }
             if !left.isEmpty { hear }
             if !edits.isEmpty, mark?.inJira != true { jira }
-            if !matter.how.isEmpty { how }
+            if !(bare && matter.choices.isEmpty), !matter.how.isEmpty { how }
             if let s = matter.same, mark?.same[s.title] == nil { same(s) }
             team
-            if wronging { SayBox(prompt: "What\u{2019}s wrong?", button: "Tell Jonas") { ask("About \u{201C}\(matter.title)\u{201D}: this is wrong. \($0)") } }
+            if wronging { SayBox(prompt: "What\u{2019}s wrong?", button: "Tell Jonas") { store.counted(.wrong); ask("About \u{201C}\(matter.title)\u{201D}: this is wrong. \($0)") } }
             FlowButtons {
                 Button("Something\u{2019}s wrong") { wronging.toggle() }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                 Button("Drop it") { store.drop(matter); done() }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityHint("Jonas won\u{2019}t bring it up again unless something new happens")
@@ -68,6 +72,8 @@ struct MatterPage: View {
     private var choose: some View {
         VStack(alignment: .leading, spacing: 10) {
             PicLabel(canDate ? "CHOOSE A DATE" : matter.choices.contains { !$0.who.isEmpty } ? "CHOOSE WHO" : "WHAT I\u{2019}D CHANGE")
+            // Each option has room of its own: they ran into the heading and each other (0.54).
+            VStack(alignment: .leading, spacing: 6) {
             ForEach(matter.choices) { c in
                 option(c.label + (c.best && matter.choices.count > 1 ? ", what I\u{2019}d do" : ""), c.why, on: !other && choice?.id == c.id) { other = false; picked = c.label }
                 if c.edits.count > 0, c.date.isEmpty, c.who.isEmpty, choice?.id == c.id { NowNewList(edits: c.edits).padding(.leading, matter.choices.count > 1 ? 38 : 0) }
@@ -75,6 +81,7 @@ struct MatterPage: View {
             if canDate {
                 option("Another date", "", on: other) { other = true }
                 if other { DatePicker("The date", selection: $day, in: Date()..., displayedComponents: .date).font(Theme.Pic.plain).tint(Theme.accentText) }
+            }
             }
             unknown
             FlowButtons {
@@ -90,13 +97,13 @@ struct MatterPage: View {
         Button(action: pick) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").font(Theme.icon).foregroundStyle(on ? Theme.link : Theme.inkSecondary).frame(width: 26).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
                 }
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .padding(.vertical, 9).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -252,7 +259,7 @@ struct MatterPage: View {
 
     private var how: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PicLabel("HOW I GOT HERE").padding(.bottom, 10)
+            PicLabel("WHERE THIS CAME FROM").padding(.bottom, 10)
             ForEach(Array(matter.how.enumerated()), id: \.offset) { n, s in step(s, last: n == matter.how.count - 1) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()

@@ -72,12 +72,12 @@ struct SetOrderPage: View {
     private let edge: CGFloat = 8
 
     private func row(_ name: String, _ n: Int) -> some View {
-        let p = store.project(named: name), bad = p?.level == .atRisk || p?.level == .offTrack
+        let p = store.project(named: name)
         let why = portfolio ? store.place(of: name).map { "\($0) on yours" } ?? "" : p.map { StatusReport.say($0, signals: store.statusSignals($0)) } ?? ""
         return HStack(spacing: 12) {
             Menu { moves(name, n) } label: { Text("\(n)").font(Theme.Pic.text).monospacedDigit().foregroundStyle(Theme.link).frame(minWidth: 30, minHeight: 44).contentShape(Rectangle()) }
                 .menuOrder(.fixed)
-            Pic(bad ? .warn : .check, 20, color: bad ? Theme.warning : p?.level == .onTrack ? Theme.live : Theme.inkFaint)
+            LevelMark(level: p?.level ?? .unknown)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                 if !why.isEmpty { Text(why).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2) }

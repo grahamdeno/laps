@@ -220,9 +220,7 @@ struct OldMeetingsView: View {
 
     /// In Jonas already, recorded here or brought in before: its names and photos can still be added.
     private func already(_ f: TeamsFile) -> Bool {
-        guard let s = f.start else { return false }
-        let key = MeetingLibrary.key(f.title)
-        return store.keptMeetings.contains { MeetingLibrary.key($0.title) == key && Calendar.current.isDate($0.startedAt, inSameDayAs: s) }
+        store.keptMeetings.contains { f.isSame(as: $0) }
     }
 
     private func bringInTeams() {

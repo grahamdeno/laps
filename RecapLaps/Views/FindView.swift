@@ -225,6 +225,7 @@ struct AllMeetingsView: View {
             Group {
                 if place {
                     BigTitle("Meetings", wide: wide).padding(.top, wide ? 16 : 12)
+                    ways
                     if !coming.isEmpty { ahead }
                 }
                 PicSegments(choices: [MeetingLibrary.Kind.date, .series, .projects].map(\.rawValue), picked: $kindRaw, wide: wide)
@@ -256,7 +257,6 @@ struct AllMeetingsView: View {
                 }
                 if store.activeMeetings.isEmpty { Text("Tap Record when your next meeting starts.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 else if kind == .series, shelves.isEmpty { Text("A series appears when a meeting name repeats.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-                if place { rest }
             }
             .listRowBackground(Color.clear).listRowSeparator(.hidden)
             .listRowInsets(EdgeInsets(top: 7, leading: side, bottom: 7, trailing: side))
@@ -284,18 +284,23 @@ struct AllMeetingsView: View {
         }
     }
 
-    private var rest: some View {
-        VStack(spacing: 0) {
-            word("Follow a meeting on another device", follow)
-            word("Bring in old meetings") { push(.oldMeetings) }
-            word("Archived") { push(.archived) }
-            word("Recently deleted") { push(.deleted) }
+    /// Everything else about meetings, at the top: it was under the whole list (0.54).
+    private var ways: some View {
+        FlowButtons {
+            Button("Bring in old meetings") { push(.oldMeetings) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+            if wide {
+                Button("Follow on another device", action: follow).buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                Button("Archived") { push(.archived) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+                Button("Recently deleted") { push(.deleted) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+            } else {
+                Menu {
+                    Button("Follow a meeting on another device", action: follow)
+                    Button("Archived") { push(.archived) }
+                    Button("Recently deleted") { push(.deleted) }
+                } label: { Text("More") }
+                .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false, compact: true))
+            }
         }
-        .frame(maxWidth: .infinity)
-    }
-
-    private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
-        Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 
     private func delete(_ m: Meeting) {

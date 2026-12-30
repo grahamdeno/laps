@@ -147,6 +147,8 @@ struct TodayTalkView: View {
     var push: (DeskRoute) -> Void = { _ in }
     var hasKey = true
     var settings: () -> Void = {}
+    /// One folded part of the page, as its own (0.54).
+    var part: DayPart? = nil
     @State var triage = 0
     @State var saying: String?
     /// The one item that's open. Nil: the first that can be; "-": the user folded it.
@@ -160,7 +162,10 @@ struct TodayTalkView: View {
     @State var starters = 0
     @ObservedObject var later = TellLater.shared
     @State var showHandled = Demo.isOn && Demo.screen == "p-day-open"
-    @State var showMeetings = Demo.isOn && Demo.screen == "p-day-open"
+    /// The meeting the user looked past, to see the day.
+    @State var seeDay = ""
+    /// The evening check that isn't done yet, while a day is chosen.
+    @State var laterFor: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     var large: Bool { typeSize.isAccessibilitySize }
     @EnvironmentObject var store: MeetingStore
@@ -169,9 +174,9 @@ struct TodayTalkView: View {
     @ObservedObject var askedHere = AskedHere.shared
     @StateObject var voice = VoiceTalk()
     @ObservedObject var worker = DayWorker.shared
-    /// iPad and Mac: the matter open beside the page. Nil: the first; "-": none.
+    @ObservedObject var refreshing = TodayRefresh.shared
+    /// iPad and Mac: the matter or part open beside the page. Nil: the next meeting.
     @State var picked: String?
-    @State var showRest = Demo.isOn && Demo.screen == "p-day-open"
     @State var noting: String?
     @State var copiedSay = false
     /// The day the user said they were done.

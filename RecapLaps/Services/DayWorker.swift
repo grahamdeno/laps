@@ -325,6 +325,7 @@ extension MeetingStore {
 
     /// Takes a choice: the date, who has it, or the change on the user's Jira list. One Undo.
     func settle(_ m: Matter, _ c: Matter.Choice) {
+        tookTop(m, .acted)
         // Nothing is marked done that couldn't be: Jira may still be arriving.
         if c.day == nil, c.who.isEmpty, !jiraChangeable { return }
         guard c.day == nil && c.who.isEmpty || c.ref != nil else { return }
@@ -355,19 +356,22 @@ extension MeetingStore {
     }
 
     func matterInJira(_ m: Matter, _ edits: [JiraFix.Edit]) {
+        tookTop(m, .acted)
         guard jiraChangeable else { return }
         UndoCenter.shared.together("Added to your Jira list") { addToJira(edits, why: m.line); mark(m, "Added to your Jira list") { $0.inJira = true } }
     }
-    func putOff(_ m: Matter) { mark(m, "Not today: \(m.title)") { if !$0.putOff.contains(TodayLog.day()) { $0.putOff.append(TodayLog.day()) } } }
-    func hide(_ m: Matter, until: Date) { mark(m, "Later: \(m.title)") { $0.hiddenUntil = until } }
+    func putOff(_ m: Matter) { tookTop(m, .putOff); mark(m, "Not today: \(m.title)") { if !$0.putOff.contains(TodayLog.day()) { $0.putOff.append(TodayLog.day()) } } }
+    func hide(_ m: Matter, until: Date) { tookTop(m, .putOff); mark(m, "Later: \(m.title)") { $0.hiddenUntil = until } }
     func answer(_ m: Matter, _ q: Matter.Ref, _ text: String) {
+        tookTop(m, .acted)
         UndoCenter.shared.together("Answered: \(q.id)") { setGap(q.id, .answered, answer: text, in: q.project); mark(m, "Answered") { $0.state = m.tell.isEmpty ? "done" : "settled" } }
     }
     func drop(_ m: Matter) { mark(m, "Dropped: \(m.title)") { $0.state = "dropped" } }
-    func finish(_ m: Matter) { mark(m, "Dealt with: \(m.title)") { $0.state = "done" } }
+    func finish(_ m: Matter) { tookTop(m, .acted); mark(m, "Dealt with: \(m.title)") { $0.state = "done" } }
 
     /// The user's own action in it, or someone else's, is done.
     func finishAction(_ m: Matter) {
+        tookTop(m, .acted)
         guard let r = m.lead, r.kind == "action", let id = UUID(uuidString: r.id), let mid = r.meeting else { finish(m); return }
         UndoCenter.shared.together("Done: \(r.was)") {
             setAction(meetingID: mid, actionID: id, done: true)
@@ -377,6 +381,7 @@ extension MeetingStore {
 
     /// They know now. Kept, so Jonas can say when it stops being true.
     func toldThem(_ m: Matter, _ s: Matter.Say, words: String) {
+        tookTop(m, .acted)
         let t = Told(to: s.who, words: words, projects: m.project.isEmpty ? [] : [m.project])
         UndoCenter.shared.together("\(s.who) \(s.who.hasSuffix("s") && !s.who.contains(" ") ? "know" : "knows")") {
             changeWork { $0.told.append(t) }
