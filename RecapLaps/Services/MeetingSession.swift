@@ -200,6 +200,21 @@ final class MeetingSession: ObservableObject {
     @Published private(set) var noteWriting = false
     @Published private(set) var noteProblem: String?
     private var follow = AgendaFollow()
+    private var agendaWatch: AnyCancellable?
+    private var agendaTaken: Date?
+
+    /// Takes the agenda given ahead for this meeting, once for each change to it. What was written or fixed here stays.
+    private func takeAgenda(_ title: String) {
+        guard isListening, meeting.endedAt == nil, let a = store.agendaAhead(title, near: meeting.startedAt), a.updatedAt > agendaTaken ?? .distantPast else { return }
+        agendaTaken = a.updatedAt
+        // Fixed on this meeting's own screen since: that's the later word.
+        if let here = agendaFixed, here > a.updatedAt { return }
+        guard !a.items.isEmpty || meeting.items != nil else { return }
+        let merged = AgendaText.merged(a.items, over: meeting.items ?? [])
+        meeting.items = merged.isEmpty ? nil : merged
+        persist()
+    }
+    private var agendaFixed: Date?
 
     /// Everything heard since the last lap, in phrases.
     private var piecesNow: [String] { carryPieces + transcriber.settledPieces + [transcriber.draft].filter { !$0.isEmpty } }
@@ -239,6 +254,7 @@ final class MeetingSession: ObservableObject {
     }
 
     func setAgenda(_ items: [MeetingItem]) {
+        agendaFixed = Date()
         let merged = AgendaText.merged(items, over: meeting.items ?? [])
         meeting.items = merged.isEmpty ? nil : merged
         persist()
@@ -585,9 +601,11 @@ final class MeetingSession: ObservableObject {
             if !now.attendees.isEmpty { meeting.attendees = now.attendees }
             meeting.agenda = now.agenda
             // The agenda given ahead, else the numbers the invite lists (0.53).
-            let ahead = Agendas.near(now.title)
-            let items = ahead.isEmpty ? AgendaText.fromInvite(now.agenda) : ahead
+            let items = AgendaText.fromInvite(now.agenda)
             if !items.isEmpty { meeting.items = items }
+            // Given on any device, also when it arrives through iCloud or is changed there after recording began.
+            let title = now.title
+            agendaWatch = store.$agendas.sink { [weak self] _ in Task { @MainActor in self?.takeAgenda(title) } }
         }
         lapStartedAt = meeting.startedAt
         isListening = true

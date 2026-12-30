@@ -90,6 +90,35 @@ final class MeetingItemsTests: XCTestCase {
         XCTAssertEqual(list.last?.name, "CR-19, Badge readers")
     }
 
+    /// Given on one device, there on the other, before or after it's opened.
+    @MainActor func testAnAgendaGivenAheadReachesTheOtherDevice() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let ipad = MeetingStore(directory: dir), phone = MeetingStore(directory: dir)
+        let start = Date(timeIntervalSince1970: Date().timeIntervalSince1970.rounded())
+        XCTAssertTrue(ipad.setAgendaAhead([a, b], title: "Change board", start: start))
+        XCTAssertNil(phone.agendaAhead("Change board", near: start))
+        phone.load()
+        XCTAssertEqual(phone.agendaAhead("change board", near: start.addingTimeInterval(400))?.items.map(\.id), [a.id, b.id])
+        XCTAssertNil(phone.agendaAhead("Change board", near: start.addingTimeInterval(86_400)), "Not tomorrow's")
+        // The event moved ten minutes: still the same agenda, not a second one.
+        phone.setAgendaAhead([b], title: "Change board", start: start.addingTimeInterval(600), now: Date().addingTimeInterval(5))
+        ipad.load()
+        XCTAssertEqual(ipad.agendas.count, 1)
+        XCTAssertEqual(ipad.agendas.first?.items.map(\.id), [b.id])
+        // A week on it's gone.
+        ipad.loadAgendas(try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil), now: start.addingTimeInterval(9 * 86_400))
+        XCTAssertTrue(ipad.agendas.isEmpty)
+    }
+
+    func testTheLaterAgendaWins() {
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        let one = AgendaAhead(title: "Change board", start: t, items: [a], updatedAt: t), two = AgendaAhead(title: "Change board", start: t, items: [], updatedAt: t.addingTimeInterval(9))
+        XCTAssertEqual(AgendaAhead.newer(one, two), two)
+        XCTAssertEqual(AgendaAhead.newer(two, one), two)
+        XCTAssertEqual(one.file, two.file)
+    }
+
     func testMovedToTheRightItem() {
         var list = [a, b]
         list.start(a.id, at: Date(), lap: 1, piece: 0)

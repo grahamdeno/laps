@@ -246,22 +246,3 @@ extension Array where Element == MeetingItem {
         if self[a].talked?.isEmpty == true { self[a].talked = nil }
     }
 }
-
-/// Agendas given before a meeting starts, on this device, until it does. Read by the meeting's own time and name.
-enum Agendas {
-    private static let key = "agendasAhead"
-    private static func all() -> [String: Data] { (UserDefaults.standard.dictionary(forKey: key) as? [String: Data]) ?? [:] }
-    static func items(_ id: String) -> [MeetingItem] { all()[id].flatMap { try? JSONDecoder().decode([MeetingItem].self, from: $0) } ?? [] }
-    /// The one for a meeting by this name around now: the calendar's start isn't when recording began.
-    static func near(_ title: String, now: Date = Date()) -> [MeetingItem] {
-        let k = MeetingLibrary.key(title) + "|"
-        let ids = all().keys.filter { $0.hasPrefix(k) }.compactMap { id in Double(id.dropFirst(k.count)).map { (id, abs($0 - now.timeIntervalSince1970)) } }
-        return ids.filter { $0.1 < 3600 }.min { $0.1 < $1.1 }.map { items($0.0) } ?? []
-    }
-    static func set(_ items: [MeetingItem], _ id: String, now: Date = Date()) {
-        // Yesterday's are done with.
-        var kept = all().filter { k, _ in (k.split(separator: "|").last.flatMap { Double($0) } ?? 0) > now.timeIntervalSince1970 - 86_400 }
-        kept[id] = items.isEmpty ? nil : try? JSONEncoder().encode(items)
-        UserDefaults.standard.set(kept, forKey: key)
-    }
-}

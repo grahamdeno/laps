@@ -59,6 +59,8 @@ final class MeetingStore: ObservableObject {
         noticedMade = made
         return made
     }
+    /// Agendas given before their meetings (0.53), one file each.
+    @Published var agendas: [AgendaAhead] = []
     /// Asked once after the user gives someone an area's work: is that who to go to next time? (0.10; memory only)
     @Published var coverQuestion: CoverQuestion?
     /// A status sentence a moved date made old, with new words to use (0.33; memory only).
@@ -234,7 +236,7 @@ final class MeetingStore: ObservableObject {
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
             var name = String(file.lastPathComponent.dropFirst())
             name.removeLast(".icloud".count)
-            if name.hasPrefix("meeting-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json", "learned.json", "made.json", "jobs.json", "triage.json"].contains(name) { arriving = true }
+            if name.hasPrefix("meeting-") || name.hasPrefix("agenda-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json", "learned.json", "made.json", "jobs.json", "triage.json"].contains(name) { arriving = true }
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
@@ -325,6 +327,7 @@ final class MeetingStore: ObservableObject {
         loadMade()
         loadWork()
         loadTriage()
+        loadAgendas(files)
         PersonPhotos.shared.refresh(people)
         if !unsavedDiscussions.isEmpty, discussionsReadable {
             discussions = Self.mergeDiscussions(discussions, unsavedDiscussions)

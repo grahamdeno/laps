@@ -158,7 +158,8 @@ struct MeetingBriefView: View {
     /// Each meeting starts folded (0.32).
     @State private var everything = false
     @State private var why: OpenQuestion?
-    @State private var agenda: [MeetingItem] = []
+    @State private var agendaProblem = false
+    private var agenda: [MeetingItem] { Demo.isOn && Demo.screen == "p-note-agenda" ? Demo.agenda : store.agendaAhead(meeting.title, near: meeting.start)?.items ?? [] }
     @State private var showAgenda = false
 
     var body: some View {
@@ -189,9 +190,10 @@ struct MeetingBriefView: View {
             if everything { rest(b, lead) }
             Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
-        .onChange(of: b.id, initial: true) { old, new in if old != new { everything = false }; agenda = Agendas.items(MeetingBrief.id(meeting.title, meeting.start)); if Demo.isOn, Demo.screen == "p-note-agenda" { agenda = Demo.agenda; showAgenda = true } }
+        .onChange(of: b.id, initial: true) { old, new in if old != new { everything = false }; if Demo.isOn, Demo.screen == "p-note-agenda" { showAgenda = true } }
+        .alert("The agenda couldn\u{2019}t be saved. Try again.", isPresented: $agendaProblem) { Button("OK", role: .cancel) {} }
         .sheet(isPresented: $showAgenda) {
-            AgendaSheet(title: b.title, when: "Today at \(meeting.start.clock)", items: agenda, save: { agenda = $0; Agendas.set($0, MeetingBrief.id(meeting.title, meeting.start)) }, start: { StartRequest.shared.title = meeting.title })
+            AgendaSheet(title: b.title, when: "Today at \(meeting.start.clock)", items: agenda, save: { if !store.setAgendaAhead($0, title: meeting.title, start: meeting.start) { agendaProblem = true } }, start: { StartRequest.shared.title = meeting.title })
                 .sheetStyle()
         }
         .sheet(item: $why) { q in WhySheet(q: q) { push(.newDiscussion(WhyAsk.explain(q.text), (q.projects.first.map { DiscussionScope.project($0) } ?? .all).raw)) }.environmentObject(store).sheetStyle() }
