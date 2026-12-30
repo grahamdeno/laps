@@ -285,12 +285,13 @@ enum BriefPrompt {
         return general ? Array(files.suffix(3)).compactMap(fileImage) : []
     }
 
+    static let longestText = 30_000
     static func fileImage(_ f: MeetingFile) -> BriefImage? {
         guard let data = FileStore.data(f.id, ext: f.ext) else { return nil }
         switch f.kind {
         case .pdf: return data.count <= maxPDFBytes ? BriefImage(label: "File: \(f.name)", jpeg: data, mediaType: "application/pdf") : nil
         case .other: return nil
-        case .text: return BriefImage(label: "File: \(f.name)", jpeg: Data(String(decoding: data, as: UTF8.self).prefix(30_000).utf8), mediaType: "text/plain")
+        case .text: return BriefImage(label: "File: \(f.name)", jpeg: Data(String(decoding: data, as: UTF8.self).prefix(longestText).utf8), mediaType: "text/plain")
         }
     }
 

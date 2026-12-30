@@ -749,6 +749,8 @@ Merging anything else to `main` uploads and deploys nothing.
   the rest. Work (`WorkFront`): Yours next, Waiting on others, Nobody has these, Also. People (`PeopleFront`): Between you now, You'll see today, Everyone. Two or three lines each, large gaps,
   then All, which opens the list that was there before. A meeting's page starts with what it changed, its record folded below; a person's with the one thing to do. The sidebar has what
   needs the user, what they pinned (this device, `sidePinned`) and the rest in one line that stays open; only Today has a number.
+- **Excel files (0.63.1):** .xlsx and .xlsm can be given to Jonas or added in a meeting, and Word files can be added in a meeting too (`Services/XlsxFile.swift`, `OfficeText`). Read on the
+  device into plain words; only what the cells show. Macros are never opened, hidden sheets are left out and counted, email addresses are taken out. Kept as text under the file's own name.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
