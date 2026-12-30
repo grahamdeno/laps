@@ -38,6 +38,13 @@ final class ProductWorkTests: XCTestCase {
         return i
     }
 
+    /// A list never leaves a late one out, though a track has room for three.
+    func testEveryLateDateIsCounted() {
+        let w = work(page((1...5).map { add(.milestone, "Copy test \($0) Dec 2\($0 - 1)", area: "Operations") }))
+        XCTAssertEqual(w.steps.filter { $0.state == .late }.count, 3)
+        XCTAssertEqual(StepRun.order(w.whole).filter { $0.state == .late }.count, 5)
+    }
+
     // MARK: Areas
 
     func testWorkIsSplitByAreaInTheUsersOrder() {
