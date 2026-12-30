@@ -125,10 +125,11 @@ enum EveningCheck {
 
 /// The evening's first words. "You can stop" only when nothing known is due before the next working hours.
 enum StopLine {
-    static func words(due: [String], reportDue: Bool, tonight: (title: String, at: String)?, first: String?) -> (title: String, line: String) {
+    /// `late`: how many of them were due before today; `was`: the day the only one was due, when it's late.
+    static func words(due: [String], late: Int = 0, was: String? = nil, reportDue: Bool, tonight: (title: String, at: String)?, first: String?) -> (title: String, line: String) {
         if let t = tonight { return ("Before you stop", "\(t.title) is at \(t.at).") }
-        if due.count == 1 { return ("Before you stop", "This is due today: \(MeetingBrief.ended(Tell.lower(due[0])))") }
-        if due.count > 1 { return ("Before you stop", "\(due.count) things of yours are due today.") }
+        if due.count == 1 { return ("Before you stop", "\(was.map { "This was due \($0)" } ?? "This is due today"): \(MeetingBrief.ended(Tell.lower(due[0])))") }
+        if due.count > 1 { return ("Before you stop", late == due.count ? "\(due.count) things of yours are late." : late > 0 ? "\(due.count) things of yours are due, \(late) of them late." : "\(due.count) things of yours are due today.") }
         if reportDue { return ("Before you stop", "Your report is due.") }
         return ("You can stop", "Nothing I know of is due before \(first ?? "tomorrow morning").")
     }
