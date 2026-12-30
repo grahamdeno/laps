@@ -1,5 +1,4 @@
 import Foundation
-import OnnxRuntimeBindings
 
 /// Jonas's own voice, made on this device (voice kit R6b): Kokoro through ONNX Runtime. Nothing is sent anywhere. Which model and mix is said only in Resources/JonasVoice/voice.json.
 /// First test (0.54.1): one ready-made brief, to hear whether this device makes the same sound, and how fast.
@@ -11,11 +10,11 @@ final class JonasOwnVoice {
     static func file(_ name: String) -> URL? { folder.map { $0.appendingPathComponent(name) }.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
     static var rules: VoiceRules? { file("voice.json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(VoiceRules.self, from: $0) } }
     /// The model is added when a build is made, so a build without it says so by not offering the voice.
-    static var isHere: Bool { rules.map { file($0.model) != nil && file($0.style) != nil } ?? false }
+    static var isHere: Bool { Platform.isMac ? false : rules.map { file($0.model) != nil && file($0.style) != nil } ?? false }
 
+    #if os(iOS)
     private let rules: VoiceRules
-    private let env: ORTEnv
-    private let session: ORTSession
+    private let engine: JonasEngine
     private let style: Data
     let opening: Double
 
@@ -25,36 +24,27 @@ final class JonasOwnVoice {
         rules = r
         style = try Data(contentsOf: s)
         guard style.count == 256 * 4 else { throw Problem.wrong }
-        env = try ORTEnv(loggingLevel: .warning)
-        let o = try ORTSessionOptions()
-        try o.setIntraOpNumThreads(2)
-        session = try ORTSession(env: env, modelPath: model.path, sessionOptions: o)
+        engine = try JonasEngine(model: model.path, threads: 2)
         opening = Date().timeIntervalSince(t)
     }
 
     func say(_ p: VoicePiece) throws -> Made {
-        func floats(_ v: [Float], _ shape: [Int]) throws -> ORTValue {
-            try ORTValue(tensorData: v.withUnsafeBufferPointer { NSMutableData(data: Data(buffer: $0)) }, elementType: .float, shape: shape.map { NSNumber(value: $0) })
-        }
         guard p.ids.count == p.extra.count else { throw Problem.wrong }
         let ids: [Int64] = [0] + p.ids + [0], extra: [Float] = [0] + p.extra + [0]
-        let tokens = try ORTValue(tensorData: ids.withUnsafeBufferPointer { NSMutableData(data: Data(buffer: $0)) }, elementType: .int64, shape: [1, NSNumber(value: ids.count)])
         var t = Date()
-        let out = try session.run(withInputs: [
-            "tokens": tokens,
-            "style": try ORTValue(tensorData: NSMutableData(data: style), elementType: .float, shape: [1, 256]),
-            "speed": try floats([p.speed], [1]),
-            "extra": try floats(extra, [1, extra.count]),
-            "pitch": try floats([Float(pow(2, rules.pitchSemitones / 12))], [1]),
-            "ceiling": try floats([Float(rules.highestPitch)], [1])
-        ], outputNames: ["audio", "jonas_durations"], runOptions: nil)
-        guard let audio = out["audio"], let lasts = out["jonas_durations"] else { throw Problem.wrong }
-        let raw = Self.floats(try audio.tensorData() as Data), held = Self.floats(try lasts.tensorData() as Data)
+        let out = try engine.speakTokens(ids.withUnsafeBufferPointer { Data(buffer: $0) }, style: style, extra: extra.withUnsafeBufferPointer { Data(buffer: $0) },
+                                         speed: p.speed, pitch: Float(pow(2, rules.pitchSemitones / 12)), ceiling: Float(rules.highestPitch))
+        guard out.count == 2 else { throw Problem.wrong }
         let speaking = Date().timeIntervalSince(t)
         t = Date()
-        let y = VoiceShaping.finished(raw, lasts: held, p, rules)
+        let y = VoiceShaping.finished(Self.floats(out[0]), lasts: Self.floats(out[1]), p, rules)
         return Made(sound: VoiceShaping.wav(y), seconds: Double(y.count) / VoiceShaping.rate, opening: opening, speaking: speaking, shaping: Date().timeIntervalSince(t), memory: Self.memory)
     }
+    #else
+    /// The Mac's engine comes later.
+    init() throws { throw Problem.missing }
+    func say(_ p: VoicePiece) throws -> Made { throw Problem.missing }
+    #endif
 
     private static func floats(_ d: Data) -> [Float] {
         var out = [Float](repeating: 0, count: d.count / 4)

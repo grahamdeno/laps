@@ -1,4 +1,5 @@
 #import <Foundation/Foundation.h>
+#import "JonasEngine.h"
 
 /// Runs something that Apple's audio may refuse by raising an exception, which Swift can't catch and which would close the app (0.51).
 /// Gives back the reason, or nil when it went well.

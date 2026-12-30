@@ -10,11 +10,6 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     # Google OAuth client for iOS and macOS (created by Grok). Not a secret. Empty hides Drive saving.
     GOOGLE_CLIENT_ID: "611520266696-lcp7mlvgt4ehle16ra94rolbsqu5fj8i.apps.googleusercontent.com"
-packages:
-  # Runs Jonas's own voice on the device (0.54.1). MIT. Reaches nothing.
-  onnxruntime:
-    url: https://github.com/microsoft/onnxruntime-swift-package-manager
-    exactVersion: 1.20.0
 targets:
   RecapLaps:
     type: application
@@ -35,7 +30,11 @@ targets:
     dependencies:
       - target: RecapLapsWidgets
         embed: true
-      - package: onnxruntime
+      # Runs Jonas's own voice on the device (0.54.1): ONNX Runtime, MIT, fetched and checked by scripts/voice/get_engine.sh. It reaches nothing.
+      - framework: Vendor/onnxruntime.xcframework
+        embed: false
+      - sdk: CoreML.framework
+      - sdk: libc++.tbd
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.grahamdeno.recaplaps
@@ -110,8 +109,6 @@ targets:
         type: folder
         buildPhase: resources
       - Shared
-    dependencies:
-      - package: onnxruntime
     settings:
       base:
         PRODUCT_NAME: Jonas

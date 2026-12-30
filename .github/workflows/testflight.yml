@@ -52,6 +52,9 @@ jobs:
         uses: actions/download-artifact@v4
         with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice }
 
+      - name: Jonas's voice engine
+        run: bash scripts/voice/get_engine.sh
+
       - name: Check secrets are set
         run: |
           for v in ASC_KEY_ID ASC_ISSUER_ID APPLE_TEAM_ID; do
@@ -153,7 +156,7 @@ jobs:
   # The Mac app, to the same App Store record (macOS platform). Runs beside the iPhone and iPad upload;
   # if it fails, the iPhone and iPad build still uploads.
   upload-mac:
-    needs: [privacy-guard, voice-model]
+    needs: privacy-guard
     runs-on: macos-15-intel
     timeout-minutes: 60
     env:
@@ -162,10 +165,6 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Jonas's voice
-        uses: actions/download-artifact@v4
-        with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice }
 
       - name: Check secrets are set
         run: |
