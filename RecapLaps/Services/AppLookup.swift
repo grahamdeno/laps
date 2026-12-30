@@ -171,6 +171,7 @@ enum AppLookup {
             }
             let acts = (m.actions ?? []).map { "- [\($0.done ? "done" : "open")] \($0.owner.map { "\(TeamName.owner($0)): " } ?? "")\($0.text) [id \($0.id.uuidString)]" }
             if !acts.isEmpty { out += "Actions:\n" + acts.joined(separator: "\n") + "\n" }
+            if (m.items ?? []).contains(where: { $0.note != nil }) { out += "Notes for each item:\n\(m.itemNotesText)\n" }
             for lap in m.laps where lap.brief != nil { out += "Brief \(lap.number): \(lap.brief ?? "")\n" }
             let notes = m.laps.flatMap { $0.notes ?? [] }
             if !notes.isEmpty { out += "Reader's notes:\n" + notes.map { "- \($0)" }.joined(separator: "\n") + "\n" }

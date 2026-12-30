@@ -613,6 +613,7 @@ enum MeetingDoc {
                 .map { "<p>\(esc($0))</p>" }.joined()
         }
         out += list("Decisions", m.record?.decisions ?? [])
+        out += list("Notes for each item", (m.items ?? []).compactMap { i in i.note.map { "\(i.name): \($0.decision). \($0.lines.joined(separator: "; "))" } })
         let actions = (m.actions ?? []).map { a -> String in
             var t = a.text
             if let o = a.owner { t = "\(o): \(t)" }

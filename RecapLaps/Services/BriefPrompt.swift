@@ -338,6 +338,8 @@ enum BriefPrompt {
         var out = q.isEmpty ? "" : "QUESTIONS THE READER NEVER ASKED:\n" + q.map { "- \($0)" }.joined(separator: "\n") + "\n\n"
         let asked = (m.liveAsks ?? []).compactMap { a in a.answer.map { "- \(a.question) Answer: \($0.what)" } }
         if !asked.isEmpty { out += "QUESTIONS THE READER ASKED CLAUDE DURING THE MEETING:\n" + asked.joined(separator: "\n") + "\n\n" }
+        let kept = (m.items ?? []).filter { $0.note?.kept == true }.compactMap { i in i.note.map { "- \(i.name): \($0.decision). \($0.lines.joined(separator: ". "))" } }
+        if !kept.isEmpty { out += "NOTES THE READER KEPT FOR EACH ITEM (checked by them; decisions must agree with these):\n" + kept.joined(separator: "\n") + "\n\n" }
         return out
     }
 
@@ -465,6 +467,7 @@ extension BriefPrompt {
             if let s = m.summary { block += "Summary:\n\(s)\n" }
             let acts = (m.actions ?? []).map { "- [\($0.done ? "done" : "open")] \($0.text)" }
             if !acts.isEmpty { block += "Actions:\n\(acts.joined(separator: "\n"))\n" }
+            if (m.items ?? []).contains(where: { $0.note != nil }) { block += "Notes for each item:\n\(m.itemNotesText)\n" }
             for lap in m.laps where lap.brief != nil { block += "Lap \(lap.number) brief: \(lap.brief ?? "")\n" }
             let hay = MeetingSearch.haystack(m)
             if matching.contains(m.id) || words.contains(where: { hay.contains($0) }) {

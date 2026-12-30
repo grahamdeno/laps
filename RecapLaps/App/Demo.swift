@@ -13,6 +13,7 @@ enum Demo {
     /// One made-up meeting: 25 minutes away for the brief's picture, otherwise later in the day.
     static func today(_ now: Date) -> [UpcomingMeeting] {
         if screen.hasPrefix("p-") {
+            if screen == "p-note-agenda" { return [UpcomingMeeting(title: "Change board", start: noteStart, end: nil, people: 3, attendees: ["Ravi Shah", "Dana Reyes"])] }
             guard screen != "p-ended", screen != "p-none" else { return [] }
             let cal = Calendar.current
             if screen.hasPrefix("p-matter") {
@@ -1248,7 +1249,54 @@ enum Demo {
     }
 
     /// The approved Brief me picture's meeting: 12 minutes in, on the third brief. "p-away": the user missed a stretch. "p-asked": someone asked them for something.
+    /// The same each time it's asked, so the page finds its meeting again.
+    static let noteStart = Date(timeIntervalSince1970: (Date().timeIntervalSince1970 / 60).rounded() * 60 + 300)
+    static let agenda: [MeetingItem] = {
+        return [MeetingItem(number: "CR-12", title: "Move the Orion database"), MeetingItem(number: "CR-14", title: "New sign-in page"),
+         MeetingItem(number: "CR-15", title: "Retire the old file share"), MeetingItem(number: "CR-17", title: "Add a second node")]
+    }()
+
+    /// Note this (0.53): a change board on its first item, a standup, or a change board that's over.
+    static func noteLive() -> Meeting {
+        let over = screen == "p-note-after", up = screen == "p-note-standup"
+        let start = Date().addingTimeInterval(over ? -62 * 60 : up ? -6 * 60 : -14 * 60)
+        var m = Meeting.new(startedAt: start)
+        m.title = up ? "Daily standup" : "Change board"
+        m.attendees = ["Ravi Shah", "Dana Reyes"]
+        let b = up ? brief("The copy test is ready to run again once one person gets access.", stands: "Kim is waiting on Ravi.", value: ["Ravi, can you give Kim access today?"], topics: [], questions: [], terms: [], headline: "Kim needs access")
+            : brief("Moving the Orion database means every site signs out for one night. The board has to agree on the night, and on what happens if it goes wrong.", stands: "Security wants a clean scan before they say yes.",
+                    value: ["What would make you stop and go back?"], topics: [], questions: [], terms: [], headline: "Security wants a scan")
+        func lap(_ n: Int, _ a: Double, _ z: Double, _ words: [String], _ b: BriefData?) -> Lap {
+            var l = Lap(id: UUID(), number: n, startedAt: start.addingTimeInterval(a * 60), endedAt: start.addingTimeInterval(z * 60), transcript: words.joined(separator: " "))
+            l.pieces = words; l.briefData = b
+            return l
+        }
+        func talk(_ a: Double, _ z: Double?, _ p: Int) -> [MeetingItem.Talk] { [.init(from: start.addingTimeInterval(a * 60), lap: 1, piece: p, to: z.map { start.addingTimeInterval($0 * 60) }, toLap: z == nil ? nil : 1, toPiece: z == nil ? nil : p + 1)] }
+        m.laps = [lap(1, 0, up ? 2 : 4, ["First is CR 12, moving the Orion database.", "We're fine with it once the scan comes back clean.", "The new sign-in page can wait."], brief("One night signed out.", stands: "", value: [], topics: [], questions: [], terms: [], headline: "One night signed out")),
+                  lap(2, up ? 2 : 4, up ? 5 : 9, ["Dana will send the scan results by January 6."], b)]
+        if up {
+            var i = MeetingItem(number: "ORN-41", title: "Rerun the copy test", talked: talk(2, nil, 0))
+            i.note = ItemNote(decision: "Moving, with one thing in the way", lines: ["Done: the test script is fixed", "Blocked: Kim needs read access from Ravi", "Next: rerun it tomorrow"])
+            m.items = [i, MeetingItem(number: "ORN-43", title: "Load test the new server")]
+            return m
+        }
+        var list = agenda
+        list[0].talked = talk(1, over ? 14 : nil, 0)
+        if screen != "p-note" {
+            list[0].note = ItemNote(decision: "Approved, with one condition", lines: ["Condition: Security confirms a clean scan first", "Dana sends the scan results by Jan 6", "If it goes wrong, they go back to the old database"],
+                                    missing: over ? nil : "Who tells the sites, and when?", heard: "We're fine with it once the scan comes back clean.", who: "Security", kept: over ? true : nil)
+        }
+        if over {
+            list[1].talked = talk(14, 31, 2); list[1].note = ItemNote(decision: "Held until next time", lines: ["Security has not reviewed it yet"], kept: true)
+            list[2].talked = talk(31, 40, 1); list[2].note = ItemNote(decision: "Approved", lines: ["The share closes Jan 30"], kept: true)
+            list[3].talked = talk(40, 46, 1)
+        }
+        m.items = list
+        return m
+    }
+
     static func pictureLive() -> Meeting {
+        if screen.hasPrefix("p-note") { return noteLive() }
         let start = Date().addingTimeInterval(-12 * 60)
         var m = Meeting.new(startedAt: start)
         m.title = "Orion sync"

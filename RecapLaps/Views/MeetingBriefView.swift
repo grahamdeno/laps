@@ -158,6 +158,9 @@ struct MeetingBriefView: View {
     /// Each meeting starts folded (0.32).
     @State private var everything = false
     @State private var why: OpenQuestion?
+    @State private var agendaProblem = false
+    private var agenda: [MeetingItem] { Demo.isOn && Demo.screen == "p-note-agenda" ? Demo.agenda : store.agendaAhead(meeting.title, near: meeting.start)?.items ?? [] }
+    @State private var showAgenda = false
 
     var body: some View {
         let b = store.meetingBrief(meeting, project: chosen, now: now)
@@ -183,12 +186,30 @@ struct MeetingBriefView: View {
                 if !b.between.isEmpty || !b.missing.isEmpty { VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard() }
                 if let p = b.projects.first { practice(p).buttonStyle(SecondaryButtonStyle()); prepare(p) }
             }
+            agendaCard(b)
             if everything { rest(b, lead) }
             Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
         }
-        .onChange(of: b.id) { _, _ in everything = false }
+        .onChange(of: b.id, initial: true) { old, new in if old != new { everything = false }; if Demo.isOn, Demo.screen == "p-note-agenda" { showAgenda = true } }
+        .alert("The agenda couldn\u{2019}t be saved. Try again.", isPresented: $agendaProblem) { Button("OK", role: .cancel) {} }
+        .sheet(isPresented: $showAgenda) {
+            AgendaSheet(title: b.title, when: "Today at \(meeting.start.clock)", items: agenda, save: { if !store.setAgendaAhead($0, title: meeting.title, start: meeting.start) { agendaProblem = true } }, start: { StartRequest.shared.title = meeting.title })
+                .sheetStyle()
+        }
         .sheet(item: $why) { q in WhySheet(q: q) { push(.newDiscussion(WhyAsk.explain(q.text), (q.projects.first.map { DiscussionScope.project($0) } ?? .all).raw)) }.environmentObject(store).sheetStyle() }
         .task(id: b.id + b.projects.joined()) { await leads.write(b) }
+    }
+
+    /// The items a change board or a standup goes through (0.53).
+    private func agendaCard(_ b: MeetingBrief) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            PicLabel("AGENDA")
+            PicRow(title: agenda.isEmpty ? "Going through a list?" : agenda.count == 1 ? "1 item" : "\(agenda.count) items",
+                   detail: agenda.isEmpty ? "Give him the agenda, and Note this writes one for each item." : agenda.prefix(3).map(\.name).joined(separator: "; ") + (agenda.count > 3 ? " and \(agenda.count - 3) more" : "")) { EmptyView() } end: {
+                Button(agenda.isEmpty ? "Give it" : "Open") { showAgenda = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+            }
+        }
+        .glassCard()
     }
 
     @ViewBuilder private func asks(_ b: MeetingBrief) -> some View {
