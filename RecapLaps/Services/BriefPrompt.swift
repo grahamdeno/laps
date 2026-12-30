@@ -19,6 +19,8 @@ struct BriefRequest: Equatable {
     /// A reply cut off by the length limit is an error, not a result (summary, status). From 0.8.1: a summary was
     /// saved cut off mid-sentence.
     var mustBeComplete = false
+    /// Someone is waiting in a meeting (0.62.1): it answers without thinking it over first. Nothing said, the AI thinks as long as it likes, which took most of a brief's 10 to 20 seconds.
+    var quick = false
 }
 
 struct BriefImage: Equatable {
@@ -372,7 +374,8 @@ enum BriefPrompt {
             ask: "\(threads(meeting))\n\n\(earlier)LAP \(lap.number), \(earlier.isEmpty ? "THE PART TO EXPLAIN" : "NOW, THE PART TO EXPLAIN"):\n\(part)\(newPhotosLine(images))\n\nWrite the brief for lap \(lap.number) as the JSON object.",
             maxTokens: 3000,
             images: images,
-            cacheForAnHour: true)
+            cacheForAnHour: true,
+            quick: true)
     }
 
     /// `startPiece` (0.6) starts the stretch partway into its first lap, at a bookmark.
@@ -401,7 +404,8 @@ enum BriefPrompt {
             ask: "\(threads(meeting))\n\n\(label.uppercased()), THE PART TO EXPLAIN:\n\(lapsText(inRange))\(newPhotosLine(images))\n\nWrite one brief covering \(label) as the JSON object.",
             maxTokens: 3000,
             images: images,
-            cacheForAnHour: true)
+            cacheForAnHour: true,
+            quick: true)
     }
 
     /// `knownProjects`: project names already in use (status pages and past summaries), so a meeting lands on the

@@ -284,6 +284,15 @@ final class CalendarReminders {
         return Self.today(store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: cals)).map(Self.item))
     }
 
+    /// Who's on one meeting's invite and what it says (0.62.1).
+    func invite(for m: UpcomingMeeting) -> (attendees: [String], agenda: String?)? {
+        guard !Demo.isOn, hasCalendarAccess else { return nil }
+        let watched = Self.calendarIDs, cals = store.calendars(for: .event).filter { watched.isEmpty || watched.contains($0.calendarIdentifier) }
+        guard !cals.isEmpty else { return nil }
+        return store.events(matching: store.predicateForEvents(withStart: m.start.addingTimeInterval(-60), end: m.start.addingTimeInterval(60), calendars: cals)).map(Self.item)
+            .first { $0.start == m.start && MeetingTitle.clean($0.title) == m.title }.map { ($0.attendeeNames, MeetingInvite.agenda($0.notes)) }
+    }
+
     /// Names and addresses on the last year's invites (0.10), so a meeting's details can say who to invite. Reads its own
     /// copy of the calendar, away from the main thread. A big meeting says nothing about who works with whom, so
     /// it only gives the addresses of people already `known` (0.16).

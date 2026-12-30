@@ -135,6 +135,13 @@ struct ModelSettings: View {
             } footer: {
                 Text("After a meeting there's no rush, so the deeper model writes the summary and answers your questions. It costs a little more on your key.")
             }
+            let pace = BriefPace.all()
+            if let words = BriefPace.words(pace) {
+                Section {
+                    Text(words).foregroundStyle(Theme.ink)
+                    ShareLink(item: BriefPace.table(pace)) { Text("Send these times") }
+                } header: { Text("How fast briefs are") } footer: { Text("Times and sizes only, kept on this \(Platform.deviceWord). None of your words.") }
+            }
         }
     }
 }

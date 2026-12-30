@@ -63,7 +63,6 @@ struct LiveMeetingView: View {
     private var allNotes: [String] { session.meeting.laps.flatMap { $0.notes ?? [] } + session.pendingNotes }
     /// Set when the meeting ends: the screen turns into its summary.
     @State private var endedID: UUID?
-    @State private var nameText = ""
     @State private var showThread = false
     @State private var showHeard = false
     /// How many briefs back from the newest the reader has swiped. 0 is the newest.
@@ -98,7 +97,7 @@ struct LiveMeetingView: View {
         let laps = session.meeting.laps
         let lapEntries = laps.map { lap in
             Entry(id: lap.id, date: lap.endedAt, label: "Just now", from: lap.startedAt, to: lap.endedAt,
-                  data: lap.briefData ?? lap.brief.map(BriefJSON.fallback), error: lap.briefError,
+                  data: lap.briefData ?? lap.brief.map(BriefJSON.fallback) ?? session.drafting[lap.id], error: lap.briefError,
                   retry: { session.brief(lapID: lap.id) })
         }
         let rebriefEntries = session.meeting.rebriefs.map { r in
@@ -106,7 +105,7 @@ struct LiveMeetingView: View {
             let last = laps.first { $0.number == r.toLap }
             return Entry(id: r.id, date: r.createdAt, label: r.label,
                          from: first?.startedAt ?? session.meeting.startedAt, to: last?.endedAt ?? r.createdAt,
-                         data: r.briefData ?? r.text.map(BriefJSON.fallback), error: r.error,
+                         data: r.briefData ?? r.text.map(BriefJSON.fallback) ?? session.drafting[r.id], error: r.error,
                          retry: { session.runRebrief(id: r.id) })
         }
         let askEntries = (session.meeting.liveAsks ?? []).map { a in
@@ -125,7 +124,7 @@ struct LiveMeetingView: View {
 
     /// Briefs that are finished (with content or an error), newest last.
     private var finished: [Entry] {
-        entries.filter { !session.working.contains($0.id) && ($0.data != nil || $0.error != nil) }
+        entries.filter { session.drafting[$0.id] != nil || !session.working.contains($0.id) && ($0.data != nil || $0.error != nil) }
     }
 
     private var shown: Entry? {
@@ -153,6 +152,7 @@ struct LiveMeetingView: View {
             }
             VStack(alignment: .leading, spacing: wide ? 15 : 13) {
                 topRow
+                if session.isUnnamed { NameItRow(started: session.meeting.startedAt, use: { session.use($0) }, other: { showRename = true }) }
                 waveOrAway
                 if !roomy, !items.isEmpty { ItemStrip(items: items, current: session.meeting.currentItem, pick: { session.setItem($0) }, name: { namingItem = true }, agenda: { showAgenda = true }) }
                 briefArea.layoutPriority(1)   // the brief takes every bit of spare height
@@ -167,7 +167,8 @@ struct LiveMeetingView: View {
                     VoiceAsk(session: session)
                     if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
                         PicLabel("STILL OPEN")
-                        openRows
+                        // Longer than the column, it scrolls: squeezed, the questions were drawn over each other (0.62.1).
+                        ScrollView { VStack(alignment: .leading, spacing: 14) { openRows }.frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
                     }
                     NotesHead { session.addPhoto($0) }
                     NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
@@ -231,11 +232,7 @@ struct LiveMeetingView: View {
         // Words selected in a brief are asked about in this meeting's own Ask (0.28).
         .environment(\.askSelected, { words in askQuote = AskQuote(words, from: "this meeting"); askNow() })
         .sheet(item: $openTopic) { t in TopicThreadView(meeting: session.meeting, topic: t.name).sheetStyle() }
-        .alert("Meeting name", isPresented: $showRename) {
-            TextField("Meeting name", text: $nameText)
-            Button("Save") { session.rename(nameText) }
-            Button("Cancel", role: .cancel) {}
-        }
+        .sheet(isPresented: $showRename) { MeetingNameSheet(title: session.meeting.title, started: session.meeting.startedAt, use: { session.use($0) }, rename: { session.rename($0) }).sheetStyle() }
         .sheet(isPresented: $showThread) {
             ThreadView(session: session, transcriber: transcriber).environmentObject(store).sheetStyle()
         }
@@ -324,12 +321,9 @@ struct LiveMeetingView: View {
 
     private var topRow: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(session.meeting.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
+            LiveTitle(title: session.meeting.title, tap: { showRename = true }) {
                 TimelineView(.periodic(from: .now, by: 20)) { ctx in Text(under(ctx.date)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
             if back > 0 { Button(newWaiting ? "New brief" : "Latest") { showLatest() }.buttonStyle(SmallButtonStyle(primary: newWaiting, compact: true)).fixedSize() }
             // One tap to a note on iPhone (0.33): it was inside the menu.
             if !wide {
@@ -387,7 +381,7 @@ struct LiveMeetingView: View {
                 }
                 Section {
                     Button { showCueSettings = true } label: { Label("When to tap you", systemImage: "bell.badge") }
-                    Button { nameText = session.meeting.title; showRename = true } label: { Label("Rename meeting", systemImage: "character.cursor.ibeam") }
+                    Button { showRename = true } label: { Label("Rename meeting", systemImage: "character.cursor.ibeam") }
                 }
             } face: {
                 Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)

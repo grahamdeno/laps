@@ -13,6 +13,11 @@ struct OldMeetingsView: View {
     @State private var reading = false
     @State private var checking: String?
     @State private var added: Int?
+    /// How many were in Jonas before, and the names of the new ones (0.62.1).
+    @State private var had = 0
+    @State private var names: [String] = []
+    @State private var have: Set<String> = []
+    @State private var showHave = false
     @State private var allLong = false
     /// Files from Teams (0.52): their dates first, then who is in them.
     @State private var files: [TeamsFile] = []
@@ -50,7 +55,7 @@ struct OldMeetingsView: View {
 
     /// What the list leads to: a long one to look at, or what's next once they're in. Beside the list on iPad and Mac.
     @ViewBuilder private var side: some View {
-        if let added { OldMeetingsDone(added: added, push: push) } else if let id = checking, let i = plans.firstIndex(where: { $0.id == id }) {
+        if let added { OldMeetingsDone(added: added, had: had, names: names, push: push) } else if let id = checking, let i = plans.firstIndex(where: { $0.id == id }) {
             OldSplitView(plan: $plans[i]) { withAnimation { checking = wide ? plans.first { $0.toCheck && !$0.checked }?.id : nil } }
         } else {
             Text("Choose Check beside a long one to see where it could be split.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(.top, 60)
@@ -71,8 +76,22 @@ struct OldMeetingsView: View {
     }
 
     @ViewBuilder private var list: some View {
-        let check = plans.filter(\.toCheck), rest = plans.filter { !$0.toCheck }
-        deskTitle("\(plans.count) old meetings", span)
+        let fresh = plans.filter { !have.contains($0.id) }, known = plans.filter { have.contains($0.id) }
+        let check = fresh.filter(\.toCheck), rest = fresh.filter { !$0.toCheck }
+        deskTitle(added != nil ? "\(plans.count) old meetings" : known.isEmpty ? "\(plans.count) new" : fresh.isEmpty ? "Nothing new in here" : "\(fresh.count) new", span)
+        if !known.isEmpty, added == nil {
+            DeskCard(title: "ALREADY IN JONAS, LEFT OUT \u{00B7} \(known.count)") {
+                ForEach(showHave ? known : Array(known.prefix(3))) { p in
+                    Divider().overlay(Theme.hairline)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(p.recording.title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2)
+                        Text(ShelfView.day(p.recording.start)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                }
+                if known.count > 3, !showHave { Button("Show \(known.count - 3) more") { withAnimation { showHave = true } }.buttonStyle(SmallButtonStyle(primary: false)) }
+            }
+        }
         if !check.isEmpty, added == nil {
             DeskCard(title: "LONG ONES TO CHECK · \(check.filter { !$0.checked }.count)") {
                 ForEach(allLong ? check : Array(check.prefix(6))) { p in
@@ -92,7 +111,7 @@ struct OldMeetingsView: View {
                 Text("Any you don't check go in as suggested.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
         }
-        let shown = added == nil ? rest : plans.sorted { $0.recording.start > $1.recording.start }
+        let shown = added == nil ? rest : fresh.sorted { $0.recording.start > $1.recording.start }
         if !shown.isEmpty {
             DeskCard(title: added == nil ? "READY · \(rest.count)" : "MONTHS") {
                 ForEach(months(shown), id: \.name) { m in
@@ -114,7 +133,8 @@ struct OldMeetingsView: View {
             }
         }
         if added == nil {
-            Button { bring() } label: { Text("Bring them in").frame(maxWidth: wide ? nil : .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(!plans.contains(where: \.on))
+            let n = fresh.filter(\.on).count
+            Button { bring() } label: { Text(n == 0 ? "Nothing to bring in" : "Bring in \(n) new").frame(maxWidth: wide ? nil : .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(n == 0)
         }
     }
 
@@ -186,7 +206,7 @@ struct OldMeetingsView: View {
     @ViewBuilder private var teams: some View {
         if wide {
             VStack(alignment: .leading, spacing: 14) {
-                deskTitle(files.count == 1 ? "1 old meeting" : "\(files.count) old meetings", "From Teams")
+                deskTitle(count, "From Teams")
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 14) { TeamsDates(files: $files, already: already); if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }; bringTeams }.frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 14) { voicesCard; whyCard; TeamsPeople(found: $found); photoNote }.frame(maxWidth: .infinity, alignment: .leading)
@@ -203,7 +223,7 @@ struct OldMeetingsView: View {
             }
         } else {
             VStack(alignment: .leading, spacing: 14) {
-                deskTitle(files.count == 1 ? "1 old meeting" : "\(files.count) old meetings", "From Teams")
+                deskTitle(count, "From Teams")
                 TeamsDates(files: $files, already: already)
                 if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
                 if found.isEmpty, voices.isEmpty { bringTeams } else {
@@ -214,14 +234,20 @@ struct OldMeetingsView: View {
         }
     }
 
+    /// "3 new, 2 you already have".
+    private var count: String {
+        let old = files.filter { already($0) }.count, new = files.count - old
+        return old == 0 ? "\(new) new" : new == 0 ? (old == 1 ? "You already have it" : "You already have all \(old)") : "\(new) new, \(old) you already have"
+    }
+
     private var photoNote: some View {
         Text("Photos stay on your devices and in your iCloud. Never sent to the AI or Google Drive.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private var bringTeams: some View {
-        let missing = files.filter { $0.start == nil }.count
+        let missing = files.filter { $0.start == nil }.count, fresh = files.filter { !already($0) }.count
         return VStack(alignment: .leading, spacing: 8) {
-            Button { bringInTeams() } label: { Text("Bring them in").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(missing > 0)
+            Button { bringInTeams() } label: { Text(fresh == 0 ? "Add only names and photos" : "Bring in \(fresh) new").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(missing > 0)
             if missing > 0 { Text(missing == 1 ? "One needs its date first." : "\(missing) need their dates first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
         }
     }
@@ -235,9 +261,10 @@ struct OldMeetingsView: View {
         source = "Teams"
         let names = Dictionary(found.map { ($0.said, $0.known == .me ? AppSettings.userName : $0.name) }, uniquingKeysWith: { a, _ in a })
         let made = files.filter { !already($0) }.compactMap { $0.recording(names: named($0, names)) }.map { r in OldPlan(recording: r, parts: [.init(title: r.title, from: 0, to: r.seconds)], checked: true) }
-        var n = 0
+        var ids: [UUID] = []
+        had = files.count - made.count
         UndoCenter.shared.together(made.isEmpty ? "Added people from Teams" : "Brought in \(made.count) from Teams") {
-            n = store.bringIn(made, from: source).count
+            ids = store.bringIn(made, from: source)
             let on = found.filter(\.on), new = on.filter { $0.known == .new }
             if !new.isEmpty { store.addPeople(new.map { .init(name: $0.name) }) }
             // A first name nobody was chosen for keeps no photo: it could be anyone's.
@@ -245,7 +272,7 @@ struct OldMeetingsView: View {
         }
         plans = made
         files = []
-        added = n
+        finish(ids)
         TubeDrums.play(.done)
     }
 
@@ -322,14 +349,22 @@ struct OldMeetingsView: View {
             plans = await Task.detached(priority: .userInitiated) {
                 file.meetings.map { r in OldPlan.plan(r, calendar: events.filter { abs($0.start.timeIntervalSince(r.start)) < 12 * 3600 }) }
             }.value
-            if wide { checking = plans.first(where: \.toCheck)?.id }
+            have = store.haveAlready(plans)
+            for i in plans.indices where have.contains(plans[i].id) { plans[i].on = false }
+            if wide { checking = plans.first { $0.toCheck && !have.contains($0.id) }?.id }
         } catch { problem = OldMeetingsFile.words(error) }
     }
 
     private func bring() {
-        added = store.bringIn(plans, from: source).count
+        had = have.count
+        finish(store.bringIn(plans, from: source))
         checking = nil
         TubeDrums.play(.done)
+    }
+
+    private func finish(_ ids: [UUID]) {
+        names = ids.compactMap { store.meeting($0) }.sorted { $0.startedAt > $1.startedAt }.map { "\($0.title), \(ShelfView.day($0.startedAt))" }
+        added = ids.count
     }
 
     private func demo() {
@@ -378,9 +413,9 @@ struct TeamsDates: View {
         guard let d = f.start else { return "When was this? The file doesn\u{2019}t say." }
         var day = d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
         if case .heard = f.when {} else { day += ", " + d.formatted(date: .omitted, time: .shortened) }
-        var out = "\(day). \(OldMeetingsView.length(f.seconds)), \(f.people.count == 1 ? "1 person" : "\(f.people.count) people")"
+        var out = (already(f) ? "You already have this. " : "New. ") + "\(day). \(OldMeetingsView.length(f.seconds)), \(f.people.count == 1 ? "1 person" : "\(f.people.count) people")"
         if case .heard(let w) = f.when { out += "\nThey said \u{201C}\(w)\u{201D}" }
-        if already(f) { out += "\nIt\u{2019}s in Jonas already. This adds only names and photos." }
+        if already(f) { out += "\nIt won\u{2019}t be added twice. Only names and photos are." }
         return out
     }
 }
@@ -599,11 +634,22 @@ struct OldSplitView: View {
 /// They're in: what works now, and reading them into projects when the user wants it.
 struct OldMeetingsDone: View {
     let added: Int
+    var had = 0
+    var names: [String] = []
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
-        deskTitle(added == 0 ? "They were in already" : "They're in", added == 0 ? "Nothing was added twice." : "\(added) meeting\(added == 1 ? "" : "s"), on the days they happened")
+        deskTitle(added == 0 ? "They were in already" : added == 1 ? "1 meeting added" : "\(added) meetings added", had == 0 ? (added == 0 ? "Nothing was added twice." : "Everything worked. Each is on the day it happened.") : "\(had) \(had == 1 ? "was" : "were") in Jonas already, so nothing was added twice.")
+        if !names.isEmpty {
+            DeskCard(title: "ADDED \u{00B7} \(names.count)") {
+                ForEach(Array(names.prefix(6).enumerated()), id: \.offset) { _, n in
+                    Divider().overlay(Theme.hairline)
+                    Label(n, systemImage: "checkmark").font(Theme.callout).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                }
+                if names.count > 6 { Text("And \(names.count - 6) more").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+            }
+        }
         DeskCard(title: "YOU CAN ALREADY") {
             Divider().overlay(Theme.hairline)
             Text("Search and ask about them").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).frame(minHeight: 44)
@@ -639,7 +685,15 @@ struct OldReadCard: View {
                 Text("\(reader.done) of \(reader.total). Keep Jonas open; you can use it meanwhile.").font(Theme.callout).foregroundStyle(Theme.ink)
                 Button("Stop") { reader.stop() }.buttonStyle(SmallButtonStyle(primary: false))
             }
-        } else if !groups.isEmpty, !later {
+        } else {
+            if let f = reader.finished {
+                DeskCard(title: reader.problem == nil ? "ALL DONE" : "STOPPED PARTWAY") {
+                    Text(OldMeetingReader.words(f)).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    if let p = reader.problem { Text(p).font(Theme.callout).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+                    Button("Got it") { withAnimation { reader.seen() } }.buttonStyle(SmallButtonStyle(primary: false))
+                }
+            }
+            if !groups.isEmpty, !later {
             DeskCard(title: "LET JONAS READ THEM INTO YOUR PROJECTS?") {
                 Text("Adds decisions, dates and history to each project. Uses your AI key, about two calls a meeting. Old actions stay out of Today.").font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 ForEach(groups, id: \.project) { g in
@@ -663,6 +717,7 @@ struct OldReadCard: View {
                     Button("Not now") { withAnimation { later = true } }.buttonStyle(SmallButtonStyle(primary: false))
                 }
                 if let p = reader.problem { Text(p).font(Theme.callout).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+            }
             }
         }
     }

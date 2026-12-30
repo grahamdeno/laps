@@ -6,6 +6,7 @@ struct CompanionDesk: View {
     let state: LinkState
     @ObservedObject var link: DeviceLink
     let leave: () -> Void
+    @State private var naming = false
     @State private var selected: UUID?
     @State private var lastSeen: UUID?
     @State private var asking = false
@@ -95,6 +96,7 @@ struct CompanionDesk: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(isPresented: $asking) { askSheet.sheetStyle() }
+        .sheet(isPresented: $naming) { MeetingNameSheet(title: state.title, started: state.startedAt ?? Date(), use: { link.name($0.title, start: $0.start) }, rename: { link.name($0) }).sheetStyle() }
         .confirmationDialog("End this meeting?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End meeting", role: .destructive) { ending = true; link.endMeeting() }
             Button("Keep listening", role: .cancel) {}
@@ -136,12 +138,9 @@ struct CompanionDesk: View {
 
     private var topRow: some View {
         HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(state.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
+            LiveTitle(title: state.title, tap: { naming = true }) {
                 TimelineView(.periodic(from: .now, by: 20)) { ctx in Text(under(ctx.date)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
             if selected != nil { Button(newWaiting ? "New brief" : "Latest") { pick(nil) }.buttonStyle(SmallButtonStyle(primary: newWaiting, compact: true)).fixedSize() }
             menu
             Button(ending ? "Ending" : "End") { confirmEnd = true }
@@ -196,7 +195,7 @@ struct CompanionDesk: View {
                 }
                 Button { showHeard = true } label: { Label("What it's hearing", systemImage: "waveform") }
             }
-            Section { Button(action: leave) { Label("Close here, keep recording", systemImage: "xmark") } }
+            Section { Button { naming = true } label: { Label("Rename meeting", systemImage: "character.cursor.ibeam") }; Button(action: leave) { Label("Close here, keep recording", systemImage: "xmark") } }
         } face: {
             Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
@@ -313,7 +312,7 @@ struct CompanionDesk: View {
         VStack(alignment: .leading, spacing: 12) {
             if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
                 PicLabel("STILL OPEN")
-                openRows(all: false)
+                ScrollView { VStack(alignment: .leading, spacing: 14) { openRows(all: false) }.frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
             }
             NotesHead { link.addFile(name: "Sketch.jpg", type: "public.jpeg", data: $0) }
             notes
