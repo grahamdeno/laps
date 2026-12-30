@@ -78,7 +78,7 @@ enum TodayTalk {
     private static func quoted(_ s: String) -> String {
         "\u{201C}" + s.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")) + "\u{201D}"
     }
-    static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+    nonisolated static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
     private static func source(_ a: Action) -> String { "\(a.meetingTitle), \(day(a.meetingDate))" }
 
     private static func yours(_ a: Action, _ b: ActionDue.Bucket, _ now: Date) -> Topic {
@@ -386,7 +386,7 @@ final class TodayLog: ObservableObject {
         keep()
     }
 
-    static func day(_ now: Date = Date()) -> String {
+    nonisolated static func day(_ now: Date = Date()) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
