@@ -23,6 +23,9 @@ extension BriefPrompt {
 
     Never add something true for one day only, such as a canceled stand-up or who is out. Write dates, never "tomorrow".
 
+    The ids ("m1", "r2") are only for the "id", "on" and "replaces" fields. The reader never sees them: in any words, \
+    name the thing itself.
+
     Propose only what this meeting's record supports. Never invent dates, owners or numbers. Keep every line at \
     most 15 words, in plain words a leader would understand.
 
@@ -108,7 +111,7 @@ extension BriefPrompt {
         if !answered.isEmpty {
             current += "The reader answered:\n" + answered.suffix(10).map { "- \($0.text) → \($0.answer ?? "answered")" }.joined(separator: "\n") + "\n"
         }
-        let dropped = project.gapStates.filter { $0.state == .notNeeded }
+        let dropped = project.gapStates.filter { $0.state == .notNeeded && $0.asideAt == nil }
         if !dropped.isEmpty {
             current += "The reader said these are not needed; never list them as gaps again: " + dropped.suffix(15).map(\.text).joined(separator: "; ") + "\n"
         }

@@ -723,6 +723,20 @@ Merging anything else to `main` uploads and deploys nothing.
   Apple's voices. The model, mix and every number live in `Resources/JonasVoice/voice.json` and the files it names, so the next voice is new files, not new code. The model (326 MB) isn't in the repo:
   `scripts/voice/get_model.sh` makes and checks it in the TestFlight workflow; without it the test isn't offered. `Models/VoiceShaping.swift` is the kit's steps after the model, tested against the kit's numbers.
   ONNX Runtime (MIT) runs it on iPhone and iPad (`App/JonasEngine.m`; Mac later), from Microsoft's NuGet package, checked by `scripts/voice/get_engine.sh`. No espeak (GPL) in the app. Nothing is sent. Real names never go in the voice files here.
+- **It keeps going in another app (0.57, his ask 2026-12-30):** `Services/KeepGoing.swift` holds iOS to what the page says, for What can we close? and what's made in Work: iOS's own continued task from iOS 26 (shown with its
+  progress, and the user can stop it), about half a minute before that. A plain notice says it's ready, never what's in it, only if notices are already allowed. Cut off anyway, What can we close? tries once more when Jonas is open.
+  `JonasWave` (thinking) is for the AI working; `PicWave` is for the voices in a meeting. `Theme.voices` has its own light colours.
+- **Who a new voice probably is (0.58, drawing 54 approved 2026-12-30):** `Models/VoiceGuess.swift`, on the device, from what people say: their own name, called on and answering, thanked right after, the only one left on the invite.
+  It's asked ("Is this Priya?") with the reason, never decided; one clue is enough only for their own name or with the person on the invite too; two that disagree ask "Priya or Kim?". Live it shows for 20 seconds over the end of the brief
+  (iPad and Mac: top of the right side), then waits in the menu and on the meeting's page; a voice with no clue never shows there. No is kept on this device (`VoiceNo`, UserDefaults). An unknown voice's sound is never kept from one meeting to the next. No stored data changed.
+- **A question (0.58):** everyone listed under "Don't know yet? Ask" can be asked. Not mine to ask chooses who should: the message is written (`Tell.yourQuestion`), the user sends it, and the question waits with the asked ones. Not needed drops it.
+- **Gone quiet (0.59, drawing 55 approved 2026-12-30):** first on What can we close?: open actions, questions, dates and risks nobody has said in 60 days (30, 60 or 90, this device), by the meeting that said them last (`Models/GoneQuiet.swift`, on the device).
+  Set aside, never called done: actions `dismissed == "aside"`, lines closed with `Item.asideAt`, questions not needed with `GapState.asideAt` (both optional in projects.json; older pages load). Never in reports, "done" lists or the AI's list of what not to ask.
+  A later meeting that brings one up brings it back. Kept open: a date ahead, something waits on it, a serious risk, asked and waiting, being worked on. One tap sets all aside, also ones not looked at (his yes); one Undo, and a list to bring any back.
+  An older version that saves a page drops `asideAt`: the line then reads as done. Every device should run 0.59.
+- **Clues from earlier meetings (0.60, drawing 56 approved 2026-12-30):** `Models/VoiceHistory.swift`, words only, on the device: who usually speaks in this series (2 or more of the last 4) and whose action
+  the voice says they did. They back up a clue from the meeting itself or put a name first with the reason; alone they never make a guess. Teams files being brought in ask about each "Speaker 2"; More, Voices
+  without a name (`UnnamedVoicesView.swift`) lists finished meetings that have some. A name goes on one voice in one meeting; nothing about how anyone sounds is learned from it. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

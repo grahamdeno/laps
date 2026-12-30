@@ -22,6 +22,11 @@ struct Tell: Equatable, Identifiable {
         Tell(who: who, project: project ?? "", words: "\(first(who)), \(lower(text))\(project.map { " I need it for \($0)." } ?? "")", subject: project.map { "Question on \($0)" } ?? "A question")
     }
 
+    /// A question that's better coming from them (0.58): "Kim, can you find this out for Orion? Did the copy test pass?"
+    static func yourQuestion(_ text: String, who: String, project: String?) -> Tell {
+        Tell(who: who, project: project ?? "", words: "\(first(who)), can you find this out\(project.map { " for \($0)" } ?? "")? \(text) I think it\u{2019}s better coming from you.", subject: project.map { "Question on \($0)" } ?? "A question")
+    }
+
     static func first(_ name: String) -> String { MeetingBrief.first(name) }
 
     /// "Rowan and Dana" is two people, not a name (0.38).

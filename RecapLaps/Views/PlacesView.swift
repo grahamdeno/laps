@@ -468,13 +468,15 @@ struct PlacesView: View {
         case "p-started": open(.started)
         case "p-planned", "p-planback": open(.planBack("Orion"))
         case "p-report", "p-reported": open(.update(""))
-        case "p-close": open(.closeOut, in: .work)
+        case "p-close", "p-closing", "p-quiet", "p-quiet-after": open(.closeOut, in: .work)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
         case "p-run": open(.project("Orion"))
         case "p-sheet", "p-sheet-talk": if let id = store.work.sheets.first?.id { open(.sheet(id), in: .work) }
         case "p-askperson", "p-askperson-after": open(.askPerson("Ravi Shah"), in: .work)
         case "p-sprint", "p-sprint-report": open(.sprintReports)
+        case "p-voices": if let id = store.keptMeetings.first(where: { !($0.voices ?? []).isEmpty })?.id { open(.meeting(id), in: .meetings) }
+        case "p-question": open(.questions, in: .work)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
@@ -489,7 +491,8 @@ struct PlacesView: View {
         case "p-settle", "p-settle-tell": settling = true
         case "p-give": Give.shared.draft = .words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Orion cutover moved\n\n" + Demo.giveEmail(Date()))
         case "p-give-found", "p-give-unsure": if let id = Demo.givenID { Give.shared.checking = .init(id: id) }
-        case "p-teams", "p-teams-people": open(.oldMeetings)
+        case "p-teams", "p-teams-people", "p-teams-voices": open(.oldMeetings)
+        case "p-unnamed": open(.voices, in: .meetings)
         case "p-teams-meeting": if let id = Demo.givenID { open(.meeting(id)) }
         case "p-teams-person": open(.person("Kim Park"))
         case "p-give-source": open(.learned)
@@ -613,6 +616,11 @@ private struct RoomForBar: ViewModifier {
     }
 }
 
+extension View {
+    /// For a page another page opens by itself: the places give room only to the ones they open, so the last buttons sat under the bar (0.58).
+    func roomForBar(_ on: Bool = true) -> some View { modifier(RoomForBar(on: on)) }
+}
+
 private struct PlaceRoutes: ViewModifier {
     let phone: Bool
     let push: (DeskRoute) -> Void
@@ -695,6 +703,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jiraSend: JiraEmailPage(wide: !phone, push: push)
         case .jiraChanges: JiraSendView(push: push)
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
+        case .voices: UnnamedVoicesPage(wide: !phone)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
         case .whyPush: WhyPushPage(wide: !phone, push: push)

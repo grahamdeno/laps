@@ -286,7 +286,7 @@ struct ToJiraSheet: View {
                         if found.state == .done { Button("Look again") { look() }.buttonStyle(SmallButtonStyle(primary: false)) }
                     } else if starter.working.contains(actionID) {
                         BigTitle(store.jira.isEmpty ? "Writing the ticket" : "Checking your Jira export")
-                        PicWave().frame(height: 130)
+                        JonasWave(mood: .thinking).frame(height: 150)
                     } else if let p = starter.problem[actionID] {
                         Text(p).font(Theme.callout).foregroundStyle(Theme.warning)
                         Button("Try again") { look() }.buttonStyle(SmallButtonStyle(primary: true))
@@ -326,38 +326,110 @@ struct CloseOutPage: View {
     @ObservedObject private var closer = Closer.shared
     @State private var off: Set<UUID> = []
     @State private var whole: Set<String> = []
+    // Gone quiet (0.59).
+    @State private var quiet = GoneQuiet()
+    @State private var days = GoneQuiet.days
+    @State private var leave: Set<GoneQuiet.Ref> = []
+    @State private var put: [GoneQuiet.Thing] = []
+    private enum Side: Equatable { case meeting(String), kept, aside }
+    /// Beside it on iPad and Mac, on a page of its own on iPhone.
+    @State private var side: Side?
+    /// How many were open before the ones just set aside.
+    @State private var before: Int?
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: wide ? 16 : 14) {
-                if closer.working {
-                    BigTitle("Going through everything open", wide: wide)
-                    PicWave().frame(height: 140)
-                    if !closer.reading.isEmpty { Text(closer.reading).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-                    Text("You can leave. It keeps going, and it\u{2019}s here when you come back.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                } else if let out = closer.out { found(out) } else if let p = closer.problem {
-                    BigTitle("That didn\u{2019}t work", wide: wide)
-                    Text(p).font(Theme.callout).foregroundStyle(Theme.warning)
-                    Button("Try again") { run() }.buttonStyle(SmallButtonStyle(primary: true))
+            if wide {
+                HStack(alignment: .top, spacing: 28) {
+                    VStack(alignment: .leading, spacing: 16) { main }.frame(maxWidth: .infinity, alignment: .leading)
+                    if let s = side ?? quiet.groups.first.map({ .meeting($0.id) }) { sideView(s).frame(width: 420) }
                 }
+                .padding(.horizontal, 28).padding(.vertical, 14).frame(maxWidth: 1240, alignment: .leading).frame(maxWidth: .infinity)
+            } else {
+                VStack(alignment: .leading, spacing: 14) { main }.padding(.horizontal, 18).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.horizontal, wide ? 28 : 18).padding(.vertical, 14)
-            .frame(maxWidth: 1140, alignment: .leading).frame(maxWidth: .infinity)
         }
         .screenBackground().deskPageTitle("What can we close?")
+        .navigationDestination(isPresented: Binding(get: { !wide && side != nil }, set: { if !$0 { side = nil } })) {
+            ScrollView { if let side { sideView(side).padding(.horizontal, 18).padding(.vertical, 14) } }.screenBackground().inlineTitle().roomForBar()
+        }
+        // Again after any change made here or taken back.
+        .task(id: "\(store.meetings.count)|\(days)|\(UndoCenter.shared.recent.first?.id.uuidString ?? "")|\(store.projects.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)") { look() }
+        .onChange(of: days) { _, d in GoneQuiet.days = d }
         // An hour old or more, it's read again.
         .task { if !Demo.isOn, closer.out == nil || (closer.at.map { Date().timeIntervalSince($0) > 3600 } ?? true) { run() } }
         .onAppear { store.used("close") }
     }
 
+    private func look() {
+        let now = store.goneQuiet()
+        put = store.thingsAside
+        if now != quiet { quiet = now }
+        if case .meeting(let id) = side, !now.groups.contains(where: { $0.id == id }) { side = nil }
+    }
+
+    @ViewBuilder private func sideView(_ s: Side) -> some View {
+        switch s {
+        case .meeting(let id): if let g = quiet.groups.first(where: { $0.id == id }) { QuietMeeting(group: g, wide: wide, off: $leave) { setAside($0) } }
+        case .kept: QuietKept(things: quiet.kept)
+        case .aside: SetAsideList()
+        }
+    }
+
+    private func setAside(_ n: Int) {
+        TubeDrums.play(.done)
+        before = before ?? Closer.open(store).items.count + n
+        look()
+        if !wide { side = nil }
+    }
+
+    /// What's gone quiet first, since it's here at once; then what the AI finds.
+    @ViewBuilder private var main: some View {
+        if let was = before, quiet.count == 0 {
+            let now = Closer.open(store).items.count
+            BigTitle(now == 1 ? "1 thing is open" : "\(now) things are open", wide: wide)
+            Text("It was \(max(was, now)) before.").font(Theme.Pic.plain).foregroundStyle(Theme.ink)
+        } else if quiet.count > 0 || !quiet.kept.isEmpty || days != GoneQuiet.usual {
+            GoneQuietPart(quiet: quiet, wide: wide, off: $leave, days: $days, beside: wide ? { if case .meeting(let id) = side { return id } else { return side == nil ? quiet.groups.first?.id : nil } }() : nil,
+                          open: { side = .meeting($0.id) }, openKept: { side = .kept }, done: setAside)
+        }
+        let alone = quiet.count == 0 && before == nil
+        if closer.working {
+            if alone { BigTitle("Going through everything open", wide: wide) } else { PicLabel("GOING THROUGH THE REST") }
+            JonasWave(mood: .thinking).frame(height: alone ? 170 : 110)
+            if !closer.reading.isEmpty { Text(closer.reading).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+            Text(KeepGoing.canLeave ? "You can use another app. It keeps going, and I\u{2019}ll tell you when it\u{2019}s ready." : "You can leave this page. Keep Jonas open until it\u{2019}s done.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+        } else if let out = closer.out { found(out.without(aside), alone: alone) } else if let p = closer.problem {
+            if alone { BigTitle("That didn\u{2019}t work", wide: wide) }
+            Text(p).font(Theme.callout).foregroundStyle(Theme.warning)
+            Button("Try again") { run() }.buttonStyle(SmallButtonStyle(primary: true))
+        }
+        let n = put.count
+        if n > 0 {
+            Button { side = .aside } label: { PicRow(title: "Set aside, \(n)", detail: "Bring any of them back") { EmptyView() } end: { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }.contentShape(Rectangle()) }
+                .buttonStyle(.plain).glassCard()
+        }
+    }
+
+    /// Set aside since the AI looked: not offered again.
+    private var aside: Set<CloseOut.Ref> {
+        Set(put.map { t in
+            switch t.ref {
+            case .action(let m, let a): return .action(meeting: m, id: a)
+            case .question(let q): return .question(q)
+            case .line(let p, let i): return .risk(project: p, id: i)
+            }
+        })
+    }
+
     private func run() { Task { await closer.run(store) } }
 
-    @ViewBuilder private func found(_ out: CloseOut) -> some View {
+    @ViewBuilder private func found(_ out: CloseOut, alone: Bool) -> some View {
         let n = out.closing, c = out.counts
         let stuck = out.stuck.compactMap { id in store.work.started.first { $0.id == id && $0.state != .dropped } }
-        BigTitle(n == 0 ? "Nothing to close" : n == 1 ? "1 thing can close" : "\(n) things can close", wide: wide)
+        if alone { BigTitle(n == 0 ? "Nothing to close" : n == 1 ? "1 thing can close" : "\(n) things can close", wide: wide) }
         if out.total > 0 { Text("I went through \(NextStep.list([count(c.actions, "action"), count(c.questions, "question"), count(c.risks, "risk")].compactMap { $0 })).").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-        if wide {
+        if wide, alone, quiet.kept.isEmpty {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 14) { group("LOOKS DONE", out.done, .done); group("OUT OF DATE", out.old, .old) }.frame(maxWidth: .infinity)
                 if !out.same.isEmpty || !stuck.isEmpty { VStack(alignment: .leading, spacing: 14) { group("THE SAME THING TWICE", out.same, .same); next(stuck) }.frame(maxWidth: .infinity) }

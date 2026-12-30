@@ -84,7 +84,7 @@ final class Planner: ObservableObject {
         let names = Dictionary(page.items.map { (WorkStep.ref($0.id), ProjectLine.title($0.text)) }, uniquingKeysWith: { a, _ in a })
         let ties = page.needs.filter { $0.state == .yes }.compactMap { n in names[n.to].flatMap { to in names[n.from].map { "\(to) waits on \($0)" } } }
         if !ties.isEmpty { t += "\nWHAT WAITS ON WHAT, SAID BY THE READER:\n" + ties.map { "- \($0)" }.joined(separator: "\n") + "\n" }
-        t += "\nDONE LATELY:\n" + page.items.filter { $0.kind == .milestone && $0.closed }.suffix(10).map { "- \($0.text), done \(day($0.updatedAt))" }.joined(separator: "\n")
+        t += "\nDONE LATELY:\n" + page.items.filter { $0.kind == .milestone && $0.closed && $0.asideAt == nil }.suffix(10).map { "- \($0.text), done \(day($0.updatedAt))" }.joined(separator: "\n")
         t += "\n\nOPEN ACTIONS:\n" + store.riskActions(page.name).filter { !$0.item.done }.prefix(40).map { "- \(StartPrompt.who($0.item)): \($0.item.text)\($0.item.due.map { ", due \($0)" } ?? "")" }.joined(separator: "\n")
         t += "\n\nRISKS:\n" + page.open(.risk).filter { $0.outOfPlan != true }.prefix(15).map { "- \($0.text)" }.joined(separator: "\n")
         t += "\n\nDECIDED:\n" + page.open(.decision).suffix(15).map { "- \($0.text)" }.joined(separator: "\n")

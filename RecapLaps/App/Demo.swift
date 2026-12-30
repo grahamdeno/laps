@@ -182,10 +182,26 @@ enum Demo {
         defer { pictureChanges(store, now) }
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
         defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if screen == "p-decisions" || screen.hasPrefix("p-meetings") { seedDecisions(store, now) }; if isSheet { seedSheet(store, now) } }
+        defer { if ["p-guess-past", "p-unnamed", "p-teams-voices"].contains(screen) { seedVoices(store, now) } }
+        defer {
+            // Old meetings with things nobody has said since (0.59).
+            if screen.hasPrefix("p-quiet") {
+                for (title, ago, list, owner) in [("Orion sync", 78.0, ["Book the room for the demo", "Ask legal for the old contract", "Print the badges"], "Dana Reyes"), ("Lyra planning", 85, ["Compare the two vendors", "Draft the poster"], "Kim Park"),
+                                                  ("Vega review", 92, ["Move the old photos", "Count the spare laptops", "Write the visitor list"], "Ravi Shah"), ("Orion kickoff", 99, ["Choose a logo"], "Dana Reyes"), ("Lyra kickoff", 104, ["Order the banner"], "Kim Park")] {
+                    var m = Meeting.new(startedAt: now.addingTimeInterval(-ago * day)); m.title = title; m.endedAt = m.startedAt.addingTimeInterval(1800); m.summary = "- \(title)"
+                    m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [title.components(separatedBy: " ")[0]])
+                    m.actions = list.map { ActionItem(id: UUID(), text: $0, done: false, owner: owner) }
+                    store.save(m)
+                }
+                Closer.shared.pretend(CloseOut())
+                if screen == "p-quiet-after" { store.setAside(store.goneQuiet().groups.flatMap(\.things)) }
+            }
+        }
+        defer { if screen == "p-voices" { var m = pictureLive(); m.endedAt = now; m.summary = "- Orion waits on test access"; m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"]); store.save(m) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
-        defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
+        defer { if ["p-started", "p-startedday", "p-close", "p-closing", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
@@ -530,6 +546,7 @@ enum Demo {
                 .init(head: "Milestones, next month", lines: [.init(text: "Cutover", note: "moved a week"), .init(text: "Training starts", note: "")])], quiet: ["I heard nothing about Priya Patel on Orion in those days."])
             return
         }
+        if screen == "p-closing" { Closer.shared.pretendWorking("31 actions, 12 questions and 9 risks, set against 18 meetings from the last 45 days."); return }
         guard screen == "p-close" else { return }
         var o = CloseOut()
         let any = CloseOut.Ref.question("none")
@@ -623,6 +640,33 @@ enum Demo {
                           lines: [l(4, "Dana Reyes", "Alright."), l(19, "Robert", "I got the first version running yesterday, with sample questions."), l(1300, "Dana Reyes", "See you tomorrow.")]),
                 TeamsFile(id: "t3", title: "Vega draft review", start: nil, when: .unknown, lines: [l(5, "Dana Reyes", "Let me pull up the draft."), l(1100, "Robert", "Looks good.")])]
     }
+    /// Files where the recorder didn't know the names (0.60).
+    @MainActor static var voiceFiles: [TeamsFile] {
+        func l(_ s: Double, _ who: String, _ t: String) -> TranscriptFile.Line { .init(start: s, end: s + 40, who: who, text: t) }
+        let was = Calendar.current.date(byAdding: .day, value: -3, to: Date()) ?? Date()
+        return [TeamsFile(id: "v1", title: "Orion sync", start: was, when: .said, lines: orionWords.enumerated().map { i, x in l(Double(i) * 45, x.0.replacingOccurrences(of: "Voice", with: "Speaker"), x.1) }),
+                TeamsFile(id: "v2", title: "Lyra review", start: was.addingTimeInterval(7200), when: .said, lines: [l(5, "Dana Reyes", "The poster is ready to print."), l(60, "Ravi Shah", "Good. Send it over today.")])]
+    }
+    private static let orionWords = [("Marcus Lee", "Priya, where are we on access?"), ("Voice 1", "I sent the access request on Monday."), ("Marcus Lee", "Okay. I\u{2019}ll look for it today."), ("Voice 2", "Friday works for training, if the room is free.")]
+
+    /// Earlier meetings of the same series, and some with voices nobody has named (0.60).
+    @MainActor private static func seedVoices(_ store: MeetingStore, _ now: Date) {
+        func save(_ title: String, _ ago: Double, _ words: [(String, String)], _ action: String? = nil) {
+            let r = words.enumerated().map { i, x in TranscriptFile.Line(start: Double(i) * 45, end: Double(i) * 45 + 40, who: x.0, text: x.1) }
+            var m = TranscriptFile.meeting(r, title: title, startedAt: now.addingTimeInterval(-ago * 86_400), me: "")
+            m.cameFrom = "Teams"; m.summary = "- \(title)"
+            if let action { m.actions = [ActionItem(id: UUID(), text: action, done: false, owner: "Priya Shah")] }
+            store.save(m)
+        }
+        save("Orion sync", 8, [("Marcus Lee", "We need access before the copy test."), ("Priya Shah", "I will ask for it."), ("Kim Park", "Training can wait a week.")], "Send the access request")
+        save("Orion sync", 15, [("Marcus Lee", "Let\u{2019}s start with the copy test."), ("Kim Park", "Training is on track.")])
+        save("Orion sync", 22, [("Priya Shah", "The test database is slow."), ("Kim Park", "Two people still need training.")])
+        guard screen == "p-unnamed" else { return }
+        save("Orion sync", 4, orionWords)
+        save("Lyra review", 12, [("Ravi Shah", "Dana, how does the poster look?"), ("Voice 1", "It is ready to print today."), ("Ravi Shah", "Thanks, Dana. Send it over.")])
+        save("Vega planning", 26, [("Voice 1", "The photos have to move first."), ("Voice 2", "The laptops are counted already."), ("Voice 3", "The visitor list is still short.")])
+    }
+
     /// A made-up face, drawn.
     @MainActor private static func face(_ hue: Double) -> Data {
         let r = ImageRenderer(content: ZStack {
@@ -1360,6 +1404,16 @@ enum Demo {
         if screen == "p-away" { last.away = "Legal still has the contract." }
         if screen == "p-asked" { last.askedOfYou = "Ravi asked if you can get security to agree to the new date by Friday." }
         m.laps = [lap(1, 0, 3, short("Downtime is fine")), lap(2, 3, 6, short("Legal is waiting"), ["Ravi prefers nights"]), lap(3, 6, 11, last)]
+        if screen.hasPrefix("p-guess") || screen == "p-voices" {
+            // A new voice, and what the others call it (0.58).
+            m.attendees = ["Ravi Shah", "Priya Patel", "Marcus Lee", "Kim Park", "Dana Reyes"]
+            let either = screen == "p-guess-either"
+            m.laps[2].pieces = ["Hi, this is Ravi.", "Priya, where are we on access?", "The access request went in on Monday. I haven\u{2019}t heard back.", "Okay. I\u{2019}ll look for it today.",
+                                "I can ask them again this afternoon if nothing comes.", either ? "Thanks, Kim. That\u{2019}s what we needed." : "Thanks, Priya. That\u{2019}s what we needed.", "Friday works for training."]
+            if screen == "p-guess-past" { m.laps[2].pieces?[2] = "I sent the access request on Monday."; m.laps[2].pieces?[5] = "That\u{2019}s what we needed." }
+            m.laps[2].said = ["Ravi Shah", "Marcus Lee", "Voice 1", "Marcus Lee", "Voice 1", "Ravi Shah", "Voice 2"]
+            m.voices = [MeetingVoice(label: "Voice 1", seconds: 480), MeetingVoice(label: "Voice 2", seconds: 120), MeetingVoice(label: "Marcus Lee", seconds: 660, known: true), MeetingVoice(label: "Ravi Shah", seconds: 360)]
+        }
         return m
     }
 }

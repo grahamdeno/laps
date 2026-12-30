@@ -85,7 +85,7 @@ struct QuestionsHome: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var chosen: String?
     @State private var unfollowed = false
-    @State private var going = false
+    @State private var going = Demo.isOn && Demo.screen == "p-question"
     @State private var showAnswers = false
     /// Going through the first few only.
     @State private var run: [String] = []
@@ -160,7 +160,7 @@ struct QuestionsHome: View {
         }
         .onDisappear { AskAnywhere.shared.left("questions") }
         .onAppear { today = CalendarReminders.shared.todaysMeetings().filter { $0.start > Date() } }
-        .navigationDestination(isPresented: $going) { one(list, first) }
+        .navigationDestination(isPresented: $going) { one(list, first).roomForBar() }
         .sheet(isPresented: $showAnswers) { AnswersView().environmentObject(store).sheetStyle() }
     }
 
@@ -296,6 +296,8 @@ struct QuestionPage: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var answer = ""
     @State private var asking: Bool?
+    /// "Not mine to ask": who should, then.
+    @State private var giving = false
 
     var body: some View {
         let meeting = q.meetingID.flatMap { store.meeting($0) }
@@ -325,18 +327,28 @@ struct QuestionPage: View {
                         .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
             }
-            if let first = who.first {
+            if !who.isEmpty {
                 DeskCard(title: "DON'T KNOW YET? ASK") {
                     ForEach(who) { p in
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(p.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(p.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        // Each one can be asked, not only the first (0.58).
+                        Button { ask(p) } label: {
+                            HStack(spacing: 10) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(p.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    Text(p.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                                }
+                                Spacer(minLength: 8)
+                                Text("Ask").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.link)
+                                Image(systemName: "chevron.right").imageScale(.small).foregroundStyle(Theme.link)
+                            }
+                            .frame(minHeight: 44).contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityLabel("Ask \(p.name). \(p.why)")
+                        .accessibilityHint("Writes the message for you to send")
                     }
-                    FlowButtons {
-                        if let at = pick?.meeting { askAt(at, pick?.who) }
-                        Button("Ask \(MeetingBrief.first(first.name))") { ask(first) }.buttonStyle(SmallButtonStyle(primary: false))
-                    }
+                    if let at = pick?.meeting { askAt(at, pick?.who) }
                 }
             } else if let area {
                 Text("This is \(area.name), and no one is listed for it.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -344,8 +356,9 @@ struct QuestionPage: View {
             if q.unasked, let meeting {
                 Text("Came up in \(meeting.title), \(meeting.startedAt.formatted(.dateTime.month(.abbreviated).day()))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
+            if giving { give(who) }
             FlowButtons {
-                Button("Not mine to ask") { finish(.notNeeded) }.buttonStyle(SmallButtonStyle(primary: false))
+                if !giving { Button("Not mine to ask") { giving = true }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Choose who should ask it") }
                 Button("Not needed") { finish(.notNeeded) }.buttonStyle(SmallButtonStyle(primary: false))
                 Button("Skip for now", action: next).buttonStyle(SmallButtonStyle(primary: false))
                 Menu {
@@ -382,6 +395,27 @@ struct QuestionPage: View {
         }
         .buttonStyle(SmallButtonStyle(primary: !on))
         .accessibilityHint(on ? "Takes it out of the brief for \(m.title)" : "Puts it first in the brief for \(m.title)")
+    }
+
+    /// Someone else asks it: the message is written, and once it's sent the question waits with the others that were asked.
+    private func give(_ who: [KnowHow.Ask]) -> some View {
+        let names = who.map(\.name), rest = store.people.map(\.name).filter { !names.contains($0) && !store.isMe($0) }.sorted()
+        return DeskCard(title: "WHO SHOULD ASK IT?") {
+            FlowButtons {
+                ForEach(names, id: \.self) { n in Button(MeetingBrief.first(n)) { hand(to: n) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityLabel(n) }
+                if !rest.isEmpty {
+                    Menu { ForEach(rest, id: \.self) { n in Button(n) { hand(to: n) } } } label: { Text("Someone else").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
+                }
+            }
+            Text("I write the message, you send it. Then it waits with the ones you\u{2019}ve asked.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            Button("Cancel") { giving = false }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+        }
+    }
+
+    private func hand(to name: String) {
+        var t = Tell.yourQuestion(q.text, who: name, project: q.projects.first ?? store.answerPage(q))
+        t.done = { [store, q] in store.answerQuestion(q, .asked) }
+        UndoCenter.shared.telling = t
     }
 
     /// Teams or Mail, with the words filled in from the question itself; nothing goes to the AI.

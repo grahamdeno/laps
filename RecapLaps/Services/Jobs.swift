@@ -59,7 +59,8 @@ final class Jobs: ObservableObject {
     private func run(_ store: MeetingStore) async {
         guard !busy else { return }
         busy = true
-        defer { busy = false }
+        let going = KeepGoing("Making what you asked for", "Jonas is working on it"), had = working.count
+        defer { busy = false; going.end(working.count < had ? "What you asked for is ready" : nil) }
         while let w = working.first(where: { $0.state == .waiting }) {
             do {
                 let made = try await make(w, store)

@@ -117,6 +117,8 @@ struct AllMeetingsView: View {
 
     @ViewBuilder private var chores: some View {
         Button { push(.oldMeetings) } label: { Label("Bring in old meetings", systemImage: "square.and.arrow.down.on.square") }
+        let unnamed = store.once("unnamedVoices") { store.activeMeetings.reduce(0) { $0 + UnnamedVoices.open($1).count } }
+        if unnamed > 0 { Button { push(.voices) } label: { Label("Voices without a name (\(unnamed))", systemImage: "person.wave.2") } }
         if place { Button(action: follow) { Label("Follow a meeting on another device", systemImage: "ipad.and.iphone") } }
         Button { push(.archived) } label: { Label("Archived", systemImage: "archivebox") }
         Button { push(.deleted) } label: { Label("Recently deleted", systemImage: "trash") }

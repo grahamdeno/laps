@@ -250,7 +250,7 @@ struct ActionItemsView: View {
         let open = all.filter { !$0.item.done && !$0.item.isDismissed }
         let maybe = open.filter { ActionLearning.showsAsMaybe($0.item, examples: learned) }
         let done = all.filter { $0.item.done && !$0.item.isDismissed }
-        let dismissed = all.filter { $0.item.isDismissed }
+        let dismissed = all.filter { $0.item.isDismissed && $0.item.dismissed != GoneQuiet.mark }
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 14) {
                 if let top { top(AnyView(filterMenu)) }

@@ -89,7 +89,7 @@ struct ActionRow: View {
     /// One line under it: nobody has it, else when it's due.
     private var under: (words: String, warn: Bool) {
         if showsDone { return ("Done", false) }
-        if item.isDismissed { return ("Not an action", false) }
+        if item.isDismissed { return (item.dismissed == GoneQuiet.mark ? "Set aside" : "Not an action", false) }
         if nobody, !isMaybe { return ("Nobody has it", true) }
         guard let due else {
             if let since { return ((isMaybe ? "An idea" : item.mine == true ? "You" : TeamName.owner(item.owner ?? "")) + ", since \(since.formatted(.dateTime.month(.abbreviated).day()))", false) }

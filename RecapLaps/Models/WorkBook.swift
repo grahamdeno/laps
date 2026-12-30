@@ -362,7 +362,7 @@ enum SinceAsked {
     static func lines(_ p: ProjectStatus, since: Date, most: Int = 4) -> [String] {
         var out: [String] = []
         if let at = p.levelChangedAt, at > since { out.append("It's \(p.level.words.lowercased()) now" + (p.previousLevel.map { ", was \($0.words.lowercased())" } ?? "") + ".") }
-        for i in p.items.filter({ $0.updatedAt > since && $0.outOfPlan != true }).sorted(by: { $0.updatedAt > $1.updatedAt }) {
+        for i in p.items.filter({ $0.updatedAt > since && $0.outOfPlan != true && $0.asideAt == nil }).sorted(by: { $0.updatedAt > $1.updatedAt }) {
             out.append(i.closed ? "Done or closed: \(i.text)" : i.text)
         }
         return out.count > most ? Array(out.prefix(most)) + ["And \(out.count - most) more on its page."] : out

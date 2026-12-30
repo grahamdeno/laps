@@ -151,7 +151,7 @@ struct ProjectStatusView: View {
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.warning.opacity(0.12)))
                     }
-                    let closed = s.items.filter { $0.closed && $0.kind != .decision }
+                    let closed = s.items.filter { $0.closed && $0.asideAt == nil && $0.kind != .decision }
                     if !closed.isEmpty {
                         DisclosureGroup(isExpanded: $showClosed) {
                             ForEach(closed) { it in

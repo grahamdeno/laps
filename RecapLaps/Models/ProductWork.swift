@@ -144,7 +144,7 @@ struct ProductWork {
 
         var steps: [WorkStep] = []
         var taken = Set<String>()
-        let lines = (page?.items ?? []).filter { $0.kind == .milestone && $0.outOfPlan != true }
+        let lines = (page?.items ?? []).filter { $0.kind == .milestone && $0.outOfPlan != true && $0.asideAt == nil }
         for r in MilestoneOrder.rows(lines, calendar: calendar) {
             let it = r.item
             if it.closed, it.updatedAt < recent { continue }

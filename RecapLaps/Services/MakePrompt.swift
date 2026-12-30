@@ -48,7 +48,7 @@ enum MakePrompt {
         if let reason { out += "WHY: \(reason)\n" }
         if !p.note.isEmpty { out += "NOTE: \(p.note)\n" }
         out += p.positionText
-        let known = p.items.filter { $0.outOfPlan != true && !ItemHistory.wasReplaced($0, on: p) }.sorted { MilestoneOrder.firstHeard($0) < MilestoneOrder.firstHeard($1) }.suffix(80)
+        let known = p.items.filter { $0.outOfPlan != true && $0.asideAt == nil && !ItemHistory.wasReplaced($0, on: p) }.sorted { MilestoneOrder.firstHeard($0) < MilestoneOrder.firstHeard($1) }.suffix(80)
         for (n, i) in known.enumerated() {
             let h = "L\(n + 1)"
             handles[h] = i.id
