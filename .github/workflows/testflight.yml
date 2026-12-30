@@ -73,7 +73,8 @@ jobs:
         run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
       - name: Install XcodeGen and generate project
         run: |
-          brew install xcodegen
+          # The ready-made program: Homebrew builds it from source on Intel, which took ten minutes.
+          { curl -fsSL --retry 5 --retry-all-errors -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && export PATH="/tmp/xcodegen/bin:$PATH"; } || brew install xcodegen
           xcodegen generate
           xcodebuild -version
 
@@ -184,7 +185,8 @@ jobs:
         run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
       - name: Install XcodeGen and generate project
         run: |
-          brew install xcodegen
+          # The ready-made program: Homebrew builds it from source on Intel, which took ten minutes.
+          { curl -fsSL --retry 5 --retry-all-errors -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && export PATH="/tmp/xcodegen/bin:$PATH"; } || brew install xcodegen
           xcodegen generate
           xcodebuild -version
 
