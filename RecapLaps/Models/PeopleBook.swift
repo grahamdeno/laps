@@ -109,6 +109,11 @@ struct PeopleBook {
             entries.append(PersonEntry(name: name, detail: detail, emails: [], known: known, listed: listed))
         }
         for p in people { add(p.name, p.role, known: true, listed: true) }
+        // The official name on an invite is the same person (0.63.3).
+        for p in people {
+            guard let i = at[PersonName.key(p.name)] else { continue }
+            for a in p.also ?? [] where a.contains(" ") && at[PersonName.key(a)] == nil { at[PersonName.key(a)] = i }
+        }
         for t in teams { for n in t.everyone { add(n, "", known: true) } }
         // A first name alone, or "Sam K.", isn't somebody new.
         for n in met where PersonName.key(n).split(separator: " ").last.map({ $0.count > 1 }) == true && PersonName.key(n).contains(" ") && !gone.contains(PersonName.key(n)) { add(n, "", known: true) }
