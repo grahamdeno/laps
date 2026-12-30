@@ -441,6 +441,7 @@ struct ProjectPlace: View {
     private func more(_ meetings: [Meeting]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("MORE ABOUT \(title.uppercased())").sectionLabel()
+            row("Decision log", "By kind, with who, why and what was replaced", "checkmark.seal") { push(.decisions(MeetingLibrary.Kind.projects.rawValue, title)) }
             row("Ask about it", "Anything said, decided or written about it", "sparkles") { push(store.isOn(.thread) ? .thread(title) : .newDiscussion("", DiscussionScope.project(title).raw)) }
             if page != nil, store.isOn(.premortem) { row(JobKind.premortem.title, "Imagine it failed, and work back to why", JobKind.premortem.symbol) { push(.jobStart(.premortem, title)) } }
             row("Everything on the page", "Dates and Jira links, all risks, closed items", "list.bullet.rectangle") { push(.status(title)) }

@@ -9,6 +9,8 @@ struct ShelfView: View {
     let open: (UUID) -> Void
     /// Opens the project's status page (0.8). Projects only.
     var status: ((String) -> Void)? = nil
+    /// Opens the decision log (0.55).
+    var log: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var opened: String?
@@ -29,7 +31,7 @@ struct ShelfView: View {
     }
 
     var body: some View {
-        let all = meetings, actions = MeetingLibrary.openActions(all), asks = MeetingLibrary.openAsks(all), decided = MeetingLibrary.decided(all)
+        let all = meetings, actions = MeetingLibrary.openActions(all), asks = MeetingLibrary.openAsks(all)
         let next = CalendarReminders.shared.todaysMeetings().first { $0.start > Date() && kind == .series && MeetingLibrary.key(store.seriesName(forCalendarTitle: $0.title) ?? $0.title) == MeetingLibrary.key(name) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -45,9 +47,9 @@ struct ShelfView: View {
                 if wide {
                     HStack(alignment: .top, spacing: 16) {
                         VStack(alignment: .leading, spacing: 14) { stillOpen(actions, asks, all, next) }.frame(maxWidth: .infinity, alignment: .topLeading)
-                        VStack(alignment: .leading, spacing: 14) { settled(decided, all) }.frame(maxWidth: .infinity, alignment: .topLeading)
+                        VStack(alignment: .leading, spacing: 14) { settled(all) }.frame(maxWidth: .infinity, alignment: .topLeading)
                     }
-                } else { stillOpen(actions, asks, all, next); settled(decided, all) }
+                } else { stillOpen(actions, asks, all, next); settled(all) }
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 22 : 8).padding(.bottom, 20)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -125,18 +127,27 @@ struct ShelfView: View {
 
     // MARK: Decided, last time, meetings
 
-    @ViewBuilder private func settled(_ decided: [MeetingLibrary.Dated], _ all: [Meeting]) -> some View {
-        if !decided.isEmpty {
-            PicLabel("DECIDED")
+    @ViewBuilder private func settled(_ all: [Meeting]) -> some View {
+        let entries = DecisionLog.entries(all).filter { $0.kind != .not }
+        if !entries.isEmpty {
+            // Small calls and what was replaced are in the log (0.55).
+            let stand = entries.filter { $0.stands && $0.kind != .small }, replaced = entries.filter { !$0.stands }.count, small = entries.filter { $0.stands && $0.kind == .small }.count
+            PicLabel("DECIDED, \(stand.count) THAT STAND")
             card {
-                ForEach(allDecided ? decided : Array(decided.prefix(6)), id: \.self) { d in
-                    if d != decided.first { line }
-                    row("d" + MeetingLibrary.key(d.text), d.text, Self.day(d.since), "checkmark") {
-                        Button("Fix the words") { about = original(d, all); typed = about; rewording = true }.buttonStyle(SmallButtonStyle(primary: true))
-                        Button("No longer true") { store.noLongerTrue(original(d, all), in: all); opened = nil }.buttonStyle(SmallButtonStyle(primary: false))
+                ForEach(allDecided ? stand : Array(stand.prefix(6))) { d in
+                    if d.id != stand.first?.id { line }
+                    row("d" + d.ref.key, d.text, DecisionLog.line(d), "checkmark") {
+                        Button("Fix the words") { about = d.original; typed = about; rewording = true }.buttonStyle(SmallButtonStyle(primary: true))
+                        Button("No longer true") { store.noLongerTrue(d.original, in: all); opened = nil }.buttonStyle(SmallButtonStyle(primary: false))
                     }
                 }
-                more(decided.count, 6, $allDecided)
+                more(stand.count, 6, $allDecided)
+                if !stand.isEmpty { line }
+                Button(action: log) {
+                    PicRow(title: "The decision log", detail: [replaced > 0 ? "\(replaced) replaced" : nil, small > 0 ? "\(small) small \(small == 1 ? "call" : "calls")" : nil].compactMap { $0 }.joined(separator: ", ")) { EmptyView() } end: { chevron(false) }
+                        .frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityHint("By kind, with who, why and what was replaced")
             }
         }
         if let last = all.first {
@@ -159,11 +170,6 @@ struct ShelfView: View {
                 .buttonStyle(.plain).accessibilityHint("Opens the meeting")
             }
         }
-    }
-
-    /// The words as the record has them: a list shows "tomorrow" as its date.
-    private func original(_ d: MeetingLibrary.Dated, _ all: [Meeting]) -> String {
-        all.filter { $0.startedAt == d.since }.flatMap(\.standingDecisions).first { OneDay.dated($0, said: d.since) == d.text } ?? d.text
     }
 
     // MARK: Pieces

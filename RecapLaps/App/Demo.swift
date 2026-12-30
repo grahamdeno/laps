@@ -181,7 +181,7 @@ enum Demo {
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
-        defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if isSheet { seedSheet(store, now) } }
+        defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if screen == "p-decisions" || screen.hasPrefix("p-meetings") { seedDecisions(store, now) }; if isSheet { seedSheet(store, now) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
@@ -299,6 +299,22 @@ enum Demo {
             w.answers = [HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Did the second copy test pass?", project: "Orion", answered: true, answer: "Priya: the second copy test passed", quote: "it passed this morning"),
                          HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Who can undo the cutover?", project: "Orion", answered: false)]
         }
+    }
+
+    /// Decisions of every kind, one replaced and two that may not fit (0.55). All made up.
+    @MainActor private static func seedDecisions(_ store: MeetingStore, _ now: Date) {
+        func add(_ title: String, _ days: Double, _ who: [String], _ said: String, _ list: [(String, DecisionKind, String, String)]) -> Meeting {
+            var m = Meeting.new(startedAt: now.addingTimeInterval(-days * 86_400)); m.title = title; m.endedAt = m.startedAt.addingTimeInterval(1500); m.attendees = who
+            m.laps = [Lap(id: UUID(), number: 1, startedAt: m.startedAt, endedAt: m.startedAt.addingTimeInterval(1500), transcript: said, brief: nil, briefError: nil)]
+            m.summary = "- " + said; m.record = MeetingRecord(decisions: list.map(\.0), openQuestions: [], risks: [], projects: ["Orion"])
+            for d in list { m.note(d.0) { $0.kind = d.1; $0.who = d.2.isEmpty ? nil : d.2; $0.why = d.3.isEmpty ? nil : d.3 } }
+            return m
+        }
+        let new = add("Orion sync", 8, ["Ravi Shah", "Priya Shah"], "The copy tool runs in test first, then live. The first run failed.", [("The copy tool runs in test first, then live", .built, "Ravi", "The first run failed"), ("One request covers all the test changes", .security, "Dana and Ravi", ""), ("Turn the old server off on January 16", .dates, "Marcus", ""), ("Slide 4 stays in the backup", .small, "", "")])
+        var old = add("Orion planning", 27, ["Ravi Shah", "Marcus Lee"], "The copy tool goes straight to live, because we need it before the holidays.", [("The copy tool goes straight to live", .built, "Ravi", ""), ("Keep the old server until March", .dates, "Marcus", ""), ("The dashboard stays off the internet", .security, "Marcus", "Security asked for it"), ("Plan sprints at half of what we think we can do", .work, "Priya", ""), ("Kim runs the visitor sign-in", .owner, "Priya", "")])
+        old.note("The copy tool goes straight to live") { $0.replacedBy = .init(meeting: new.id, key: MeetingLibrary.key("The copy tool runs in test first, then live")) }
+        old.note("Keep the old server until March") { $0.ask = .init(meeting: new.id, key: MeetingLibrary.key("Turn the old server off on January 16")) }
+        store.save(old); store.save(new)
     }
 
     // MARK: End of sprint (0.46)

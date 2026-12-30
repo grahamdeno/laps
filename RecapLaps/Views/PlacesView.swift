@@ -475,6 +475,7 @@ struct PlacesView: View {
         case "p-sprint", "p-sprint-report": open(.sprintReports)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
+        case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
@@ -680,7 +681,7 @@ private struct PlaceRoutes: ViewModifier {
         case .allMeetings: AllMeetingsView(push: push)
         case .shelf(let k, let name):
             ShelfView(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: name, wide: !phone, open: { push(.meeting($0)) },
-                      status: { push(.project($0)) })
+                      status: { push(.project($0)) }, log: { push(.decisions(k, name)) })
         case .askAbout(let q): AskView(initialQuestion: q)
         case .prep: DeskMeetingsView(push: push, record: record)
         case .find: FindPlace(wide: !phone, push: push, follow: follow, settings: settings)
@@ -694,6 +695,7 @@ private struct PlaceRoutes: ViewModifier {
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
+        case .decisions(let k, let n): DecisionLogPage(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: n, wide: !phone, push: push)
         case .todayPart(let p): TodayTalkView(ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: ClaudeClient.current() != nil, settings: settings, part: DayPart(rawValue: p) ?? .more)
         case .sheet(let id): SheetPage(id: id, wide: !phone, push: push)
         case .askPerson(let n): AskPersonPage(name: n, wide: !phone, push: push)

@@ -707,6 +707,14 @@ Merging anything else to `main` uploads and deploys nothing.
   recording. Someone invited today who'd know, in a meeting about that project: the question goes there and the matter comes back after it. Evening: "You can stop" only when it's true (`StopLine`); at most
   three checks, answerable tonight, chosen once and never refilled (`EveningCheck`). One count for the page and its number (`DayList`). A status not known is a dotted ring, never a check (`LevelMark`).
   Nothing Today could do was removed: `docs/feature-map.md`. How Today is doing (`TodayUse`) is counted in jobs.json with the other uses, as numbers only, on the user's devices, never sent. No stored shape changed.
+- **Meetings (0.55, drawing 48, approved 2026-12-29):** `Views/MeetingsView.swift`, `Models/MeetingFind.swift`. The next meeting, then a list by day with no cards; a row says its project, who was there and
+  what's the user's own ("2 yours"), and one line that isn't a date or a blank (`MeetingLine`). The bar there finds a meeting by who, what and about when (`MeetingQuery`: "early dec", "last week", "three weeks ago"), all
+  matches with the sentence, on the device; Ask Jonas and Look everywhere are lines in it. A calendar goes to a day. One menu for a project, a series or what was given. iPad and Mac with room: the whole meeting beside the
+  list (`MeetingDetailView.beside`), the next meeting always in sight. Invited people and projects now count in every search (`MeetingSearch.haystack`).
+- **Decision log (0.55, drawing 47, approved 2026-12-29):** `Models/DecisionLog.swift`, `Services/DecisionPrompt.swift`, `Views/DecisionViews.swift`. Eight kinds plus Small calls. The words stay in the meeting's record;
+  kind, who, why and what replaced it are optional `Meeting.decided` (`DecisionNote`, by the words' key; older files load; an older version that saves a meeting drops them). The AI sorts a meeting's own after its
+  summary, and a page's older ones once, 40 at a time, when its log is first opened (text of the decisions only). A sure replacement is marked and can be taken back; an unsure one is asked once. What the user said
+  is never changed by the AI. A replaced decision, or one that isn't one, no longer goes to briefs and other AI calls (`standingDecisions`).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

@@ -63,6 +63,8 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.55): a calendar that goes to a day | none | Meetings, the calendar button |
 | Meetings by project or series; emails and files | three tabs and a second row of tabs | Meetings, All meetings; each one's page is a line above its meetings |
 | New (0.55): a meeting beside the list | its own page | Meetings on iPad and Mac, with room for both; "Open it as its own page" stays |
+| Decided, in a series or project; Fix the words, No longer true | the same list, all mixed | the ones that stand, there; everything in The decision log |
+| New (0.55): the decision log, by kind, who and why, what replaced what, copy, Do both stand? | none | a series' or project's meetings page; a project's page |
 | Open actions on each meeting | everyone's, on the row | the user's own on the row; everyone's in the meeting |
 | New (0.53): Note this, the note for the ticket being talked about, with the agenda and every note afterward | none | The meeting screen, on both devices; getting ready for a meeting; a meeting's page |
 | New (0.52): old meetings from Teams, Word or .vtt, several at once, with dates asked, names matched and photos | none | Bring in old meetings |
