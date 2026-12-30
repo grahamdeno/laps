@@ -476,6 +476,7 @@ struct PlacesView: View {
         case "p-askperson", "p-askperson-after": open(.askPerson("Ravi Shah"), in: .work)
         case "p-sprint", "p-sprint-report": open(.sprintReports)
         case "p-voices": if let id = store.keptMeetings.first(where: { !($0.voices ?? []).isEmpty })?.id { open(.meeting(id), in: .meetings) }
+        case "p-question": open(.questions, in: .work)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
@@ -612,6 +613,11 @@ private struct RoomForBar: ViewModifier {
     func body(content: Content) -> some View {
         content.safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: on && !bar.typing ? bar.height : 0).allowsHitTesting(false).accessibilityHidden(true) }
     }
+}
+
+extension View {
+    /// For a page another page opens by itself: the places give room only to the ones they open, so the last buttons sat under the bar (0.58).
+    func roomForBar() -> some View { modifier(RoomForBar(on: true)) }
 }
 
 private struct PlaceRoutes: ViewModifier {

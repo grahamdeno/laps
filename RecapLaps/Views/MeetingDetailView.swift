@@ -70,7 +70,7 @@ struct MeetingDetailView: View {
                         }
                         if let items = m.items, !items.isEmpty, !m.isDeleted {
                             // The note for each item it went through (0.53).
-                            NavigationLink { ItemNotesView(meetingID: m.id).screenBackground().inlineTitle() } label: {
+                            NavigationLink { ItemNotesView(meetingID: m.id).screenBackground().inlineTitle().roomForBar() } label: {
                                 PicRow(title: items.count == 1 ? "Notes for 1 item" : "Notes for \(items.count) items", detail: { let n = items.filter { $0.note == nil && $0.talked != nil }.count; return n == 0 ? "Ready to paste or email" : n == 1 ? "1 has no note" : "\(n) have no note" }(), warn: items.contains { $0.note == nil && $0.talked != nil }) { EmptyView() } end: {
                                     Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                                 }

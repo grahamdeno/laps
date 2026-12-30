@@ -85,7 +85,7 @@ struct QuestionsHome: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var chosen: String?
     @State private var unfollowed = false
-    @State private var going = false
+    @State private var going = Demo.isOn && Demo.screen == "p-question"
     @State private var showAnswers = false
     /// Going through the first few only.
     @State private var run: [String] = []
@@ -160,7 +160,7 @@ struct QuestionsHome: View {
         }
         .onDisappear { AskAnywhere.shared.left("questions") }
         .onAppear { today = CalendarReminders.shared.todaysMeetings().filter { $0.start > Date() } }
-        .navigationDestination(isPresented: $going) { one(list, first) }
+        .navigationDestination(isPresented: $going) { one(list, first).roomForBar() }
         .sheet(isPresented: $showAnswers) { AnswersView().environmentObject(store).sheetStyle() }
     }
 

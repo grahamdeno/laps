@@ -279,7 +279,7 @@ struct OrgView: View {
                     if store.knowHow.areas.isEmpty { intro } else {
                         let left = store.peopleWithNoTeam.count
                         if left > 1 {
-                            NavigationLink { TeamSortPage(wide: beside) } label: {
+                            NavigationLink { TeamSortPage(wide: beside).roomForBar() } label: {
                                 PicRow(title: "Sort \(left) people into teams", detail: "Pick a team, then tap everyone on it") {
                                     Image(systemName: "person.2.badge.plus").font(Theme.callout).foregroundStyle(Theme.link).frame(width: 26)
                                 } end: { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
@@ -315,7 +315,7 @@ struct OrgView: View {
         .onAppear { if beside { UndoCenter.shared.panels["people"] = 356 } }
         .onDisappear { UndoCenter.shared.panels["people"] = nil }
         .navigationTitle(beside ? "People" : "").inlineTitle()
-        .navigationDestination(isPresented: $names) { PeopleView().environmentObject(store) }
+        .navigationDestination(isPresented: $names) { PeopleView().environmentObject(store).roomForBar() }
         .task { await store.refreshAddresses() }
         .sheet(isPresented: $setup) { OrgSetupView().environmentObject(store).sheetStyle() }
     }
