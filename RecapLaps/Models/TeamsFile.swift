@@ -26,6 +26,18 @@ struct TeamsFile: Identifiable {
         return out
     }
 
+    /// The same meeting under a slightly different name, or none (0.54): by its name, by the time and a near name, or by what was said.
+    func isSame(as m: Meeting, calendar: Calendar = .current) -> Bool {
+        guard let start, calendar.isDate(m.startedAt, inSameDayAs: start) else { return false }
+        if MeetingLibrary.key(m.title) == MeetingLibrary.key(title) { return true }
+        if abs(m.startedAt.timeIntervalSince(start)) < 20 * 60, GapMatch.similar(m.title, title) { return true }
+        func plain(_ s: String) -> [Substring] { s.lowercased().split { !$0.isLetter && !$0.isNumber } }
+        // Eight words in a row, from a third of the longer lines, are never by chance.
+        let said = " " + m.laps.map { plain($0.transcript).joined(separator: " ") }.joined(separator: " ") + " "
+        let lines = lines.map { plain($0.text) }.filter { $0.count >= 8 }.prefix(40)
+        return lines.count >= 3 && lines.filter { said.contains(" " + $0.prefix(8).joined(separator: " ") + " ") }.count * 3 >= lines.count
+    }
+
     /// Nil when it isn't a transcript.
     static func read(_ data: Data, name: String, now: Date = Date(), calendar: Calendar = .current) -> TeamsFile? {
         let file = (name as NSString).deletingPathExtension.replacingOccurrences(of: "__", with: ": ").replacingOccurrences(of: "_", with: " ").trimmingCharacters(in: .whitespaces)

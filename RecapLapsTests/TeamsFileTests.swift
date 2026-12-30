@@ -66,4 +66,22 @@ final class TeamsFileTests: XCTestCase {
         XCTAssertTrue(d.draft.text.contains("The copy test passed."))
         XCTAssertEqual(d.draft.kind, .file)
     }
+
+    /// Brought in before under a slightly different name: not twice (0.54).
+    func testAMeetingAlreadyHereIsKnownByWhatWasSaid() {
+        let nine = Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date())!
+        let said = ["The second copy test passed this morning and nobody had to restart it", "Kim takes the vendor list to the security team before Friday", "We keep the old server running until the visitors have moved"]
+        let file = TeamsFile(id: "t", title: "Internal draft review", start: nine, when: .said, lines: said.enumerated().map { .init(start: Double($0.offset) * 9, end: Double($0.offset) * 9 + 8, who: "Ravi", text: $0.element) })
+        func here(_ title: String, _ start: Date, _ words: String) -> Meeting {
+            var m = Meeting.new(startedAt: start); m.title = title
+            m.laps = [Lap(id: UUID(), number: 1, startedAt: start, endedAt: start, transcript: words, brief: nil, briefError: nil)]
+            return m
+        }
+        XCTAssertTrue(file.isSame(as: here("Evaluation deck", nine.addingTimeInterval(7200), said.joined(separator: ". "))))
+        XCTAssertTrue(file.isSame(as: here("Draft review, internal", nine.addingTimeInterval(300), "")))
+        // Another meeting that day, also one with a near name, and the same words on another day.
+        XCTAssertFalse(file.isSame(as: here("Lyra standup", nine, "Nothing in common")))
+        XCTAssertFalse(file.isSame(as: here("Draft review, internal", nine.addingTimeInterval(4 * 3600), "Nothing in common")))
+        XCTAssertFalse(file.isSame(as: here("Evaluation deck", nine.addingTimeInterval(-86_400), said.joined(separator: ". "))))
+    }
 }
