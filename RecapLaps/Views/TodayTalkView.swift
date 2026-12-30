@@ -169,6 +169,7 @@ struct TodayTalkView: View {
     @ObservedObject var askedHere = AskedHere.shared
     @StateObject var voice = VoiceTalk()
     @ObservedObject var worker = DayWorker.shared
+    @ObservedObject var refreshing = TodayRefresh.shared
     /// iPad and Mac: the matter open beside the page. Nil: the first; "-": none.
     @State var picked: String?
     @State var showRest = Demo.isOn && Demo.screen == "p-day-open"

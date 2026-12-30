@@ -52,7 +52,7 @@ extension TodayTalkView {
         let moment = Demo.isOn ? Demo.moment ?? .now(now, had: had, next: next?.start) : DayMoment.now(now, had: had, next: next?.start)
         let v = Shown(moment: moment, live: live, first: topics, ready: ready, rest: other.filter { c in !topics.contains { $0.id == c.id } }, coming: coming, todays: todays, lines: lines, headline: headline,
                       isDone: moment == .evening && dayDone == TodayLog.day(now))
-        return ScrollView {
+        return PullToRefresh(refresh: { Task { await TodayRefresh.shared.run(store) } }) {
             Group { if wide { wideDay(v, now) } else { VStack(alignment: .leading, spacing: 14) { head(v, now); column(v, now) } } }
                 .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -130,7 +130,11 @@ extension TodayTalkView {
     /// When it was worked out, how old Jira is, and a way to do it again.
     @ViewBuilder private func asOf(_ run: DayRun?) -> some View {
         if worker.working {
-            HStack(spacing: 9) { ProgressView().tint(Theme.accentText); small("Working through what you follow") }.frame(minHeight: 30)
+            HStack(spacing: 9) {
+                ProgressView().tint(Theme.accentText)
+                small(refreshing.on && !refreshing.open ? refreshing.word : "Working through what you follow").contentTransition(.opacity).animation(.easeOut(duration: 0.2), value: refreshing.word)
+            }
+            .frame(minHeight: 30).accessibilityElement(children: .ignore).accessibilityLabel("Working through what you follow")
         } else {
             HStack(spacing: 4) {
                 if let run {

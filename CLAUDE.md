@@ -699,6 +699,8 @@ Merging anything else to `main` uploads and deploys nothing.
   The agenda comes from a photo or PDF (one AI call, `AgendaPrompt`), pasted words or an invite that lists two or more numbers (both read on the device), or it's typed; given ahead it syncs like the meetings, one `agenda-<hash>.json` each (`MeetingStore+Agendas.swift`; asked for 2026-12-29; the later change wins; removed a week after), and whichever device records takes it, also when it arrives after recording began. `AgendaFollow` works out the item on the device: a number or most of a title said,
   never a list being read out, and a passing mention only when it's repeated. The other device has the same buttons over the link. Afterward `ItemNotesView` comes before the settling: every note, the items with none, email or copy. Nothing reaches Jira.
   Data: optional `Meeting.items` (`MeetingItem`, `ItemNote`; older files load; tested; approved with the drawing). Notes go to Drive with the meeting's record (approved 2026-12-29). An older version that saves the meeting drops them.
+- **Refresh Today (0.54, approved 2026-12-29, drawing 43):** pull down and let go (⌘R on a keyboard and the Mac; a VoiceOver action). The wave stretches, rings and lights a dot for each step done (`Views/PullWave.swift`); a word says what he's doing (`Models/BusyWords.swift`).
+  It reads iCloud's files and the calendar again; the AI works the day through only when there's something it hasn't read (`hasNewForDay`). A long think goes on under the title. Still with Reduce Motion. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
