@@ -723,6 +723,9 @@ Merging anything else to `main` uploads and deploys nothing.
   Apple's voices. The model, mix and every number live in `Resources/JonasVoice/voice.json` and the files it names, so the next voice is new files, not new code. The model (326 MB) isn't in the repo:
   `scripts/voice/get_model.sh` makes and checks it in the TestFlight workflow; without it the test isn't offered. `Models/VoiceShaping.swift` is the kit's steps after the model, tested against the kit's numbers.
   ONNX Runtime (MIT) runs it on iPhone and iPad (`App/JonasEngine.m`; Mac later), from Microsoft's NuGet package, checked by `scripts/voice/get_engine.sh`. No espeak (GPL) in the app. Nothing is sent. Real names never go in the voice files here.
+- **It keeps going in another app (0.57, his ask 2026-12-30):** `Services/KeepGoing.swift` holds iOS to what the page says, for What can we close? and what's made in Work: iOS's own continued task from iOS 26 (shown with its
+  progress, and the user can stop it), about half a minute before that. A plain notice says it's ready, never what's in it, only if notices are already allowed. Cut off anyway, What can we close? tries once more when Jonas is open.
+  `JonasWave` (thinking) is for the AI working; `PicWave` is for the voices in a meeting. `Theme.voices` has its own light colours.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

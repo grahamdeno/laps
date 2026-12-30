@@ -286,7 +286,7 @@ struct ToJiraSheet: View {
                         if found.state == .done { Button("Look again") { look() }.buttonStyle(SmallButtonStyle(primary: false)) }
                     } else if starter.working.contains(actionID) {
                         BigTitle(store.jira.isEmpty ? "Writing the ticket" : "Checking your Jira export")
-                        PicWave().frame(height: 130)
+                        JonasWave(mood: .thinking).frame(height: 150)
                     } else if let p = starter.problem[actionID] {
                         Text(p).font(Theme.callout).foregroundStyle(Theme.warning)
                         Button("Try again") { look() }.buttonStyle(SmallButtonStyle(primary: true))
@@ -332,9 +332,9 @@ struct CloseOutPage: View {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if closer.working {
                     BigTitle("Going through everything open", wide: wide)
-                    PicWave().frame(height: 140)
+                    JonasWave(mood: .thinking).frame(height: 170)
                     if !closer.reading.isEmpty { Text(closer.reading).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-                    Text("You can leave. It keeps going, and it\u{2019}s here when you come back.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    Text(KeepGoing.canLeave ? "You can use another app. It keeps going, and I\u{2019}ll tell you when it\u{2019}s ready." : "You can leave this page. Keep Jonas open until it\u{2019}s done.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 } else if let out = closer.out { found(out) } else if let p = closer.problem {
                     BigTitle("That didn\u{2019}t work", wide: wide)
                     Text(p).font(Theme.callout).foregroundStyle(Theme.warning)

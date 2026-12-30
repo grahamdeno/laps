@@ -185,7 +185,7 @@ enum Demo {
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
-        defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
+        defer { if ["p-started", "p-startedday", "p-close", "p-closing", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
@@ -530,6 +530,7 @@ enum Demo {
                 .init(head: "Milestones, next month", lines: [.init(text: "Cutover", note: "moved a week"), .init(text: "Training starts", note: "")])], quiet: ["I heard nothing about Priya Patel on Orion in those days."])
             return
         }
+        if screen == "p-closing" { Closer.shared.pretendWorking("31 actions, 12 questions and 9 risks, set against 18 meetings from the last 45 days."); return }
         guard screen == "p-close" else { return }
         var o = CloseOut()
         let any = CloseOut.Ref.question("none")

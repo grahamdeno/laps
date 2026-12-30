@@ -214,7 +214,7 @@ struct NoteCard: View {
             }
             if writing {
                 VStack(alignment: .leading, spacing: 10) {
-                    PicWave().frame(height: 54)
+                    JonasWave(mood: .thinking).frame(height: 70)
                     Text("Writing it").font(Theme.Pic.text).foregroundStyle(Theme.ink)
                 }
                 .accessibilityElement(children: .combine).accessibilityAddTraits(.updatesFrequently)
@@ -324,7 +324,7 @@ struct AgendaSheet: View {
                     if !when.isEmpty { Text(when).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
                 if reading {
-                    PicWave().frame(height: 90)
+                    JonasWave(mood: .thinking).frame(height: 110)
                     Text("Reading it").font(Theme.Pic.text).foregroundStyle(Theme.ink)
                 } else if items.isEmpty, !fixing {
                     Text("Give him the agenda").font(Theme.Pic.text).foregroundStyle(Theme.ink)

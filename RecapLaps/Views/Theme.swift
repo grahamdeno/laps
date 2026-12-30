@@ -43,8 +43,8 @@ enum Theme {
     // The approved picture (0.31, "Jonas, the whole app"): filled buttons are plum in light and white in dark, the others an outline.
     static var button: Color { c("Button") }
     static var onButton: Color { c("OnButton") }
-    /// The four voices, as lines (0.31): on the dark screens, and only there.
-    static let voices: [Color] = [Color(red: 1, green: 0.435, blue: 0.769), Color(red: 1, green: 0.863, blue: 0.945), Color(red: 0.835, green: 0.353, blue: 0.639), Color(red: 1, green: 0.608, blue: 0.835)]
+    /// The four voices, as lines (0.31). Deep on light, since 0.57: they were made for dark and washed out.
+    static var voices: [Color] { [waveRose, waveEdge, c("VoiceLow"), c("VoiceHigh")] }
     /// White in light and dark, on the yellow notice.
     static var onButtonAlways: Color { Color.white }
     static var outline: Color { c("Outline") }

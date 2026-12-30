@@ -210,7 +210,7 @@ struct JobProgress: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            Text("You can leave this page. Keep Jonas open until it's done.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+            Text(KeepGoing.canLeave ? "You can leave, or use another app. It keeps going." : "You can leave this page. Keep Jonas open until it\u{2019}s done.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
         }
         .glassCard()
     }

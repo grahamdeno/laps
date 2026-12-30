@@ -155,7 +155,8 @@ final class Closer: ObservableObject {
         guard !open.items.isEmpty else { out = CloseOut(); at = Date(); return }
         working = true
         problem = nil
-        defer { working = false }
+        let going = KeepGoing("What can we close?", "Going through everything open")
+        defer { working = false; going.end(out != nil && problem == nil ? "What can close is ready" : nil) }
         let recent = store.keptMeetings.filter { $0.summary != nil && $0.startedAt > Date().addingTimeInterval(-45 * 86_400) }.sorted { $0.startedAt > $1.startedAt }.prefix(25)
         func many(_ n: Int, _ one: String) -> String? { n == 0 ? nil : n == 1 ? "1 \(one)" : "\(n) \(one)s" }
         let what = [many(open.counts.actions, "action"), many(open.counts.questions, "question"), many(open.counts.risks, "risk")].compactMap { $0 }
@@ -168,7 +169,12 @@ final class Closer: ObservableObject {
             text += one
         }
         do {
-            let reply = try await client.send(ClosePrompt.request(open.items, meetings: text, now: Date()))
+            let request = ClosePrompt.request(open.items, meetings: text, now: Date())
+            var reply: String
+            do { reply = try await client.send(request) } catch where going.cutOff(error) {
+                await going.back()
+                reply = try await client.send(request)
+            }
             store.used("close", calls: 1)
             guard var found = ClosePrompt.read(reply, open: open.items, meetings: said, heard: open.heard) else { problem = "The answer couldn\u{2019}t be read. Try again."; return }
             found.out.counts = open.counts
@@ -254,4 +260,5 @@ final class Closer: ObservableObject {
 
     /// Sample data for the pictures.
     func pretend(_ o: CloseOut) { out = o; at = Date() }
+    func pretendWorking(_ what: String) { reading = what; working = true }
 }
