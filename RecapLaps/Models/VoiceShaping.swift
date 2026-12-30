@@ -46,7 +46,12 @@ enum VoiceShaping {
         guard k > 0 else { return [] }
         var e = [Double](repeating: 0, count: k)
         a.withUnsafeBufferPointer { p in for i in 0..<k { var m = 0.0; vDSP_measqvD(p.baseAddress! + i * n, 1, &m, vDSP_Length(n)); e[i] = m.squareRoot() } }
-        return (0..<k).map { i in ((i > 0 ? e[i - 1] : 0) + e[i] + (i + 1 < k ? e[i + 1] : 0)) / 3 }
+        var out = [Double](repeating: 0, count: k)
+        for i in 0..<k {
+            let before: Double = i > 0 ? e[i - 1] : 0, after: Double = i + 1 < k ? e[i + 1] : 0
+            out[i] = (before + e[i] + after) / 3
+        }
+        return out
     }
 
     private static func fadeOut(_ x: inout [Double], _ f: Int) {
@@ -102,13 +107,15 @@ enum VoiceShaping {
             while r > l + 2, e[r - 1] >= low { r -= 1 }
             if r > stop, most(stop, r) >= low { r = max(l + 2, stop - 2) }
             let end = r - 1, room = max(0, end - l)
-            let tail = min(14, Int(w.seconds * rate / Double(n) * 0.4), room / 2), lead = min(4, tail)
+            let part = Int(w.seconds * rate / Double(n) * 0.4)
+            let tail = min(14, part, room / 2), lead = min(4, tail)
             let from = (l + tail) * n, to = (end + 1 - lead) * n
             guard from > here, from <= raw.count, to <= raw.count, to >= from else { continue }
             var x = closeUp(Array(raw[here..<from]), low, longest)
             fadeOut(&x, min(x.count, tail * n))
             // A fading word is still partly heard, so it counts for less.
-            let still = max(0, w.seconds - (Double(tail) * 0.4 + Double(lead) * 0.5) * Double(n) / rate)
+            let heard: Double = Double(tail) * 0.4 + Double(lead) * 0.5
+            let still: Double = max(0, w.seconds - heard * Double(n) / rate)
             out += x
             out += [Double](repeating: 0, count: Int(still * rate))
             here = to
@@ -143,16 +150,26 @@ enum VoiceShaping {
         return y
     }
 
+    /// Everything above a point up or down: `g` how much, `c` and `r` from the point and its slope.
+    private static func highShelf(_ x: [Double], _ g: Double, _ c: Double, _ r: Double) -> [Double] {
+        let up: Double = g + 1, dn: Double = g - 1
+        let b0: Double = g * (up + dn * c + r), b1: Double = -2 * g * (dn + up * c), b2: Double = g * (up + dn * c - r)
+        let a0: Double = up - dn * c + r, a1: Double = 2 * (dn - up * c), a2: Double = up - dn * c - r
+        return filter(x, [b0, b1, b2], [a0, a1, a2])
+    }
+
     /// Integrated loudness, as broadcasters measure it (ITU-R BS.1770).
     static func loudness(_ x: [Double]) -> Double {
         var y = x
         do {
-            let g = pow(10, 4.0 / 40), w = 2 * Double.pi * 1500 / rate, al = sin(w) / (2 * (1 / 2.0.squareRoot())), c = cos(w), r = 2 * g.squareRoot() * al
-            y = filter(y, [g * ((g + 1) + (g - 1) * c + r), -2 * g * ((g - 1) + (g + 1) * c), g * ((g + 1) + (g - 1) * c - r)], [(g + 1) - (g - 1) * c + r, 2 * ((g - 1) - (g + 1) * c), (g + 1) - (g - 1) * c - r])
+            let g: Double = pow(10, 4.0 / 40), w: Double = 2 * Double.pi * 1500 / rate
+            let al: Double = sin(w) / 2 * 2.0.squareRoot()
+            y = highShelf(y, g, cos(w), 2 * g.squareRoot() * al)
         }
         do {
-            let w = 2 * Double.pi * 38 / rate, al = sin(w), c = cos(w)
-            y = filter(y, [(1 + c) / 2, -(1 + c), (1 + c) / 2], [1 + al, -2 * c, 1 - al])
+            let w: Double = 2 * Double.pi * 38 / rate, al: Double = sin(w), c: Double = cos(w)
+            let b: [Double] = [(1 + c) / 2, -(1 + c), (1 + c) / 2], a: [Double] = [1 + al, -2 * c, 1 - al]
+            y = filter(y, b, a)
         }
         let seconds = Double(x.count) / rate
         guard seconds > 0.4 else { return -70 }
@@ -160,7 +177,8 @@ enum VoiceShaping {
         var power: [Double] = []
         y.withUnsafeBufferPointer { p in
             for j in 0..<blocks {
-                let l = Int(0.4 * (Double(j) * 0.25) * rate), u = min(y.count, Int(0.4 * (Double(j) * 0.25 + 1) * rate))
+                let step: Double = Double(j) * 0.25
+                let l = Int(0.4 * step * rate), u = min(y.count, Int(0.4 * (step + 1) * rate))
                 var s = 0.0
                 if u > l { vDSP_svesqD(p.baseAddress! + l, 1, &s, vDSP_Length(u - l)) }
                 power.append(s / (0.4 * rate))
@@ -175,12 +193,16 @@ enum VoiceShaping {
     /// The highest point between samples too, in dB.
     static func peak(_ x: [Double]) -> Double {
         var h = (0...80).map { i -> Double in
-            let m = Double(i - 40), s = m == 0 ? 1 : sin(.pi * m / 4) / (.pi * m / 4), t = m / 40
+            let m = Double(i - 40), q: Double = Double.pi * m / 4, t: Double = m / 40
+            let s: Double = i == 40 ? 1 : sin(q) / q
             return s * bessel(5 * max(0, 1 - t * t).squareRoot())
         }
         let sum = h.reduce(0, +)
         h = h.map { $0 / sum * 4 }
-        let padded = [Double](repeating: 0, count: 10) + x + [Double](repeating: 0, count: 10)
+        let none = [Double](repeating: 0, count: 10)
+        var padded = none
+        padded += x
+        padded += none
         var top = 0.0
         for r in 0..<4 {
             // Each phase between two samples: sum of x[k] h[4(m - k) + r + 40].
@@ -228,13 +250,16 @@ enum VoiceShaping {
         for i in 0..<k {
             var m = 0.0
             for j in (i * ms)..<((i + 1) * ms) { m += x[j] * x[j] }
-            let t = -max(0, 10 * log10(m / Double(ms) + 1e-9) - v.compressAboveDB) * (1 - 1 / v.compressRatio), c = t < now ? up : down
+            let loud: Double = 10 * log10(m / Double(ms) + 1e-9)
+            let t: Double = -max(0, loud - v.compressAboveDB) * (1 - 1 / v.compressRatio), c: Double = t < now ? up : down
             now = c * now + (1 - c) * t
             g[i] = now
         }
         for i in x.indices {
-            let p = (Double(i) - Double(ms) / 2) / Double(ms), a = min(max(p, 0), Double(k - 1)), lo = Int(a), hi = min(lo + 1, k - 1)
-            x[i] *= pow(10, (g[lo] + (g[hi] - g[lo]) * (a - Double(lo))) / 20)
+            let p: Double = (Double(i) - Double(ms) / 2) / Double(ms), a: Double = min(max(p, 0), Double(k - 1))
+            let lo = Int(a), hi = min(lo + 1, k - 1)
+            let db: Double = g[lo] + (g[hi] - g[lo]) * (a - Double(lo))
+            x[i] *= pow(10, db / 20)
         }
         x = to(v.levelLUFS, x)
         var start = -1.0, y = x
@@ -242,7 +267,9 @@ enum VoiceShaping {
             y = to(v.levelLUFS, x)
             for _ in 0..<2 {
                 let high = highest(y, 8 * ms)
-                let cut = high.map { -max(0, 20 * log10($0 + 1e-6) - start) * (1 - 1 / v.peakRatio) }, soft = smooth(cut, 1.6 * Double(ms))
+                let by: Double = 1 - 1 / v.peakRatio, from = start
+                let cut = high.map { (p: Double) -> Double in -max(0, 20 * log10(p + 1e-6) - from) * by }
+                let soft = smooth(cut, 1.6 * Double(ms))
                 for i in y.indices where soft[i] != 0 { y[i] *= pow(10, soft[i] / 20) }
                 y = to(v.levelLUFS, y)
             }
@@ -270,17 +297,20 @@ enum VoiceShaping {
     private static func smooth(_ x: [Double], _ sigma: Double) -> [Double] {
         let r = Int(4 * sigma + 0.5)
         guard x.count > r else { return x }
-        var w = (-r...r).map { exp(-0.5 * Double($0 * $0) / (sigma * sigma)) }
+        var w = (-r...r).map { (i: Int) -> Double in exp(-0.5 * Double(i * i) / (sigma * sigma)) }
         let s = w.reduce(0, +)
         w = w.map { $0 / s }
-        let padded = Array(x[..<r].reversed()) + x + Array(x[(x.count - r)...].reversed())
+        var padded: [Double] = x[..<r].reversed()
+        padded += x
+        padded += x[(x.count - r)...].reversed()
         return vDSP.convolve(padded, withKernel: w)
     }
 
     static func treble(_ x: [Double], _ f: Double, _ db: Double) -> [Double] {
         guard db != 0 else { return x }
-        let a = pow(10, db / 40), w = 2 * Double.pi * f / rate, c = cos(w), al = sin(w) / 2 * 2.0.squareRoot(), r = 2 * a.squareRoot() * al
-        return filter(x, [a * ((a + 1) + (a - 1) * c + r), -2 * a * ((a - 1) + (a + 1) * c), a * ((a + 1) + (a - 1) * c - r)], [(a + 1) - (a - 1) * c + r, 2 * ((a - 1) - (a + 1) * c), (a + 1) - (a - 1) * c - r])
+        let a: Double = pow(10, db / 40), w: Double = 2 * Double.pi * f / rate
+        let al: Double = sin(w) / 2 * 2.0.squareRoot()
+        return highShelf(x, a, cos(w), 2 * a.squareRoot() * al)
     }
 
     /// How much of the sound is above 5,000 Hz, in dB.
@@ -307,13 +337,16 @@ enum VoiceShaping {
 
     /// Everything after the model, in the kit's order.
     static func finished(_ raw: [Float], lasts: [Float], _ piece: VoicePiece, _ v: VoiceRules) -> [Double] {
-        let said = trimmed(paused(raw.map(Double.init), lasts: lasts.map(Double.init), piece, longest: v.longestHesitation)) + [Double](repeating: 0, count: Int(v.atTheEnd * rate))
+        let sound = raw.map { Double($0) }, held = lasts.map { Double($0) }
+        var said = trimmed(paused(sound, lasts: held, piece, longest: v.longestHesitation))
+        said += [Double](repeating: 0, count: Int(v.atTheEnd * rate))
         let was = brightness(said)
         var y = levelled(said, v)
         // Tone comes after loudness, which brightens the sound a little.
         for _ in 0..<3 { y = treble(y, 5000, was + v.trebleDB - brightness(y)) }
         y = to(v.levelLUFS, y)
-        return scaled(y, min(1, pow(10, (v.highestPeakDB - 0.3 - peak(y)) / 20)))
+        let room: Double = v.highestPeakDB - 0.3 - peak(y)
+        return scaled(y, min(1, pow(10, room / 20)))
     }
 
     /// A sound file any player takes: 16 bit, one channel.
