@@ -70,7 +70,7 @@ enum NotePrompt {
             guard let o = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any] else { continue }
             let open = o["undecided"] as? Bool == true
             guard let d = clean(o["decision"]) ?? (open ? "No decision recorded" : nil) else { continue }
-            let lines = ((o["lines"] as? [Any]) ?? []).compactMap { clean($0)?.replacingOccurrences(of: #"^[-\u{2022}]\s*"#, with: "", options: .regularExpression) }
+            let lines = ((o["lines"] as? [Any]) ?? []).compactMap { clean($0)?.replacingOccurrences(of: #"^[-\x{2022}]\s*"#, with: "", options: .regularExpression) }
             var n = ItemNote(decision: d, lines: Array(lines.prefix(5)), missing: clean(o["nobody_said"]), undecided: open ? true : nil, at: at)
             if let h = clean(o["heard"])?.trimmingCharacters(in: CharacterSet(charactersIn: "\"\u{201C}\u{201D}")), wasSaid(h, in: said) { n.heard = h; n.who = clean(o["who"]) }
             return Reply(number: clean(o["number"]), title: clean(o["title"]) ?? "", note: n)

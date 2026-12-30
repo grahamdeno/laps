@@ -120,7 +120,7 @@ enum AgendaText {
         return num == nil && s.isEmpty ? nil : MeetingItem(number: num, title: s)
     }
 
-    private static let bullet = #"^\s*([-*\u{2022}\u{25E6}\u{2013}]|\(?\d{1,2}[.)])\s+"#
+    private static let bullet = #"^\s*([-*\x{2022}\x{25E6}\x{2013}]|\(?\d{1,2}[.)])\s+"#
     private static let edges = CharacterSet(charactersIn: " \t:;,.|-\u{2013}\u{2014}[]()#")
     /// Letters, a dash and digits, or capitals and digits: "CR-12", "CR 12", "CHG0012". Not "Dec 29" or "Phase 2".
     private static func number(in s: String) -> Range<String.Index>? {
