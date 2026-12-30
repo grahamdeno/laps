@@ -187,6 +187,7 @@ struct SettingsView: View {
         }
         card(spacing: 2) {
             NavigationLink { RecentChangesView() } label: { line("arrow.uturn.backward", "Recent changes", undo.recent.isEmpty ? "None yet" : "\(undo.recent.count) to undo") }.buttonStyle(.plain)
+            NavigationLink { CleanupView() } label: { line("wand.and.stars", "Clean up", "Export, sort, import") }.buttonStyle(.plain)
             NavigationLink { LookSettings() } label: { line("circle.lefthalf.filled", "Look", appearance == "system" ? "Same as this \(Platform.deviceWord)" : appearance.capitalized) }.buttonStyle(.plain)
             if !reports.notes.isEmpty { NavigationLink { ReportsPage() } label: { line("exclamationmark.bubble", "When Jonas closed by itself", reports.notes.count == 1 ? "1 report to send" : "\(reports.notes.count) reports to send") }.buttonStyle(.plain) }
             NavigationLink { PrivacyNote() } label: { line("lock", "What leaves this \(Platform.deviceWord == "Mac" ? "Mac" : "device")", "") }.buttonStyle(.plain)
