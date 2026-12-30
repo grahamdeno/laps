@@ -148,9 +148,9 @@ struct XlsxFile {
 enum OfficeText {
     static let types = ["docx", "xlsx", "xlsm"]
     /// Nil when it's neither. Empty when it has no words.
-    static func read(_ data: Data) -> (words: String, what: String)? {
-        if let w = DocxFile(data) { return (w.text, "Word file") }
-        if let x = XlsxFile(data) { return (x.text, "Excel file") }
+    static func read(_ data: Data) -> (words: String, what: String, detail: String)? {
+        if let w = DocxFile(data) { return (w.text, "Word file", "Word") }
+        if let x = XlsxFile(data) { return (x.text, "Excel file", "Excel, \(x.sheets.count) \(x.sheets.count == 1 ? "sheet" : "sheets")") }
         return nil
     }
 }

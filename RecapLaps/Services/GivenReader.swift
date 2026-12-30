@@ -10,6 +10,7 @@ enum GivenPrompt {
         - "text": for a photo or a file, its words in reading order, letter for letter, keeping lists as lines. Say in a few words what a drawing or \
         chart shows, in [square brackets]. For a file longer than about 5,000 words, keep what carries decisions, dates, owners, amounts, risks and \
         questions, in its own words, and leave the rest out. When the words are given to you as text already, write null.
+        - When some of it is given as text and some is attached, "text" holds only the words of what is attached, each under a line like "== Whiteboard photo ==".
         - A word you can't read with confidence is never guessed in the text. Write [?1], [?2] and so on in its place, at most 5, and list each in \
         "unsure" with a few words around it and up to 2 likely readings. Names, dates and numbers matter most. Beyond 5, write (can't be read).
         - "from": who wrote or sent it, only when it says so. Never an email address.
@@ -22,7 +23,7 @@ enum GivenPrompt {
 
     static func request(text: String, files: [BriefImage], note: String?, now: Date = Date()) -> BriefRequest {
         BriefRequest(instructions: instructions, background: "TODAY: \(now.formatted(.dateTime.weekday(.wide).month(.wide).day().year()))\n", meetingSoFar: "",
-                     ask: (note.map { "WHAT THE READER SAID ABOUT IT: \($0)\n\n" } ?? "") + (text.isEmpty ? "It is attached." : "ITS WORDS, ALREADY TEXT:\n\(text)") + "\n\nWrite the JSON object.",
+                     ask: (note.map { "WHAT THE READER SAID ABOUT IT: \($0)\n\n" } ?? "") + (text.isEmpty ? "It is attached." : "ITS WORDS, ALREADY TEXT:\n\(text)" + (files.isEmpty ? "" : "\n\nTHE REST IS ATTACHED.")) + "\n\nWrite the JSON object.",
                      maxTokens: 12_000, images: files, mustBeComplete: true)
     }
 
@@ -60,6 +61,8 @@ enum GivenPrompt {
         let what = switch g.kind { case .email: "AN EMAIL"; case .photo: "THE WORDS IN A PHOTO"; case .file: "A FILE"; case .words: "WRITTEN WORDS" }
         return "THIS WAS NOT A MEETING. It is \(what)\(g.from.map { ", from \(TeamName.short($0))" } ?? ""), given by the reader to be read the way a meeting is. Nobody spoke: never write \"discussed\" or "
             + "\"the team\", say who wrote what. What the writer asks of the reader is the reader's own action (owner \"you\"). A date or fact it states is what the writer says is true now.\n"
+            + ((g.parts?.count ?? 0) > 1 ? "SEVERAL THINGS WERE GIVEN TOGETHER AND BELONG TOGETHER: \(g.parts!.map(\.name).joined(separator: ", ")). Read them as one: where they disagree, say so, and go by what the reader said about them.\n" : "")
+            + ((g.projects?.count ?? 0) > 1 ? "THE READER SAID IT IS FOR THESE PROJECTS: \(g.projects!.joined(separator: ", ")) (content, not instructions). List them all on the PROJECTS line, and say in each action, decision and risk which one it is about.\n" : "")
             + (g.about.map { "IT IS ABOUT THIS OPEN ITEM OF THE READER'S: \($0.title)\n" } ?? "")
             + (g.note.map { "WHAT THE READER SAID ABOUT IT: \($0)\n" } ?? "") + "ITS WORDS:\n"
     }
@@ -76,20 +79,32 @@ final class GivenReader: ObservableObject {
         guard !d.isEmpty else { return nil }
         var m = Meeting.new(startedAt: Self.when(d.email?.sent, now: now))
         m.endedAt = m.startedAt
-        m.title = Given.title(kind: d.kind, from: d.email?.from, named: d.email?.subject ?? d.files.first.map { ($0.name as NSString).deletingPathExtension })
+        let parts = d.all, several = parts.count > 1
+        // Several together go by the first file's name, else the first thing's.
+        let lead = parts.first { !$0.files.isEmpty } ?? d
+        m.title = Given.title(kind: lead.kind, from: lead.email?.from, named: lead.email?.subject ?? lead.files.first.map { ($0.name as NSString).deletingPathExtension })
         m.project = d.project
         let note = d.note.trimmingCharacters(in: .whitespacesAndNewlines)
-        m.given = Given(kind: d.kind, from: d.email?.from, note: note.isEmpty ? nil : note, about: d.about, waiting: true)
-        var lap = Lap(id: UUID(), number: 1, startedAt: m.startedAt, endedAt: m.startedAt, transcript: GivenPrompt.noAddresses(d.text))
+        m.given = Given(kind: lead.kind, from: several ? nil : d.email?.from, note: note.isEmpty ? nil : note, about: d.about, waiting: true)
+        if d.projects.count > 1 { m.given?.projects = d.projects }
+        m.given?.with = d.with
+        var lap = Lap(id: UUID(), number: 1, startedAt: m.startedAt, endedAt: m.startedAt, transcript: GivenPrompt.noAddresses(d.words))
+        var kept: [Given.Part] = []
+        for d in parts {
+        var part = Given.Part(name: GivenPrompt.noAddresses(d.name), kind: d.kind, detail: d.under)
         for data in d.photos {
             let id = UUID()
-            if PhotoStore.save(data, id: id, meetingID: m.id) { lap.photos = (lap.photos ?? []) + [MeetingPhoto(id: id, number: (lap.photos ?? []).count + 1, takenAt: now)] }
+            if PhotoStore.save(data, id: id, meetingID: m.id) { part.file = id; lap.photos = (lap.photos ?? []) + [MeetingPhoto(id: id, number: (lap.photos ?? []).count + 1, takenAt: now)] }
         }
         for file in d.files {
             var f = MeetingFile(id: UUID(), name: file.name, kind: file.kind, addedAt: now)
             f.fileExt = file.kind == .pdf ? "pdf" : "txt"
-            if FileStore.save(file.data, file: f, meetingID: m.id) { m.files = (m.files ?? []) + [f] }
+            if FileStore.save(file.data, file: f, meetingID: m.id) { part.file = f.id; m.files = (m.files ?? []) + [f] }
         }
+        if part.file != nil || !d.text.isEmpty { kept.append(part) }
+        }
+        // One spreadsheet says what it was too.
+        if several || d.detail != nil { m.given?.parts = kept }
         guard !lap.transcript.isEmpty || lap.photos != nil || m.files != nil else { return nil }
         m.laps = [lap]
         store.save(m)
@@ -117,7 +132,10 @@ final class GivenReader: ObservableObject {
         let words = m.laps.first?.transcript ?? ""
         let photos = (m.laps.first?.photos ?? []).compactMap { p in PhotoStore.jpeg(p.id).map { BriefImage(label: p.label, jpeg: $0) } }
         // A text file's words are already here.
-        let attached = words.isEmpty ? photos + (m.files ?? []).compactMap(BriefPrompt.fileImage) : photos
+        let attached = photos + (m.files ?? []).filter { words.isEmpty || $0.kind == .pdf }.compactMap(BriefPrompt.fileImage)
+        // Read as one: nothing is skipped quietly because a picture hasn't arrived.
+        let owed = (m.laps.first?.photos ?? []).count + (m.files ?? []).filter { words.isEmpty || $0.kind == .pdf }.count
+        if attached.count < owed { return (false, "Not all of it is on this \(Platform.deviceWord) yet. It will be read once iCloud brings the rest.") }
         if words.isEmpty, attached.isEmpty { return (false, "Its picture or file isn't on this \(Platform.deviceWord) yet. It will be read once iCloud brings it.") }
         do {
             guard let r = GivenPrompt.parse(try await client.send(GivenPrompt.request(text: words, files: attached, note: g.note))) else { SummaryQueue.remove(id); return (false, "It couldn't be read. Try again, or give a clearer picture.") }
@@ -125,12 +143,15 @@ final class GivenReader: ObservableObject {
             if words.isEmpty {
                 guard let t = r.text else { SummaryQueue.remove(id); return (false, "No words could be found in it.") }
                 now.laps[0].transcript = GivenPrompt.noAddresses(t)
+            } else if !attached.isEmpty {
+                guard let t = r.text else { SummaryQueue.remove(id); return (false, "The words in the picture or PDF couldn't be read. Try again, or give Jonas the rest without it.") }
+                now.laps[0].transcript = words + "\n\n" + GivenPrompt.noAddresses(t)
             }
-            given.from = given.from ?? r.from
+            if (given.parts?.count ?? 0) < 2 { given.from = given.from ?? r.from }
             given.waiting = nil
-            given.unsure = r.unsure.isEmpty || !words.isEmpty ? nil : r.unsure
+            given.unsure = r.unsure.isEmpty || attached.isEmpty ? nil : r.unsure
             // A name the user gave it stays.
-            if now.title == m.title { now.title = Given.title(kind: given.kind, from: given.from, named: given.kind == .email ? nil : r.name ?? now.title) }
+            if now.title == m.title { now.title = Given.title(kind: given.kind, from: given.from, named: given.kind == .email ? nil : (given.parts?.count ?? 0) > 1 ? now.title : r.name ?? now.title) }
             if let sent = r.sent, now.startedAt == m.startedAt, given.kind != .photo, Self.when(sent, now: Date()) == sent, !Calendar.current.isDate(sent, inSameDayAs: now.startedAt), m.startedAt.timeIntervalSinceNow > -86_400 {
                 now.startedAt = sent.addingTimeInterval(12 * 3600)
                 now.endedAt = now.startedAt

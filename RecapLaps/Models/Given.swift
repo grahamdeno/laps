@@ -32,6 +32,22 @@ struct Given: Codable, Equatable {
     var about: About? = nil
     struct About: Codable, Equatable { var id: UUID; var title: String; var project: String? }
 
+    /// Every project the user said it's for (0.64); `Meeting.project` stays the first, for older versions. Optional; older files load.
+    var projects: [String]? = nil
+    /// What was given together (0.64), in order. Nil for one thing. Optional; older files load.
+    var parts: [Part]? = nil
+    /// Added later to something given before (0.64): the record it stays with.
+    var with: UUID? = nil
+    struct Part: Codable, Equatable, Identifiable {
+        var id = UUID()
+        var name: String
+        var kind: Kind
+        /// "3 sheets", "2 photos", or the day an email was sent.
+        var detail: String?
+        /// The kept file or photo.
+        var file: UUID?
+    }
+
     /// Not read yet: the words are still to come from a picture or a file, or the AI hasn't seen it.
     var waiting: Bool?
 
@@ -85,7 +101,15 @@ struct GiveDraft: Identifiable, Equatable {
     var photos: [Data] = []
     var files: [File] = []
     var email: EmailText?
-    var project: String?
+    /// Every project it's for, the first being the main one (0.64).
+    var projects: [String] = []
+    var project: String? { get { projects.first } set { projects = newValue.map { [$0] } ?? [] } }
+    /// What else goes with it (0.64). Each holds one thing.
+    var others: [GiveDraft] = []
+    /// The record it's added to, when it goes with something given before (0.64).
+    var with: UUID?
+    /// "Excel, 3 sheets": more than its name says.
+    var detail: String?
     /// The item it goes with, when it's about one (0.62).
     var about: Given.About?
     var note = ""
@@ -106,6 +130,53 @@ struct GiveDraft: Identifiable, Equatable {
     }
 
     static let longest = 60_000
+    /// For everything given together.
+    static let longestTogether = 150_000
+
+    /// Everything in it, one thing each.
+    var all: [GiveDraft] { [self] + others }
+    /// Its name in the list.
+    var name: String {
+        switch kind {
+        case .email: return email?.from.map { "Email from \(MeetingBrief.first($0))" } ?? "Email"
+        case .photo: return photos.count == 1 ? "Photo" : "\(photos.count) photos"
+        case .file: return files.first.map { ($0.name as NSString).deletingPathExtension } ?? "File"
+        case .words: return "Pasted words"
+        }
+    }
+    var under: String {
+        switch kind {
+        case .email: return email?.sent.map { $0.formatted(.dateTime.weekday(.wide).month(.wide).day()) } ?? email?.subject ?? ""
+        case .photo: return "Jonas reads the words in it"
+        case .file: return detail ?? (files.first?.kind == .pdf ? "PDF" : "Text file")
+        case .words: return "\u{201C}\(text.prefix(60).replacingOccurrences(of: "\n", with: " "))\(text.count > 60 ? "\u{2026}" : "")\u{201D}"
+        }
+    }
+    var symbol: String { files.first?.kind == .pdf ? "doc.richtext" : detail?.hasPrefix("Excel") == true ? "tablecells" : kind.symbol }
+
+    /// Takes one out; the first can go too, as long as something is left.
+    func without(_ id: UUID) -> GiveDraft {
+        var d = self
+        if id != self.id { d.others.removeAll { $0.id == id }; return d }
+        guard var next = others.first else { return self }
+        next.others = Array(others.dropFirst())
+        next.projects = projects; next.about = about; next.note = note; next.with = with
+        return next
+    }
+
+    /// The words of everything that's already text, each under its name when there are several.
+    var words: String {
+        let list = all.filter { !$0.text.isEmpty }
+        guard all.count > 1 else { return text }
+        let room = Self.longestTogether / max(1, list.count)
+        return list.map { "== \($0.name) ==\n\($0.text.prefix(max(room, 0)))" }.joined(separator: "\n\n")
+    }
+    /// What the user is told when not all of it fits.
+    var short: String? {
+        let list = all.filter { !$0.text.isEmpty }
+        if list.count > 1, list.contains(where: { $0.text.count > Self.longestTogether / list.count }) { return "Together these are long, so Jonas reads the first part of the longest ones." }
+        return all.compactMap(\.cut).first
+    }
 
     /// Pasted words: an email when they start the way a copied one does.
     static func words(_ s: String) -> GiveDraft {
@@ -117,14 +188,27 @@ struct GiveDraft: Identifiable, Equatable {
 
     /// The project it seems to be about: named in it, or nil. The user sees it before anything is sent.
     func likely(_ names: [(project: String, also: [String])]) -> String? {
+        let counts = named(names)
+        guard let best = counts.first, counts.count == 1 || best.1 > counts[1].1 else { return nil }
+        return best.0
+    }
+
+    /// Every project it names, most often first, at most 3 (0.64).
+    func likelyAll(_ names: [(project: String, also: [String])]) -> [String] {
+        var sum: [String: Int] = [:]
+        for d in all { for (p, n) in d.named(names) { sum[p, default: 0] += n } }
+        let top = sum.values.max() ?? 0
+        // A project named once in passing beside one named twenty times isn't what it's for.
+        return sum.filter { $0.value * 5 >= top }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(3).map(\.key)
+    }
+
+    private func named(_ names: [(project: String, also: [String])]) -> [(String, Int)] {
         let hay = [email?.subject, files.first?.name, text].compactMap { $0 }.joined(separator: "\n")
-        let counts = names.map { n -> (String, Int) in
+        return names.map { n -> (String, Int) in
             (n.project, ([n.project] + n.also).filter { $0.count > 2 }.reduce(0) { sum, x in
                 let p = "(?i)(?<![a-z0-9])" + NSRegularExpression.escapedPattern(for: x) + "(?![a-z0-9])"
                 return sum + ((try? NSRegularExpression(pattern: p))?.numberOfMatches(in: hay, range: NSRange(hay.startIndex..., in: hay)) ?? 0)
             })
         }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
-        guard let best = counts.first, counts.count == 1 || best.1 > counts[1].1 else { return nil }
-        return best.0
     }
 }

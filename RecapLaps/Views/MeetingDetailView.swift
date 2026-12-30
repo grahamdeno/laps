@@ -54,6 +54,7 @@ struct MeetingDetailView: View {
                             .buttonStyle(BesideTool()).padding(.bottom, -8)
                         }
                         header(m)
+                        if m.given != nil, !m.isDeleted { GivenTogether(meeting: m) }
                         let names = (m.voices ?? []).filter(\.isNamed).map(\.label)
                         if !names.isEmpty { MeetingFaces(names: names) }
                         if let looked { said(looked, m) }
@@ -214,13 +215,13 @@ struct MeetingDetailView: View {
             if !projects.isEmpty || (m.summary != nil && !store.products.isEmpty) {
                 // The AI works out the projects from what was said; the user can change them here (0.13).
                 Menu {
-                    Section("This meeting is about") {
+                    Section(m.given == nil ? "This meeting is about" : "This is for") {
                         ForEach(store.products) { p in
                             let on = projects.contains { p.matches($0) }
                             Button { store.linkMeeting(m.id, to: p.name, !on) } label: {
                                 if on { Label(p.name, systemImage: "checkmark") } else { Text(p.name) }
                             }
-                            .disabled(!on && projects.count >= 3)
+                            .disabled(!on && projects.count >= (m.given == nil ? 3 : 8))
                         }
                     }
                     if !store.knowHow.areas.isEmpty {

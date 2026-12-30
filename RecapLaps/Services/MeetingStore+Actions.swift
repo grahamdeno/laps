@@ -77,6 +77,20 @@ extension MeetingStore {
         UndoCenter.shared.record("Kept: \(m.title)") { [weak self] in self?.softDelete(m.id) }
     }
 
+    /// The user's own words about something they gave Jonas (0.64). Undoable.
+    func setGivenNote(_ words: String, on id: UUID) {
+        guard var m = meeting(id), m.given != nil else { return }
+        let was = m.given?.note, t = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t != (was ?? "") else { return }
+        m.given?.note = t.isEmpty ? nil : t
+        save(m)
+        UndoCenter.shared.record("Changed your words on \(m.title)") { [weak self] in
+            guard let self, var back = self.meeting(id) else { return }
+            back.given?.note = was
+            self.save(back)
+        }
+    }
+
     /// What an id stands for, to keep something with it.
     func givenAbout(_ id: UUID) -> Given.About? {
         for m in keptMeetings { if let a = m.actions?.first(where: { $0.id == id }) { return .init(id: id, title: a.text, project: a.projects(in: m).first) } }

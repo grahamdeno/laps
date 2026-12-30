@@ -751,6 +751,11 @@ Merging anything else to `main` uploads and deploys nothing.
   needs the user, what they pinned (this device, `sidePinned`) and the rest in one line that stays open; only Today has a number.
 - **Excel files (0.63.1):** .xlsx and .xlsm can be given to Jonas or added in a meeting, and Word files can be added in a meeting too (`Services/XlsxFile.swift`, `OfficeText`). Read on the
   device into plain words; only what the cells show. Macros are never opened, hidden sheets are left out and counted, email addresses are taken out. Kept as text under the file's own name.
+- **Files and words kept together (0.64, drawing 70, approved 2026-12-30):** Send to Jonas takes the user's words and any number of files, emails, photos and pasted words, read as one, for one or several
+  projects (`GiveDraft.others`, `projects`; `Given.projects`, `parts`, `with`: optional, older files load; an older version that saves the record drops them, and `Meeting.project` stays the first). Words already text and
+  attached pictures or PDFs go in one call. Something added later is its own record that stays with the first (`Given.with`, `Models/GivenGroup.swift`), so its changes are found and undone by themselves. For several projects
+  the changes show under each project's name with one yes. Each project page lists its Documents (`Views/GivenViews.swift`), worked out, not stored.
+- **Pull to refresh (0.64):** a pull on Today counts only after the page has rested at the top for a second (`PullGate`), so scrolling back up never refreshes.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

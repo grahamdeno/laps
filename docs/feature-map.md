@@ -156,3 +156,6 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | A meeting's summary, decisions, actions, briefs | The record, each folded in one line |
 | A meeting's topics, asks, Jira check, photos, files, item notes, who came | Everything else, in the record |
 | Every project in the sidebar | Need you, You pinned, and the rest behind one line that stays open |
+| Send to Jonas: several files, emails, photos and your words together, for one or several projects (0.64) | The + in the bar, or drop them on iPad and Mac |
+| What was kept together, your words, add more later (0.64) | The record's own page |
+| A project's documents (0.64) | The project's page |

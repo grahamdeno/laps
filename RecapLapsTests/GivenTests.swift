@@ -105,4 +105,74 @@ final class GivenTests: XCTestCase {
         it.versions?[0].text = "Go live Jan 19"
         XCTAssertEqual(ItemHistory.said(it.timeline[0], of: it), "Go live Jan 19")
     }
+
+    // MARK: Kept together (0.64)
+
+    private func sheet() -> GiveDraft {
+        var d = GiveDraft.words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Test servers\n\nOrion pays half, and Lyra the rest. Orion first.")
+        var f = GiveDraft()
+        f.text = "SHEET: Budget\nOrion | 14200"
+        f.files = [.init(name: "January budget.txt", kind: .text, data: Data(f.text.utf8))]
+        f.detail = "Excel, 1 sheet"
+        d.others = [f]
+        return d
+    }
+
+    func testSeveralThingsAreReadAsOneEachUnderItsName() {
+        let d = sheet()
+        XCTAssertEqual(d.all.count, 2)
+        XCTAssertTrue(d.words.contains("== January budget ==\nSHEET: Budget"))
+        XCTAssertNil(d.short)
+        // The first can be taken out, and what was said stays.
+        var said = d
+        said.note = "New numbers"; said.projects = ["Orion", "Lyra"]
+        let left = said.without(said.id)
+        XCTAssertEqual(left.all.map(\.name), ["January budget"])
+        XCTAssertEqual(left.note, "New numbers")
+        XCTAssertEqual(left.projects, ["Orion", "Lyra"])
+        XCTAssertEqual(left.words, "SHEET: Budget\nOrion | 14200")
+        XCTAssertEqual(left.without(left.id).all.count, 1)
+    }
+
+    func testItSuggestsEveryProjectItNames() {
+        let names = [(project: "Orion", also: [String]()), (project: "Lyra", also: []), (project: "Vega", also: [])]
+        XCTAssertEqual(sheet().likelyAll(names), ["Orion", "Lyra"])
+        XCTAssertEqual(GiveDraft.words("Nothing").likelyAll(names), [])
+    }
+
+    func testItCountsForEveryProjectPickedAndOlderFilesLoad() throws {
+        var m = Meeting.new()
+        m.project = "Orion"
+        m.given = Given(kind: .file, projects: ["Orion", "Lyra", "Vega", "Nova"], parts: [.init(name: "January budget", kind: .file, detail: "Excel, 1 sheet")])
+        XCTAssertEqual(MeetingLibrary.projects(of: m), ["Orion", "Lyra", "Vega", "Nova"])
+        XCTAssertEqual(try JSONDecoder().decode(Meeting.self, from: JSONEncoder().encode(m)).given, m.given)
+        XCTAssertNil(try JSONDecoder().decode(Given.self, from: Data(#"{"kind":"email"}"#.utf8)).projects)
+        XCTAssertTrue(GivenPrompt.summaryIntro(m.given!).contains("Orion, Lyra, Vega, Nova"))
+    }
+
+    func testWhatsAddedLaterStaysWithItAndIsListedOnce() {
+        var a = Meeting.new(), b = Meeting.new()
+        a.startedAt = Date(timeIntervalSince1970: 1_798_000_000); b.startedAt = a.startedAt.addingTimeInterval(3600)
+        a.project = "Orion"; b.project = "Orion"
+        a.given = Given(kind: .file); b.given = Given(kind: .email, with: a.id)
+        let same: (String) -> Bool = { $0 == "Orion" }
+        XCTAssertEqual(GivenGroup.members(b, in: [b, a]).map(\.id), [a.id, b.id])
+        XCTAssertEqual(GivenGroup.documents(for: "Orion", matches: same, in: [b, a]).map(\.id), [a.id])
+        // Without its first, the later one stands by itself.
+        a.deletedAt = Date()
+        XCTAssertEqual(GivenGroup.documents(for: "Orion", matches: same, in: [b, a]).map(\.id), [b.id])
+        a.given?.projects = ["Orion", "Lyra"]
+        XCTAssertEqual(GivenGroup.under(a, besides: same, day: "Today"), "Today. Also for Lyra")
+    }
+
+    func testAPullCountsOnlyAfterRestingAtTheTop() {
+        let t = Date(timeIntervalSince1970: 1_798_000_000)
+        var g = PullGate()
+        XCTAssertTrue(g.rested(now: t))
+        g.moved(to: 300, now: t)
+        g.moved(to: -40, now: t.addingTimeInterval(1))
+        XCTAssertFalse(g.rested(now: t.addingTimeInterval(1.3)))
+        g.moved(to: 0, now: t.addingTimeInterval(1.4))
+        XCTAssertTrue(g.rested(now: t.addingTimeInterval(2.2)))
+    }
 }

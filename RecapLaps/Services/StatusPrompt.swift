@@ -247,7 +247,7 @@ enum StatusUpdater {
         for name in MeetingLibrary.projects(of: meeting) {
             // The user names projects, not the AI (0.13): a name it heard waits for their yes (NewProjectNames). One they chose for
             // this meeting is theirs.
-            let chosen = meeting.project.map { MeetingLibrary.key($0) == MeetingLibrary.key(name) } ?? false
+            let chosen = ((meeting.project.map { [$0] } ?? []) + (meeting.given?.projects ?? [])).contains { MeetingLibrary.key($0) == MeetingLibrary.key(name) }
             guard let current = store.project(named: name) ?? (chosen ? ProjectStatus(name: name, updatedAt: meeting.startedAt) : nil) else { continue }
             let sent = StatusBook.refs(current)
             guard !current.meetingIDs.contains(meetingID),

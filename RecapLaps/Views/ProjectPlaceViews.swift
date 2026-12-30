@@ -149,6 +149,7 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
+                ProjectDocuments(name: title, push: push)
                 if page == nil || everything { Group {
                 if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
                     if let p = page { StatusCard(status: p) } else {
