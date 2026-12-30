@@ -152,15 +152,22 @@ enum MeetingFocus {
         let n = name.trimmingCharacters(in: .whitespaces).lowercased()
         guard !n.isEmpty else { return nil }
         if let p = people.first(where: { lower($0.name).all == n }) { return p }
+        // Written another way: "Hale, Robert J" is Rob Hale (0.63.3). Two people written the same way: not guessed.
+        if n.contains(" ") {
+            let k = PersonName.key(name)
+            let same = people.filter { ($0.also ?? []).contains { $0.contains(" ") && PersonName.key($0) == k } }
+            if same.count == 1 { return same[0] }
+            if same.count > 1 { return nil }
+        }
         let first = n.split(separator: " ").first.map(String.init) ?? n
         // Names come back from the AI as they were sent, "Sam K." (0.9.5).
         if n.hasSuffix("."), n.dropLast().dropLast().last == " " {
-            let short = people.filter { TeamName.short($0.name).lowercased() == n }
+            let short = people.filter { p in ([p.name] + (p.also ?? [])).contains { TeamName.short($0).lowercased() == n } }
             if short.count == 1 { return short[0] }
             // Another last initial is another person ("Sam K." isn't Sam Ortiz).
             if !people.contains(where: { $0.name.lowercased() == first }) { return nil }
         }
-        let hits = people.filter { lower($0.name).first == first }
+        let hits = people.filter { p in lower(p.name).first == first || (p.also ?? []).contains { lower($0).first == first } }
         return hits.count == 1 ? hits[0] : nil
     }
 

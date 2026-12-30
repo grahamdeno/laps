@@ -328,8 +328,11 @@ struct MeetingRecord: Codable, Equatable {
 
 /// Someone who comes up in meetings, so briefs can say who said what.
 struct Person: Codable, Identifiable, Equatable, Hashable {
+    /// The name they go by, "Rob Hale", which is what's shown and said everywhere.
     var name: String
     var role: String
+    /// Other ways they're written: the official name on an invite, a first name, how the transcript hears it (0.63.3). Nil in older files.
+    var also: [String]? = nil
     var id: String { name.lowercased() }
 }
 

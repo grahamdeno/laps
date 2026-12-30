@@ -48,7 +48,9 @@ extension MeetingStore {
             let name = p.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !name.isEmpty, !seen.contains(name.lowercased()) else { return nil }
             seen.insert(name.lowercased())
-            return Person(name: name, role: p.role.trimmingCharacters(in: .whitespacesAndNewlines))
+            var other = Set([name.lowercased()])
+            let also = (p.also ?? []).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && other.insert($0.lowercased()).inserted }
+            return Person(name: name, role: p.role.trimmingCharacters(in: .whitespacesAndNewlines), also: also.isEmpty ? nil : also)
         }
         if let data = try? Self.encoder.encode(people) {
             UndoJournal.shared.willWrite(peopleURL, data)
