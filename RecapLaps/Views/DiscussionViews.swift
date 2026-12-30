@@ -615,6 +615,8 @@ struct DiscussionView: View {
                 SendOrStop(busy: busy, empty: empty, label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop).scaleEffect(0.86).padding(.trailing, 2)
             }
         }
+        // As tall as its words: the + fills whatever height it's given, and took the whole page (0.67).
+        .fixedSize(horizontal: false, vertical: true)
         .frame(minHeight: 54)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.bar, style: .continuous).fill(Theme.surface))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.bar, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))

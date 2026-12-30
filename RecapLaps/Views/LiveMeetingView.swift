@@ -168,16 +168,14 @@ struct LiveMeetingView: View {
             if wide {
                 VStack(alignment: .leading, spacing: 12) {
                     VoiceAsk(session: session)
-                    if !noteOpen { PicSegments(choices: ["Notes", "Wrap-up"], picked: Binding(get: { wrapOpen ? "Wrap-up" : "Notes" }, set: { wrapOpen = $0 == "Wrap-up" })) }
-                    if wrapOpen, !noteOpen { WrapPanel(session: session).frame(maxHeight: .infinity, alignment: .top) } else {
-                    if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
-                        PicLabel("STILL OPEN")
+                    if !noteOpen { PicSegments(choices: ["Still open", "Wrap-up"], picked: Binding(get: { wrapOpen ? "Wrap-up" : "Still open" }, set: { wrapOpen = $0 == "Wrap-up" })) }
+                    // The notes stay under it, whatever is open above them (his call, 2026-12-30).
+                    if wrapOpen, !noteOpen { WrapPanel(session: session).frame(maxHeight: .infinity, alignment: .top) } else if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
                         // Longer than the column, it scrolls: squeezed, the questions were drawn over each other (0.62.1).
                         ScrollView { VStack(alignment: .leading, spacing: 14) { openRows }.frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
                     }
                     NotesHead { session.addPhoto($0) }
-                    NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
-                    }
+                    NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false).frame(minHeight: wrapOpen ? 170 : nil)
                 }
                 .frame(width: noteOpen || wrapOpen ? (roomy ? 340 : 310) : roomy ? 250 : 280)
             }
