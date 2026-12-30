@@ -104,7 +104,7 @@ extension MeetingStore {
 
     func isMe(_ name: String) -> Bool {
         let n = KnowHow.plain(name)
-        return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && n == KnowHow.plain(AppSettings.userName))
+        return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && (n == KnowHow.plain(AppSettings.userName) || n == once("myListedName") { MeetingFocus.matchPerson(AppSettings.userName, people: people).map { KnowHow.plain($0.name) } ?? "" }))
     }
 
     /// The owner of a date that moved hears about it from the user, when it isn't their own.

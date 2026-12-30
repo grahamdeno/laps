@@ -101,7 +101,7 @@ struct PersonRow: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(entry.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let line { Text(line).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
-                Text(address).font(Theme.caption).foregroundStyle(entry.email != nil ? Theme.inkSecondary : Theme.warning)
+                Text(address).font(Theme.caption).foregroundStyle(entry.email != nil || entry.mine ? Theme.inkSecondary : Theme.warning)
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
@@ -115,6 +115,7 @@ struct PersonRow: View {
 
     private var line: String? { why ?? [entry.detail.isEmpty ? nil : entry.detail, entry.teamWords].compactMap { $0 }.joined(separator: " · ").nonEmpty }
     private var address: String {
+        if entry.mine { return "You" }
         switch entry.emails.count {
         case 0: return "No address yet"
         case 1: return entry.emails[0]
