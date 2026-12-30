@@ -33,7 +33,7 @@ enum FrontLines {
 
     /// Times and what to ask: "10:00 and 3:00. 2 things to ask".
     static func seen(at times: [String], toAsk n: Int) -> String {
-        NextStep.list(Array(times.prefix(3))) + "." + (n == 0 ? "" : n == 1 ? " 1 thing to ask" : " \(n) things to ask")
+        NextStep.list(Array(times.prefix(3))) + (n == 0 ? "" : n == 1 ? ". 1 thing to ask" : ". \(n) things to ask")
     }
 
     /// What came out of a meeting, in one line: a decision, else what the user owes, else what the summary says first.

@@ -282,15 +282,16 @@ struct ActionPage: View {
                 }
                 PicLabel("EVERYTHING ELSE").padding(.top, 12)
                 FlowButtons {
-                    if !a.done { Button("Talk it through") { talkThrough(a) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("What we know, what we don't, and what Jira should say") }
-                    Button(a.done ? "Not done" : "Done") {
+                    // What's above isn't said twice.
+                    if !a.done, a.isDismissed || a.mine != true { Button("Talk it through") { talkThrough(a) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("What we know, what we don't, and what Jira should say") }
+                    if a.done || a.isDismissed { Button(a.done ? "Not done" : "Done") {
                         if !a.done { TubeDrums.play(.done) }
                         store.setAction(meetingID: m.id, actionID: a.id, done: !a.done)
                         dismiss()
                     }
-                    .buttonStyle(SmallButtonStyle(primary: a.done))
+                    .buttonStyle(SmallButtonStyle(primary: a.done)) }
                     Button("Schedule it") { scheduling = true }.buttonStyle(SmallButtonStyle(primary: false))
-                    if a.mine != true, let who = a.owner, !who.isEmpty {
+                    if a.mine != true, let who = a.owner, !who.isEmpty, a.done || a.isDismissed || !store.isKnown(who) {
                         Button("Ask \(MeetingBrief.first(who))") { telling = .status(a.text, who: who, project: a.project ?? m.title, due: due) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Asks how it's going, in Teams or Mail")
                     }
                     Button("Email") { chat = Chat(start: a.mine == true ? "Draft the email for this." : "Draft a short, friendly email about this to whoever has it.") }.buttonStyle(SmallButtonStyle(primary: false))

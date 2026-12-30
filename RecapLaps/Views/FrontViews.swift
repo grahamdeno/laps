@@ -194,7 +194,9 @@ struct WorkFront: View {
                 FrontRow(title: "Risks", under: risks.isEmpty ? "None open" : bare == 0 ? "\(risks.count) open, all with someone" : bare == 1 ? "1 needs an owner" : "\(bare) need an owner", open: { part(.risks, nil) })
                 FrontRow(title: "Questions", under: questions == 0 ? "None open" : questions == 1 ? "1 to ask" : "\(questions) to ask", open: { part(.questions, nil) })
                 FrontRow(title: "Jira", under: store.jira.isEmpty ? "Bring in your export" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", open: { part(.jira, nil) })
-                FrontRow(title: "What can we close?", under: follow.items.count > 0 ? "\(follow.items.count) have gone quiet" : "I\u{2019}ll go through everything open", open: { push(.closeOut) })
+                // iPhone has no place of its own for people; iPad and Mac have it in the sidebar.
+                if !wide { FrontRow(title: "People", under: "What\u{2019}s between you, and who you\u{2019}ll see today", open: { push(.people) }) }
+                FrontRow(title: "What can we close?", under: follow.items.count > 0 ? "\(follow.items.count) \(follow.items.count == 1 ? "has" : "have") gone quiet" : "I\u{2019}ll go through everything open", open: { push(.closeOut) })
             }
         } side: {
             if let r = first { ActionPage(actionID: r.id, meetingID: r.meeting.id, reason: ActionRank.reason(r.input), menu: AnyView(EmptyView()), hasMenu: false, bare: true).id(r.id) } else { Color.clear }
@@ -235,7 +237,7 @@ struct PeopleFront: View {
     }
 
     var body: some View {
-        let now = Date(), between = store.betweenNow(now), see = seen(now), tell = later.people.filter { t in !between.contains { $0.id == t.id } }
+        let now = Date(), between = store.betweenNow(now), everyoneToday = seen(now), see = everyoneToday.filter { s in !between.contains { $0.id == s.id } }, tell = later.people.filter { t in !between.contains { $0.id == t.id } }
         let first = picked ?? between.first?.who ?? see.first?.who ?? store.everyone.first
         FrontPage(wide: wide) { two in
             HStack(alignment: .top, spacing: 10) {
@@ -251,7 +253,7 @@ struct PeopleFront: View {
                 if between.isEmpty, tell.isEmpty { Text("Nobody is waiting on you, and nobody is late.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
                 ForEach(between.prefix(all ? 40 : 3)) { b in
                     let write = !b.mine && b.late > 0
-                    FrontRow(title: b.who, under: b.under, step: b.mine ? "Open" : write ? "Send nudge" : nil, on: two && first.map(KnowHow.plain) == b.id, open: { open(b.who, two) },
+                    FrontRow(title: b.who, under: b.under + (everyoneToday.first { $0.id == b.id }.map { ". You\u{2019}ll see them at \($0.times[0])" } ?? ""), step: b.mine ? "Open" : write ? "Send nudge" : nil, on: two && first.map(KnowHow.plain) == b.id, open: { open(b.who, two) },
                              act: { if b.mine { push(.sheet(b.action)) } else if let r = store.followedRows.first(where: { $0.id == b.action }) { UndoCenter.shared.telling = store.statusTell(r) } })
                 }
                 ForEach(tell.prefix(2)) { t in FrontRow(title: t.who, under: "Hasn\u{2019}t heard: \(Tell.lower(t.why))", step: "Tell", open: { open(t.who, two) }, act: { push(.tellLater) }) }
@@ -306,7 +308,7 @@ struct ActionLead: View {
                 WordButton("It\u{2019}s done", done)
             } else {
                 let who = item.owner ?? "", first = FrontLines.short(who)
-                NewsLabel(late ? .quiet : .look)
+                NewsLabel(late ? .quiet : due == nil ? .look : .comingUp)
                 say("\(who) \(Tell.several(who) ? "have" : "has") it. " + (due == nil ? "It has no date." : when + "."))
                 if store.isKnown(who) {
                     let t = Tell.status(item.text, who: who, project: item.projects(in: meeting).first ?? meeting.title, due: due)
