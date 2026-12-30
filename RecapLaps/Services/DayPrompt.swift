@@ -45,7 +45,7 @@ enum DayPrompt {
 
         "changed": at most 3 sentences, what moved since last time. "known": at most 2, something that was open and now has an answer, each saying who said it. "plan": one sentence, only when a date or a sprint moved. \
         "say": one line for each project that is late, at risk or waiting on the reader, in words the reader can say out loud when someone asks how it's going, at most 22 words.
-        "refs": every handle the matter is about, at least one. "title": what needs doing, starting with a verb, at most 8 words. "line": what's wrong and what it holds up, at most 22 words, in words someone who isn't technical would say out loud: what people can't do, not the names of tools. "check": the question to ask the \
+        "refs": every handle the matter is about, at least one. "title": what needs doing, starting with a verb, at most 8 words. "line": what was found and what it holds up, in one or two short sentences, at most 30 words. It names the thing it's about, so it makes sense without the title. In words someone who isn't technical would say out loud: what people can't do, not the names of tools. "check": the question to ask the \
         reader this evening, at most 12 words, one they can answer themselves with yes or not yet ("Did you send Dana the vendor list?"). Never about a meeting listed under MEETINGS AHEAD: it hasn't happened. Never something only \
         someone else would know. Nothing fair to ask tonight: "".
         "choices": only a real decision. A new date for a milestone (M) or an action of the reader's: "date" as yyyy-mm-dd, a work day from today on, "label" the day in words ("January 19"). Someone to take it: "who", with \

@@ -264,7 +264,7 @@ struct SettleView: View {
 
     @ViewBuilder private func levels(_ step: Settle.Step, _ page: ProjectStatus, _ new: ProjectStatus.Level) -> some View {
         ForEach([ProjectStatus.Level.onTrack, .atRisk, .offTrack], id: \.self) { l in
-            Button(l.words) { answer(l, step, page) }
+            Button { answer(l, step, page) } label: { LevelShape(level: l) }
                 .buttonStyle(SmallButtonStyle(primary: false))
                 .overlay { if l == new { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.pink, lineWidth: 2.5) } }
                 .accessibilityHint(l == new ? "What Jonas suggests" : "")
@@ -273,15 +273,7 @@ struct SettleView: View {
 
     private func answer(_ l: ProjectStatus.Level, _ step: Settle.Step, _ page: ProjectStatus) {
         guard let p = step.status else { return }
-        let was = page.levelSetByUser == true ? page.level : (p.previousLevel ?? .unknown)
-        if l == (p.newLevel ?? page.level) { store.changeProject("Status: \(l.words)", from: page, to: StatusBook.confirm(p.id, in: page)) }
-        else if l == was { store.changeProject("Kept \(was.words)", from: page, to: StatusBook.reject(p.id, in: page)) }
-        else {
-            UndoCenter.shared.together("Status: \(l.words)") {
-                store.changeProject("Status", from: page, to: StatusBook.reject(p.id, in: page))
-                store.setStatus(l, reason: "", in: page.name)
-            }
-        }
+        store.answerStatus(l, p, page)
         TubeDrums.play(.right)
         if step.others.isEmpty && step.actions.isEmpty { finished.append(page.name) }
     }

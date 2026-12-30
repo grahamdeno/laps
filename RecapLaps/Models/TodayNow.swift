@@ -15,6 +15,8 @@ enum NextMove: Equatable {
     case jira(Matter.Choice)
     case done, help, answer, finish
     case ask(who: String, question: String, project: String)
+    /// Someone else's, late or gone quiet: how it's going, written on the device (0.62).
+    case nudge(who: String, text: String, project: String, due: Date?)
 
     /// The best first, at most three. Everything else it can do is behind Why.
     /// `left`: who still has to hear. `mine`: it's named for an open action of the user's. `meeting`: one today where someone who'd know is coming.
@@ -34,7 +36,46 @@ enum NextMove: Equatable {
             if !m.askWho.isEmpty, meeting == nil { out.append(.ask(who: m.askWho, question: q.id, project: q.project)) }
             out.append(.answer)
         } else if let s = left.first { out += [tell(s), .finish] } else { out.append(.finish) }
+        // It isn't certain yet: ask who'd know before a message says it as if it were (0.62).
+        if !m.unknown.isEmpty, !m.askWho.isEmpty, meeting == nil, let s = out.first?.sent, KnowHow.plain(s.who) != KnowHow.plain(m.askWho) { out.insert(.ask(who: m.askWho, question: m.unknown, project: m.project), at: 0) }
         return Array(out.prefix(3))
+    }
+
+    /// Words ready for someone.
+    var sent: Matter.Say? { switch self { case .write(let s), .read(let s): return s; default: return nil } }
+
+    /// What Jonas has started on it, said plainly. Nothing started is said too (0.62).
+    var started: String {
+        switch self {
+        case .askAt(let who, let title, let start, _): return "\(MeetingBrief.first(who)) will be in \(title) at \(start.clock), so I\u{2019}d ask then."
+        case .write(let s): return "I\u{2019}ve written to \(MeetingBrief.first(s.who))."
+        case .read: return "I\u{2019}ve written the words."
+        case .ask(let who, _, _): return "I\u{2019}ve written the question to \(MeetingBrief.first(who))."
+        case .nudge(let who, _, _, _): return "I\u{2019}ve written to \(MeetingBrief.first(who)) to ask."
+        case .choose(let c, _), .jira(let c): return "I\u{2019}d pick \(c.label). \(c.why)".trimmingCharacters(in: .whitespaces)
+        case .done, .help: return "I haven\u{2019}t started this one. I can help."
+        case .answer: return "Nobody I\u{2019}ve heard knows, so I haven\u{2019}t started."
+        case .finish: return "There\u{2019}s nothing for me to write here."
+        }
+    }
+
+    /// The words themselves, to read before anything opens. `date`: the one decided on.
+    func draft(_ date: Date?) -> String? {
+        switch self {
+        case .write(let s), .read(let s): return Matter.words(s.words, date: date)
+        case .ask(let who, let q, let p): return Tell.question(q, who: who, project: p.isEmpty ? nil : p).words
+        case .nudge(let who, let text, let p, let due): return Tell.status(text, who: who, project: p, due: due).words
+        default: return nil
+        }
+    }
+
+    /// On the wide button.
+    var button: String {
+        switch self {
+        case .write(let s): return "Open message to \(MeetingBrief.first(s.who))"
+        case .ask(let who, _, _), .nudge(let who, _, _, _): return "Open message to \(MeetingBrief.first(who))"
+        default: return words
+        }
     }
 
     var words: String {
@@ -51,7 +92,7 @@ enum NextMove: Equatable {
         case .help: return "Help me with it"
         case .answer: return "I know it"
         case .finish: return "Dealt with"
-        case .ask(let who, _, _): return "Ask \(MeetingBrief.first(who))"
+        case .ask(let who, _, _), .nudge(let who, _, _, _): return "Ask \(MeetingBrief.first(who))"
         }
     }
 }
