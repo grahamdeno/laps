@@ -68,6 +68,8 @@ struct MatterPage: View {
     private var choose: some View {
         VStack(alignment: .leading, spacing: 10) {
             PicLabel(canDate ? "CHOOSE A DATE" : matter.choices.contains { !$0.who.isEmpty } ? "CHOOSE WHO" : "WHAT I\u{2019}D CHANGE")
+            // Each option has room of its own: they ran into the heading and each other (0.54).
+            VStack(alignment: .leading, spacing: 6) {
             ForEach(matter.choices) { c in
                 option(c.label + (c.best && matter.choices.count > 1 ? ", what I\u{2019}d do" : ""), c.why, on: !other && choice?.id == c.id) { other = false; picked = c.label }
                 if c.edits.count > 0, c.date.isEmpty, c.who.isEmpty, choice?.id == c.id { NowNewList(edits: c.edits).padding(.leading, matter.choices.count > 1 ? 38 : 0) }
@@ -75,6 +77,7 @@ struct MatterPage: View {
             if canDate {
                 option("Another date", "", on: other) { other = true }
                 if other { DatePicker("The date", selection: $day, in: Date()..., displayedComponents: .date).font(Theme.Pic.plain).tint(Theme.accentText) }
+            }
             }
             unknown
             FlowButtons {
@@ -90,13 +93,13 @@ struct MatterPage: View {
         Button(action: pick) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").font(Theme.icon).foregroundStyle(on ? Theme.link : Theme.inkSecondary).frame(width: 26).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
                 }
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .padding(.vertical, 9).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }

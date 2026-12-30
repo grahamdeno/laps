@@ -49,7 +49,7 @@ enum DayPrompt {
         evening, at most 12 words.
         "choices": only a real decision. A new date for a milestone (M) or an action of the reader's: "date" as yyyy-mm-dd, a work day from today on, "label" the day in words ("January 19"). Someone to take it: "who", with \
         "label" their name. A change in Jira: "edits", as below, with "label" what it does. "for": the one handle in "refs" that the new date or person is for. The best first with "best": true, at most 3, "why" at most 14 words. No choice needed: [].
-        "unknown": the one thing not known that could change it, as a question, or "". "ask_who": the person who would know, or "". "minutes": how long it takes the reader.
+        "unknown": the one thing not known whose answer could change the choice you give for this very matter, as a question, or "". A question about other work, even on the same project, is never put here: leave it "". "ask_who": the person who would know, or "". "minutes": how long it takes the reader.
         "how": 2 to 5 steps from what was heard to what you'd do. "label" is one of HEARD, THE TICKET, THE PLAN, WHAT IT TOUCHES, WHAT YOU SAID, NOT SURE YET. "text" at most 12 words, "from" who and when, or what follows. "meeting" \
         only when a meeting listed here said it.
         "tell": people who have the wrong idea or are waiting, with the exact words to send, ready to use: short, friendly, first name first. "who" is a person from the records, or "Leaders". Write {date} where the chosen date goes.
