@@ -1,0 +1,7 @@
+Jonas's own voice, R6b (2026-12-29). A test: Apple's voices still do the talking.
+voice.json      every number the sound depends on, and which model and mix to use. A new voice is new files here, not new code.
+style.bin       256 numbers: Kokoro v1.0's bm_lewis 0.65, bm_george 0.25, am_onyx 0.10, at style row 120.
+brief-0.json    one brief as sounds, ready for the model (made-up name in place of a real one).
+brief-0.mp3     the same brief from the kit, to compare with.
+kokoro-jonas.onnx  not in the repo. scripts/voice/get_model.sh makes and checks it when a build is made.
+Kokoro v1.0: Apache 2.0, hexgrad/Kokoro-82M. ONNX file: thewh1teagle/kokoro-onnx. ONNX Runtime: MIT, Microsoft.

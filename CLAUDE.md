@@ -707,6 +707,10 @@ Merging anything else to `main` uploads and deploys nothing.
   recording. Someone invited today who'd know, in a meeting about that project: the question goes there and the matter comes back after it. Evening: "You can stop" only when it's true (`StopLine`); at most
   three checks, answerable tonight, chosen once and never refilled (`EveningCheck`). One count for the page and its number (`DayList`). A status not known is a dotted ring, never a check (`LevelMark`).
   Nothing Today could do was removed: `docs/feature-map.md`. How Today is doing (`TodayUse`) is counted in jobs.json with the other uses, as numbers only, on the user's devices, never sent. No stored shape changed.
+- **Jonas's own voice (0.54.1, a test; his go 2026-12-29):** Settings, Jonas's voice makes one ready-made brief on the device with Kokoro, voice kit R6b, beside the kit's recording. Everything else still uses
+  Apple's voices. The model, mix and every number live in `Resources/JonasVoice/voice.json` and the files it names, so the next voice is new files, not new code. The model (326 MB) isn't in the repo:
+  `scripts/voice/get_model.sh` makes and checks it in the TestFlight workflow; without it the test isn't offered. `Models/VoiceShaping.swift` is the kit's steps after the model, tested against the kit's numbers.
+  ONNX Runtime (MIT) runs it. No espeak (GPL) in the app. Nothing is sent. Real names never go in the voice files here.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
