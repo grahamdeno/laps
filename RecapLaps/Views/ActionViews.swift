@@ -181,7 +181,7 @@ struct ActionRow: View {
             } label: { Label("Not an action", systemImage: "xmark.circle") }
         }
         if item.mine == true {
-            Button { store.updateAction(meetingID: meeting.id, actionID: item.id, label: "Moved to Others") { $0.mine = false } } label: {
+            Button { store.updateAction(meetingID: meeting.id, actionID: item.id, label: "Moved to Others") { $0.mine = false; $0.owner = SharedOwner.without(AppSettings.userName, $0.owner, people: store.people) } } label: {
                 Label("Not mine", systemImage: "person.badge.minus")
             }
         } else {

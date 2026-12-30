@@ -26,11 +26,23 @@ struct Given: Codable, Equatable {
     /// What the user added when giving it.
     var note: String?
     var unsure: [Unsure]?
+    /// The user said it in their own words; there's no original (0.62). Optional; older files load.
+    var told: Bool? = nil
+    /// The action or line on a project's page it goes with (0.62). Optional; older files load.
+    var about: About? = nil
+    struct About: Codable, Equatable { var id: UUID; var title: String; var project: String? }
+
     /// Not read yet: the words are still to come from a picture or a file, or the AI hasn't seen it.
     var waiting: Bool?
 
     var isWaiting: Bool { waiting == true }
     var asks: [Unsure] { unsure ?? [] }
+
+    /// "Email from Ravi", "Call": something told, by how it came.
+    static func logged(_ how: String?, from: String?) -> String {
+        let what = how == "email" ? "Email" : how == "call" ? "Call" : how == "chat" ? "Chat" : "Conversation"
+        return from.map { "\(what) \(how == "email" ? "from" : "with") \(MeetingBrief.first($0))" } ?? what
+    }
 
     /// "Ravi’s email", "Whiteboard photo": a short name from what it says.
     static func title(kind: Kind, from: String?, named: String?) -> String {
@@ -45,6 +57,26 @@ struct Given: Codable, Equatable {
     }
 }
 
+/// One thing that happened to an item: something given or told, or where it was heard.
+struct Happened: Identifiable, Equatable { var id: String; var title: String; var under: String; var at: Date; var meeting: UUID? }
+
+/// What it seems to go with (0.62): an open action sharing the most words, and more so when the writer has it.
+enum GoesWith {
+    static func best(_ text: String, from: String?, among list: [(id: UUID, text: String, owner: String?)], most: Int = 3) -> [UUID] {
+        let words = GapMatch.words(text), sender = from.map(KnowHow.plain) ?? ""
+        return list.compactMap { a -> (UUID, Double)? in
+            let mine = GapMatch.words(a.text)
+            guard !mine.isEmpty else { return nil }
+            let shared = mine.intersection(words).count
+            let share = Double(shared) / Double(mine.count), has = !sender.isEmpty && KnowHow.plain(a.owner ?? "") == sender
+            // Two words in common and a third of them all, or one when it's theirs.
+            guard shared > 1 && share >= 0.34 || has && shared > 0 else { return nil }
+            return (a.id, share + (has ? 0.5 : 0))
+        }
+        .sorted { $0.1 > $1.1 }.prefix(most).map(\.0)
+    }
+}
+
 /// What's about to be given, before the user taps Read it. Nothing is saved or sent until then.
 struct GiveDraft: Identifiable, Equatable {
     struct File: Equatable { var name: String; var kind: MeetingFile.Kind; var data: Data }
@@ -54,6 +86,8 @@ struct GiveDraft: Identifiable, Equatable {
     var files: [File] = []
     var email: EmailText?
     var project: String?
+    /// The item it goes with, when it's about one (0.62).
+    var about: Given.About?
     var note = ""
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty && files.isEmpty }

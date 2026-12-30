@@ -21,7 +21,9 @@ struct AskAbout: Equatable {
     var screen: String? = nil
     /// The Meetings page (0.55): the bar finds a meeting there first.
     var meetings = false
-    var field: String { meetings ? "Find a meeting, or ask" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
+    /// Today, with one thing on top (0.62): what's said here is about that.
+    var tells = false
+    var field: String { tells ? "Tell me what\u{2019}s different" : meetings ? "Find a meeting, or ask" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
     @MainActor static func page(_ r: DeskRoute, _ store: MeetingStore) -> AskAbout? {
@@ -70,6 +72,11 @@ struct AskAbout: Equatable {
         case .whyPush: return store.pushing().matter.map { AskAbout(scope: .project($0.project), title: $0.project, viewing: "why \u{201C}\($0.title)\u{201D} is what to push: \($0.line)") } ?? AskAbout()
         default: return AskAbout()
         }
+    }
+
+    /// Today: about the one thing on top, else about everything.
+    @MainActor static func today(_ store: MeetingStore) -> AskAbout {
+        store.liveMatters().isEmpty ? AskAbout() : AskAbout(title: "Today", viewing: "today's page. What the reader says there is most likely about the one thing on top, and may be what's different about it: propose the changes", screen: "today", tells: true)
     }
 
     /// The lists in Work: a question there is about what's on screen, by its number too (0.37).

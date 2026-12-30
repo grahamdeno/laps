@@ -95,6 +95,28 @@ extension MeetingStore {
     }
 
     /// "That's right" on one project: the lines in sight are confirmed and the actions kept or dropped, with one Undo.
+    /// How a project stands, answered by itself: what Jonas heard, what it was, or something else.
+    func answerStatus(_ l: ProjectStatus.Level, _ p: ProjectStatus.Proposal, _ page: ProjectStatus) {
+        let was = page.levelSetByUser == true ? page.level : (p.previousLevel ?? .unknown)
+        if l == (p.newLevel ?? page.level) { changeProject("Status: \(l.words)", from: page, to: StatusBook.confirm(p.id, in: page)) }
+        else if l == was { changeProject("Kept \(was.words)", from: page, to: StatusBook.reject(p.id, in: page)) }
+        else {
+            UndoCenter.shared.together("Status: \(l.words)") {
+                changeProject("Status", from: page, to: StatusBook.reject(p.id, in: page))
+                setStatus(l, reason: "", in: page.name)
+            }
+        }
+    }
+
+    /// A meeting that ended in the last two hours and still has something to say yes to (0.62).
+    func justEnded(_ now: Date) -> (meeting: Meeting, steps: [Settle.Step])? {
+        let away = UserDefaults.standard.string(forKey: "endedLater") ?? ""
+        guard let m = keptMeetings.filter({ !$0.isOwn && $0.given == nil && $0.summary != nil && $0.endedAt.map { $0 <= now && now.timeIntervalSince($0) < 2 * 3600 } == true }).max(by: { $0.startedAt < $1.startedAt }),
+              m.id.uuidString != away else { return nil }
+        let steps = settleSteps(.meeting(m.id))
+        return steps.isEmpty ? nil : (m, steps)
+    }
+
     func settle(_ step: Settle.Step, lines: [ChangeLines.Line], dropping dropped: Set<UUID>) {
         let kept = step.actions.filter { !dropped.contains($0.id) }.count
         var said = lines.isEmpty ? [] : [lines.count == 1 ? "1 change" : "\(lines.count) changes"]

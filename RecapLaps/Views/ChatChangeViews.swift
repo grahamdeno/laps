@@ -24,6 +24,11 @@ struct ChatChangeCards: View {
             } else {
                 ForEach(now) { c in card(c) }
             }
+            // All of what was said, taken back at once (0.62). Each still has its own.
+            let undoable = now.filter { $0.state == "done" }.compactMap { ChatChanges.undoEntry($0.id) }.filter { e in undo.recent.contains { $0.id == e } }
+            if undoable.count > 1 {
+                Button("Undo all \(undoable.count)") { for e in undo.recent.map(\.id) where undoable.contains(e) { undo.undo(e) } }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+            }
         }
     }
 
@@ -31,7 +36,7 @@ struct ChatChangeCards: View {
     private func group(_ list: [ChatChange]) -> some View {
         let taking = list.filter { !skip.contains($0.id) }
         return VStack(alignment: .leading, spacing: 8) {
-            Text("\(list.count) CHANGES").sectionLabel()
+            Text("Here\u{2019}s what I\u{2019}ll change:").font(Theme.Pic.text).foregroundStyle(Theme.ink)
             ForEach(list) { c in
                 let on = !skip.contains(c.id)
                 Button { if on { skip.insert(c.id) } else { skip.remove(c.id) } } label: {
@@ -52,7 +57,7 @@ struct ChatChangeCards: View {
                 Rectangle().fill(Theme.hairline).frame(height: 0.5)
             }
             FlowButtons {
-                Button(taking.count == list.count ? "Do all \(list.count)" : taking.count == 1 ? "Do 1" : "Do these \(taking.count)") {
+                Button(taking.count == list.count ? "Yes, do it" : taking.count == 1 ? "Yes, do 1" : "Yes, do these \(taking.count)") {
                     for c in list {
                         if skip.contains(c.id) { ChatChanges.decline(c, keep: keep) } else { ChatChanges.apply(c, store: store, keep: keep) }
                     }
@@ -135,15 +140,15 @@ struct ChatChangeCards: View {
     }
 
     private func plain(_ c: ChatChange) -> some View {
-        Text(c.item).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        Text(store.named(c.item)).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder private func rest(_ c: ChatChange) -> some View {
         if let d = c.detail {
-            Text(d).font(c.isMerge ? Theme.callout.weight(.semibold) : Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            Text(store.named(d)).font(c.isMerge ? Theme.callout.weight(.semibold) : Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel(c.spokenDetail ?? d)
         }
-        if let f = c.from { Text(f).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+        if let f = c.from { Text(store.named(f)).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
         if c.isWaiting, c.writtenByAI {
             Text("Written by the AI from your message.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
         }

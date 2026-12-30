@@ -153,7 +153,8 @@ struct PushBlock: View {
         case .choose(let c, _), .jira(let c): store.settle(matter, c); TubeDrums.play(.right)
         case .done: store.finishAction(matter); TubeDrums.play(.done)
         case .finish: store.finish(matter); TubeDrums.play(.done)
-        case .ask(let who, let q, let p): UndoCenter.shared.telling = .question(q, who: who, project: p)
+        case .ask(let who, let q, let p): UndoCenter.shared.telling = .question(q, who: who, project: p.isEmpty ? nil : p)
+        case .nudge: store.nudge(x, about: matter)
         case .read, .answer, .help: push(.matter(matter.id))
         }
     }

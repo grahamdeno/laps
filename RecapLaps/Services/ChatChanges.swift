@@ -33,6 +33,8 @@ enum ChatChanges {
         let saved: Bool
         switch kind {
         case .person, .personName, .mergePeople, .term: saved = true
+        case .log: saved = true
+        case .addAction where c.meetingID == nil: saved = true
         case .team, .note: saved = !store.knowHowWaiting
         case .projectOrder, .actionOrder: saved = store.rankingSaved
         default: if let m = c.meetingID { saved = store.isSaved(m) } else { saved = store.projectsSaved }
@@ -115,6 +117,8 @@ enum ChatChanges {
             return m.title == c.item ? nil : moved
         default: break
         }
+        if kind == .log { return nil }
+        if kind == .addAction, c.meetingID == nil { return nil }
         if kind == .addAction { return c.meetingID.flatMap({ store.meeting($0) }) == nil ? "That meeting isn't there any more, so nothing was added." : nil }
         guard store.projectsReady else { return "Your projects are still coming down from iCloud. Ask again in a moment." }
         if kind == .newProject { return store.project(named: c.item).map { "There\u{2019}s already a project called \($0.name)." } }
@@ -166,6 +170,8 @@ enum ChatChanges {
             return
         }
         if kind == .addAction, let m = c.meetingID { store.addAction(c.item, to: m); return }
+        if kind == .addAction { store.addHeld(c.item, owner: c.owner, due: c.was, project: c.project); return }
+        if kind == .log { store.logGiven(c.item, how: c.column, from: c.owner, project: c.project, about: c.with?.first); return }
         switch kind {
         case .newProject: store.addProject(c.item); return
         case .person:
@@ -230,6 +236,11 @@ enum ChatChanges {
             store.setStatus(level, reason: c.reason ?? "", in: p)
         case .position: store.addPosition(c.item, to: p)
         case .addQuestion: store.addQuestion(c.item, toProject: p)
+        case .addRisk:
+            store.editProject(p, label: "Added a risk to \(p)") { page in
+                page.items.append(.init(id: UUID(), kind: .risk, text: c.item, heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: Date(), roam: c.owner == nil ? nil : RiskBoard.Column.owned.stored, roamOwner: c.owner))
+            }
+        case .addDate: store.addMilestone(c.item, date: c.value.flatMap { ActionDue.date(from: ActionDue.typed($0, meetingDate: Date()), meetingDate: Date()) }, owner: c.owner, in: p)
         case .close:
             guard let id = c.itemID else { return }
             store.editProject(p, label: "Closed: \(c.item)") { page in

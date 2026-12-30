@@ -148,7 +148,7 @@ struct PlacesView: View {
                         .modifier(RoomForBar(on: true))
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
-                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : AskAbout(meetings: p == .meetings), phone: true))
+                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : p == .today ? AskAbout.today(store) : AskAbout(meetings: p == .meetings), phone: true))
                         .navigationTitle("").inlineTitle()
                         #if os(iOS)
                         .toolbar(.hidden, for: .navigationBar)
@@ -420,6 +420,7 @@ struct PlacesView: View {
     private var detailAbout: AskAbout? {
         if selection.hasPrefix(Self.projectPrefix) { return AskAbout.page(.project(String(selection.dropFirst(Self.projectPrefix.count))), store) }
         if selection == Place.work.rawValue { return AskAbout.work(workPart) }
+        if selection == Place.today.rawValue { return AskAbout.today(store) }
         return selection == Self.find ? nil : AskAbout(meetings: selection == Place.meetings.rawValue)
     }
 

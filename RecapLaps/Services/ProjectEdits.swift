@@ -91,7 +91,7 @@ extension MeetingStore {
         let full = KnowHow.plain(n), first = full.split(separator: " ").first.map(String.init) ?? full
         // A first name alone is only theirs when nobody else on the people list has it.
         let shared = people.contains { let p = KnowHow.plain($0.name); return p != full && p.split(separator: " ").first.map(String.init) == first }
-        func theirs(_ owner: String?) -> Bool { let o = KnowHow.plain(owner ?? ""); return !o.isEmpty && (o == full || (o == first && !shared)) }
+        func theirs(_ owner: String?) -> Bool { let o = KnowHow.plain(owner ?? ""); return !o.isEmpty && (o == full || (o == first && !shared) || SharedOwner.includes(n, in: owner, people: people)) }
         UndoCenter.shared.together("You\u{2019}re \(n)") {
             for m in keptMeetings { for a in m.actions ?? [] where a.mine != true && theirs(a.owner) { updateAction(meetingID: m.id, actionID: a.id, label: "Yours: \(a.text)", offer: false) { $0.mine = true } } }
             UndoCenter.shared.record("You\u{2019}re \(n)") { [weak self] in AppSettings.userName = was; self?.objectWillChange.send() }

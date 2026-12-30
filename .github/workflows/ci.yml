@@ -3,8 +3,9 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # Every combination, once a night. A merge's files are checked to be the tested ones, so main isn't tested again (0.62): it held up uploads.
+  schedule:
+    - cron: "17 7 * * *"
   workflow_dispatch:
 
 permissions:
@@ -31,10 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { machine: macos-15-intel, xcode: 26 }
-          - { machine: macos-26, xcode: 26 }
-          - { machine: xcode-27, xcode: 27 }
+        # Three Macs for a pull request, so uploads and pictures have room. Five is all GitHub gives at once.
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"machine":"macos-15-intel","xcode":26},{"machine":"xcode-27","xcode":27}]' || '[{"machine":"macos-15-intel","xcode":26},{"machine":"macos-26","xcode":26},{"machine":"xcode-27","xcode":27}]') }}
     runs-on: ${{ matrix.machine }}
     needs: privacy-guard
     timeout-minutes: 75
@@ -49,7 +48,7 @@ jobs:
           xcodebuild -version
       # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
       - name: Metal compiler
-        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
+        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; for i in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 15; done; exit 1; }
       - name: Install XcodeGen
         run: |
           # The ready-made program: Homebrew builds it from source on Intel, which took six minutes.
@@ -87,9 +86,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { machine: macos-15-intel, xcode: 26 }
-          - { machine: xcode-27, xcode: 27 }
+        include: ${{ fromJSON(github.event_name == 'pull_request' && '[{"machine":"macos-15-intel","xcode":26}]' || '[{"machine":"macos-15-intel","xcode":26},{"machine":"xcode-27","xcode":27}]') }}
     runs-on: ${{ matrix.machine }}
     needs: privacy-guard
     timeout-minutes: 75
@@ -103,7 +100,7 @@ jobs:
           xcodebuild -version
       # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
       - name: Metal compiler
-        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
+        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; for i in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 15; done; exit 1; }
       - name: Install XcodeGen
         run: |
           # The ready-made program: Homebrew builds it from source on Intel, which took six minutes.

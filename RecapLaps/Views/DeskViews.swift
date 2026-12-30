@@ -163,6 +163,8 @@ struct FlowButtons<Content: View>: View {
 /// Buttons side by side, going on to a next line only when they don't fit (0.12.1: they went one under the other).
 struct WrapRow: Layout {
     var gap: CGFloat = 9
+    /// From one line to the next. Nil: the same.
+    var between: CGFloat? = nil
 
     private func rows(_ width: CGFloat, _ subviews: Subviews) -> (spots: [CGRect], size: CGSize) {
         var spots: [CGRect] = []
@@ -170,7 +172,7 @@ struct WrapRow: Layout {
         for s in subviews {
             var size = s.sizeThatFits(.unspecified)
             if size.width > width { size = s.sizeThatFits(ProposedViewSize(width: width, height: nil)) }
-            if x > 0, x + size.width > width { x = 0; y += tall + gap; tall = 0 }
+            if x > 0, x + size.width > width { x = 0; y += tall + (between ?? gap); tall = 0 }
             spots.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
             wide = max(wide, x + size.width)
             x += size.width + gap

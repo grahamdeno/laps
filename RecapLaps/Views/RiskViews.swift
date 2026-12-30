@@ -440,6 +440,7 @@ struct HeardContextSheet: View {
                         if now.kind == .risk, let page = store.project(named: project) { RiskStory(risk: now, page: page) }
                         if now.kind == .risk { RiskEditor(it: now, project: project, moved: { dismiss() }) }
                     }
+                    if store.keptMeetings.contains(where: { $0.given?.about?.id == item.id }) { HappenedList(id: item.id) }
                     if item.kind == .risk { Text("WHAT WAS SAID").sectionLabel().padding(.top, 6) }
                     if let src = source, let m = store.meeting(src.meetingID) {
                         Text("\(src.meetingTitle) · \(src.date.formatted(date: .abbreviated, time: .shortened))")

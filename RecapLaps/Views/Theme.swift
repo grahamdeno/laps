@@ -50,6 +50,8 @@ enum Theme {
     static var outline: Color { c("Outline") }
     /// Words and marks that lead somewhere: plum in light, pink in dark.
     static var link: Color { c("Link") }
+    /// People's names inside a sentence, bold as well (0.62).
+    static var name: Color { c("Name") }
     /// Behind a row of choices, and the place you're in on iPad.
     static var track: Color { c("Track") }
     static var selected: Color { c("Selected") }

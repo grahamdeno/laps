@@ -69,7 +69,7 @@ extension TodayCard {
 }
 
 /// A folded part of Today: its own page on iPhone, the right side on iPad and Mac.
-enum DayPart: String { case say, meetings, moved, more }
+enum DayPart: String { case say, meetings, moved, more, settled }
 
 /// How a project stands, by shape and colour. "Not known yet" isn't a check, not even a faint one (0.54).
 struct LevelMark: View {
@@ -129,40 +129,46 @@ extension TodayTalkView {
     // MARK: The page
 
     @ViewBuilder private func column(_ v: Shown, _ now: Date) -> some View {
-        let soon = wide ? nil : soonMeeting(v, now)
-        topBar(v, soon, now)
+        let soon = soonMeeting(v, now), ended = soon == nil && !v.isDone ? store.justEnded(now) : nil
+        topBar(v, now)
         if v.isDone {
-            ended(now, more: false).padding(.bottom, 14)
-            Button("Show the day again") { dayDone = "" }.buttonStyle(SmallButtonStyle(primary: false)).padding(.bottom, 16)
-            tomorrowRow(v, now); movedRow(now); moreRow(v)
+            ended_(now)
         } else if let soon {
-            VStack(alignment: .leading, spacing: 12) { meetingTop(soon, briefs[MeetingBrief.id(soon.title, soon.start)] ?? store.meetingBrief(soon, now: now), label: nil, record: true) }.padding(.bottom, 18)
-            sayRow(v)
-            row("See the day", "", "") { seeDay = MeetingBrief.id(soon.title, soon.start) }
+            meetingUp(soon, v, now).padding(.bottom, 14)
+            links {
+                if let m = v.live.first { WordButton("After it: \(m.title) \u{203A}", quiet: true) { show(m) } }
+                WordButton("See the day \u{203A}", quiet: true) { seeDay = MeetingBrief.id(soon.title, soon.start) }
+            }
+        } else if let ended {
+            EndedChanges(meeting: ended.meeting, steps: ended.steps, look: { Give.shared.checking = .init(id: ended.meeting.id) }, later: { UserDefaults.standard.set(ended.meeting.id.uuidString, forKey: "endedLater"); store.objectWillChange.send() }, summary: { push(.meeting(ended.meeting.id)) })
+                .padding(.bottom, 14)
+            quiet(v, now)
         } else if v.moment == .evening {
             evening(v, now)
         } else {
-            VStack(alignment: .leading, spacing: 0) { top(v, now) }.padding(.bottom, 18)
-            if !wide { nextRow(v, now) }
-            sayRow(v)
-            moreRow(v)
+            VStack(alignment: .leading, spacing: 0) { top(v, now) }.padding(.bottom, 14)
+            quiet(v, now)
         }
         asOf(store.dayRun).padding(.top, 10)
     }
 
-    /// The day, what he's doing right now, Settings on iPhone, and the play button.
-    private func topBar(_ v: Shown, _ soon: UpcomingMeeting?, _ now: Date) -> some View {
-        HStack(spacing: 8) {
-            if worker.working { busy } else { small(soon.map { m in m.start <= now ? "Now" : "In \(max(1, Int((m.start.timeIntervalSince(now) / 60).rounded(.up)))) minutes" } ?? now.formatted(.dateTime.weekday(.wide))) }
-            Spacer(minLength: 6)
-            // iPad and Mac have Settings in the sidebar.
-            if !wide {
-                Button(action: settings) { Image(systemName: "gearshape").font(Theme.iconLarge).foregroundStyle(Theme.link).frame(width: 44, height: 50).contentShape(Rectangle()) }
-                    .buttonStyle(.plain).padding(.trailing, -6).accessibilityLabel("Settings")
+    @ViewBuilder private func ended_(_ now: Date) -> some View {
+        ended(now, more: false).padding(.bottom, 14)
+        Button("Show the day again") { dayDone = "" }.buttonStyle(SmallButtonStyle(primary: false)).padding(.bottom, 16)
+        links { tomorrowLink(now); settledLink(now); WordButton("Under way \u{203A}", quiet: true) { openPart(.more) } }
+    }
+
+    /// The day, how many things need him and when it was worked out, the play button and his initial.
+    private func topBar(_ v: Shown, _ now: Date) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide)
+                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : v.list.count, at: store.dayRun?.madeAt, now: now)) }
             }
             listen(v, now)
+            InitialButton(go: settings)
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, 18)
     }
 
     private var busy: some View {
@@ -173,6 +179,31 @@ extension TodayTalkView {
         .frame(minHeight: 30).accessibilityElement(children: .ignore).accessibilityLabel("Working through what you follow")
     }
 
+    /// Quiet words that lead somewhere, under the one thing.
+    private func links<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 4) { hair; WrapRow(gap: 6, between: 0) { content() } }
+    }
+
+    /// iPad and Mac have these beside the page.
+    @ViewBuilder private func quiet(_ v: Shown, _ now: Date) -> some View {
+        if !wide || picked != nil {
+            links {
+                if let m = v.coming.first {
+                    let n = toAsk(briefs[MeetingBrief.id(m.title, m.start)])
+                    WordButton("\(m.start <= now ? "Now" : "Next"): \(m.title)\(m.start <= now ? "" : " at \(m.start.clock)"). \(n == 0 ? "Nothing to ask" : n == 1 ? "1 thing to ask" : "\(n) things to ask") \u{203A}", quiet: true) { open(m) }
+                    if v.coming.count > 1 { WordButton("\(v.coming.count - 1) more today \u{203A}", quiet: true) { openPart(.meetings) } }
+                }
+                WordButton(UnderWay.link(v.list.more, due: v.list.dueInMore) + " \u{203A}", quiet: true) { openPart(.more) }
+                if canSay(v) { WordButton("If someone asks \u{203A}", quiet: true) { openPart(.say) } }
+            }
+            if v.coming.isEmpty, Demo.isOn || CalendarReminders.shared.hasCalendarAccess { small(v.todays.isEmpty ? "No meetings today." : "No more meetings today.") }
+        }
+    }
+
+    private func canSay(_ v: Shown) -> Bool { !v.lines.isEmpty || !store.sayable().isEmpty }
+    @ViewBuilder private func settledLink(_ now: Date) -> some View { if !log.shown(now).isEmpty { WordButton("What you settled \u{203A}", quiet: true) { openPart(.settled) } } }
+    @ViewBuilder private func tomorrowLink(_ now: Date) -> some View { if let m = nextDay(now) { WordButton("\(TodayTalk.near(m.start, now).prefix(1).uppercased() + TodayTalk.near(m.start, now).dropFirst()): \(m.title), \(m.start.clock) \u{203A}", quiet: true) { open(m) } } }
+
     private func small(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
 
     /// When it was worked out, how old Jira is, and a way to do it again.
@@ -181,7 +212,7 @@ extension TodayTalkView {
             if let p = worker.problem { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 4) {
                 if let run {
-                    small("Worked out \(when(run.madeAt))." + (run.jiraAt.map { " Jira from \(TodayTalk.near($0, Date()))." } ?? ""))
+                    small((Calendar.current.isDateInToday(run.madeAt) ? "" : "Worked out \(when(run.madeAt)). ") + (run.jiraAt.map { "Jira from \(TodayTalk.near($0, Date()))." } ?? "Work it through again"))
                 } else if hasKey, !store.followedPages.isEmpty { small("I haven\u{2019}t worked through today yet.") }
                 if hasKey, !store.followedPages.isEmpty {
                     Button { Task { await worker.run(store) } } label: { Image(systemName: "arrow.clockwise").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 44, height: 34).contentShape(Rectangle().inset(by: -5)) }
@@ -221,81 +252,25 @@ extension TodayTalkView {
         return said.joined(separator: " ")
     }
 
-    // MARK: Lines
-
-    /// A line of the page: a small label, the words, and one under them.
-    private func row(_ title: String, _ label: String, _ under: String, on: Bool = false, _ go: @escaping () -> Void) -> some View {
-        VStack(spacing: 0) {
-            hair
-            Button(action: go) {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        if !label.isEmpty { PicLabel(label) }
-                        if !title.isEmpty { Text(title).font(Theme.Pic.text).foregroundStyle(Theme.ink) }
-                        if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-                    }
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(on ? Theme.link : Theme.inkSecondary).accessibilityHidden(true)
-                }
-                .padding(.vertical, 13).frame(minHeight: 52).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
-        }
-    }
-
     /// iPhone: its own page. iPad and Mac: the right side, and the same row puts it back.
     private func openPart(_ p: DayPart) {
         if p == .more { store.countedOnce(.more) }
         if wide { withAnimation(.easeOut(duration: 0.2)) { picked = picked == p.rawValue ? nil : p.rawValue } } else { push(.todayPart(p.rawValue)) }
     }
 
-    private func askLine(_ b: MeetingBrief?) -> String { b.flatMap(question) ?? "Nothing to ask" }
     private func toAsk(_ b: MeetingBrief?) -> Int { b.map { b in b.asks.filter { !store.wasAsked($0, b) }.count } ?? 0 }
-
-    @ViewBuilder private func nextRow(_ v: Shown, _ now: Date) -> some View {
-        if let m = v.coming.first {
-            row(m.title, m.start <= now ? "NOW" : "NEXT, \(m.start.clock)", askLine(briefs[MeetingBrief.id(m.title, m.start)])) { open(m) }
-            let rest = v.coming.dropFirst(), n = rest.reduce(0) { $0 + toAsk(briefs[MeetingBrief.id($1.title, $1.start)]) }
-            if !rest.isEmpty { row("\(rest.count) more today" + (n > 0 ? ", \(n) to ask" : ""), "", "") { openPart(.meetings) } }
-        } else if Demo.isOn || CalendarReminders.shared.hasCalendarAccess {
-            hair
-            small(v.todays.isEmpty ? "No meetings today." : "No more meetings today.").padding(.vertical, 15)
-        }
-    }
-
-    @ViewBuilder private func sayRow(_ v: Shown) -> some View {
-        let all = store.sayable()
-        if !all.isEmpty || !v.lines.isEmpty {
-            row(StandLine.words(all.map { ($0.project, $0.state) }, about: v.live.first?.project, unknown: store.followedPages.filter { $0.level == .unknown }.count), "IF SOMEONE ASKS", "", on: picked == DayPart.say.rawValue) { openPart(.say) }
-        }
-    }
-
-    @ViewBuilder private func moreRow(_ v: Shown) -> some View {
-        let l = v.list
-        row(MoreLine.title(l.more, due: l.dueInMore), "", MoreLine.under(answers: l.answers.count, ready: l.ready.count, unrecorded: l.unrecorded.first?.title), on: picked == DayPart.more.rawValue) { openPart(.more) }
-    }
-
-    @ViewBuilder private func movedRow(_ now: Date) -> some View {
-        let n = movedLines(now).count
-        if n > 0 { row("What changed today, \(n)", "", "", on: picked == DayPart.moved.rawValue) { openPart(.moved) } }
-    }
-
-    @ViewBuilder private func tomorrowRow(_ v: Shown, _ now: Date) -> some View {
-        if !wide, let m = nextDay(now) {
-            let n = toAsk(store.meetingBrief(m, now: now))
-            row(m.title, "\(TodayTalk.near(m.start, now).uppercased()), \(m.start.clock)", n == 0 ? "Nothing to ask yet" : n == 1 ? "1 thing to ask" : "\(n) things to ask") { open(m) }
-        }
-    }
 
     // MARK: The one matter
 
     @ViewBuilder private func top(_ v: Shown, _ now: Date) -> some View {
         if let m = v.live.first {
             matterTop(m, v, now)
+        } else if v.list.first.isEmpty, v.list.due.isEmpty, store.dayRun != nil {
+            finishLine(v, now)
         } else {
             if let to = opens(v.headline, now) {
-                Button { push(to) } label: { BigTitle(v.headline, wide: wide).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what this is about")
-            } else { BigTitle(v.headline, wide: wide) }
+                Button { push(to) } label: { Text(store.named(v.headline)).font(Theme.Pic.question).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what this is about")
+            } else { Text(store.named(v.headline)).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader) }
             if let c = v.list.first.first {
                 item(c, nil, openID != Self.folded, now).padding(.top, 8)
             } else if store.dayRun == nil {
@@ -307,30 +282,48 @@ extension TodayTalkView {
         }
     }
 
+    /// Nothing needs the user: said out loud, with until when.
+    private func finishLine(_ v: Shown, _ now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            NewsLabel("Nothing needs you", .ready)
+            Text(FinishLine.title(until: v.coming.first { $0.start > now }?.start)).font(Theme.Pic.big).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(store.named(FinishLine.line(settled: log.shown(now).count, waiting: store.waitingOn(now)))).font(Theme.Pic.answer).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            if !log.shown(now).isEmpty { WordButton("What you settled, and Undo") { openPart(.settled) } }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// What was found and what it means, what's started, and the one step. Everything else is behind Why, or said out loud.
     @ViewBuilder private func matterTop(_ m: Matter, _ v: Shown, _ now: Date) -> some View {
         let mark = store.work.matterMark(m.id), left = DayRules.left(m, mark ?? MatterMark(id: m.id)), told = mark?.state == "settled"
-        let moves = store.moves(m, now: now)
-        VStack(alignment: .leading, spacing: 8) {
-            BigTitle(told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them"))?" : m.title, wide: wide)
-            if told, let s = left.first {
-                Text(Matter.words(s.words, date: JiraBook.day(mark?.date ?? "") ?? m.best?.day)).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                small("You decided this: \(Tell.lower(m.title)). Jonas doesn\u{2019}t send it. You do.")
-            } else {
-                Text(m.line + (v.moment == .between ? m.minutes.map { " About \($0) \($0 == 1 ? "minute" : "minutes")." } ?? "" : "")).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                if let b = m.best { (Text("What I\u{2019}d do: ").font(Theme.Pic.subStrong).foregroundColor(Theme.link) + Text("\(b.label). \(b.why)").font(Theme.Pic.sub).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
+        let moves = store.moves(m, now: now), date = JiraBook.day(mark?.date ?? "") ?? m.best?.day
+        VStack(alignment: .leading, spacing: 13) {
+            NewsLabel(store.news(m, now: now))
+            // A line that names the thing says it all; an older one needs its title.
+            if told || !NewsLine.stands(m) { sentence(told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them")): \(Tell.lower(m.title))" : m.title, heading: true) }
+            if told { sentence("You decided this, and they haven\u{2019}t heard.") } else if !m.line.isEmpty { sentence(m.line, heading: NewsLine.stands(m)) }
+            if !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
+            if let x = moves.first {
+                sentence(x.started + (v.moment == .between ? m.minutes.map { " About \($0) \($0 == 1 ? "minute" : "minutes")." } ?? "" : ""))
+                if let w = x.draft(date) { DraftWords(words: w) }
+                if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times. Do it, give it to someone, or drop it.").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+                WideButton(x.button) { act(x, m) }
             }
-            if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
-            FlowButtons {
-                ForEach(Array(moves.prefix(2).enumerated()), id: \.offset) { n, x in Button(x.words) { act(x, m) }.buttonStyle(SmallButtonStyle(primary: n == 0)) }
-                Button("Not today") { store.putOff(m) }.buttonStyle(SmallButtonStyle(primary: false))
-            }
-            .padding(.top, 4)
             let on = wide && picked == m.id
-            Button { if on { withAnimation(.easeOut(duration: 0.2)) { picked = nil } } else { show(m) } } label: {
-                Text(on ? "Close" : m.choices.count > 1 && !told ? "Why, and other choices \u{203A}" : "Why \u{203A}").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            WrapRow(gap: 6, between: 0) {
+                if moves.count > 1 { WordButton(moves[1].words) { act(moves[1], m) } }
+                WordButton("Not now") { store.putOff(m) }.accessibilityHint("Comes back tomorrow")
+                WordButton(on ? "Close" : m.choices.count > 1 && !told ? "Why, and other choices" : "Why") { if on { withAnimation(.easeOut(duration: 0.2)) { picked = nil } } else { show(m) } }
+                    .accessibilityHint("Why, and everything else you can do with it")
             }
-            .buttonStyle(.plain).accessibilityLabel(on ? "Close" : "Why, and everything else you can do with it")
         }
+        .frame(maxWidth: 760, alignment: .leading)
+        .onChange(of: m.title + m.line, initial: true) { _, _ in AskAnywhere.shared.shows("today", "On top: \u{201C}\(m.title)\u{201D}. \(m.line)\(m.project.isEmpty ? "" : " Project: \(m.project).")" + (moves.first?.draft(date).map { " Words written, not sent: \u{201C}\($0)\u{201D}" } ?? "")) }
+        .onDisappear { AskAnywhere.shared.left("today") }
+    }
+
+    private func sentence(_ t: String, heading: Bool = false) -> some View {
+        Text(store.named(t)).font(heading ? Theme.Pic.say : Theme.Pic.answer).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled)
     }
 
     private func act(_ x: NextMove, _ m: Matter) {
@@ -342,7 +335,8 @@ extension TodayTalkView {
         case .done: store.finishAction(m); TubeDrums.play(.done)
         case .finish: store.finish(m); TubeDrums.play(.done)
         case .help: if let r = m.lead, let mid = r.meeting, let a = store.ownAction(m) { chatting = Target(item: a, meetingID: mid, start: "Help me get this done. If it needs an email, draft it.") }
-        case .ask(let who, let q, let p): UndoCenter.shared.telling = .question(q, who: who, project: p)
+        case .ask(let who, let q, let p): UndoCenter.shared.telling = .question(q, who: who, project: p.isEmpty ? nil : p)
+        case .nudge: store.nudge(x, about: m)
         }
     }
 
@@ -357,22 +351,33 @@ extension TodayTalkView {
         return m
     }
 
-    @ViewBuilder private func meetingTop(_ m: UpcomingMeeting, _ b: MeetingBrief, label: String?, record: Bool) -> some View {
+    private func meetingUp(_ m: UpcomingMeeting, _ v: Shown, _ now: Date) -> some View {
+        let b = briefs[MeetingBrief.id(m.title, m.start)] ?? store.meetingBrief(m, now: now), mins = max(1, Int((m.start.timeIntervalSince(now) / 60).rounded(.up)))
+        return VStack(alignment: .leading, spacing: 12) {
+            NewsLabel(m.start <= now ? "\(m.title), now" : "\(m.title) in \(mins) \(mins == 1 ? "minute" : "minutes")", .question)
+            if !b.since.isEmpty { sentence("Since you last met: " + b.since.prefix(2).map { MeetingBrief.ended($0.text) }.joined(separator: " ")) }
+            sentence(b.asks.isEmpty ? "Nothing to ask." : b.asks.count == 1 ? "I\u{2019}d ask this:" : "I\u{2019}d ask these \(min(3, b.asks.count)):")
+            meetingTop(m, b, label: nil, record: true, bare: true)
+        }
+        .frame(maxWidth: 760, alignment: .leading)
+    }
+
+    @ViewBuilder private func meetingTop(_ m: UpcomingMeeting, _ b: MeetingBrief, label: String?, record: Bool, bare: Bool = false) -> some View {
         let who = m.attendees.prefix(2).map(MeetingBrief.first), more = max(m.attendees.count, m.people) - who.count
-        VStack(alignment: .leading, spacing: 4) {
+        if !bare { VStack(alignment: .leading, spacing: 4) {
             if let label { PicLabel(label) }
             if label == nil { BigTitle(m.title) } else { Text(m.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
             if !who.isEmpty { small(who.joined(separator: more > 0 ? ", " : " and ") + (more > 0 ? " and \(more) more" : "")) }
-        }
-        if b.asks.isEmpty { small("Nothing to ask.") }
+        } }
+        if b.asks.isEmpty, !bare { small("Nothing to ask.") }
         ForEach(b.asks.prefix(3)) { l in
             let on = store.wasAsked(l, b)
             Button { store.setAsked(l, b, !on) } label: {
                 HStack(alignment: .top, spacing: 13) {
                     PicBox(done: on).padding(.top, 1)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(l.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                        Text(store.askedEarlier(l, b) ?? l.who.map { "\($0) would know" } ?? "Nobody has said").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                        Text(store.named(l.text)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        Text(store.named(store.askedEarlier(l, b) ?? l.who.map { "\($0) would know" } ?? "Nobody has said")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -380,44 +385,56 @@ extension TodayTalkView {
             }
             .buttonStyle(.plain).accessibilityLabel("Asked: \(l.text)").accessibilityAddTraits(on ? .isSelected : [])
         }
-        FlowButtons {
+        if bare {
+            WideButton("Record") { StartRequest.shared.title = m.title }.accessibilityHint("Starts recording \(m.title)")
+            WrapRow(gap: 6, between: 0) {
+                WordButton("Get ready") { open(m) }.accessibilityHint("Opens the brief for \(m.title)")
+                if !store.sayable().isEmpty { WordButton("If someone asks") { openPart(.say) } }
+            }
+            .onAppear { store.offered(b) }
+        } else { FlowButtons {
             if record { Button("Record") { StartRequest.shared.title = m.title }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityHint("Starts recording \(m.title)") }
             Button("Get ready") { open(m) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Opens the brief for \(m.title)")
         }
         .padding(.top, 2)
-        .onAppear { store.offered(b) }
+        .onAppear { store.offered(b) } }
     }
 
     // MARK: The evening
 
     @ViewBuilder private func evening(_ v: Shown, _ now: Date) -> some View {
-        let checks = store.eveningChecks(now), next = v.coming.first { $0.start > now }
+        let checks = store.eveningChecks(now).list, next = v.coming.first { $0.start > now }, first = nextDay(now)
         let stop = StopLine.words(due: store.ownDue(now).map(\.text), reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
-                                  first: nextDay(now).map { "\($0.start.clock) \(TodayTalk.near($0.start, now))" })
-        VStack(alignment: .leading, spacing: 6) {
-            BigTitle(stop.title, wide: wide)
-            Text(stop.line).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                                  first: first.map { "\($0.start.clock) \(TodayTalk.near($0.start, now))" })
+        VStack(alignment: .leading, spacing: 12) {
+            NewsLabel(checks.isEmpty ? stop.title : "Before you stop", checks.isEmpty && stop.title == "You can stop" ? .ready : .open)
+            if !checks.isEmpty { sentence(checks.count == 1 ? "One thing I can\u{2019}t tell from here:" : "\(checks.count == 2 ? "Two" : "Three") things I can\u{2019}t tell from here:") }
+            VStack(spacing: 0) { ForEach(checks) { m in hair; check(m, now).padding(.vertical, 12) } }
+            if checks.isEmpty, v.live.isEmpty, let c = v.list.first.first { item(c, nil, openID != Self.folded, now) }
+            sentence(stop.line + (stop.title == "You can stop" || first == nil ? "" : " \(TodayTalk.near(first!.start, now).prefix(1).uppercased() + TodayTalk.near(first!.start, now).dropFirst()) starts with \(first!.title) at \(first!.start.clock)."), heading: true)
+            WideButton("Done for today") { withAnimation { dayDone = TodayLog.day(now) }; store.countedOnce(.evening) }
         }
-        .padding(.bottom, 16)
-        if let m = checks.list.first { check(m, checks.at, checks.total, now).padding(.bottom, 16) }
-        else if v.live.isEmpty, let c = v.list.first.first { item(c, nil, openID != Self.folded, now).glassCard().padding(.bottom, 16) }
-        if !wide, next != nil { nextRow(v, now) }
-        tomorrowRow(v, now)
-        movedRow(now)
-        moreRow(v)
-        Button { withAnimation { dayDone = TodayLog.day(now) }; store.countedOnce(.evening) } label: { Text("Done for today").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity, minHeight: 34) }.buttonStyle(SmallButtonStyle(primary: false)).padding(.top, 8)
+        .frame(maxWidth: 760, alignment: .leading).padding(.bottom, 14)
+        if wide, !log.shown(now).isEmpty || !movedLines(now).isEmpty { links { settledLink(now); if !movedLines(now).isEmpty { WordButton("What changed today, \(movedLines(now).count) \u{203A}", quiet: true) { openPart(.moved) } } } }
+        // iPad and Mac have the rest beside the page.
+        if !wide { links {
+            tomorrowLink(now)
+            settledLink(now)
+            if let next { WordButton("Tonight: \(next.title), \(next.start.clock) \u{203A}", quiet: true) { open(next) } }
+            if !movedLines(now).isEmpty { WordButton("What changed today, \(movedLines(now).count) \u{203A}", quiet: true) { openPart(.moved) } }
+            WordButton(UnderWay.link(v.list.more, due: v.list.dueInMore) + " \u{203A}", quiet: true) { openPart(.more) }
+        } }
     }
 
     /// One quick check: yes, not yet and when, or not known.
-    private func check(_ m: Matter, _ n: Int, _ of: Int, _ now: Date) -> some View {
+    private func check(_ m: Matter, _ now: Date) -> some View {
         let own = store.ownAction(m) != nil
         func after(_ change: () -> Void) {
             withAnimation(.easeOut(duration: 0.2)) { change(); laterFor = nil }
             if store.eveningChecks(now).list.isEmpty { store.countedOnce(.evening) }
         }
         return VStack(alignment: .leading, spacing: 10) {
-            PicLabel(of == 1 ? "QUICK CHECK" : "QUICK CHECK, \(n) OF \(of)")
-            Text(store.eveningQuestion(m, now: now) ?? m.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(store.named(store.eveningQuestion(m, now: now) ?? m.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             if laterFor == m.id, own {
                 small("When, then?")
                 FlowButtons {
@@ -430,14 +447,14 @@ extension TodayTalkView {
                 DatePicker("Another day", selection: Binding(get: { BackPlan.workday(now, 1, .current) }, set: { d in after { store.notYet(m, until: d) } }), in: now.addingTimeInterval(86_400)..., displayedComponents: .date).font(Theme.Pic.plain).tint(Theme.accentText)
             } else {
                 FlowButtons {
-                    Button("Yes") { after { store.checkedYes(m) }; TubeDrums.play(.done) }.buttonStyle(SmallButtonStyle(primary: true))
+                    Button("Yes") { after { store.checkedYes(m) }; TubeDrums.play(.done) }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Not yet") { if own { withAnimation(.easeOut(duration: 0.2)) { laterFor = m.id } } else { after { store.putOff(m) } } }.buttonStyle(SmallButtonStyle(primary: false))
-                    Button("I don\u{2019}t know") { after { store.dontKnow(m, now: now) } }.buttonStyle(SmallButtonStyle(primary: false))
+                    WordButton("I don\u{2019}t know", tall: true) { after { store.dontKnow(m, now: now) } }
+                    WordButton("Why", tall: true) { show(m) }.accessibilityHint("Why, and everything else you can do with it")
                 }
             }
-            Button { show(m) } label: { Text("Why \u{203A}").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minWidth: 44, minHeight: 36, alignment: .leading).contentShape(Rectangle().inset(by: -4)) }.buttonStyle(.plain).accessibilityLabel("Why, and everything else you can do with it")
         }
-        .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func nextDay(_ now: Date) -> UpcomingMeeting? {
@@ -460,34 +477,53 @@ extension TodayTalkView {
             }
             // The one on the left isn't said twice.
             MatterPage(matter: m, wide: true, bare: n == 0 && v.moment != .evening, push: push, done: { withAnimation(.easeOut(duration: 0.2)) { picked = nil } }, ask: ask).id(m.id)
-        } else if let m = v.coming.first {
-            VStack(alignment: .leading, spacing: 14) {
-                meetingTop(m, briefs[MeetingBrief.id(m.title, m.start)] ?? store.meetingBrief(m, now: now), label: m.start <= now ? "NOW" : "NEXT, \(m.start.clock)", record: true)
-                if v.coming.count > 1 {
-                    PicLabel("LATER TODAY").padding(.top, 6)
-                    VStack(alignment: .leading, spacing: 0) { ForEach(Array(v.coming.dropFirst()), id: \.self) { laterRow($0) } }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).glassCard()
-        } else if let m = nextDay(now) {
-            VStack(alignment: .leading, spacing: 14) { meetingTop(m, store.meetingBrief(m, now: now), label: "\(TodayTalk.near(m.start, now).uppercased()), \(m.start.clock)", record: false) }.frame(maxWidth: .infinity, alignment: .leading).glassCard()
         } else {
-            small(v.todays.isEmpty ? "No meetings today." : "No more meetings today.")
-            if !v.lines.isEmpty { projectLines(v.lines) }
+            VStack(alignment: .leading, spacing: 30) {
+                if let m = v.live.first, v.moment != .evening, !m.how.isEmpty, soonMeeting(v, now) == nil, store.justEnded(now) == nil { howIKnow(m) }
+                yourDay(v, now)
+                underWay(v, now)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private func laterRow(_ m: UpcomingMeeting) -> some View {
-        let n = toAsk(briefs[MeetingBrief.id(m.title, m.start)])
-        return Button { open(m) } label: {
-            HStack(spacing: 10) {
-                Text(m.start.clock).font(Theme.Pic.soft).foregroundStyle(Theme.inkSecondary).frame(minWidth: 56, alignment: .leading)
-                Text(m.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
-                if n > 0 { small("\(n) to ask") }
+    private func howIKnow(_ m: Matter) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            PicLabel("HOW I KNOW")
+            ForEach(Array(m.how.prefix(2).enumerated()), id: \.offset) { _, s in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(store.named(s.text)).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
+                    if !s.from.isEmpty { Text(store.named(s.from)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                }
+                .fixedSize(horizontal: false, vertical: true).padding(.leading, 14)
+                .overlay(alignment: .leading) { Rectangle().fill(s.label == "NOT SURE YET" ? Theme.warning : Theme.name).frame(width: 3) }
             }
-            .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityHint("Opens the brief for this meeting")
+    }
+
+    @ViewBuilder private func yourDay(_ v: Shown, _ now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PicLabel("YOUR DAY").padding(.bottom, 6)
+            ForEach(v.coming.prefix(3), id: \.self) { m in hair; meetingRow(m, now) }
+            if v.coming.count > 3 { hair; WordButton("\(v.coming.count - 3) more today") { openPart(.meetings) } }
+            if v.coming.isEmpty {
+                small(v.todays.isEmpty ? "No meetings today." : "No more meetings today.").padding(.vertical, 8)
+                if let m = nextDay(now) { hair; WordButton("\(TodayTalk.near(m.start, now).prefix(1).uppercased() + TodayTalk.near(m.start, now).dropFirst()): \(m.title), \(m.start.clock)") { open(m) } }
+            }
+        }
+    }
+
+    private func underWay(_ v: Shown, _ now: Date) -> some View {
+        let others = v.list.otherMatters.prefix(3)
+        return VStack(alignment: .leading, spacing: 0) {
+            PicLabel(UnderWay.link(v.list.more, due: v.list.dueInMore).uppercased()).padding(.bottom, 6)
+            ForEach(others) { m in hair; matterRow(m, due: v.list.dueMatters.contains(m.id)) }
+            WrapRow(gap: 6, between: 0) {
+                WordButton(v.list.more == 0 ? "Everything else" : "All \(v.list.more)") { openPart(.more) }
+                if canSay(v) { WordButton("If someone asks") { openPart(.say) } }
+            }
+            .padding(.top, 4)
+        }
     }
 
     // MARK: What the rows open
@@ -508,8 +544,12 @@ extension TodayTalkView {
         case .moved:
             BigTitle("What changed today", wide: wide)
             moved(now)
+        case .settled:
+            BigTitle("What you settled", wide: wide)
+            VStack(spacing: 0) { ForEach(log.shown(now)) { handledRow($0) } }
         case .more:
-            BigTitle(MoreLine.title(v.list.more, due: v.list.dueInMore), wide: wide)
+            BigTitle("Under way", wide: wide)
+            small(MoreLine.title(v.list.more, due: v.list.dueInMore))
             everythingElse(v, now)
         }
     }
@@ -519,7 +559,7 @@ extension TodayTalkView {
         let l = v.list, list = l.otherMatters.filter { l.dueMatters.contains($0.id) } + l.otherMatters.filter { !l.dueMatters.contains($0.id) }, cards = l.due + l.otherFirst
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                PicLabel(l.isEvening ? "UNTIL MORNING" : "AFTER THE FIRST").padding(.bottom, 5)
+                if l.isEvening { PicLabel("UNTIL MORNING").padding(.bottom, 5) }
                 ForEach(Array(list.enumerated()), id: \.element.id) { n, m in
                     if n > 0 { hair }
                     matterRow(m, due: l.dueMatters.contains(m.id))
@@ -552,12 +592,16 @@ extension TodayTalkView {
         let mark = store.work.matterMark(m.id), told = mark?.state == "settled", who = DayRules.left(m, mark ?? MatterMark(id: m.id)).first?.who
         return HStack(spacing: 4) {
             Button { show(m) } label: {
+                let news = store.news(m, now: Date())
+                HStack(alignment: .top, spacing: 12) {
+                NewsMark(mark: news.mark).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(told ? "Tell \(who ?? "them") about \(m.project.isEmpty ? "it" : m.project)" : m.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    Text(told ? "The words are ready." : m.line).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                    if !told, let b = m.best { (Text("What I\u{2019}d do: ").font(Theme.Pic.subStrong).foregroundColor(Theme.link) + Text(b.label).font(Theme.Pic.sub).foregroundColor(Theme.ink)) }
+                    Text(news.words).font(Theme.Pic.subStrong).foregroundStyle(Theme.name)
+                    Text(store.named(told ? "Tell \(who ?? "them") about \(m.project.isEmpty ? "it" : m.project)" : m.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    if told { Text("The words are ready.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                     if due { Text("Due today").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
                     if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
+                }
                 }
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }

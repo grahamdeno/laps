@@ -239,12 +239,16 @@ enum LivingDocs {
 
     private static func owner(_ a: ActionItem) -> String? {
         let o = (a.owner ?? "").trimmingCharacters(in: .whitespaces)
-        return ["", "unknown", "none"].contains(o.lowercased()) ? nil : o
+        // "Voice 3" is nobody anyone can ask (0.61).
+        return ["", "unknown", "none"].contains(o.lowercased()) || !VoiceLabel.isNamed(o) ? nil : o
     }
 
     private static func action(_ o: Open, owner named: Bool) -> String {
         var t = o.item.text
         if named { t = (o.item.mine == true ? "The reader" : owner(o.item) ?? "Nobody named") + ": " + t }
+        // Shared work says who else has it (0.61).
+        let also = o.item.mine == true ? SharedOwner.others(AppSettings.userName, o.item.owner) : []
+        if !also.isEmpty { t += " (with \(also.joined(separator: " and ")))" }
         if let d = o.item.due, !d.isEmpty {
             // "Friday" means nothing a week later, so the real date goes too.
             t += " (due \(d)" + (ActionDue.date(from: d, meetingDate: o.meeting.startedAt).map { ", " + day($0) } ?? "") + ")"

@@ -90,8 +90,14 @@ extension MeetingStore {
 
     func moves(_ m: Matter, now: Date) -> [NextMove] {
         let k = work.matterMark(m.id) ?? MatterMark(id: m.id)
-        return NextMove.moves(m, left: DayRules.left(m, k), settled: k.state == "settled", mine: ownAction(m) != nil,
+        var out = NextMove.moves(m, left: DayRules.left(m, k), settled: k.state == "settled", mine: ownAction(m) != nil,
                               knows: { who in self.everyone.contains { KnowHow.plain($0) == KnowHow.plain(who) } }, meeting: meetingFor(m, now: now).map { ($0.title, $0.start) })
+        // Someone else has it and nothing is written: the nudge is.
+        if out == [.finish], k.state != "settled", let r = m.lead, r.kind == "action", let mt = r.meeting.flatMap({ meeting($0) }), let a = mt.actions?.first(where: { $0.id.uuidString == r.id }), a.mine != true,
+           let who = a.owner, everyone.contains(where: { KnowHow.plain($0) == KnowHow.plain(who) }) {
+            out.insert(.nudge(who: who, text: a.text, project: m.project, due: ActionDue.date(from: a.due, meetingDate: mt.startedAt)), at: 0)
+        }
+        return out
     }
 
     /// It goes on the meeting's questions, and comes back once the meeting is over.
@@ -111,6 +117,14 @@ extension MeetingStore {
         let date = JiraBook.day(work.matterMark(m.id)?.date ?? "") ?? m.best?.day, words = Matter.words(s.words, date: date)
         var t = Tell(who: s.who, project: m.project, words: words, subject: m.project.isEmpty ? m.title : "\(m.project): \(m.title)")
         t.done = { [weak self] in self?.toldThem(m, s, words: words) }
+        UndoCenter.shared.telling = t
+    }
+
+    /// How it's going, to the person who has it. Once it's written, the matter waits two days for them.
+    func nudge(_ x: NextMove, about m: Matter) {
+        guard case .nudge(let who, let text, let project, let due) = x else { return }
+        var t = Tell.status(text, who: who, project: project, due: due)
+        t.done = { [weak self] in self?.hide(m, until: Date().addingTimeInterval(2 * 86_400)) }
         UndoCenter.shared.telling = t
     }
 

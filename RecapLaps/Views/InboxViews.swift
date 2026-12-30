@@ -242,6 +242,7 @@ struct DeskInboxView: View {
         case (.action(let mid, let a), .mine):
             store.updateAction(meetingID: mid, actionID: a.id, label: a.mine == true ? "Not mine" : "This is mine") {
                 $0.mine = !(a.mine == true)
+                if a.mine == true { $0.owner = SharedOwner.without(AppSettings.userName, $0.owner, people: store.people) }
             }
             store.decide([a.id], label: "Decided: \(UndoWords.short(a.text))")
         case (.action(let mid, let a), .notAction):
