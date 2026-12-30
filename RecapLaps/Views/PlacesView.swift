@@ -529,6 +529,9 @@ struct PlacesView: View {
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
+        case "p-front": selection = "work"
+        case "p-between": if phone { open(.people) } else { selection = Self.people }
+        case "p-everyone": open(.everyone)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"

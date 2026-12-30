@@ -447,6 +447,10 @@ struct PersonView: View {
     @Environment(\.openURL) private var openURL
     @State private var giving = false
     @State private var all = false
+    @State private var showHas = false
+    @State private var showMet = false
+    /// Not now, on this one.
+    @State private var quiet: UUID?
     /// Teams, what they cover and addresses start folded (0.33).
     @State private var more = false
     @State private var opened: Opened?
@@ -467,18 +471,13 @@ struct PersonView: View {
         let others = address == nil ? [] : store.knowHow.addresses(for: name).filter { $0 != address }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                if beside { who(areas, address); has(open) } else { who(areas, address).glassCard(); if !open.isEmpty { has(open).glassCard() } }
-                if !store.isMe(name), !open.isEmpty || !store.toAsk(name).isEmpty {
-                    let n = store.toAsk(name).reduce(0) { $0 + $1.open.count }
-                    Button("What to ask \(MeetingBrief.first(name))" + (n > 0 ? ", \(n)" : "")) { AskAnywhere.shared.go = .askPerson(name) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("The questions and guesses only they can settle, across all their work")
-                }
-                pulled
+                top(areas, address)
                 if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink) }
-                Button { withAnimation(.easeOut(duration: 0.2)) { more.toggle() } } label: {
-                    Text(more ? "Less about \(MeetingBrief.first(name))" : "More about \(MeetingBrief.first(name))").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityHint("Teams, what they cover and their addresses")
+                if !store.isMe(name) { lead(open); nextTime }
+                pulled.padding(.top, 14)
+                between(open)
                 if more { Group {
+                HStack { Spacer(); PersonPhotoButton(name: name); Spacer() }
                 DeskCard(title: "TEAMS") { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
                 DeskCard(title: "COVERS") {
                     ForEach(covers, id: \.key) { c in
@@ -533,8 +532,7 @@ struct PersonView: View {
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .background { if beside { Theme.surface.ignoresSafeArea() } }
-        .screenBackground()
+                .screenBackground()
         .navigationTitle("").inlineTitle()
         .detail(item: $opened) { o in ActionPage(actionID: o.id, meetingID: o.meetingID, menu: AnyView(EmptyView()), hasMenu: false).environmentObject(store) }
         .sheet(isPresented: $giving) { NewActionView(person: name, handing: true).environmentObject(store).sheetStyle() }
@@ -545,27 +543,81 @@ struct PersonView: View {
         }
     }
 
-    private func who(_ areas: [FunctionalArea], _ address: String?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            VStack(spacing: 6) {
-                PersonPhotoButton(name: name)
-                VStack(spacing: 2) {
-                    Text(name).font(Theme.Pic.big).foregroundStyle(Theme.ink)
-                    Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                }
-                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                .accessibilityElement(children: .combine)
+    /// Who they are, in one line, and everything that can be done with them.
+    private func top(_ areas: [FunctionalArea], _ address: String?) -> some View {
+        HStack(alignment: .center, spacing: 14) {
+            PicFace(name: name, large: true).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
             }
-            .frame(maxWidth: .infinity)
-            FlowButtons {
-                Button("Give \(MeetingBrief.first(name)) something") { giving = true }.buttonStyle(SmallButtonStyle(primary: true))
-                Button("Teams") {
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            MoreButton(spoken: "More with \(MeetingBrief.first(name)): give something, Teams, email") {
+                Button { giving = true } label: { Label("Give \(MeetingBrief.first(name)) something", systemImage: "plus") }
+                Button {
                     if let address, let u = TeamsLink.chat(to: address, message: "") { openURL(u) } else { notice = "Teams needs their work address."; addressing = true }
-                }
-                .buttonStyle(SmallButtonStyle(primary: false))
-                Button("Mail") { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: false))
+                } label: { Label("Teams", systemImage: "bubble.left.and.bubble.right") }
+                Button { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") } label: { Label("Email", systemImage: "envelope") }
+                Button { withAnimation(.easeOut(duration: 0.2)) { more = true } } label: { Label("Role, team, address and photo", systemImage: "person.text.rectangle") }
             }
-            .padding(.top, 4)
+        }
+    }
+
+    /// The one thing to do about them (0.63): late work and its nudge, or what the user owes them.
+    @ViewBuilder private func lead(_ open: [(meeting: Meeting, item: ActionItem)]) -> some View {
+        let now = Date(), first = MeetingBrief.first(name), k = KnowHow.plain(name)
+        let rows = FrontLines.latestFirst(open.map { (o: $0, due: ActionDue.date(from: $0.item.due, meetingDate: $0.meeting.startedAt)) }) { $0.due }
+        let owed = store.followedRows.first { r in r.item.mine == true && r.input.waitingOn.map(KnowHow.plain) == k }
+        VStack(alignment: .leading, spacing: 11) {
+            if let l = rows.first, FrontLines.daysLate(l.due, now: now) > 0, quiet != l.o.item.id {
+                let t = Tell.status(l.o.item.text, who: name, project: l.o.item.projects(in: l.o.meeting).first ?? l.o.meeting.title, due: l.due)
+                NewsLabel(.quiet)
+                say("\(first) has this: \(MeetingBrief.ended(Tell.lower(l.o.item.text))) \(FrontLines.due(l.due, now: now)).")
+                DraftWords(words: t.words)
+                WideButton("Open message to \(first)") { UndoCenter.shared.telling = t }
+                WrapRow(gap: 6, between: 0) {
+                    WordButton("Not now") { withAnimation { quiet = l.o.item.id } }
+                    WordButton("\(first) answered") { AskAnywhere.shared.start(store, about: AskAbout.page(.person(name), store)) }
+                }
+            } else if let r = owed {
+                NewsLabel(.promise)
+                say("Yours for \(first): \(MeetingBrief.ended(Tell.lower(r.item.text))) \(FrontLines.due(r.input.due, now: now)).")
+                WideButton("Talk it through") { AskAnywhere.shared.go = .sheet(r.id) }
+            } else {
+                NewsLabel("Nothing needs you with \(first)", .ready)
+                if let l = rows.first, l.due != nil { say("Next from them: \(MeetingBrief.ended(Tell.lower(l.o.item.text))) \(FrontLines.due(l.due, now: now)).") }
+            }
+        }
+        .padding(.top, 10)
+    }
+    private func say(_ t: String) -> some View { Text(store.named(t)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+
+    /// What to raise with them, and the next meeting they're in today.
+    @ViewBuilder private var nextTime: some View {
+        let asks = store.toAsk(name).flatMap { s in s.open.map { (project: s.sheet.project, text: $0.text) } }
+        let next = CalendarReminders.shared.todaysMeetings().first { $0.start > Date() && MeetingBrief.isHere(name, $0.attendees) }
+        if !asks.isEmpty || next != nil {
+            FrontSection(title: "Next time you talk", link: next.map { "\($0.title), \($0.start.clock)" }, go: { if let n = next { AskAnywhere.shared.go = .ready(MeetingBrief.id(n.title, n.start)) } }) {
+                if asks.isEmpty { Text("Nothing to ask yet.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
+                ForEach(Array(asks.prefix(3).enumerated()), id: \.offset) { _, a in
+                    FrontRow(title: a.text, step: "Ask", open: { AskAnywhere.shared.go = .askPerson(name) }, act: { UndoCenter.shared.telling = .question(a.text, who: name, project: a.project.isEmpty ? nil : a.project) })
+                }
+                if asks.count > 3 { WordButton("All \(asks.count)") { AskAnywhere.shared.go = .askPerson(name) } }
+            }
+        }
+    }
+
+    /// Everything else, each part folded in one line.
+    @ViewBuilder private func between(_ open: [(meeting: Meeting, item: ActionItem)]) -> some View {
+        let now = Date(), first = MeetingBrief.first(name)
+        let late = open.filter { FrontLines.daysLate(ActionDue.date(from: $0.item.due, meetingDate: $0.meeting.startedAt), now: now) > 0 }.count
+        let met = store.once("met|" + name) { store.activeMeetings.filter { m in MeetingBrief.isHere(name, m.attendees ?? []) && now.timeIntervalSince(m.startedAt) < 30 * 86_400 }.sorted { $0.startedAt > $1.startedAt } }
+        FrontSection(title: "Everything between you") {
+            FrontRow(title: open.isEmpty ? "\(first) has nothing open" : open.count == 1 ? "\(first) has 1 thing" : "\(first) has \(open.count) things", under: late == 0 ? "" : "\(late) late", open: { withAnimation(.easeOut(duration: 0.2)) { showHas.toggle() } })
+            if showHas, !open.isEmpty { has(open).padding(.bottom, 12) }
+            FrontRow(title: "Meetings with \(first)", under: met.isEmpty ? "None this month" : met.count == 1 ? "1 in the last month" : "\(met.count) in the last month", open: { withAnimation(.easeOut(duration: 0.2)) { showMet.toggle() } })
+            if showMet { ForEach(met.prefix(12)) { m in FrontRow(title: m.title, under: "\(ShelfView.day(m.startedAt)). \(FrontLines.cameOut(m))", open: { AskAnywhere.shared.go = .meeting(m.id) }).padding(.leading, 14) } }
+            FrontRow(title: "Role, team, address, photo", open: { withAnimation(.easeOut(duration: 0.2)) { more.toggle() } })
         }
     }
 
