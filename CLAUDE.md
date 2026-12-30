@@ -719,6 +719,10 @@ Merging anything else to `main` uploads and deploys nothing.
   a late step others wait on (confirmed links only), one due in two weeks nobody has, or outside help asked for lately; never something unsaid for 30 days. Not sure: it asks one question instead (`maybeStuck`). Today and
   Projects share the pick (`MeetingStore.pushing`, first in `liveMatters`), and what's done with it is a `MatterMark` like any other; written to, it's theirs for two working days. `ProjectStand` is the one honest line and mark
   for a project, the same in the sidebar; quiet for 10 days is "Not enough known", never a tick. The soft plum (`Theme.push`) is only behind that one thing. No stored data changed.
+- **Jonas's own voice (0.54.1, a test; his go 2026-12-29):** Settings, Jonas's voice makes one ready-made brief on the device with Kokoro, voice kit R6b, beside the kit's recording. Everything else still uses
+  Apple's voices. The model, mix and every number live in `Resources/JonasVoice/voice.json` and the files it names, so the next voice is new files, not new code. The model (326 MB) isn't in the repo:
+  `scripts/voice/get_model.sh` makes and checks it in the TestFlight workflow; without it the test isn't offered. `Models/VoiceShaping.swift` is the kit's steps after the model, tested against the kit's numbers.
+  ONNX Runtime (MIT) runs it on iPhone and iPad (`App/JonasEngine.m`; Mac later), from Microsoft's NuGet package, checked by `scripts/voice/get_engine.sh`. No espeak (GPL) in the app. Nothing is sent. Real names never go in the voice files here.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
