@@ -4,6 +4,8 @@ import SwiftUI
 struct MatterPage: View {
     let matter: Matter
     var wide = false
+    /// Its title and line are already beside it (0.54).
+    var bare = false
     let push: (DeskRoute) -> Void
     /// Dealt with, or put off: on to the next.
     var done: () -> Void = {}
@@ -36,18 +38,20 @@ struct MatterPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 6) {
+            if !bare { VStack(alignment: .leading, spacing: 6) {
                 if wide { Text(matter.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) } else { BigTitle(matter.title) }
                 if !matter.line.isEmpty { ReadingText(matter.line, .body, color: Theme.inkSecondary) }
-            }
+            } }
+            // Why comes first when there's nothing to choose.
+            if bare, matter.choices.isEmpty, !matter.how.isEmpty { how }
             if mark?.isStuck == true, let n = mark?.putOff.count { Text("You\u{2019}ve put this off \(n) times. Do it, give it to someone, or drop it.").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             if isSettled { settled } else if !matter.choices.isEmpty { choose } else { act }
             if !left.isEmpty { hear }
             if !edits.isEmpty, mark?.inJira != true { jira }
-            if !matter.how.isEmpty { how }
+            if !(bare && matter.choices.isEmpty), !matter.how.isEmpty { how }
             if let s = matter.same, mark?.same[s.title] == nil { same(s) }
             team
-            if wronging { SayBox(prompt: "What\u{2019}s wrong?", button: "Tell Jonas") { ask("About \u{201C}\(matter.title)\u{201D}: this is wrong. \($0)") } }
+            if wronging { SayBox(prompt: "What\u{2019}s wrong?", button: "Tell Jonas") { store.counted(.wrong); ask("About \u{201C}\(matter.title)\u{201D}: this is wrong. \($0)") } }
             FlowButtons {
                 Button("Something\u{2019}s wrong") { wronging.toggle() }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                 Button("Drop it") { store.drop(matter); done() }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityHint("Jonas won\u{2019}t bring it up again unless something new happens")
@@ -255,7 +259,7 @@ struct MatterPage: View {
 
     private var how: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PicLabel("HOW I GOT HERE").padding(.bottom, 10)
+            PicLabel("WHERE THIS CAME FROM").padding(.bottom, 10)
             ForEach(Array(matter.how.enumerated()), id: \.offset) { n, s in step(s, last: n == matter.how.count - 1) }
         }
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()

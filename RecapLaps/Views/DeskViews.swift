@@ -49,6 +49,8 @@ enum DeskRoute: Hashable {
     case sprintReports
     /// One thing that needs the user, with everything it rests on (0.49).
     case matter(String)
+    /// A folded part of Today, on iPhone (0.54): a `DayPart`.
+    case todayPart(String)
     /// An action talked through, and everything to ask one person (0.50).
     case sheet(UUID)
     case askPerson(String)

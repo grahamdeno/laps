@@ -349,10 +349,9 @@ struct PlacesView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(projects) { p in
-                            let bad = p.level == .atRisk || p.level == .offTrack
                             side(p.name, Self.projectPrefix + p.name, spoken: (store.place(of: p.name).map { "Number \($0), " } ?? "") + "\(p.name), \(p.level.words)") {
                                 PlaceNumber(place: store.place(of: p.name))
-                                Pic(bad ? .warn : .check, 20, color: bad ? Theme.warning : p.level == .onTrack ? Theme.live : Theme.inkFaint)
+                                LevelMark(level: p.level)
                             }
                         }
                         if store.hasSharedMeetings { side("Across projects", Self.across) { Image(systemName: "arrow.triangle.branch").font(Theme.icon).foregroundStyle(Theme.ink).frame(width: 20) } }
@@ -694,6 +693,7 @@ private struct PlaceRoutes: ViewModifier {
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
+        case .todayPart(let p): TodayTalkView(ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: ClaudeClient.current() != nil, settings: settings, part: DayPart(rawValue: p) ?? .more)
         case .sheet(let id): SheetPage(id: id, wide: !phone, push: push)
         case .askPerson(let n): AskPersonPage(name: n, wide: !phone, push: push)
         }
