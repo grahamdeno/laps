@@ -221,6 +221,9 @@ struct VoiceAsk: View {
 struct VoicesRow: View {
     let meeting: Meeting
     @State private var showing = Demo.isOn && Demo.screen == "p-voices"
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     var body: some View {
         let voices = meeting.voices ?? []
@@ -231,7 +234,13 @@ struct VoicesRow: View {
                          symbol: "person.wave.2", count: new == 0 ? nil : new)
             }
             .buttonStyle(.plain)
+            #if os(iOS)
+            // iPad: the names and the words side by side need the whole screen (0.60).
+            .sheet(isPresented: Binding(get: { showing && sizeClass != .regular }, set: { showing = $0 })) { VoiceNamesView(meetingID: meeting.id).sheetStyle() }
+            .fullScreenCover(isPresented: Binding(get: { showing && sizeClass == .regular }, set: { showing = $0 })) { VoiceNamesView(meetingID: meeting.id).sheetStyle() }
+            #else
             .sheet(isPresented: $showing) { VoiceNamesView(meetingID: meeting.id).sheetStyle() }
+            #endif
         }
     }
 }

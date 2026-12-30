@@ -655,12 +655,12 @@ enum Demo {
             let r = words.enumerated().map { i, x in TranscriptFile.Line(start: Double(i) * 45, end: Double(i) * 45 + 40, who: x.0, text: x.1) }
             var m = TranscriptFile.meeting(r, title: title, startedAt: now.addingTimeInterval(-ago * 86_400), me: "")
             m.cameFrom = "Teams"; m.summary = "- \(title)"
-            if let action { m.actions = [ActionItem(id: UUID(), text: action, done: false, owner: "Priya Patel")] }
+            if let action { m.actions = [ActionItem(id: UUID(), text: action, done: false, owner: "Priya Shah")] }
             store.save(m)
         }
-        save("Orion sync", 8, [("Marcus Lee", "We need access before the copy test."), ("Priya Patel", "I will ask for it."), ("Kim Park", "Training can wait a week.")], "Send the access request")
+        save("Orion sync", 8, [("Marcus Lee", "We need access before the copy test."), ("Priya Shah", "I will ask for it."), ("Kim Park", "Training can wait a week.")], "Send the access request")
         save("Orion sync", 15, [("Marcus Lee", "Let\u{2019}s start with the copy test."), ("Kim Park", "Training is on track.")])
-        save("Orion sync", 22, [("Priya Patel", "The test database is slow."), ("Kim Park", "Two people still need training.")])
+        save("Orion sync", 22, [("Priya Shah", "The test database is slow."), ("Kim Park", "Two people still need training.")])
         guard screen == "p-unnamed" else { return }
         save("Orion sync", 4, orionWords)
         save("Lyra review", 12, [("Ravi Shah", "Dana, how does the poster look?"), ("Voice 1", "It is ready to print today."), ("Ravi Shah", "Thanks, Dana. Send it over.")])
