@@ -91,6 +91,10 @@ final class CleanupTests: XCTestCase {
         XCTAssertEqual(who("Bobby"), "Rob Hale")
         XCTAssertEqual(who("Thomas Vance"), "Tom Vance")
         XCTAssertEqual(who("Tom"), "Tom Vance")
+        let mac = Person(name: "Michael Macready", role: "", called: "Mac"), will = Person(name: "Will Marsh Green", role: "", called: "Will MG")
+        XCTAssertEqual([mac.short, will.short, people[0].short], ["Mac", "Will MG", "Rob H."])
+        XCTAssertEqual(MeetingFocus.matchPerson("Mac", people: [mac, will])?.name, "Michael Macready")
+        XCTAssertEqual(MeetingFocus.matchPerson("Will MG", people: [mac, will])?.name, "Will Marsh Green")
         XCTAssertNil(who("Thomas"), "Two people it could be: asked, not guessed")
         // One person in the book, with the address from the invite.
         let book = PeopleBook(people: people, contacts: [Contact(name: "Hale, Robert J CTR ORG", email: "robert.hale@example.com")])

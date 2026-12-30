@@ -333,7 +333,13 @@ struct Person: Codable, Identifiable, Equatable, Hashable {
     var role: String
     /// Other ways they're written: the official name on an invite, a first name, how the transcript hears it (0.63.3). Nil in older files.
     var also: [String]? = nil
+    /// What the user calls them for short, when it isn't the first name and last initial: "Mac" (0.63.3).
+    var called: String? = nil
     var id: String { name.lowercased() }
+    /// "Rob H.", or what the user calls them.
+    var short: String { called ?? TeamName.short(name) }
+    /// Every other way they're written.
+    var others: [String] { (called.map { [$0] } ?? []) + (also ?? []) }
 }
 
 /// A term the team uses, with its plain meaning. Shared across meetings.

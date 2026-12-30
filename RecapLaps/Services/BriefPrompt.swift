@@ -189,9 +189,9 @@ enum BriefPrompt {
             // First name and last initial, with the role (0.9.5).
             // And what else they're called, so "Robert" in an invite and "Rob" in the room are one person (0.63.3).
             for p in people {
-                let name = TeamName.short(p.name)
+                let name = p.short
                 var seen = Set([name])
-                let other = (p.also ?? []).map(TeamName.short).filter { seen.insert($0).inserted }.prefix(4)
+                let other = ([p.name] + (p.also ?? [])).map(TeamName.short).filter { seen.insert($0).inserted }.prefix(4)
                 out += name + (other.isEmpty ? "" : " (also \(other.joined(separator: ", ")); always write \(name))") + (p.role.isEmpty ? "\n" : ": \(p.role)\n")
             }
         }
