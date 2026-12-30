@@ -88,8 +88,7 @@ struct DecisionLogPage: View {
             HStack(alignment: .top, spacing: 10) {
                 BigTitle(wide ? "\(name) decision log" : "Decision log", wide: wide)
                 Button(copied ? "Copied" : "Copy") {
-                    let k: DecisionKind? = if case .kind(let k) = shown { k } else { nil }
-                    Platform.pasteboardString = DecisionLog.text(all, name: name, kind: k)
+                    if case .kind(let k) = shown { Platform.pasteboardString = DecisionLog.text(all, name: name, kind: k) } else { Platform.pasteboardString = DecisionLog.text(all, name: name) }
                     copied = true
                     Platform.announce("Copied")
                 }
