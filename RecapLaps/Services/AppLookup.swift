@@ -192,6 +192,12 @@ enum AppLookup {
                 if i.kind == .risk { line += " [\(i.column.words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }
                 line += " [id \(i.id.uuidString)]"
+                // Where it came from, so "who said that date?" has an answer (0.64).
+                if let from = i.sources.last {
+                    line += "\n  From: \(from.meetingTitle), \(f.string(from: from.date))"
+                    if let h = from.heard, !h.isEmpty { line += ", the record says \u{201C}\(h)\u{201D}" }
+                    if i.sources.count > 1 { line += ". First heard \(f.string(from: i.sources[0].date))" }
+                } else { line += "\n  From: the reader's own entry, or not kept" }
                 if let past = ItemHistory.line(i, day: { f.string(from: $0) }) { line += "\n  How it changed: " + past }
                 out += line + "\n"
             }

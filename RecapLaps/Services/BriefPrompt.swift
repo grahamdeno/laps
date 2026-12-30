@@ -146,7 +146,8 @@ enum BriefPrompt {
     PAST PROJECTS whenever the work belongs to one of them, whatever people call it in passing. Give another name only when
     it is clearly none of them.
     In SUMMARY, DECISIONS, OPEN QUESTIONS and RISKS write the date itself ("Dec 24"), never "today", "tomorrow" or "next week":
-    the record is read later. Work it out from the MEETING DATE.
+    the record is read later. Work it out from the MEETING DATE. Give a day only when someone said it or it follows from what
+    they said. When you worked it out, say so with "about" ("about Jan 6, from 'next week'"). When nobody gave a time, give none.
     Questions the reader never got to ask are listed after the meeting; put any still unanswered under OPEN QUESTIONS.
     """
 
