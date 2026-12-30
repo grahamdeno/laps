@@ -85,7 +85,10 @@ struct ProjectLine: Equatable {
         if let semi = t.lastIndex(of: ";") { t = String(t[..<semi]) }
         else if let d = MilestoneOrder.writtenDate(t), let r = t.range(of: d, options: .backwards), t[r.upperBound...].allSatisfy({ !$0.isLetter }) { t = String(t[..<r.lowerBound]) }
         t = t.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:.-("))
-        for tail in [" on", " by", " to", " for", " at"] where t.lowercased().hasSuffix(tail) { t = String(t.dropLast(tail.count)) }
+        // "before onboarding, around January 4" leaves its last word hanging once the day is gone (0.64).
+        while t != text, let tail = [" on", " by", " to", " for", " at", " around", " about", " before", " until", " from", " in", " due", " of"].first(where: { t.lowercased().hasSuffix($0) }) {
+            t = String(t.dropLast(tail.count)).trimmingCharacters(in: CharacterSet(charactersIn: " ,;:.-("))
+        }
         return t.isEmpty ? text : t
     }
 }

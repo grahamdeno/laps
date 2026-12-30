@@ -175,4 +175,14 @@ final class GivenTests: XCTestCase {
         g.moved(to: 0, now: t.addingTimeInterval(1.4))
         XCTAssertTrue(g.rested(now: t.addingTimeInterval(2.2)))
     }
+
+    func testAnItemOnTodayIsAlwaysNamedAndNoWordIsLeftHanging() {
+        var m = Matter(id: "a", project: "Orion", title: "Orion is stuck on the load test", line: "It was due Monday. The load test plan waits on it.")
+        XCTAssertFalse(NewsLine.stands(m))
+        m.line = "The load test was due Monday."
+        XCTAssertTrue(NewsLine.stands(m))
+        XCTAssertEqual(ProjectLine.title("Monitoring in place before the first users, around January 4"), "Monitoring in place before the first users")
+        XCTAssertEqual(ProjectLine.title("Cutover by January 26"), "Cutover")
+        XCTAssertEqual(ProjectLine.title("What the pilot is for"), "What the pilot is for")
+    }
 }

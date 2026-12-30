@@ -104,7 +104,12 @@ enum UnderWay { static func link(_ n: Int, due: Int) -> String { n == 0 ? "Under
 
 /// Whether a matter's line can stand without its title: it names the thing.
 enum NewsLine {
-    static func stands(_ m: Matter) -> Bool { !m.line.isEmpty && !GapMatch.words(m.title).isDisjoint(with: GapMatch.words(m.line)) }
+    static func stands(_ m: Matter) -> Bool {
+        // "It was due Monday" says nothing without the name before it, whatever words come later (0.64).
+        let start = m.line.split(separator: " ").first.map { $0.lowercased() } ?? ""
+        guard !["it", "it\u{2019}s", "it's", "this", "they", "nobody"].contains(start) else { return false }
+        return !GapMatch.words(m.title).isDisjoint(with: GapMatch.words(m.line))
+    }
 }
 
 /// The finish line (0.62): when nothing needs the user, it says so, and until when.
