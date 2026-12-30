@@ -102,7 +102,10 @@ struct ProductWork {
     var waits: [Wait] = []
 
     var steps: [WorkStep] { areas.flatMap(\.steps) }
-    func step(_ id: String) -> WorkStep? { steps.first { $0.id == id } }
+    /// Every step, also the ones a track has no room for: a list and a count leave none out (0.64: "14 late" stood above a list of 10).
+    var every: [WorkStep] = []
+    var whole: [WorkStep] { every.isEmpty ? steps : every }
+    func step(_ id: String) -> WorkStep? { whole.first { $0.id == id } }
     var toCheck: [Wait] { waits.filter { !$0.confirmed } }
 
     static let unplaced = "Not in a team yet"
@@ -176,6 +179,7 @@ struct ProductWork {
             byID[id] = a
         }
         for s in steps { at(s.area) { $0.steps.append(s) } }
+        out.every = steps
         let reader = KnowHow.plain(me)
         for a in actions {
             let mine = a.item.mine == true
