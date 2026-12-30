@@ -17,6 +17,8 @@ struct NotesPanel: View {
     /// iPad: the space under the notes is where a new one is written.
     private var writes: Bool { !titled && Platform.isPad }
     @FocusState private var focused: Bool
+    @State private var start = 0
+    @State private var typing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -48,7 +50,7 @@ struct NotesPanel: View {
                         }
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { notesHeight = $0 }
                         #if os(iOS)
-                        if writes { WriteBox(text: $text, add: send).frame(minHeight: max(120, room - notesHeight - 10)) }
+                        if writes { WriteBox(text: $text, start: start, typing: { typing = $0 }, add: send).frame(minHeight: max(120, room - notesHeight - 10)) }
                         #endif
                     }
                 }
@@ -57,7 +59,7 @@ struct NotesPanel: View {
             }
             if writes {
                 HStack {
-                    Text("Write anywhere here, or type").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    Text(typing ? "Return adds it" : "Tap anywhere here to type" + (Platform.isPad ? ", or write with your Pencil" : "")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     Spacer()
                     if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { Button("Add", action: send).buttonStyle(SmallButtonStyle(primary: true, compact: true)).accessibilityLabel("Add note") }
                 }
@@ -82,9 +84,14 @@ struct NotesPanel: View {
             } }
         }
         .padding(14)
-        .frame(maxHeight: .infinity, alignment: .top)
+        .frame(minHeight: 170, maxHeight: .infinity, alignment: .top)
         .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(Theme.hairline, lineWidth: 0.5))
+        // Lit while it takes what's typed.
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).stroke(typing || focused ? Theme.link : Theme.hairline, lineWidth: typing || focused ? 2 : 0.5))
+        // Anywhere on it starts a note: its edges, its words and the empty part, not only the line itself. Its buttons still do their own.
+        .contentShape(Rectangle())
+        .onTapGesture { if writes { start += 1 } else { focused = true } }
+        .accessibilityAction(named: "Write a note") { if writes { start += 1 } else { focused = true } }
     }
 
     private func send() {

@@ -7,6 +7,9 @@ import UIKit
 /// adds the note; typed, Return does. The recognition is the system's own and stays on the iPad.
 struct WriteBox: UIViewRepresentable {
     @Binding var text: String
+    /// Counts up when a tap anywhere on the notes should start typing (0.63).
+    var start = 0
+    var typing: (Bool) -> Void = { _ in }
     let add: () -> Void
 
     func makeCoordinator() -> Hand { Hand(self) }
@@ -33,6 +36,11 @@ struct WriteBox: UIViewRepresentable {
     func updateUIView(_ v: UITextView, context: Context) {
         context.coordinator.box = self
         if v.text != text { v.text = text }
+        if context.coordinator.started != start {
+            context.coordinator.started = start
+            // After this update: becoming first responder inside it changes the page again.
+            DispatchQueue.main.async { v.becomeFirstResponder() }
+        }
     }
 
     func sizeThatFits(_ size: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
@@ -43,8 +51,12 @@ struct WriteBox: UIViewRepresentable {
 
     final class Hand: NSObject, UITextViewDelegate, UIScribbleInteractionDelegate {
         var box: WriteBox
+        var started: Int
         private var waiting: Task<Void, Never>?
-        init(_ box: WriteBox) { self.box = box }
+        init(_ box: WriteBox) { self.box = box; started = box.start }
+
+        func textViewDidBeginEditing(_ v: UITextView) { box.typing(true) }
+        func textViewDidEndEditing(_ v: UITextView) { box.typing(false) }
 
         func textViewDidChange(_ v: UITextView) { box.text = v.text }
 
