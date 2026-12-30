@@ -173,7 +173,7 @@ struct LiveMeetingView: View {
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: noteOpen)
-        .sheet(isPresented: Binding(get: { noteOpen && !wide }, set: { if !$0 { noteOpen = false } })) { NoteSheet { noteCard } }
+        .sheet(isPresented: Binding(get: { noteOpen && !wide }, set: { if !$0 { noteOpen = false } })) { ItemNoteSheet { noteCard } }
         .sheet(isPresented: $showAgenda) { AgendaSheet(title: session.meeting.title, when: "", items: items, save: { session.setAgenda($0) }).sheetStyle() }
         .namingItem($namingItem, $itemText) { session.setItem(named: $0) }
         .overlay(alignment: .top) { if let cue { cueBanner(cue).frame(maxWidth: 640).transition(.move(edge: .top).combined(with: .opacity)) } }

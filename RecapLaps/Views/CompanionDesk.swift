@@ -79,7 +79,7 @@ struct CompanionDesk: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { screenWidth = $0 }
         .screenBackground()
         .environment(\.colorScheme, .dark)
-        .sheet(isPresented: Binding(get: { noteOpen && !wide }, set: { if !$0 { noteOpen = false } })) { NoteSheet { noteCard } }
+        .sheet(isPresented: Binding(get: { noteOpen && !wide }, set: { if !$0 { noteOpen = false } })) { ItemNoteSheet { noteCard } }
         .sheet(isPresented: $showAgenda) { AgendaSheet(title: state.title, when: "", items: items, save: { link.setAgenda($0) }).sheetStyle() }
         .namingItem($namingItem, $itemText) { link.onItem(named: $0) }
         .onChange(of: state.noteWriting) { _, _ in noteAsked = false }

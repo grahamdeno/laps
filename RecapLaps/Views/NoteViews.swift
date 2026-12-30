@@ -248,7 +248,7 @@ struct NoteCard: View {
 }
 
 /// The note as a sheet, on iPhone.
-struct NoteSheet<Card: View>: View {
+struct ItemNoteSheet<Card: View>: View {
     @ViewBuilder let card: Card
     var body: some View {
         ScrollView { card.padding(20).padding(.top, 8) }
@@ -492,7 +492,7 @@ struct ItemNotesView: View {
             }
             .frame(maxHeight: .infinity, alignment: .top)
             .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 == "Not sent" ? nil : $0 + "." })
-            .sheet(item: $opened) { o in NoteSheet { card(m, o.id) { opened = nil } } }
+            .sheet(item: $opened) { o in ItemNoteSheet { card(m, o.id) { opened = nil } } }
             .sheet(item: $saying) { o in if let i = items.first(where: { $0.id == o.id }) { SaidAbout(meeting: m, item: i).sheetStyle() } }
             .onDisappear { writer.problem = nil }
         }
