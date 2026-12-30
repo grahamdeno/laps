@@ -346,14 +346,20 @@ struct GiveSheet: View {
                 if let m = give.missed { Text("One wasn\u{2019}t added. \(m)").font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
                 projects
                 if !likely.isEmpty || draft.about != nil || !store.openForGiving.isEmpty { goesWith }
+            }
+            .padding(20)
+        }
+        // Always in sight: under the edge of the sheet nobody knew it was there.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
                 Button(action: read) { Text("Read it").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
                 Text(Keychain.readAPIKey() == nil ? "It's kept, and read once your AI key is in Settings." : "It goes to the AI, as your meetings do.")
                     .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.vertical, 12).background(Theme.ground)
         }
         .screenBackground()
-        .presentationDetents([.medium, .large])
+        .presentationDetents(Platform.deviceWord == "iPad" ? [.large] : [.medium, .large])
         .onChange(of: give.arrived) { _, d in if let d { draft.others.append(d); give.arrived = nil } }
         .onAppear {
             guard !looked else { return }
