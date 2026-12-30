@@ -138,6 +138,8 @@ enum LinkMessage: Codable, Equatable {
     case setNote(UUID, ItemNote)
     case moveNote(UUID, UUID)
     case agenda([MeetingItem])
+    /// Its name, typed or from the calendar with when that meeting starts (0.62.1).
+    case named(String, Date?)
     /// From the recording device: it's over. The meeting, or nil when nothing was kept.
     case ended(UUID?)
 
@@ -431,6 +433,7 @@ final class DeviceLink: NSObject, ObservableObject {
     func setNote(_ id: UUID, _ n: ItemNote) { send(.setNote(id, n)) }
     func moveNote(_ from: UUID, to: UUID) { send(.moveNote(from, to)) }
     func setAgenda(_ items: [MeetingItem]) { send(.agenda(items)) }
+    func name(_ title: String, start: Date? = nil) { send(.named(title, start)) }
     /// Photos go scaled (as the recording device keeps them); other files up to 5 MB, since the link is slow and a
     /// waiting file is held in memory (Fable 0.9.2 #10). Returns false with a reason in `problem`.
     @discardableResult
@@ -640,6 +643,10 @@ final class DeviceLink: NSObject, ObservableObject {
         case .agenda(let items):
             guard role == .hosting else { return }
             hostSession?.setAgenda(items)
+            deskChanged()
+        case .named(let title, let start):
+            guard role == .hosting, let s = hostSession else { return }
+            if let start { s.use(CalendarReminders.shared.todaysMeetings().first { $0.title == title && abs($0.start.timeIntervalSince(start)) < 60 } ?? UpcomingMeeting(title: title, start: start, end: nil, people: 0)) } else { s.rename(title) }
             deskChanged()
         case .end:
             guard role == .hosting, let s = hostSession, s.isListening else { return }

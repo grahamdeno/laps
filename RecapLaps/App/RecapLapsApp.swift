@@ -73,6 +73,7 @@ enum AppStart {
         }
         UserDefaults.standard.removeObject(forKey: "palette")
         #endif
+        CrashNotes.shared.start()
         Keychain.shareAPIKeyIfNeeded()   // a key saved before 0.9.5 joins iCloud Keychain
         await CloudSync.shared.start(store: store)
         isReady = true

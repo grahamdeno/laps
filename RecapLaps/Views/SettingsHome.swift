@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 #if os(iOS)
 import UIKit
@@ -12,11 +13,22 @@ private struct Setting: Identifiable {
     var detail = ""
     var value: String?
     var on: Binding<Bool>?
-    var page: AnyView?
+    /// Made when it's opened, never for a list (0.62.1): every page behind every line was built before Settings showed.
+    var page: (() -> AnyView)?
     /// Other words someone may look for.
     var also = ""
     var id: String { title }
+
+    init(title: String, detail: String = "", value: String? = nil, on: Binding<Bool>? = nil, also: String = "") {
+        self.title = title; self.detail = detail; self.value = value; self.on = on; self.also = also
+    }
+    init(title: String, detail: String = "", value: String? = nil, on: Binding<Bool>? = nil, page: @autoclosure @escaping () -> AnyView, also: String = "") {
+        self.title = title; self.detail = detail; self.value = value; self.on = on; self.page = page; self.also = also
+    }
 }
+
+/// A page made when it's shown.
+private struct Later: View { let make: () -> AnyView; var body: some View { make() } }
 
 private struct SettingSection: Identifiable { let title: String; let rows: [Setting]; var id: String { title } }
 
@@ -42,8 +54,24 @@ struct SettingsView: View {
     @State private var picked: SettingsGroup?
     // Most settings live in UserDefaults: lines are read again after a tap and on coming back.
     @State private var tick = 0
+    /// Found away from the main thread and remembered: asking Apple for its voices took seconds the first time, and so did reading every meeting for its terms (0.62.1).
+    @AppStorage("voiceName") private var voice = ""
+    @State private var look = 0
+    @ObservedObject private var reports = CrashNotes.shared
 
     var body: some View {
+        page.task(id: tick) { await find() }
+    }
+
+    private func find() async {
+        let id = AppSettings.voiceID, terms = store.glossary, kept = store.keptMeetings
+        let name = await Task.detached(priority: .userInitiated) { (id.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? VoiceList.available().first)?.name ?? "" }.value
+        if !Task.isCancelled, voice != name { voice = name }
+        let n = await Task.detached(priority: .utility) { GlossaryFocus.worthALook(terms, meetings: kept).count }.value
+        if !Task.isCancelled { look = n }
+    }
+
+    @ViewBuilder private var page: some View {
         if wide {
             ScrollView {
                 HStack(alignment: .top, spacing: 22) {
@@ -160,6 +188,7 @@ struct SettingsView: View {
         card(spacing: 2) {
             NavigationLink { RecentChangesView() } label: { line("arrow.uturn.backward", "Recent changes", undo.recent.isEmpty ? "None yet" : "\(undo.recent.count) to undo") }.buttonStyle(.plain)
             NavigationLink { LookSettings() } label: { line("circle.lefthalf.filled", "Look", appearance == "system" ? "Same as this \(Platform.deviceWord)" : appearance.capitalized) }.buttonStyle(.plain)
+            if !reports.notes.isEmpty { NavigationLink { ReportsPage() } label: { line("exclamationmark.bubble", "When Jonas closed by itself", reports.notes.count == 1 ? "1 report to send" : "\(reports.notes.count) reports to send") }.buttonStyle(.plain) }
             NavigationLink { PrivacyNote() } label: { line("lock", "What leaves this \(Platform.deviceWord == "Mac" ? "Mac" : "device")", "") }.buttonStyle(.plain)
         }
         if wide { version }
@@ -169,7 +198,7 @@ struct SettingsView: View {
         switch g {
         case .meetings: return "Reminders, who is talking, invites"
         case .writes: return "Actions, follow-ups, AI model"
-        case .voice: return [VoiceList.chosen()?.name ?? "Apple\u{2019}s voice", AppSettings.speakBriefs ? "headphones only" : nil].compactMap { $0 }.joined(separator: ", ")
+        case .voice: return [voice.isEmpty ? "Apple\u{2019}s voice" : voice, AppSettings.speakBriefs ? "headphones only" : nil].compactMap { $0 }.joined(separator: ", ")
         case .knows: return "People, glossary, projects, your rules"
         case .alone:
             if store.work.paused { return "Paused" }
@@ -222,14 +251,14 @@ struct SettingsView: View {
                 Setting(title: "AI key", detail: "And how many past meetings it reads", value: Keychain.readAPIKey() != nil ? "Saved" : "Not set", page: AnyView(KeySettings()), also: "claude anthropic past meetings"),
             ])]
         case .voice:
-            var rows = [Setting(title: "Jonas\u{2019}s voice", detail: "And how fast it talks", value: VoiceList.chosen()?.name ?? "Apple\u{2019}s", page: AnyView(VoicePage()), also: "speech pace siri")]
+            var rows = [Setting(title: "Jonas\u{2019}s voice", detail: "And how fast it talks", value: voice.isEmpty ? "Apple\u{2019}s" : voice, page: AnyView(VoicePage()), also: "speech pace siri")]
             #if os(iOS)
             rows.append(Setting(title: "Read briefs aloud", detail: "Headphones only", on: flag({ AppSettings.speakBriefs }, { AppSettings.speakBriefs = $0 }), page: AnyView(ReadAloudSettings()), also: "voice listen"))
             #endif
             if TubeDrums.canFeel || Demo.isOn { rows.append(Setting(title: "Haptics", detail: "A tap you feel when you finish something", on: flag({ TubeDrums.feelOn }, { TubeDrums.feelOn = $0 }), also: "vibration drums")) }
             return [SettingSection(title: "", rows: rows)]
         case .knows:
-            let look = store.termsWorthALook.count, rules = store.knowHow.notes.count
+            let rules = store.knowHow.notes.count
             return [SettingSection(title: "", rows: [
                 Setting(title: "What I follow", detail: "Your people, and how much of each project", value: store.follow.isOn ? "Chosen" : "Everything", page: AnyView(FollowPage(wide: wide).environmentObject(store)), also: "scope follow my people team quiet"),
                 Setting(title: "People", detail: "Names, areas, addresses", value: "\(store.people.count)", page: AnyView(PeopleView().environmentObject(store)), also: "team organization email"),
@@ -321,10 +350,10 @@ struct SettingsView: View {
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         HStack(spacing: 12) {
             if let on = r.on {
-                if let page = r.page { NavigationLink { page } label: { said.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens its page") } else { said.accessibilityHidden(true) }
+                if let page = r.page { NavigationLink { Later(make: page) } label: { said.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens its page") } else { said.accessibilityHidden(true) }
                 Toggle(r.title, isOn: on).labelsHidden()
             } else if let page = r.page {
-                NavigationLink { page } label: {
+                NavigationLink { Later(make: page) } label: {
                     HStack(spacing: 12) {
                         said
                         if let v = r.value { Text(v).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
@@ -348,9 +377,10 @@ struct SettingsView: View {
 /// A group on iPhone.
 private struct GroupPage<Content: View>: View {
     let title: String
-    @ViewBuilder var content: Content
+    /// Worked out when the page opens, not with the list it's on.
+    @ViewBuilder let content: () -> Content
     var body: some View {
-        ScrollView { VStack(alignment: .leading, spacing: 12) { content }.padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 20) }
+        ScrollView { VStack(alignment: .leading, spacing: 12) { content() }.padding(.horizontal, 18).padding(.top, 4).padding(.bottom, 20) }
             .screenBackground().tint(Theme.switchOn).navigationTitle("").inlineTitle()
     }
 }
@@ -379,6 +409,27 @@ private struct OnePressPage: View {
     var body: some View {
         DetailPage(title: "Record with one press") {
             Section { Text("iPhone 15 Pro and later: Settings, Action Button, Controls, then Jonas. Or press and hold an empty spot in Control Center, tap Add a Control, and find Jonas.") } footer: { Text("It opens Jonas already recording.") }
+        }
+    }
+}
+
+/// Apple's own reports of when the app closed by itself or stopped answering (0.62.1). Sent only when the user shares one.
+private struct ReportsPage: View {
+    @ObservedObject private var reports = CrashNotes.shared
+    var body: some View {
+        DetailPage(title: "When Jonas closed by itself") {
+            Section {
+                ForEach(reports.notes) { n in
+                    ShareLink(item: reports.url(n)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(n.crash ? "It closed by itself" : "It stopped answering").foregroundStyle(Theme.ink)
+                            Text("By \(n.at.formatted(date: .abbreviated, time: .shortened)). Tap to send the report").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                        .frame(minHeight: 44)
+                    }
+                }
+                .onDelete { for i in $0 { reports.remove(reports.notes[i]) } }
+            } footer: { Text("A report says where in the app it happened. It has none of your words, meetings or names, and it stays on this \(Platform.deviceWord) until you send it.") }
         }
     }
 }
