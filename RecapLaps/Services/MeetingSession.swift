@@ -1452,7 +1452,7 @@ enum Summarizer {
                     let unnamed = MeetingInvite.isOtherSpeaker(a.owner)
                     let said = MeetingInvite.otherSpeaker(a.owner, attendees: latest.attendees ?? [], me: AppSettings.userName) ?? (unnamed ? nil : a.owner)
                     let isYou = a.owner?.lowercased() == "you"
-                    let mine: Bool? = a.owner.map { o in isYou || (!me.isEmpty && o.lowercased().hasPrefix(firstName)) }
+                    let mine: Bool? = a.owner.map { o in isYou || (!me.isEmpty && o.lowercased().hasPrefix(firstName)) || SharedOwner.includes(AppSettings.userName, in: o, people: people) }
                     let owner: String? = isYou ? userName : said.map { MeetingFocus.matchPerson($0, people: people)?.name ?? $0 }
                     claude.append(ActionItem(id: UUID(), text: a.text, done: false, owner: owner,
                                              due: a.due, mine: mine, kind: maybe ? "maybe" : nil, size: a.size,

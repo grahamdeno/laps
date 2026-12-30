@@ -245,7 +245,7 @@ final class MeetingStore: ObservableObject {
             if let mark, marks[name] == mark, let id = UUID(uuidString: String(name.dropFirst(8).dropLast(5))), let m = have[id] { loaded.append(m); read[name] = mark; continue }
             guard let data = try? Data(contentsOf: file) else { arriving = true; continue }
             guard let m = try? Self.decoder.decode(Meeting.self, from: data) else { continue } // damaged: skip, keep the file
-            loaded.append(m)
+            loaded.append(m.readingOwners(me: AppSettings.userName, people: people))
             // Only when the file held still while it was read.
             if let mark, mark.size == data.count, Self.mark(file) == mark { read[name] = mark }
         }
