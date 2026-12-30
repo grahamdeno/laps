@@ -24,6 +24,8 @@ extension ProjectStatus {
         var agreed: Bool? = nil
         var at: Date
         var id: String { from + ">" + to }
+        /// For the AI: the later one waits on the one that comes first (it was written the other way round until 0.55).
+        func words(from first: String, to then: String) -> String { "\u{201C}\(then)\u{201D} waits on \u{201C}\(first)\u{201D}" }
     }
 
     /// Joins two pages' waits: the user's answer beats a suggestion, then the later one.

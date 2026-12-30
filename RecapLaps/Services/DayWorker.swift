@@ -161,8 +161,8 @@ extension MeetingStore {
                 t += l + "\n"
             }
             for w in p.needs where w.state == .yes {
-                guard let a = p.items.first(where: { "item:" + $0.id.uuidString == w.from }), let b = p.items.first(where: { "item:" + $0.id.uuidString == w.to }) else { continue }
-                t += "Waits: \u{201C}\(ProjectLine.title(a.text))\u{201D} waits on \u{201C}\(ProjectLine.title(b.text))\u{201D}\n"
+                guard let first = p.items.first(where: { "item:" + $0.id.uuidString == w.from }), let then = p.items.first(where: { "item:" + $0.id.uuidString == w.to }) else { continue }
+                t += "Waits: " + w.words(from: ProjectLine.title(first.text), to: ProjectLine.title(then.text)) + "\n"
             }
             let decided = p.items.filter { (i: ProjectStatus.Item) -> Bool in i.kind == .decision && !i.closed && !i.isPast && i.outOfPlan != true && i.updatedAt >= week }
             for d in decided.suffix(6) { t += "Decided \(day(d.updatedAt)): \(d.text)\n" }

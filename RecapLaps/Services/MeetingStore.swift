@@ -823,7 +823,10 @@ enum MeetingSearch {
 
     static func haystack(_ m: Meeting) -> String {
         // Who was invited and what it was about count too (0.55).
-        var parts = [m.title, m.summary ?? ""] + (m.attendees ?? []) + (m.voices ?? []).filter(\.isNamed).map(\.label) + MeetingLibrary.projects(of: m)
+        var parts: [String] = [m.title, m.summary ?? ""]
+        parts += m.attendees ?? []
+        for v in m.voices ?? [] where v.isNamed { parts.append(v.label) }
+        parts += MeetingLibrary.projects(of: m)
         for lap in m.laps { parts += [lap.brief ?? "", lap.transcript, (lap.speakers ?? []).joined(separator: " ")] }
         for r in m.rebriefs { parts.append(r.text ?? "") }
         for a in m.actions ?? [] { parts.append(a.text) }
