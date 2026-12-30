@@ -158,6 +158,10 @@ struct InitialButton: View {
 /// What a meeting that just ended changed, over every project, with one yes (0.62). Anything not ticked waits for later; a tap on the words opens the whole of it.
 struct EndedChanges: View {
     let meeting: Meeting
+    /// Over it. Nil: that it ended.
+    var label: String? = nil
+    /// On the meeting's own page (0.63) there's nothing to put off, and its summary is below.
+    var own = false
     let steps: [Settle.Step]
     /// Everything about it, one project at a time.
     let look: () -> Void
@@ -191,7 +195,7 @@ struct EndedChanges: View {
     var body: some View {
         let all = rows, on = all.filter { !off.contains($0.id) }.count, status = steps.filter { $0.status != nil }.compactMap(\.project)
         VStack(alignment: .leading, spacing: 10) {
-            NewsLabel("\(meeting.title) ended", .ready)
+            NewsLabel(label ?? "\(meeting.title) ended", .ready)
             if all.isEmpty { ForEach(steps.filter { $0.status != nil }) { stands($0) } }
             else { Text("I heard \(all.count) \(all.count == 1 ? "change" : "changes") and wrote \(all.count == 1 ? "it" : "them") down.").font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             VStack(spacing: 0) {
@@ -220,8 +224,7 @@ struct EndedChanges: View {
             }
             WrapRow(gap: 6, between: 0) {
                 WordButton("Look closer", look)
-                WordButton("Later", later)
-                WordButton("The whole summary", summary)
+                if !own { WordButton("Later", later); WordButton("The whole summary", summary) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

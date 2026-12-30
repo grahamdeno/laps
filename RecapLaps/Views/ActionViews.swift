@@ -226,6 +226,8 @@ struct ActionPage: View {
     /// Everything else the row can do.
     let menu: AnyView
     var hasMenu = true
+    /// Beside the list on Work (0.63): nothing to close.
+    var bare = false
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var leave
     @Environment(\.closeDetail) private var closeDetail
@@ -238,17 +240,17 @@ struct ActionPage: View {
     struct Chat: Identifiable { let id = UUID(); var start: String? }
 
     /// In the panel beside the page there's nothing to dismiss: the panel closes (0.33).
-    private func dismiss() { if let closeDetail { closeDetail() } else { leave() } }
+    private func dismiss() { if bare { return }; if let closeDetail { closeDetail() } else { leave() } }
 
     var body: some View {
-        NavigationStack {
+        if bare { if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } } else { NavigationStack {
             Group {
                 if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } else { Color.clear.onAppear { dismiss() } }
             }
             .screenBackground()
             .navigationTitle("").inlineTitle()
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }
-        }
+        } }
     }
 
     /// Its own page, in place of this one.
@@ -260,7 +262,11 @@ struct ActionPage: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 BigTitle(a.text)
-                Text(due.map { "\(whose), due \(TodayTalk.near($0, Date()))" } ?? whose).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Text(a.done ? "Done. \(whose)" : a.projects(in: m).first ?? m.title).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                if !a.done, !a.isDismissed {
+                    ActionLead(item: a, meeting: m, due: due, talk: { talkThrough(a) }, done: { TubeDrums.play(.done); store.setAction(meetingID: m.id, actionID: a.id, done: true); dismiss() }).padding(.bottom, 16)
+                }
+                HappenedList(id: a.id) { id in AskAnywhere.shared.go = .meeting(id); dismiss() }
                 VStack(alignment: .leading, spacing: 10) {
                     PicLabel("FROM")
                     PicRow("\(m.title), \(ShelfView.day(m.startedAt))", [reason, a.due.map { "Said: \u{201C}\($0)\u{201D}" }, a.project.map { "On \($0)" }].compactMap { $0 }.joined(separator: ". "))
@@ -274,8 +280,9 @@ struct ActionPage: View {
                 if !a.done, let s = store.sheet(a.id) {
                     Button { talkThrough(a) } label: { Label(s.words, systemImage: "list.bullet.clipboard").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what we know about it")
                 }
+                PicLabel("EVERYTHING ELSE").padding(.top, 12)
                 FlowButtons {
-                    if !a.done { Button("Talk it through") { talkThrough(a) }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityHint("What we know, what we don't, and what Jira should say") }
+                    if !a.done { Button("Talk it through") { talkThrough(a) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("What we know, what we don't, and what Jira should say") }
                     Button(a.done ? "Not done" : "Done") {
                         if !a.done { TubeDrums.play(.done) }
                         store.setAction(meetingID: m.id, actionID: a.id, done: !a.done)

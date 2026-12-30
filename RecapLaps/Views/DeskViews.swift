@@ -43,6 +43,8 @@ enum DeskRoute: Hashable {
     case explain
     /// What the user follows (0.37).
     case follows, notFollowed
+    /// Everyone, team by team (0.63): People starts with what's between the user and them.
+    case everyone
     /// What Jonas wrote after a meeting, and what can close (0.38).
     case started, closeOut
     /// One of the user's own reports (0.39).

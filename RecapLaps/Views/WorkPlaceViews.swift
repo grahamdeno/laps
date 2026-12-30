@@ -10,12 +10,25 @@ struct WorkPlace: View {
     var wide = false
     let push: (DeskRoute) -> Void
     @AppStorage("workPart") private var partRaw = Part.actions.rawValue
+    /// The first page: what needs the user (0.63). The lists are behind it.
+    @AppStorage("workFront") private var front = true
+    @AppStorage("actionsMineOnly") private var mineOnly = false
     @State private var adding = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var follow = FollowUps.shared
     @ObservedObject private var ask = AskAnywhere.shared
 
     var body: some View {
+        if front {
+            WorkFront(wide: wide, push: push) { p, mine in
+                if let mine { mineOnly = mine }
+                partRaw = p.rawValue
+                withAnimation(.easeOut(duration: 0.2)) { front = false }
+            }
+        } else { lists }
+    }
+
+    private var lists: some View {
         VStack(spacing: 0) {
             switch Part(rawValue: partRaw) ?? .actions {
             case .actions: ActionItemsView(top: { filter in AnyView(head(filter)) }, add: { adding = true }, quiet: (follow.items.count, { push(.quiet) }))
@@ -63,6 +76,7 @@ extension WorkPlace {
     /// "Work", what narrows the list, and the four kinds of it.
     private func head(_ end: AnyView) -> some View {
         VStack(alignment: .leading, spacing: wide ? 16 : 14) {
+            Button { withAnimation(.easeOut(duration: 0.2)) { front = true } } label: { Label("What needs you", systemImage: "chevron.left").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).padding(.bottom, -14)
             HStack(alignment: .top, spacing: 12) { BigTitle("Work", wide: wide); end }
             PicSegments(choices: Part.allCases.map(\.rawValue), picked: $partRaw, wide: wide)
             if partRaw != Part.jira.rawValue {

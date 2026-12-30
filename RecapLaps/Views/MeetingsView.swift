@@ -19,6 +19,9 @@ struct AllMeetingsView: View {
     @State private var month = Date()
     @State private var goTo: Date?
     @State private var picked: UUID?
+    /// The whole list, by day: behind "All" (0.63).
+    @State private var everything = Demo.isOn && ["p-meetings-calendar", "p-meetings-all"].contains(Demo.screen)
+    @State private var briefs: [String: Int] = [:]
     @State private var query = Demo.isOn && Demo.screen == "p-meetings-find" ? "ravi copy test" : ""
     @State private var hits: [Hit]?
     @State private var width: CGFloat = 0
@@ -30,6 +33,7 @@ struct AllMeetingsView: View {
     /// Room for the list and a meeting side by side.
     private var two: Bool { wide && place && width >= 820 && !typeSize.isAccessibilitySize }
     private var side: CGFloat { wide ? 28 : 18 }
+    private var front: Bool { place && !everything && filter == .all }
     private var finding: Bool { place && ask.finding }
     private var clean: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
@@ -44,7 +48,12 @@ struct AllMeetingsView: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .screenBackground()
         .navigationTitle("Meetings").inlineTitle()
-        .task { coming = place ? CalendarReminders.shared.todaysMeetings().filter { ($0.end ?? $0.start.addingTimeInterval(3600)) > Date() } : [] }
+        .task {
+            guard place else { return }
+            let now = Date()
+            coming = CalendarReminders.shared.todaysMeetings().filter { ($0.end ?? $0.start.addingTimeInterval(3600)) > now }
+            briefs = Dictionary(coming.prefix(4).map { m in let b = store.meetingBrief(m, now: now); return (MeetingBrief.id(m.title, m.start), b.asks.filter { !store.wasAsked($0, b) }.count) }, uniquingKeysWith: { a, _ in a })
+        }
         .onAppear { if Demo.isOn, Demo.screen == "p-meetings-find" { ask.finding = true } }
         .onDisappear { stopFinding() }
         .onChange(of: ask.finding) { _, on in if on { typing = true } else { query = ""; hits = nil } }
@@ -67,9 +76,9 @@ struct AllMeetingsView: View {
                 top
                 List {
                     Group {
-                        if finding { found } else {
+                        if finding { found } else if front { frontList } else {
                             // iPad and Mac keep it above the list, always in sight.
-                            if !two, let n = coming.first { next(n) }
+                            if !two, !place, let n = coming.first { next(n) }
                             whichRow
                             days
                         }
@@ -94,16 +103,20 @@ struct AllMeetingsView: View {
 
     @ViewBuilder private var top: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if place, !front, !finding {
+                Button { withAnimation(.easeOut(duration: 0.2)) { everything = false; calendarOn = false; filter = .all } } label: { Label("What needs you", systemImage: "chevron.left").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).padding(.bottom, -10)
+            }
             HStack(spacing: 10) {
                 BigTitle(place ? "Meetings" : filter == .all ? "Meetings" : filter.title(), wide: wide)
-                if !finding {
+                if !finding, place { Button("Find") { ask.finding = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Find a meeting") }
+                if !finding, front { Menu { chores } label: { tool("ellipsis") }.menuOrder(.fixed).buttonStyle(.plain).accessibilityLabel("More: old meetings, archived, deleted") } else if !finding {
                     Button { withAnimation(.easeOut(duration: 0.2)) { calendarOn.toggle() } } label: { tool("calendar", on: calendarOn) }.buttonStyle(.plain).accessibilityLabel("Calendar").accessibilityHint("Goes to a day").accessibilityValue(calendarOn ? "Open" : "Closed")
                     Menu { chores } label: { tool("ellipsis") }.menuOrder(.fixed).buttonStyle(.plain).accessibilityLabel("More: old meetings, archived, deleted")
                 }
             }
             if finding, wide { box }
             if calendarOn, !finding, !typeSize.isAccessibilitySize { MonthCard(month: $month, days: counts) { jump($0) } }
-            if two, !finding, let n = coming.first { next(n) }
+            if two, !finding, !front, let n = coming.first { next(n) }
         }
         .padding(.horizontal, side).padding(.top, wide ? 16 : 8).padding(.bottom, 6)
         .sheet(isPresented: Binding(get: { calendarOn && typeSize.isAccessibilitySize }, set: { calendarOn = $0 })) { ScrollView { MonthCard(month: $month, days: counts) { calendarOn = false; jump($0) }.padding(18) }.sheetStyle() }
@@ -127,6 +140,54 @@ struct AllMeetingsView: View {
             // One AI call for each meeting.
             Button { Task { await rewrite(repair) } } label: { Label(repair.count == 1 ? "Rewrite 1 summary that looks cut off" : "Rewrite \(repair.count) summaries that look cut off", systemImage: "arrow.clockwise") }.disabled(rewriting > 0)
         }
+    }
+
+    // MARK: What needs the user first (0.63)
+
+    private struct Waiting: Identifiable { var meeting: Meeting; var count: Int; var first: String; var id: UUID { meeting.id } }
+
+    /// Meetings with changes the user hasn't said yes to, newest first: each project's changes, and their own actions.
+    private var waiting: [Waiting] {
+        store.once("meetingsWaiting") {
+            var n: [UUID: Int] = [:], first: [UUID: String] = [:]
+            for s in store.settleSteps(.all) {
+                for c in s.changes { n[c.meetingID, default: 0] += 1; if c.action == .status, let l = c.newLevel, let p = s.project { first[c.meetingID] = "\(p) may be \(l.words.lowercased())" } else if first[c.meetingID] == nil { first[c.meetingID] = c.text } }
+                for a in s.actions { n[a.meetingID, default: 0] += 1; if first[a.meetingID] == nil { first[a.meetingID] = "Yours: \(Tell.lower(a.item.text))" } }
+            }
+            return n.compactMap { id, c in store.meeting(id).flatMap { $0.isDeleted || $0.isArchived || $0.isOwn ? nil : Waiting(meeting: $0, count: c, first: first[id] ?? "") } }.sorted { $0.meeting.startedAt > $1.meeting.startedAt }
+        }
+    }
+
+    @ViewBuilder private var frontList: some View {
+        let wait = waiting, ids = Set(wait.prefix(3).map(\.id)), all = store.activeMeetings
+        let rest = store.once("meetingsRest") { all.filter { !ids.contains($0.id) }.sorted { $0.startedAt > $1.startedAt }.prefix(4).map { $0 } }
+        FrontSection(title: "Coming up", link: "Calendar", go: { withAnimation(.easeOut(duration: 0.2)) { everything = true; calendarOn = true } }) {
+            if coming.isEmpty { Text("Nothing more on your calendar today.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
+            ForEach(Array(coming.prefix(3).enumerated()), id: \.offset) { _, m in
+                let id = MeetingBrief.id(m.title, m.start), n = briefs[id] ?? 0
+                FrontRow(title: "\(m.start <= Date() ? "Now" : m.start.clock) \(m.title)", under: n == 0 ? "Nothing to ask" : n == 1 ? "1 thing to ask" : "\(n) things to ask", step: "Get ready", open: { push(.ready(id)) })
+            }
+            if coming.count > 3 { WordButton("All \(coming.count) today", quiet: true) { push(.prep) } }
+        }
+        if !wait.isEmpty {
+            FrontSection(title: "Waiting for your yes", link: wait.count > 3 ? "All \(wait.count)" : nil, go: { push(.settle) }) {
+                ForEach(wait.prefix(3)) { w in
+                    FrontRow(title: w.meeting.title, under: w.count == 1 ? w.first : "\(w.count) changes. \(w.first)", step: "Approve", on: two && picked == w.id, open: { open(w.meeting) }, act: { Give.shared.checking = .init(id: w.id) }).contextMenu { menu(w.meeting) }
+                }
+            }
+        }
+        FrontSection(title: wait.isEmpty ? "What came out of them" : "What came out of the rest", link: all.isEmpty ? nil : "All \(all.count)", go: { withAnimation(.easeOut(duration: 0.2)) { everything = true } }) {
+            if all.isEmpty { Text("Tap Record when your next meeting starts.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
+            ForEach(rest) { m in FrontRow(title: m.title, under: "\(TodayTalk.near(m.startedAt, Date()).prefix(1).uppercased() + TodayTalk.near(m.startedAt, Date()).dropFirst()). \(FrontLines.cameOut(m))", on: two && picked == m.id, open: { open(m) }).contextMenu { menu(m) } }
+        }
+        if rewriting > 0 { Text("Rewriting \(rewriting)\u{2026}").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        Color.clear.frame(height: 24)
+    }
+
+    @ViewBuilder private func menu(_ m: Meeting) -> some View {
+        if two { Button { push(.meeting(m.id)) } label: { Label("Open as its own page", systemImage: "arrow.up.left.and.arrow.down.right") } }
+        Button { store.setArchived(m.id, true) } label: { Label("Archive", systemImage: "archivebox") }
+        Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
     }
 
     private func next(_ m: UpcomingMeeting) -> some View {
@@ -254,11 +315,7 @@ struct AllMeetingsView: View {
             Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
             Button { store.setArchived(m.id, true) } label: { Label("Archive", systemImage: "archivebox") }.tint(Theme.inkFaint)
         }
-        .contextMenu {
-            if two { Button { push(.meeting(m.id)) } label: { Label("Open as its own page", systemImage: "arrow.up.left.and.arrow.down.right") } }
-            Button { store.setArchived(m.id, true) } label: { Label("Archive", systemImage: "archivebox") }
-            Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
-        }
+        .contextMenu { menu(m) }
     }
 
     private func open(_ m: Meeting, said: String? = nil) {
@@ -276,7 +333,7 @@ struct AllMeetingsView: View {
     // MARK: Beside the list
 
     @ViewBuilder private var besideList: some View {
-        if let id = picked ?? (coming.isEmpty ? grouped.first?.list.first?.id : nil), store.meeting(id).map({ !$0.isDeleted }) ?? false {
+        if let id = picked ?? (front ? waiting.first?.id ?? grouped.first?.list.first?.id : coming.isEmpty ? grouped.first?.list.first?.id : nil), store.meeting(id).map({ !$0.isDeleted }) ?? false {
             MeetingDetailView(meetingID: id, beside: true) { push(.meeting(id)) }.id(id)
         } else if !coming.isEmpty {
             ScrollView {
