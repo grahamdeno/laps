@@ -353,7 +353,7 @@ struct PlacesView: View {
             if !projects.isEmpty { sideProjects }
             Spacer(minLength: 12)
             // In sight, not only in the list under Ask or find (0.35).
-            side("Settings", Self.settingsPage) { Pic(.gear, 22) }
+            side("Settings", Self.settingsPage) { Image(systemName: "gearshape").font(Theme.iconLarge).frame(width: 22, height: 22) }
             Button(action: record) {
                 HStack(spacing: 10) {
                     ZStack { Circle().strokeBorder(Theme.onAccent, lineWidth: 3); Circle().fill(Theme.onAccent).padding(5) }.frame(width: 20, height: 20)
