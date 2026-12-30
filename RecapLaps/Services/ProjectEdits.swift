@@ -145,6 +145,16 @@ extension MeetingStore {
         Platform.announce(done ? "Marked done" : "Marked not done")
     }
 
+    /// Help that was asked for has come (0.56).
+    func closeAsk(_ id: UUID, in project: String) {
+        guard let it = self.project(named: project)?.items.first(where: { $0.id == id }) else { return }
+        editProject(project, label: "\(ProjectLine.title(it.text)): done") { p in
+            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+            p.items[i].closed = true; p.items[i].confirmed = true; p.items[i].updatedAt = Date()
+            p.proposals.removeAll { $0.itemID == id }
+        }
+    }
+
     func setMilestoneDate(_ id: UUID, _ date: Date?, in project: String) {
         let before = self.project(named: project)
         defer { if let date { offerToTell(id, moved: date, from: before, in: project); statusMayBeOld(id, from: before, in: project) } }

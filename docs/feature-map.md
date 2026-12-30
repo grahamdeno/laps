@@ -131,3 +131,8 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Jira, worked out: the fix, the questions and the evidence (new in 0.45) | advice cards in Review Jira | Work, Jira, Review; Today when a meeting changed something |
 | End of sprint reports, one for each project (new in 0.46) | not in the app before | Projects, Reports, End of sprint; Today when a sprint starts or ends |
 | Going through a project's work one after another (new in 0.47) | NEXT card on a project | Projects, a project: LATE and NEXT, and the details beside them |
+| Projects, one thing to push, clashes, every project in one line (new in 0.56) | cards with a small timeline each | Projects. The small timelines left it (approved 2026-12-29); each project's page keeps its own |
+| Teams' own work, Who is on what | Projects | People (0.56); Ask or find |
+| New project, Set order (with the two orders side by side), names from meetings, Across projects | Projects, at the bottom | Projects, ••• (0.56) |
+| Reports | Projects, at the bottom | Projects, Reports: a line each, then every report (0.56) |
+| Jira | Projects, at the bottom | Work, Jira; Ask or find |

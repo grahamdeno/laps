@@ -349,9 +349,9 @@ struct PlacesView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(projects) { p in
-                            side(p.name, Self.projectPrefix + p.name, spoken: (store.place(of: p.name).map { "Number \($0), " } ?? "") + "\(p.name), \(p.level.words)") {
+                            side(p.name, Self.projectPrefix + p.name, spoken: (store.place(of: p.name).map { "Number \($0), " } ?? "") + "\(p.name), \(store.stand(p).mark.words)") {
                                 PlaceNumber(place: store.place(of: p.name))
-                                LevelMark(level: p.level)
+                                StandMark(mark: store.stand(p).mark, size: 20)
                             }
                         }
                         if store.hasSharedMeetings { side("Across projects", Self.across) { Image(systemName: "arrow.triangle.branch").font(Theme.icon).foregroundStyle(Theme.ink).frame(width: 20) } }
@@ -437,7 +437,7 @@ struct PlacesView: View {
         } else if selection == Self.settingsPage {
             SettingsView(wide: true).onDisappear(perform: settled)
         } else if selection == Self.people {
-            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, bar: panelOpen ? nil : AnyView(topBar))
+            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, openWho: { push(.whoOnWhat) }, bar: panelOpen ? nil : AnyView(topBar))
         } else {
             let p = Place(rawValue: selection) ?? .today
             root(p).deskPageTitle(p.title)
@@ -460,7 +460,9 @@ struct PlacesView: View {
         guard Demo.isOn, paths.isEmpty else { return }
         switch Demo.screen {
         case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
-        case "p-projects", "p-ranked", "p-ordering": selection = "projects"
+        case "p-projects", "p-ranked", "p-ordering", "p-push", "p-push-ask", "p-push-sent": selection = "projects"
+        case "p-push-why": if phone { open(.whyPush, in: .projects) } else { selection = "projects" }
+        case "p-push-tell": open(.tellAll, in: .projects)
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-follow": open(.follows)
         case "p-started": open(.started)
@@ -649,7 +651,7 @@ private struct PlaceRoutes: ViewModifier {
         case .myWork(let p): MyWorkPage(part: p, push: push)
         case .area(let id): AreaView(id: id, wide: !phone, push: push) { push(.person($0)) }
         case .person(let name): PersonView(name: name, sort: { push(.across) })
-        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) })
+        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, openWho: { push(.whoOnWhat) })
         case .questions:
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }
@@ -695,6 +697,8 @@ private struct PlaceRoutes: ViewModifier {
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
+        case .whyPush: WhyPushPage(wide: !phone, push: push)
+        case .tellAll: TellAllPage(wide: !phone, push: push)
         case .decisions(let k, let n): DecisionLogPage(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: n, wide: !phone, push: push)
         case .todayPart(let p): TodayTalkView(ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: ClaudeClient.current() != nil, settings: settings, part: DayPart(rawValue: p) ?? .more)
         case .sheet(let id): SheetPage(id: id, wide: !phone, push: push)

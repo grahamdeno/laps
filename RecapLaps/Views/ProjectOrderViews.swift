@@ -22,6 +22,8 @@ struct WhyPill: View {
 /// In place of the list of projects while the user puts them in order. Nothing is saved until Done, or until the page is left with something moved: one change, one Undo.
 struct SetOrderPage: View {
     var wide = false
+    /// Opens a project from the two orders side by side.
+    var open: (String) -> Void = { _ in }
     let done: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var names: [String] = []
@@ -55,6 +57,7 @@ struct SetOrderPage: View {
             Text("Drag, or tap a number to move it up or down. You can also say it to Jonas: \u{201C}Put \(names.last ?? "Orion") first.\u{201D}")
                 .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                 .listRowInsets(EdgeInsets(top: 8, leading: side, bottom: 14, trailing: side)).plainRow()
+            TwoOrders(open: open).listRowInsets(EdgeInsets(top: 4, leading: side, bottom: 14, trailing: side)).plainRow()
         }
         .listStyle(.plain).scrollContentBackground(.hidden)
         .environment(\.defaultMinListRowHeight, 10)
@@ -73,11 +76,11 @@ struct SetOrderPage: View {
 
     private func row(_ name: String, _ n: Int) -> some View {
         let p = store.project(named: name)
-        let why = portfolio ? store.place(of: name).map { "\($0) on yours" } ?? "" : p.map { StatusReport.say($0, signals: store.statusSignals($0)) } ?? ""
+        let why = portfolio ? store.place(of: name).map { "\($0) on yours" } ?? "" : p.map { store.stand($0).text } ?? ""
         return HStack(spacing: 12) {
             Menu { moves(name, n) } label: { Text("\(n)").font(Theme.Pic.text).monospacedDigit().foregroundStyle(Theme.link).frame(minWidth: 30, minHeight: 44).contentShape(Rectangle()) }
                 .menuOrder(.fixed)
-            LevelMark(level: p?.level ?? .unknown)
+            if let p { StandMark(mark: store.stand(p).mark, size: 20) } else { LevelMark(level: .unknown) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                 if !why.isEmpty { Text(why).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2) }
@@ -200,27 +203,28 @@ struct PulledCard: View {
     let push: (DeskRoute) -> Void
     @EnvironmentObject private var store: MeetingStore
 
+    /// Plain on the page (0.56): it comes right after the one thing to push.
     var body: some View {
         let items = pull.items.sorted { (store.place(of: $0.project) ?? 999) < (store.place(of: $1.project) ?? 999) }
-        let who = MeetingBrief.first(pull.name), near = TodayTalk.near(pull.from, Date())
-        VStack(alignment: .leading, spacing: 10) {
+        let who = MeetingBrief.first(pull.name), near = TodayTalk.near(pull.from, Date()), same = Calendar.current.isDate(pull.from, inSameDayAs: pull.to)
+        VStack(alignment: .leading, spacing: 8) {
             Button { push(.person(pull.name)) } label: {
-                PicRow(title: "\(who) is wanted \(items.count == 2 ? "twice" : "\(items.count) times") \(near.first?.isUppercase == true ? "on " : "")\(near)") { EmptyView() } end: { Pic(.people, 24) }.contentShape(Rectangle())
+                VStack(alignment: .leading, spacing: 3) {
+                    PicLabel("\(items.count == 2 ? "TWO" : "\(items.count)") PROJECTS WANT \(who.uppercased())")
+                    Text("\(NextStep.list(items.map(\.project))), \(same ? (items.count == 2 ? "both " : "all ") : "from ")\(near)").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityHint("Opens \(who)")
-            ForEach(Array(items.enumerated()), id: \.element.project) { n, w in
-                PicRow(title: w.what, detail: w.project, first: n == 0) { PlaceNumber(place: store.place(of: w.project)) } end: { EmptyView() }
-            }
-            if let top = items.first, store.place(of: top.project) != nil {
-                Text("\(top.project) comes first in your order.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                FlowButtons {
-                    ForEach(Array(items.prefix(3).enumerated()), id: \.element.project) { n, w in
-                        Button("\(w.project) first") { tell(who, w, items.filter { $0.project != w.project }) }.buttonStyle(SmallButtonStyle(primary: n == 0, compact: true))
-                    }
+            ForEach(items, id: \.project) { w in Text("\(w.project): \(w.what)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+            if let top = items.first, store.place(of: top.project) != nil { Text("\(top.project) comes first in your order.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            FlowButtons {
+                ForEach(items.prefix(3), id: \.project) { w in
+                    Button("\(w.project) first") { tell(who, w, items.filter { $0.project != w.project }) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Writes \(who) a message you can change and send")
                 }
             }
         }
-        .glassCard()
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func tell(_ who: String, _ first: AcrossProjects.Wanted, _ rest: [AcrossProjects.Wanted]) {

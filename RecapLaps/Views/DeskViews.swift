@@ -49,6 +49,8 @@ enum DeskRoute: Hashable {
     case sprintReports
     /// One thing that needs the user, with everything it rests on (0.49).
     case matter(String)
+    /// Why this is the one to push, and one true line for each project (0.56).
+    case whyPush, tellAll
     /// A folded part of Today, on iPhone (0.54): a `DayPart`.
     case todayPart(String)
     /// The decision log of a series or a project (0.55): the kind's raw value and its name.

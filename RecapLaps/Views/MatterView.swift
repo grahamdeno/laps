@@ -367,13 +367,13 @@ struct MatterRoute: View {
     var body: some View {
         ScrollView {
             Group {
-                if let m = opened ?? store.dayRun?.matters.first(where: { $0.id == id }) {
+                if let m = opened ?? store.matter(id) {
                     MatterPage(matter: m, push: push, done: { dismiss() }, ask: { push(.newDiscussion($0, m.project.isEmpty ? "all" : DiscussionScope.project(m.project).raw)) })
                 } else { Text("This has moved on. Go back to Today for what\u{2019}s there now.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary) }
             }
             .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14)
         }
         .screenBackground().navigationTitle("").inlineTitle()
-        .onAppear { if opened == nil { opened = store.dayRun?.matters.first { $0.id == id } } }
+        .onAppear { if opened == nil { opened = store.matter(id) } }
     }
 }

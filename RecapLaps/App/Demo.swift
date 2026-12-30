@@ -183,6 +183,7 @@ enum Demo {
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
         defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if screen == "p-decisions" || screen.hasPrefix("p-meetings") { seedDecisions(store, now) }; if isSheet { seedSheet(store, now) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
+        defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
@@ -299,6 +300,32 @@ enum Demo {
             w.answers = [HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Did the second copy test pass?", project: "Orion", answered: true, answer: "Priya: the second copy test passed", quote: "it passed this morning"),
                          HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Who can undo the cutover?", project: "Orion", answered: false)]
         }
+    }
+
+    /// One thing stuck with things waiting on it, help nobody gave, and a project gone quiet (0.56). All made up.
+    @MainActor private static func seedPush(_ store: MeetingStore, _ now: Date) {
+        let day: TimeInterval = 86_400, short = Date.FormatStyle.dateTime.month(.abbreviated).day()
+        func item(_ kind: ProjectStatus.Kind, _ t: String, _ days: Double?, _ who: String?, _ said: String = "") -> ProjectStatus.Item {
+            let from = store.keptMeetings.first { $0.title == "Orion sync" }
+            return .init(id: UUID(), kind: kind, text: days.map { "\(t) \(now.addingTimeInterval($0 * day).formatted(short))" } ?? t, heardCount: 2, confirmed: true, closed: false,
+                         sources: [.init(meetingID: from?.id ?? UUID(), meetingTitle: "Orion sync", date: now.addingTimeInterval(-3 * day), heard: said.isEmpty ? nil : said)], updatedAt: now.addingTimeInterval(-3 * day), roamOwner: who)
+        }
+        guard var o = store.project(named: "Orion") else { return }
+        let access = item(.milestone, "Test access", -1, "Marcus Lee", "We can\u{2019}t start until we have access."), copy = item(.milestone, "Copy test", 2, "Ravi Shah")
+        o.items.removeAll { $0.kind == .milestone && !$0.text.hasPrefix("Cutover") }
+        o.items += [access, copy]
+        let cut = o.items.first { $0.text.hasPrefix("Cutover") }?.id ?? UUID()
+        let state: ProjectStatus.Need.State = screen == "p-push-ask" ? .suggested : .yes
+        o.needs = [.init(from: WorkStep.ref(access.id), to: WorkStep.ref(copy.id), state: state, at: now), .init(from: WorkStep.ref(copy.id), to: WorkStep.ref(cut), state: state, at: now)]
+        store.saveProject(o)
+        if screen != "p-push-ask", var v = store.project(named: "Vega") { v.items.append(item(.ask, "Sign-off for the database", nil, nil)); store.saveProject(v) }
+        store.saveProject(ProjectStatus(name: "Nova", updatedAt: now.addingTimeInterval(-12 * day)))
+        for (n, ago) in [("Orion", 3.0), ("Lyra", 2), ("Vega", 4), ("Nova", 12)] {
+            var m = Meeting.new(startedAt: now.addingTimeInterval(-ago * day)); m.title = "\(n) check-in"; m.endedAt = m.startedAt.addingTimeInterval(900); m.summary = "- \(n) moved along"
+            m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [n]); store.save(m)
+        }
+        store.saveRankingQuietly({ var r = store.ranking; r.projects = ["Orion", "Lyra", "Vega", "Nova"]; return r }())
+        if screen == "p-push-sent", let m = store.pushing(now).matter, let s = m.tell.first { store.toldThem(m, s, words: s.words); UndoCenter.shared.hide() }
     }
 
     /// Decisions of every kind, one replaced and two that may not fit (0.55). All made up.

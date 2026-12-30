@@ -715,6 +715,10 @@ Merging anything else to `main` uploads and deploys nothing.
   kind, who, why and what replaced it are optional `Meeting.decided` (`DecisionNote`, by the words' key; older files load; an older version that saves a meeting drops them). The AI sorts a meeting's own after its
   summary, and a page's older ones once, 40 at a time, when its log is first opened (text of the decisions only). A sure replacement is marked and can be taken back; an unsure one is asked once. What the user said
   is never changed by the AI. A replaced decision, or one that isn't one, no longer goes to briefs and other AI calls (`standingDecisions`).
+- **Projects (0.56, drawings 52 and 53 A, approved 2026-12-29):** its one job is to show where work is stuck across every project, the one thing to push and who can move it. `Models/Push.swift` picks it on the device:
+  a late step others wait on (confirmed links only), one due in two weeks nobody has, or outside help asked for lately; never something unsaid for 30 days. Not sure: it asks one question instead (`maybeStuck`). Today and
+  Projects share the pick (`MeetingStore.pushing`, first in `liveMatters`), and what's done with it is a `MatterMark` like any other; written to, it's theirs for two working days. `ProjectStand` is the one honest line and mark
+  for a project, the same in the sidebar; quiet for 10 days is "Not enough known", never a tick. The soft plum (`Theme.push`) is only behind that one thing. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

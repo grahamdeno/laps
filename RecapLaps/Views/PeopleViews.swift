@@ -227,6 +227,8 @@ struct OrgView: View {
     /// Opens Explain my work (0.32; Maps before that).
     let openMaps: () -> Void
     var openAcross: (() -> Void)? = nil
+    /// Who is on what, by project and team (here since 0.56; Projects before).
+    var openWho: (() -> Void)? = nil
     /// Ask or find, in this page's own top row.
     var bar: AnyView? = nil
     @EnvironmentObject private var store: MeetingStore
@@ -249,6 +251,20 @@ struct OrgView: View {
         return out
     }
     @State private var showOff = false
+
+    /// Work that's for a whole team, and who is on what: both were on Projects until 0.56.
+    @ViewBuilder private var teams: some View {
+        ForEach(store.teamPages) { t in
+            Button { openArea(Subject.key(t.name)) } label: {
+                let w = store.wholeTeam(t.name).map { store.teamWork($0) }, n = (w?.own.count ?? 0) + t.items.filter { !$0.closed && $0.kind != .decision }.count
+                PlaceRow(title: t.name, detail: n == 0 ? "Work that isn\u{2019}t for one project" : "\(n) for the whole team", symbol: "person.3")
+            }
+            .buttonStyle(.plain)
+        }
+        if let openWho, !store.products.isEmpty, !store.knowHow.areas.isEmpty {
+            Button(action: openWho) { PlaceRow(title: "Who is on what", detail: "Everyone, by project and team", symbol: "person.2") }.buttonStyle(.plain)
+        }
+    }
 
     var body: some View {
         let list = groups
@@ -278,6 +294,7 @@ struct OrgView: View {
                             VStack(spacing: 18) { ForEach(Array(list.enumerated()).filter { $0.offset % 2 == 1 }.map(\.element), id: \.id) { card($0) } }.frame(maxWidth: .infinity)
                         }
                     } else { ForEach(list, id: \.id) { card($0) } }
+                    teams
                     NoticedCards()
                     ComponentsAsAreas()
                     Menu {

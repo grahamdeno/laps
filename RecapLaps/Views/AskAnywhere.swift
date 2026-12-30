@@ -46,7 +46,7 @@ struct AskAbout: Equatable {
             return AskAbout(scope: p.isEmpty ? .meeting(a.meeting.id) : .project(p), title: p.isEmpty ? a.meeting.title : p, viewing: "the action \u{201C}\(a.item.text)\u{201D}. " + (store.sheet(id)?.text(names: TeamName.owner) ?? "").replacingOccurrences(of: "\n", with: " "), short: "this")
         case .askPerson(let n): return AskAbout(title: n, viewing: "everything to ask \(TeamName.owner(n))", short: MeetingBrief.first(n))
         case .matter(let id):
-            guard let m = store.dayRun?.matters.first(where: { $0.id == id }) else { return AskAbout() }
+            guard let m = store.matter(id) else { return AskAbout() }
             return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)")
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
@@ -67,6 +67,7 @@ struct AskAbout: Equatable {
         case .map(let id):
             guard let m = store.mapBook.maps.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: m.title, viewing: "the map \u{201C}\(m.title)\u{201D}")
+        case .whyPush: return store.pushing().matter.map { AskAbout(scope: .project($0.project), title: $0.project, viewing: "why \u{201C}\($0.title)\u{201D} is what to push: \($0.line)") } ?? AskAbout()
         default: return AskAbout()
         }
     }

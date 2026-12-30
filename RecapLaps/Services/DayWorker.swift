@@ -286,6 +286,7 @@ extension MeetingStore {
         case "date", "risk":
             guard let i = project(named: r.project)?.items.first(where: { $0.id.uuidString == r.id }), !i.closed, i.outOfPlan != true else { return false }
             return r.kind == "risk" ? i.column != .resolved : i.text == r.was
+        case "ask": return project(named: r.project)?.open(.ask).contains { $0.id.uuidString == r.id } ?? false
         case "action":
             let a = r.meeting.flatMap { meeting($0) }.flatMap { $0.isDeleted ? nil : $0 }?.actions?.first { $0.id.uuidString == r.id } ?? keptMeetings.lazy.compactMap { $0.actions?.first { $0.id.uuidString == r.id } }.first
             return a.map { !$0.done && !$0.isDismissed } ?? false
@@ -300,8 +301,13 @@ extension MeetingStore {
         return m.lead.map { isOpen($0) } ?? false
     }
 
+    /// The pick shared with Projects comes first (0.56), so the two pages never name different things.
     func liveMatters(_ now: Date = Date()) -> [Matter] {
-        once("matters") { DayRules.live(dayRun, marks: work.matters, today: TodayLog.day(now), now: now, open: { self.isOpen($0) }) }
+        once("matters") {
+            let own = ownMatters(now)
+            guard let m = pushing(now).matter, !m.tell.isEmpty || own.contains(where: { $0.id == m.id }) else { return own }
+            return [m] + own.filter { $0.id != m.id }
+        }
     }
 
     /// Cards that a matter already holds, also one put off today: it doesn't come back as a card.
