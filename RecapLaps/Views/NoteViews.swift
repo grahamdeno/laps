@@ -490,6 +490,8 @@ struct ItemNotesView: View {
     @State private var copiedAll = false
     @State private var mail: OutgoingMail?
     @State private var notice: String?
+    /// Dark right after a meeting, like the page it opens over.
+    @Environment(\.colorScheme) private var scheme
     private struct Opened: Identifiable { let id: UUID }
 
     var body: some View {
@@ -511,7 +513,7 @@ struct ItemNotesView: View {
             .frame(maxHeight: .infinity, alignment: .top)
             .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 == "Not sent" ? nil : $0 + "." })
             .sheet(item: $opened) { o in ItemNoteSheet { card(m, o.id) { opened = nil } } }
-            .sheet(item: $saying) { o in if let i = items.first(where: { $0.id == o.id }) { SaidAbout(meeting: m, item: i).sheetStyle() } }
+            .sheet(item: $saying) { o in if let i = items.first(where: { $0.id == o.id }) { SaidAbout(meeting: m, item: i).environment(\.colorScheme, scheme).sheetStyle() } }
             .onDisappear { writer.problem = nil }
         }
     }
