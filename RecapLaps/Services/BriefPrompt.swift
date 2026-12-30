@@ -129,6 +129,7 @@ enum BriefPrompt {
     one line per thing someone clearly committed to do ("I'll…", "Ravi will…"), as: owner | what | due | size
     (owner is a name or role, or "you" for the reader, or "other speaker" when only two people talk and the other one
     took it on, or "unknown"; due is the meeting's words, or "none";
+    when two people on the list share a first name, give the last initial too, and if it isn't clear which one it is, only the first name;
     size is your estimate of the work: "quick" for under an hour, "half day", or "days")
     Reader's notes that say what the reader will do ("I need to…", "I will…") are the reader's own actions: owner "you".
     MAYBE:

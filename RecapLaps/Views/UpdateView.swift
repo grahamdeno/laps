@@ -56,7 +56,9 @@ extension MeetingStore {
             let who = OwnerNames.read(a.owner, knowHow: knowHow, me: updateName)
             return (who.people, ProductWork.areaName(a.text, tagged: a.area, components: [], knowHow: knowHow))
         }
+        // One answer for a first name two people share put everyone's work on one of them (0.63.2), so that's no longer asked for all of it at once.
         return OwnerNames.checks(work, known: people.map(\.name), teams: knowHow.areas, me: updateName, settled: settled)
+            .filter { if case .short(_, let could) = $0.kind { return could.count == 1 } else { return true } }
     }
 
     /// The user said two names are one person: every action, risk, team and the people list take the right one. One Undo.

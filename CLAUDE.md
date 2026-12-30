@@ -751,6 +751,10 @@ Merging anything else to `main` uploads and deploys nothing.
   needs the user, what they pinned (this device, `sidePinned`) and the rest in one line that stays open; only Today has a number.
 - **Excel files (0.63.1):** .xlsx and .xlsm can be given to Jonas or added in a meeting, and Word files can be added in a meeting too (`Services/XlsxFile.swift`, `OfficeText`). Read on the
   device into plain words; only what the cells show. Macros are never opened, hidden sheets are left out and counted, email addresses are taken out. Kept as text under the file's own name.
+- **Clean up (0.63.2, asked for 2026-12-30; to be taken out when it's done):** Settings, Clean up exports pages, slim meetings (no transcripts, briefs, photos, voices), people, teams and Jira items to one file, without email addresses
+  (`Services/Cleanup.swift`), and applies a file that comes back holding how things were (`base`) and how they should be (`clean`): a three-way merge, so what changed since stays. Old lines go aside (`Item.asideAt`), never deleted. A full copy
+  and a way to put everything back are kept in Application Support/Cleanup. The exported file and what comes back are the user's work data: never in this repo.
+- **What a milestone is (0.63.2):** a date the project is held to; a person's task is never one. A first name two people share is no longer answered once for every action.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
