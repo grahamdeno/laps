@@ -148,7 +148,7 @@ struct PlacesView: View {
                         .modifier(RoomForBar(on: true))
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
-                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : AskAbout(), phone: true))
+                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : AskAbout(meetings: p == .meetings), phone: true))
                         .navigationTitle("").inlineTitle()
                         #if os(iOS)
                         .toolbar(.hidden, for: .navigationBar)
@@ -178,10 +178,10 @@ struct PlacesView: View {
         VStack(spacing: 0) {
             PutAsideUndo().padding(.horizontal, 14).padding(.bottom, 4)
             InlineUndo(around: true).padding(.horizontal, 14)
-            if let about = ask.here, !ask.full {
+            if let about = ask.here, !ask.full, !ask.finding {
                 HStack(spacing: 10) {
                     if sheetTalk.talking == nil, let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.meetings { ask.finding = true } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
                                  say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
                     }
@@ -420,7 +420,7 @@ struct PlacesView: View {
     private var detailAbout: AskAbout? {
         if selection.hasPrefix(Self.projectPrefix) { return AskAbout.page(.project(String(selection.dropFirst(Self.projectPrefix.count))), store) }
         if selection == Place.work.rawValue { return AskAbout.work(workPart) }
-        return selection == Self.find ? nil : AskAbout()
+        return selection == Self.find ? nil : AskAbout(meetings: selection == Place.meetings.rawValue)
     }
 
     private var topBar: some View {

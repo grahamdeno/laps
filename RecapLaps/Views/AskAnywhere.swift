@@ -19,7 +19,9 @@ struct AskAbout: Equatable {
     var explains = false
     /// The page that says what's on it (0.37).
     var screen: String? = nil
-    var field: String { explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
+    /// The Meetings page (0.55): the bar finds a meeting there first.
+    var meetings = false
+    var field: String { meetings ? "Find a meeting, or ask" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
     @MainActor static func page(_ r: DeskRoute, _ store: MeetingStore) -> AskAbout? {
@@ -108,6 +110,8 @@ final class AskAnywhere: ObservableObject {
     @Published var go: DeskRoute?
     @Published private(set) var talk: Talk?
     @Published var open = false
+    /// Looking for a meeting, on the Meetings page (0.55).
+    @Published var finding = false
     /// The page on screen. Nil: it has no button.
     @Published private(set) var here: AskAbout?
     /// Words selected on a page, for the next question (0.28).
@@ -232,7 +236,7 @@ extension AskSpot {
     private func bar(_ about: AskAbout) -> some View {
         Group {
             if let t = ask.talk { AskPutDown(talk: t) } else {
-                AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
+                AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.meetings { ask.finding = true } else if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
             }
         }
         .frame(width: 290)

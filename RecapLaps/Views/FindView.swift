@@ -64,6 +64,8 @@ struct FindPlace: View {
     let follow: () -> Void
     var settings: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
+    /// Words brought along from the Meetings page (0.55).
+    static var first = ""
     @State private var query = ""
     @State private var hits: [Finder.Hit] = []
     @State private var adding = false
@@ -94,6 +96,7 @@ struct FindPlace: View {
         .screenBackground()
         .deskPageTitle("Ask or find")
         .task {
+            if query.isEmpty, !Self.first.isEmpty { query = Self.first; Self.first = ""; return }
             // Once the page has arrived, so the keyboard doesn't fight the push.
             try? await Task.sleep(nanoseconds: 350_000_000)
             if query.isEmpty { typing = true }
@@ -197,124 +200,5 @@ struct FindPlace: View {
 
     private func go(_ t: String, _ d: String?, _ s: String?, _ r: DeskRoute) -> some View {
         Button { push(r) } label: { PlaceRow(title: t, detail: d, symbol: s) }.buttonStyle(.plain)
-    }
-}
-
-/// Every meeting, by series, date or project (0.12: from the iPhone's earlier Home, now on every device).
-struct AllMeetingsView: View {
-    var wide = false
-    /// The Meetings place itself: with what's coming, and everything else about meetings under the list (0.31).
-    var place = false
-    let push: (DeskRoute) -> Void
-    var follow: () -> Void = {}
-    @EnvironmentObject private var store: MeetingStore
-    @AppStorage("allMeetingsKind") private var kindRaw = MeetingLibrary.Kind.date.rawValue
-    @State private var rewriting = 0
-    /// Meetings, or what was given to Jonas (0.52). Asked only once something was.
-    @State private var show = Self.shows[0]
-    private static let shows = ["All", "Meetings", "Emails and files"]
-    @State private var coming: [UpcomingMeeting] = []
-
-    private var kind: MeetingLibrary.Kind { MeetingLibrary.Kind(rawValue: kindRaw) ?? .date }
-    private var side: CGFloat { wide ? 28 : 18 }
-
-    var body: some View {
-        let shelves = kind == .date ? [] : MeetingLibrary.shelves(store.activeMeetings, kind: kind)
-        let given = store.activeMeetings.contains { $0.given != nil }
-        List {
-            Group {
-                if place {
-                    BigTitle("Meetings", wide: wide).padding(.top, wide ? 16 : 12)
-                    ways
-                    if !coming.isEmpty { ahead }
-                }
-                PicSegments(choices: [MeetingLibrary.Kind.date, .series, .projects].map(\.rawValue), picked: $kindRaw, wide: wide)
-                let repair = SummaryRepair.candidates(store.keptMeetings)
-                if !repair.isEmpty {
-                    Button { Task { await rewrite(repair) } } label: {
-                        Text(rewriting > 0 ? "Rewriting \(rewriting)…" : repair.count == 1 ? "Rewrite 1 summary that looks cut off or off-target" : "Rewrite \(repair.count) summaries that look cut off or off-target")
-                            .font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44)
-                    }
-                    .buttonStyle(.plain).disabled(rewriting > 0)
-                    .accessibilityHint("The AI writes each one again, with its projects. One call per meeting.")
-                }
-                if kind == .date {
-                    if given { PicSegments(choices: Self.shows, picked: $show, wide: wide) }
-                    ForEach(store.activeMeetings.filter { !given || show == Self.shows[0] || ($0.given != nil) == (show == Self.shows[2]) }) { m in
-                        Button { push(.meeting(m.id)) } label: { MeetingRow(meeting: m).glassCard() }
-                            .buttonStyle(.plain)
-                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                                Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
-                                Button { store.setArchived(m.id, true) } label: { Label("Archive", systemImage: "archivebox") }.tint(Theme.inkFaint)
-                            }
-                            .contextMenu {
-                                Button { store.setArchived(m.id, true) } label: { Label("Archive", systemImage: "archivebox") }
-                                Button(role: .destructive) { delete(m) } label: { Label("Delete", systemImage: "trash") }
-                            }
-                    }
-                } else {
-                    ForEach(shelves) { s in Button { push(.shelf(s.kind.rawValue, s.name)) } label: { ShelfCard(shelf: s) }.buttonStyle(.plain) }
-                }
-                if store.activeMeetings.isEmpty { Text("Tap Record when your next meeting starts.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-                else if kind == .series, shelves.isEmpty { Text("A series appears when a meeting name repeats.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-            }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            .listRowInsets(EdgeInsets(top: 7, leading: side, bottom: 7, trailing: side))
-        }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .screenBackground()
-        .navigationTitle("Meetings")
-        .inlineTitle()
-        .task { coming = place ? CalendarReminders.shared.todaysMeetings().filter { ($0.end ?? $0.start.addingTimeInterval(3600)) > Date() } : [] }
-    }
-
-    /// Today's calendar: each one opens what to bring.
-    private var ahead: some View {
-        DeskCard {
-            PicLabel("COMING")
-            VStack(spacing: 9) {
-                ForEach(Array(coming.prefix(4).enumerated()), id: \.offset) { n, m in
-                    PicRow(title: m.title, detail: m.start <= Date() ? "Now" : m.start.formatted(date: .omitted, time: .shortened), first: n == 0) { EmptyView() } end: {
-                        Button("Get ready") { push(.ready(MeetingBrief.id(m.title, m.start))) }.buttonStyle(SmallButtonStyle(primary: n == 0, compact: true)).fixedSize().accessibilityLabel("Get ready for \(m.title)")
-                    }
-                }
-            }
-            if coming.count > 4 { Button("All \(coming.count) today") { push(.prep) }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
-        }
-    }
-
-    /// Everything else about meetings, at the top: it was under the whole list (0.54).
-    private var ways: some View {
-        FlowButtons {
-            Button("Bring in old meetings") { push(.oldMeetings) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
-            if wide {
-                Button("Follow on another device", action: follow).buttonStyle(SmallButtonStyle(primary: false, compact: true))
-                Button("Archived") { push(.archived) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
-                Button("Recently deleted") { push(.deleted) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
-            } else {
-                Menu {
-                    Button("Follow a meeting on another device", action: follow)
-                    Button("Archived") { push(.archived) }
-                    Button("Recently deleted") { push(.deleted) }
-                } label: { Text("More") }
-                .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false, compact: true))
-            }
-        }
-    }
-
-    private func delete(_ m: Meeting) {
-        store.softDelete(m.id)
-        UndoCenter.shared.record("Deleted \(m.title)") { [store] in store.restore(m.id) }
-    }
-
-    private func rewrite(_ ids: [UUID]) async {
-        rewriting = ids.count
-        for id in ids {
-            if await Summarizer.summarize(meetingID: id, store: store) == nil { SummaryRepair.markDone(id) }
-            rewriting -= 1
-        }
-        rewriting = 0
-        store.removeOrphanPages()
     }
 }
