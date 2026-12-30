@@ -475,6 +475,7 @@ struct PlacesView: View {
         case "p-sheet", "p-sheet-talk": if let id = store.work.sheets.first?.id { open(.sheet(id), in: .work) }
         case "p-askperson", "p-askperson-after": open(.askPerson("Ravi Shah"), in: .work)
         case "p-sprint", "p-sprint-report": open(.sprintReports)
+        case "p-voices": if let id = store.keptMeetings.first(where: { !($0.voices ?? []).isEmpty })?.id { open(.meeting(id), in: .meetings) }
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)

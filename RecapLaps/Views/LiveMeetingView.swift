@@ -156,12 +156,15 @@ struct LiveMeetingView: View {
                 waveOrAway
                 if !roomy, !items.isEmpty { ItemStrip(items: items, current: session.meeting.currentItem, pick: { session.setItem($0) }, name: { namingItem = true }, agenda: { showAgenda = true }) }
                 briefArea.layoutPriority(1)   // the brief takes every bit of spare height
+                    // Over the end of the brief, so the brief never moves (0.58).
+                    .overlay(alignment: .bottom) { if !wide { VoiceAsk(session: session) } }
                 undoBar
                 controlBar
             }
             .frame(maxWidth: 640)
             if wide {
                 VStack(alignment: .leading, spacing: 12) {
+                    VoiceAsk(session: session)
                     if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
                         PicLabel("STILL OPEN")
                         openRows

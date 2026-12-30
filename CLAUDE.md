@@ -726,6 +726,9 @@ Merging anything else to `main` uploads and deploys nothing.
 - **It keeps going in another app (0.57, his ask 2026-12-30):** `Services/KeepGoing.swift` holds iOS to what the page says, for What can we close? and what's made in Work: iOS's own continued task from iOS 26 (shown with its
   progress, and the user can stop it), about half a minute before that. A plain notice says it's ready, never what's in it, only if notices are already allowed. Cut off anyway, What can we close? tries once more when Jonas is open.
   `JonasWave` (thinking) is for the AI working; `PicWave` is for the voices in a meeting. `Theme.voices` has its own light colours.
+- **Who a new voice probably is (0.58, drawing 54 approved 2026-12-30):** `Models/VoiceGuess.swift`, on the device, from what people say: their own name, called on and answering, thanked right after, the only one left on the invite.
+  It's asked ("Is this Priya?") with the reason, never decided; one clue is enough only for their own name or with the person on the invite too; two that disagree ask "Priya or Kim?". Live it shows for 20 seconds over the end of the brief
+  (iPad and Mac: top of the right side), then waits in the menu and on the meeting's page; a voice with no clue never shows there. No is kept on this device (`VoiceNo`, UserDefaults). An unknown voice's sound is never kept from one meeting to the next. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

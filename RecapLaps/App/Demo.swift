@@ -182,6 +182,7 @@ enum Demo {
         defer { pictureChanges(store, now) }
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
         defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if screen == "p-decisions" || screen.hasPrefix("p-meetings") { seedDecisions(store, now) }; if isSheet { seedSheet(store, now) } }
+        defer { if screen == "p-voices" { var m = pictureLive(); m.endedAt = now; m.summary = "- Orion waits on test access"; m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"]); store.save(m) } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
@@ -1361,6 +1362,15 @@ enum Demo {
         if screen == "p-away" { last.away = "Legal still has the contract." }
         if screen == "p-asked" { last.askedOfYou = "Ravi asked if you can get security to agree to the new date by Friday." }
         m.laps = [lap(1, 0, 3, short("Downtime is fine")), lap(2, 3, 6, short("Legal is waiting"), ["Ravi prefers nights"]), lap(3, 6, 11, last)]
+        if screen.hasPrefix("p-guess") || screen == "p-voices" {
+            // A new voice, and what the others call it (0.58).
+            m.attendees = ["Ravi Shah", "Priya Patel", "Marcus Lee", "Kim Park", "Dana Reyes"]
+            let either = screen == "p-guess-either"
+            m.laps[2].pieces = ["Hi, this is Ravi.", "Priya, where are we on access?", "The access request went in on Monday. I haven\u{2019}t heard back.", "Okay. I\u{2019}ll look for it today.",
+                                "I can ask them again this afternoon if nothing comes.", either ? "Thanks, Kim. That\u{2019}s what we needed." : "Thanks, Priya. That\u{2019}s what we needed.", "Friday works for training."]
+            m.laps[2].said = ["Ravi Shah", "Marcus Lee", "Voice 1", "Marcus Lee", "Voice 1", "Ravi Shah", "Voice 2"]
+            m.voices = [MeetingVoice(label: "Voice 1", seconds: 480), MeetingVoice(label: "Voice 2", seconds: 120), MeetingVoice(label: "Marcus Lee", seconds: 660, known: true), MeetingVoice(label: "Ravi Shah", seconds: 360)]
+        }
         return m
     }
 }

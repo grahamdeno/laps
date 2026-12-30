@@ -63,6 +63,10 @@ final class MeetingSession: ObservableObject {
     private var voiceWatch: AnyCancellable?
     /// Voices the user said Later to.
     @Published private(set) var askLater: Set<String> = []
+    /// Who a voice without a name probably is (0.58). Asked, never set by itself.
+    @Published private(set) var guess: VoiceGuess?
+    /// What was just named, for Undo.
+    @Published private(set) var named: (text: String, undo: () -> Void)?
 
     /// How far back a brief reaches.
     enum Scope: Equatable {
@@ -577,6 +581,7 @@ final class MeetingSession: ObservableObject {
             isListening = true
             transcriber.showDemo(Demo.heard)
             noteOn = meeting.currentItem?.id
+            if Demo.screen.hasPrefix("p-guess") { pretendVoices(); if Demo.screen == "p-guess-yes", let g = guess { sayYes(g, g.name); namedMark = nil } }
             if Demo.screen == "p-note-after" { meeting.endedAt = Date(); store.save(meeting) }
             return true
         }
@@ -948,6 +953,7 @@ final class MeetingSession: ObservableObject {
             if voiceNames[h.book.resolve(id)] == nil { voiceNames[h.book.resolve(id)] = n }
         }
         relabel(h)
+        lookForNames()
     }
 
     private func relabel(_ h: VoiceFollower.Heard) {
@@ -1013,16 +1019,102 @@ final class MeetingSession: ObservableObject {
         return (taken.contains("you") ? [] : [VoiceLabel.you]) + others
     }
 
-    func askAboutVoiceLater(_ label: String) { askLater.insert(label) }
+    func askAboutVoiceLater(_ label: String) { askLater.insert(label); lookForNames() }
+
+    // MARK: Who it probably is (0.58)
+
+    /// Everything said so far and by whom, also what isn't in a lap yet.
+    private var voiceLines: [VoiceLine] {
+        var out = meeting.voiceLines
+        if let now = said(transcriber.settledTimes), now.count == transcriber.settledPieces.count {
+            out += VoiceLabel.runs(transcriber.settledPieces, now).map { VoiceLine(who: $0.who, text: $0.text) }
+        }
+        return out
+    }
+
+    private func guessed(_ label: String, _ lines: [VoiceLine]) -> VoiceGuess? {
+        VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName,
+                         voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label))
+    }
+
+    private func lookForNames() {
+        let open = (meeting.voices ?? []).filter { !$0.isNamed && $0.seconds >= 3 && !askLater.contains($0.label) }
+        guard !open.isEmpty else { if guess != nil { guess = nil }; return }
+        let lines = voiceLines
+        // The one being asked about stays while it still holds.
+        let next = open.sorted { a, b in a.label == guess?.label && b.label != guess?.label }.lazy.compactMap { self.guessed($0.label, lines) }.first
+        if next != guess { guess = next }
+    }
+
+    /// Yes: the voice gets the name on everything it said, with Undo.
+    func sayYes(_ g: VoiceGuess, _ name: String) {
+        let before = meeting, ids = (transcriber.heard?.book.voices ?? []).filter { label($0.id) == g.label }.map(\.id)
+        let lines = voiceLines.filter { $0.who == g.label }.count
+        nameVoice(g.label, name)
+        guess = nil
+        lookForNames()
+        let who = VoiceGuess.first(name)
+        let mark = UUID()
+        namedMark = mark
+        named = ("That\u{2019}s \(who). \(lines == 1 ? "1 line" : "\(lines) lines") named", { [weak self] in self?.takeBack(g, name, ids, before) })
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
+            if self?.namedMark == mark { self?.named = nil }
+        }
+    }
+    private var namedMark: UUID?
+
+    private func takeBack(_ g: VoiceGuess, _ name: String, _ ids: [Int], _ before: Meeting) {
+        named = nil
+        for i in ids { voiceNames[i] = nil }
+        // What the AI wrote before the name went in, as it was; anything written since stays.
+        for i in meeting.laps.indices {
+            guard let l = before.laps.first(where: { $0.id == meeting.laps[i].id }) else { continue }
+            meeting.laps[i].said = l.said
+            if l.briefData != nil || l.brief != nil { meeting.laps[i].briefData = l.briefData; meeting.laps[i].brief = l.brief }
+        }
+        for i in meeting.rebriefs.indices { if let r = before.rebriefs.first(where: { $0.id == meeting.rebriefs[i].id }), r.briefData != nil || r.text != nil { meeting.rebriefs[i] = r } }
+        for i in (meeting.liveAsks ?? []).indices { if let a = before.liveAsks?.first(where: { $0.id == meeting.liveAsks?[i].id }), a.answer != nil { meeting.liveAsks?[i] = a } }
+        meeting.voices = before.voices
+        if let h = transcriber.heard { relabel(h) }
+        persist()
+        lookForNames()
+        Platform.announce("Taken back")
+    }
+
+    /// No: that name isn't offered for this voice again.
+    func sayNo(_ g: VoiceGuess) {
+        VoiceNo.add(g, meeting.id)
+        guess = nil
+        lookForNames()
+    }
+
+    /// Likeliest first: names with a clue, then the invite, then the people list.
+    func choices(for label: String) -> [String] {
+        let no = VoiceNo.names(meeting.id, label), all = voiceChoices.filter { !no.contains($0) }
+        let likely = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: no).map(\.name)
+        let firsts = likely.filter(all.contains)
+        // "You" only leads when something points to it.
+        return firsts + all.filter { !firsts.contains($0) && $0 != VoiceLabel.you } + (firsts.contains(VoiceLabel.you) || !all.contains(VoiceLabel.you) ? [] : [VoiceLabel.you])
+    }
+
+    /// Something it said, to know the voice by.
+    func lastSaid(by label: String) -> String? {
+        voiceLines.last { $0.who == label && VoiceGuess.Words.count($0.text) >= 3 }.map { LiveMeetingView.tail($0.text, words: 14) }
+    }
+
+    /// Sample data for the pictures.
+    func pretendVoices() { lookForNames() }
 
     /// The user says whose voice it is.
     func nameVoice(_ from: String, _ to: String) {
-        guard let h = transcriber.heard else { return }
+        let h = transcriber.heard
+        guard h != nil || Demo.isOn else { return }
         let n = to.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !n.isEmpty, n != from else { return }
-        for v in h.book.voices where label(v.id) == from { voiceNames[v.id] = n; knownHere.remove(v.id) }
+        for v in h?.book.voices ?? [] where label(v.id) == from { voiceNames[v.id] = n; knownHere.remove(v.id) }
         meeting = meeting.namingVoice(from, n)
-        relabel(h)
+        if let h { relabel(h) }
         persist()
         Platform.announce("That's \(n)")
     }
