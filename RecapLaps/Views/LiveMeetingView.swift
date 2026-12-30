@@ -33,6 +33,10 @@ struct LiveMeetingView: View {
     @State private var namingItem = false
     @State private var itemText = ""
     @State private var showAgenda = false
+    /// The ••• page (0.67), what's open in it, and on iPhone what comes after it.
+    @State private var showMore = false
+    @State private var morePage: MorePage?
+    @State private var afterMore: (() -> Void)?
     @State private var moreBelow = false
     /// The wrap-up is open: in the brief's place on iPhone, beside the meeting on iPad and Mac (0.66).
     @State private var wrapOpen = false
@@ -65,7 +69,6 @@ struct LiveMeetingView: View {
     private var allNotes: [String] { session.meeting.laps.flatMap { $0.notes ?? [] } + session.pendingNotes }
     /// Set when the meeting ends: the screen turns into its summary.
     @State private var endedID: UUID?
-    @State private var showThread = false
     @State private var showHeard = false
     /// How many briefs back from the newest the reader has swiped. 0 is the newest.
     @State private var back = 0
@@ -145,7 +148,9 @@ struct LiveMeetingView: View {
 
     private var liveBody: some View {
         HStack(alignment: .top, spacing: 34) {
-            if roomy {
+            if roomy, showMore {
+                more.frame(width: 320)
+            } else if roomy {
                 VStack(alignment: .leading, spacing: 18) {
                     if !items.isEmpty { AgendaColumn(items: items, current: session.meeting.currentItem?.id, pick: { session.setItem($0) }, open: { showAgenda = true }).frame(maxHeight: items.count > 6 ? 420 : nil).layoutPriority(1) }
                     SoFar(rows: timelineRows, selected: shown?.id, newWaiting: newWaiting, select: select, latest: showLatest)
@@ -154,6 +159,7 @@ struct LiveMeetingView: View {
             }
             VStack(alignment: .leading, spacing: wide ? 15 : 13) {
                 topRow
+                if wide, !roomy, showMore { more.layoutPriority(1) } else {
                 if session.isUnnamed { NameItRow(started: session.meeting.startedAt, use: { session.use($0) }, other: { showRename = true }) }
                 waveOrAway
                 if !roomy, !items.isEmpty { ItemStrip(items: items, current: session.meeting.currentItem, pick: { session.setItem($0) }, name: { namingItem = true }, agenda: { showAgenda = true }) }
@@ -161,6 +167,7 @@ struct LiveMeetingView: View {
                 Group { if wrapOpen, !wide { WrapPanel(session: session).frame(maxHeight: .infinity, alignment: .top) } else { briefArea } }.layoutPriority(1)   // the brief takes every bit of spare height
                     // Over the end of the brief, so the brief never moves (0.58).
                     .overlay(alignment: .bottom) { if !wide { VoiceAsk(session: session) } }
+                }
                 undoBar
                 controlBar
             }
@@ -203,6 +210,9 @@ struct LiveMeetingView: View {
         .fileDrop { session.addFile(name: $0, type: $1, data: $2) }
         .sensoryFeedback(.success, trigger: finished.count)
 
+        .sheet(isPresented: Binding(get: { showMore && !wide }, set: { if !$0 { closeMore() } }), onDismiss: { let go = afterMore; afterMore = nil; go?() }) {
+            more.padding(.horizontal, 20).padding(.top, 24).presentationDetents([.fraction(0.82), .large]).sheetStyle()
+        }
         .sheet(isPresented: $showTools) { MeetingTools(session: session, transcriber: transcriber).environmentObject(store).sheetStyle() }
         .adding($adding, photo: { session.addPhoto($0) }, file: { session.addFile(name: $0, type: $1, data: $2) })
         .sheet(item: $needsKey) { k in KeySheet(then: k.id == "ask" ? "ask" : k.id == "note" ? "write the note" : "brief me") { keyAdded(k) }.sheetStyle() }
@@ -242,9 +252,6 @@ struct LiveMeetingView: View {
         .environment(\.askSelected, { words in askQuote = AskQuote(words, from: "this meeting"); askNow() })
         .sheet(item: $openTopic) { t in TopicThreadView(meeting: session.meeting, topic: t.name).sheetStyle() }
         .sheet(isPresented: $showRename) { MeetingNameSheet(title: session.meeting.title, started: session.meeting.startedAt, use: { session.use($0) }, rename: { session.rename($0) }).sheetStyle() }
-        .sheet(isPresented: $showThread) {
-            ThreadView(session: session, transcriber: transcriber).environmentObject(store).sheetStyle()
-        }
         .sheet(isPresented: $showHeard) { heardSheet.sheetStyle() }
         .alert("Jonas", isPresented: noticeShown) {
             Button("OK") { session.notice = nil }
@@ -257,6 +264,7 @@ struct LiveMeetingView: View {
             if Demo.isOn {
                 switch Demo.screen {
                 case "questions": showQuestions = true
+                case "p-more": showMore = true
                 case "ask": showAsk = true
                 case "topic": openTopic = TopicRef(name: "Database cutover")
                 case "p-note-open", "p-note-standup": noteOpen = true
@@ -309,24 +317,60 @@ struct LiveMeetingView: View {
     /// Photos and files that go with the next brief.
     private var waitingToGo: Int { session.pendingPhotos.count + (session.meeting.files ?? []).filter { $0.seen != true }.count }
 
-    /// What the menu's items depend on; not the words as they arrive.
-    private var menuKey: [String] {
-        let m = session.meeting, data = shown?.data
-        var key: [String] = [wide.description, roomy.description, asking.description, String(waitingToGo)]
-        key.append(shown?.id.uuidString ?? "")
-        key.append(session.unnamedVoice?.label ?? "")
-        key.append(session.suggestedProject ?? "")
-        key.append(session.focusProject ?? "")
-        key.append((m.voices ?? []).isEmpty.description)
-        func add(_ list: [String]) { key.append("-"); key.append(contentsOf: list) }
-        add(session.speakerChoices)
-        add(session.pendingSpeakers)
-        add(session.stops.map { String($0.at.timeIntervalSince1970) })
-        add(finished.map { $0.id.uuidString })
-        add(data?.toSay ?? [])
-        add(m.savedForLater ?? [])
-        add(data?.topics ?? [])
-        return key
+    // MARK: The ••• page (0.67)
+
+    /// iPhone: this page goes first, then the next one comes. iPad and Mac: it stays beside.
+    private func then(_ go: @escaping () -> Void) { if wide { go() } else { afterMore = go; showMore = false } }
+    private func closeMore() { showMore = false; morePage = nil }
+
+    private var more: some View {
+        let m = session.meeting, data = shown?.data, open = session.stillOpen.filter { !session.isAnswered($0) }.count
+        let asks = MeetingTopics.questions(m).flatMap(\.questions).filter { $0.answeredAt == nil && !$0.asked }.count + session.projectGaps.flatMap(\.gaps).filter { !(m.askedQuestions ?? []).contains($0) }.count
+        let heard = !m.laps.isEmpty || !session.currentLapText.isEmpty
+        var tiles: [MoreTile] = []
+        if PhotoButton.hasCamera { tiles.append(.init(title: "Photo", symbol: "camera") { then { adding = .camera } }) }
+        tiles.append(.init(title: PhotoButton.hasCamera ? "File" : "Photo or file", symbol: "paperclip", count: waitingToGo) { morePage = .add })
+        tiles.append(.init(title: session.unnamedVoice == nil ? "Who\u{2019}s talking" : "Who is this?", symbol: "person.wave.2", flagged: session.unnamedVoice != nil) { morePage = .talking })
+        tiles.append(.init(title: "Other device", symbol: "ipad.and.iphone") { then { DeviceLink.shared.host(session); showLink = true } })
+        let now = items.firstIndex { $0.id == m.currentItem?.id }
+        let about: [MoreRow] = [
+            .init(title: "Name", value: session.isUnnamed ? "Add a name" : m.title) { then { showRename = true } },
+            .init(title: "Project", value: session.suggestedProject.map { "Is this \($0)?" } ?? session.focusProject ?? "Choose one", flagged: session.suggestedProject != nil) { morePage = .project },
+            .init(title: "Agenda", value: items.isEmpty ? "Add one" : now.map { "\($0 + 1) of \(items.count)" } ?? "\(items.count) items") { then { showAgenda = true } },
+        ]
+        var catchUp: [MoreCell] = [], say: [MoreCell] = []
+        if !session.stops.isEmpty { catchUp.append(.init(title: "Go back further") { morePage = .back }) }
+        if finished.count > 1 { catchUp.append(.init(title: "Earlier briefs", count: finished.count - 1) { morePage = .earlier }) }
+        if let t = data?.topics, !t.isEmpty { catchUp.append(.init(title: "Topics", count: t.count) { morePage = .topics }) }
+        if heard { catchUp.append(.init(title: "Every word") { morePage = .words }) }
+        if open > 0 { say.append(.init(title: "Still open", count: open) { morePage = .open }) }
+        if asks > 0 || !MeetingTopics.questions(m).isEmpty || !session.projectGaps.isEmpty { say.append(.init(title: "My questions", count: asks) { morePage = .questions }) }
+        if let s = data?.toSay, !s.isEmpty { say.append(.init(title: "Save for later", count: s.count) { morePage = .later }) }
+        say.append(.init(title: "When to tap me") { morePage = .cue })
+        return MorePanel(title: session.isUnnamed ? "Meeting" : m.title, under: under(Date()) + (session.isListening ? ". Still recording" : ""), tiles: tiles, about: about,
+                         groups: [.init(title: "CATCH UP", cells: catchUp), .init(title: "FOR YOU TO SAY OR ASK", cells: say)], page: $morePage, close: closeMore) { p in morePageView(p) }
+    }
+
+    @ViewBuilder private func morePageView(_ p: MorePage) -> some View {
+        switch p {
+        case .add:
+            MoreList(intro: waitingToGo == 0 ? "They go with the next brief." : waitingToGo == 1 ? "1 is waiting for the next brief." : "\(waitingToGo) are waiting for the next brief.", lines: [
+                .init(id: "photo", title: "Choose a photo") { then { adding = .photo } },
+                .init(id: "file", title: "Choose a file", detail: "A PDF, picture or plain text") { then { adding = .file } },
+            ])
+        case .talking: ScrollView { TalkingPart(session: session, transcriber: transcriber) }.scrollBounceBehavior(.basedOnSize)
+        case .project: ScrollView { FocusBar(session: session, showsStillOpen: false) }.scrollBounceBehavior(.basedOnSize)
+        case .back: MoreList(intro: "Brief me on everything since:", lines: session.stops.map { stop in .init(id: "\(stop.id)", title: stopTitle(stop)) { closeMore(); briefMe(from: stop) } })
+        case .earlier:
+            MoreList(lines: finished.reversed().map { e in .init(id: e.id.uuidString, title: e.question ?? e.data?.headline ?? "Brief", detail: Self.clock(e.date) + (e.question == nil ? "" : ", you asked"), on: e.id == shown?.id) { select(e.id); if !wide { closeMore() } } })
+        case .topics: MoreList(lines: (shown?.data?.topics ?? []).map { t in .init(id: t, title: t) { then { openTopic = TopicRef(name: t) } } })
+        case .words:
+            EveryWord(since: session.currentLapText, draft: transcriber.draft, engine: transcriber.isRunning ? transcriber.engineLabel : "") { ThreadView(session: session, transcriber: transcriber, bare: true).environmentObject(store) }
+        case .open: ScrollView { StillOpenList(session: session) }.scrollBounceBehavior(.basedOnSize)
+        case .questions: QuestionsView(session: session, bare: true)
+        case .later: MoreList(intro: "Kept for the next time this project meets.", lines: (shown?.data?.toSay ?? []).map { v in .init(id: v, title: v, on: session.meeting.savedForLater?.contains(v) == true) { session.toggleSaved(v) } })
+        case .cue: CueSettingsForm()
+        }
     }
 
     private var topRow: some View {
@@ -342,64 +386,14 @@ struct LiveMeetingView: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel("Add a note")
             }
-            CalmMenu(key: menuKey) {
-                Section {
-                    // One tap from here, as it was on the screen itself: a photo of a slide, or who's talking, can't wait.
-                    if PhotoButton.hasCamera { Button { adding = .camera } label: { Label("Take a photo", systemImage: "camera") } }
-                    Menu { AddChoices(adding: $adding) } label: { Label(waitingToGo == 0 ? "Add a photo or file" : "Add a photo or file, \(waitingToGo) waiting", systemImage: "paperclip") }
-                    Button { DeviceLink.shared.host(session); showLink = true } label: { Label("Show on another device", systemImage: "ipad.and.iphone") }   // in sight without scrolling (0.35)
-                    if (session.meeting.voices ?? []).isEmpty, !session.speakerChoices.isEmpty {
-                        Menu {
-                            ForEach(session.speakerChoices, id: \.self) { n in
-                                Button { session.tagSpeaker(n) } label: { if session.pendingSpeakers.contains(n) { Label(n, systemImage: "checkmark") } else { Text(n) } }
-                            }
-                        } label: { Label("Who's talking", systemImage: "person.wave.2") }
-                    } else {
-                        Button { showTools = true } label: { Label(session.unnamedVoice == nil ? "Who's talking" : "Who is this talking?", systemImage: "person.wave.2") }
-                    }
-                    Button { showTools = true } label: { Label(session.suggestedProject.map { "Is this about \($0)?" } ?? session.focusProject.map { "About \($0)" } ?? "What this is about", systemImage: "folder") }
-                    Button { showAgenda = true } label: { Label("Agenda", systemImage: "list.number") }
-                    Button { showQuestions = true } label: { Label("My questions", systemImage: "questionmark.bubble") }
-                    if !wide { Button { showTools = true } label: { Label("Still open", systemImage: "circle.dashed") } }
-                    if let say = shown?.data?.toSay, !say.isEmpty {
-                        Menu {
-                            ForEach(say, id: \.self) { v in
-                                Button { session.toggleSaved(v) } label: { if session.meeting.savedForLater?.contains(v) == true { Label(v, systemImage: "checkmark") } else { Text(v) } }
-                            }
-                        } label: { Label("Save something to say later", systemImage: "bookmark") }
-                    }
-                }
-                Section {
-                    Menu {
-                        ForEach(session.stops) { stop in Button(stopTitle(stop)) { briefMe(from: stop) } }
-                    } label: { Label("Brief a longer stretch", systemImage: "clock.arrow.circlepath") }
-                    if !roomy, finished.count > 1 {
-                        Menu {
-                            ForEach(finished.reversed()) { e in
-                                Button { select(e.id) } label: {
-                                    let words = "\(Self.clock(e.date)): \(e.question ?? e.data?.headline ?? "Brief")"
-                                    if e.id == shown?.id { Label(words, systemImage: "checkmark") } else { Text(words) }
-                                }
-                            }
-                        } label: { Label("Earlier briefs, \(finished.count - 1)", systemImage: "rectangle.stack") }
-                    }
-                    if let topics = shown?.data?.topics, !topics.isEmpty {
-                        Menu { ForEach(topics, id: \.self) { t in Button(t) { openTopic = TopicRef(name: t) } } } label: { Label("Topics", systemImage: "tag") }
-                    }
-                    Button { showHeard = true } label: { Label("What it's hearing", systemImage: "waveform") }
-                    Button { showThread = true } label: { Label("Read the full thread", systemImage: "text.bubble") }
-                }
-                Section {
-                    Button { showCueSettings = true } label: { Label("When to tap you", systemImage: "bell.badge") }
-                    Button { showRename = true } label: { Label("Rename meeting", systemImage: "character.cursor.ibeam") }
-                }
-            } face: {
+            Button { morePage = nil; showMore.toggle() } label: {
                 Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(showMore ? Theme.selected : Color.clear))
                     .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                     .overlay(alignment: .topTrailing) { if asking { Circle().fill(Theme.pink).frame(width: 12, height: 12).offset(x: 3, y: -3) } }
                     .contentShape(Rectangle().inset(by: -3))
             }
-            .equatable()
+            .buttonStyle(.plain)
             .accessibilityLabel(asking ? "More. Something here has a question for you" : "More")
             // End sits in plain sight (0.7): quiet warning text, and it still asks first.
             // For the first 30 seconds it reads Discard instead: one tap, nothing kept (0.8.1, mistaken starts).

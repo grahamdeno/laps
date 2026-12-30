@@ -31,15 +31,20 @@ struct MeetingTools: View {
         }
     }
 
-    @ViewBuilder private var talking: some View {
+    private var talking: some View { VStack(alignment: .leading, spacing: 10) { PicLabel("WHO IS TALKING"); TalkingPart(session: session, transcriber: transcriber) }.glassCard() }
+}
+
+/// Names to tap, or the voices told apart.
+struct TalkingPart: View {
+    @ObservedObject var session: MeetingSession
+    @ObservedObject var transcriber: LiveTranscriber
+    var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            PicLabel("WHO IS TALKING")
             if (session.meeting.voices ?? []).isEmpty {
                 if session.speakerChoices.isEmpty { Text("Names show here when the meeting has an invite, or once you have people.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers) { session.tagSpeaker($0) }
             } else { TalkingPanel(session: session, transcriber: transcriber, wide: true) }
         }
-        .glassCard()
     }
 }
 

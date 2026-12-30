@@ -774,6 +774,8 @@ Merging anything else to `main` uploads and deploys nothing.
   written, an estimate in dollars from Claude's published prices (`UsagePrice`; change it when they or the models change), what it was for (`UsageJob`, a fixed list), the meeting's ID, whether it ran by
   itself, with nothing new, or failed. Data: new `usage-<device>.json` beside the meetings, written only by its own device; days for 90 days, then months without meetings for a year. Never to the AI or Drive (guard rule
   11), and it holds no names. "Tell me at $25" shows on Today once when a month passes it; nothing stops by itself. "Only run when something changed" is a switch in jobs.json (`dayonlynew`). A new file that calls the AI is added to `UsageJob.from`.
+- **The ••• in a meeting (0.67, drawing 80, approved 2026-12-30):** a page (`Views/MorePanel.swift`), never a menu: a menu was drawn again while people talked and jumped to its top. Sorted by what the user
+  wants to do; empty things aren't shown. On iPad and Mac the notes always stay in sight, whatever else is open (product owner, 2026-12-30).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 
