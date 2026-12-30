@@ -198,6 +198,8 @@ enum Demo {
             }
         }
         defer { if screen == "p-voices" { var m = pictureLive(); m.endedAt = now; m.summary = "- Orion waits on test access"; m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"]); store.save(m) } }
+        // Worked through, and nothing needs the user (0.62).
+        defer { if screen == "p-none" { store.changeWork { var r = DayRun(); r.madeAt = now.addingTimeInterval(-600); $0.days = [r] } } }
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
@@ -753,14 +755,14 @@ enum Demo {
             settledID = screen == "p-give-unsure" ? w.id : m.id
             return
         }
-        if screen.hasPrefix("p-settle") {
+        if screen.hasPrefix("p-settle") || screen == "p-approve" {
             var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
             m.title = "Orion sync"
             m.endedAt = now.addingTimeInterval(-1800)
             m.summary = "- The cutover moves a week"
             m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"])
             m.actions = [ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: now.addingTimeInterval(4 * day).formatted(short))]
-            if screen == "p-settle-tell" {
+            if screen == "p-settle-tell" || screen == "p-approve" {
                 m.actions?.append(ActionItem(id: UUID(), text: "Get the legal date", done: false, owner: "Dana Reyes"))
                 m.actions?.append(ActionItem(id: UUID(), text: "Update the test script", done: false, owner: "Priya Shah"))
             }

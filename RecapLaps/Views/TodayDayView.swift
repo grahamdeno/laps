@@ -181,7 +181,7 @@ extension TodayTalkView {
 
     /// Quiet words that lead somewhere, under the one thing.
     private func links<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: 4) { hair; WrapRow(gap: 6) { content() } }
+        VStack(alignment: .leading, spacing: 4) { hair; WrapRow(gap: 6, between: 0) { content() } }
     }
 
     /// iPad and Mac have these beside the page.
@@ -310,7 +310,7 @@ extension TodayTalkView {
                 WideButton(x.button) { act(x, m) }
             }
             let on = wide && picked == m.id
-            WrapRow(gap: 6) {
+            WrapRow(gap: 6, between: 0) {
                 if moves.count > 1 { WordButton(moves[1].words) { act(moves[1], m) } }
                 WordButton("Not now") { store.putOff(m) }.accessibilityHint("Comes back tomorrow")
                 WordButton(on ? "Close" : m.choices.count > 1 && !told ? "Why, and other choices" : "Why") { if on { withAnimation(.easeOut(duration: 0.2)) { picked = nil } } else { show(m) } }
@@ -387,7 +387,7 @@ extension TodayTalkView {
         }
         if bare {
             WideButton("Record") { StartRequest.shared.title = m.title }.accessibilityHint("Starts recording \(m.title)")
-            WrapRow(gap: 6) {
+            WrapRow(gap: 6, between: 0) {
                 WordButton("Get ready") { open(m) }.accessibilityHint("Opens the brief for \(m.title)")
                 if !store.sayable().isEmpty { WordButton("If someone asks") { openPart(.say) } }
             }
@@ -415,13 +415,15 @@ extension TodayTalkView {
             WideButton("Done for today") { withAnimation { dayDone = TodayLog.day(now) }; store.countedOnce(.evening) }
         }
         .frame(maxWidth: 760, alignment: .leading).padding(.bottom, 14)
-        links {
+        if wide, !log.shown(now).isEmpty || !movedLines(now).isEmpty { links { settledLink(now); if !movedLines(now).isEmpty { WordButton("What changed today, \(movedLines(now).count) \u{203A}", quiet: true) { openPart(.moved) } } } }
+        // iPad and Mac have the rest beside the page.
+        if !wide { links {
             tomorrowLink(now)
             settledLink(now)
-            if !wide, let next { WordButton("Tonight: \(next.title), \(next.start.clock) \u{203A}", quiet: true) { open(next) } }
+            if let next { WordButton("Tonight: \(next.title), \(next.start.clock) \u{203A}", quiet: true) { open(next) } }
             if !movedLines(now).isEmpty { WordButton("What changed today, \(movedLines(now).count) \u{203A}", quiet: true) { openPart(.moved) } }
             WordButton(UnderWay.link(v.list.more, due: v.list.dueInMore) + " \u{203A}", quiet: true) { openPart(.more) }
-        }
+        } }
     }
 
     /// One quick check: yes, not yet and when, or not known.
@@ -447,8 +449,8 @@ extension TodayTalkView {
                 FlowButtons {
                     Button("Yes") { after { store.checkedYes(m) }; TubeDrums.play(.done) }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Not yet") { if own { withAnimation(.easeOut(duration: 0.2)) { laterFor = m.id } } else { after { store.putOff(m) } } }.buttonStyle(SmallButtonStyle(primary: false))
-                    WordButton("I don\u{2019}t know") { after { store.dontKnow(m, now: now) } }
-                    WordButton("Why") { show(m) }.accessibilityHint("Why, and everything else you can do with it")
+                    WordButton("I don\u{2019}t know", tall: true) { after { store.dontKnow(m, now: now) } }
+                    WordButton("Why", tall: true) { show(m) }.accessibilityHint("Why, and everything else you can do with it")
                 }
             }
         }
@@ -477,7 +479,7 @@ extension TodayTalkView {
             MatterPage(matter: m, wide: true, bare: n == 0 && v.moment != .evening, push: push, done: { withAnimation(.easeOut(duration: 0.2)) { picked = nil } }, ask: ask).id(m.id)
         } else {
             VStack(alignment: .leading, spacing: 30) {
-                if let m = v.live.first, v.moment != .evening, !m.how.isEmpty { howIKnow(m) }
+                if let m = v.live.first, v.moment != .evening, !m.how.isEmpty, soonMeeting(v, now) == nil, store.justEnded(now) == nil { howIKnow(m) }
                 yourDay(v, now)
                 underWay(v, now)
             }
@@ -516,7 +518,7 @@ extension TodayTalkView {
         return VStack(alignment: .leading, spacing: 0) {
             PicLabel(UnderWay.link(v.list.more, due: v.list.dueInMore).uppercased()).padding(.bottom, 6)
             ForEach(others) { m in hair; matterRow(m, due: v.list.dueMatters.contains(m.id)) }
-            WrapRow(gap: 6) {
+            WrapRow(gap: 6, between: 0) {
                 WordButton(v.list.more == 0 ? "Everything else" : "All \(v.list.more)") { openPart(.more) }
                 if canSay(v) { WordButton("If someone asks") { openPart(.say) } }
             }

@@ -4,7 +4,8 @@ import SwiftUI
 
 extension MeetingStore {
     /// Who can be named in a sentence, worked out once between changes.
-    var namePattern: NSRegularExpression? { once("namePattern") { NameMarks.pattern(dayPeople) } }
+    /// In a list: `once` reads a kept nil as an answer, so a plain optional would never be worked out.
+    var namePattern: NSRegularExpression? { once("namePattern") { [NameMarks.pattern(dayPeople)].compactMap { $0 } }.first }
 
     /// A sentence with people's names bold and in the app's colour. `strong`: words that matter most, bold in ink.
     func named(_ text: String, strong: String = "") -> AttributedString {
@@ -112,12 +113,14 @@ struct WideButton: View {
 struct WordButton: View {
     let title: String
     var quiet = false
+    /// As tall as a button beside it, so their words line up.
+    var tall = false
     let go: () -> Void
-    init(_ title: String, quiet: Bool = false, _ go: @escaping () -> Void) { self.title = title; self.quiet = quiet; self.go = go }
+    init(_ title: String, quiet: Bool = false, tall: Bool = false, _ go: @escaping () -> Void) { self.title = title; self.quiet = quiet; self.tall = tall; self.go = go }
     var body: some View {
         Button(action: go) {
             Text(title).font(quiet ? Theme.Pic.sub : Theme.Pic.button).foregroundStyle(quiet ? Theme.inkSecondary : Theme.link).multilineTextAlignment(.leading)
-                .padding(.trailing, 14).frame(minWidth: 44, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                .padding(.trailing, 14).frame(minWidth: 44, minHeight: tall ? 49 : 44, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
@@ -173,12 +176,16 @@ struct EndedChanges: View {
         return steps.flatMap { s -> [Row] in
             let on = several ? s.project : nil
             func under(_ t: String) -> String { [t, on].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") }
-            return lines(s).map { Row(id: $0.id, title: $0.main.text, under: under($0.main.action == .close ? "Done" : $0.main.action == .update ? "Changed" : $0.main.action == .again ? "Said again" : "New")) }
+            return lines(s).map { Row(id: $0.id, title: $0.main.text, under: under($0.main.action == .close ? "Done" : $0.main.action == .update ? was($0.main, s.project) : $0.main.action == .again ? "Said again" : "New")) }
                 + s.actions.map { a in
                     let mine = a.item.mine == true, who = MeetingBrief.first(a.item.owner ?? ""), due = a.item.due ?? ""
                     return Row(id: a.id, title: a.item.text, under: under((mine ? "Yours" : who.isEmpty ? "Nobody has it" : "\(who) has it") + (due.isEmpty ? "" : ", due \(due)")))
                 }
         }
+    }
+
+    private func was(_ p: ProjectStatus.Proposal, _ project: String?) -> String {
+        project.flatMap { store.project(named: $0) }?.items.first { $0.id == p.itemID }?.previousText.map { "Was \($0)" } ?? "Changed"
     }
 
     var body: some View {
@@ -211,7 +218,7 @@ struct EndedChanges: View {
                 Text([status.isEmpty || all.isEmpty ? nil : "Then I\u{2019}ll ask how \(NextStep.list(status)) \(status.count == 1 ? "stands" : "stand").", folded > 0 ? "\(folded) smaller \(folded == 1 ? "change waits" : "changes wait")." : nil].compactMap { $0 }.joined(separator: " "))
                     .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
             }
-            WrapRow(gap: 4) {
+            WrapRow(gap: 6, between: 0) {
                 WordButton("Look closer", look)
                 WordButton("Later", later)
                 WordButton("The whole summary", summary)
