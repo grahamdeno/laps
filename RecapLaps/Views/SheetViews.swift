@@ -35,13 +35,13 @@ struct SheetPage: View {
                     Group {
                         if wide {
                             HStack(alignment: .top, spacing: 18) {
-                                VStack(alignment: .leading, spacing: 14) { head(a); if let s { state(s, a); lines(s) } else { waiting(a) } }.frame(maxWidth: .infinity, alignment: .topLeading)
+                                VStack(alignment: .leading, spacing: 14) { head(a); if let s { state(s, a); happened; lines(s) } else { waiting(a); happened } }.frame(maxWidth: .infinity, alignment: .topLeading)
                                 VStack(alignment: .leading, spacing: 14) { if let s { SheetTalkCard(sheet: s, wide: true); jira(s, a) } }.frame(maxWidth: .infinity, alignment: .topLeading)
                             }
                         } else if talking, let s {
                             SheetTalkCard(sheet: s, wide: false).id("talk")
                         } else {
-                            VStack(alignment: .leading, spacing: 14) { head(a); if let s { state(s, a); lines(s); jira(s, a) } else { waiting(a) } }
+                            VStack(alignment: .leading, spacing: 14) { head(a); if let s { state(s, a); happened; lines(s); jira(s, a) } else { waiting(a); happened } }
                         }
                     }
                     .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 14)
@@ -61,6 +61,7 @@ struct SheetPage: View {
     }
 
     private func small(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+    private var happened: some View { HappenedList(id: id) { push(.meeting($0)) }.padding(.horizontal, 4) }
     private var hair: some View { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
     private func head(_ a: (item: ActionItem, meeting: Meeting)) -> some View {

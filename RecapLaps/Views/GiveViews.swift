@@ -177,15 +177,18 @@ struct GiveSheet: View {
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var looked = false
+    @State private var likely: [Given.About] = []
+    @State private var choosing = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
-                    BigTitle("Give this to Jonas")
+                    BigTitle("Send to Jonas")
                     Text(draft.line).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 preview
+                goesWith
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Project").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
@@ -217,8 +220,40 @@ struct GiveSheet: View {
         .onAppear {
             guard !looked else { return }
             looked = true
+            let open = store.openForGiving
+            likely = GoesWith.best([draft.email?.subject, draft.text].compactMap { $0 }.joined(separator: " "), from: draft.email?.from, among: open.map { ($0.id, $0.title, $0.owner) }).compactMap { store.givenAbout($0) }
+            if draft.about == nil { draft.about = likely.first }
+            if draft.project == nil { draft.project = draft.about?.project.flatMap { store.project(named: $0)?.name } }
             if draft.project == nil { draft.project = draft.likely(store.products.map { (project: $0.name, also: $0.aliases) }) }
         }
+    }
+
+    /// The one item it's about, the project, or something else he picks.
+    private var goesWith: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PicLabel("GOES WITH").padding(.bottom, 4)
+            let shown = likely + (draft.about.map { a in likely.contains { $0.id == a.id } ? [] : [a] } ?? [])
+            ForEach(shown, id: \.id) { a in pick(a.title, a.id == likely.first?.id ? "Best match" : a.project ?? "", on: draft.about?.id == a.id) { draft.about = a; if let p = a.project, let page = store.project(named: p) { draft.project = page.name } } }
+            pick(draft.project.map { "Just \($0)" } ?? "Nothing in particular", draft.project == nil ? "Jonas works it out" : "The project, no single item", on: draft.about == nil) { draft.about = nil }
+            Button("Something else") { choosing = true }.buttonStyle(.plain).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+        .sheet(isPresented: $choosing) { ItemPicker { a in draft.about = a; if let p = a.project, let page = store.project(named: p) { draft.project = page.name }; choosing = false }.environmentObject(store).sheetStyle() }
+    }
+
+    private func pick(_ title: String, _ under: String, on: Bool, _ go: @escaping () -> Void) -> some View {
+        Button(action: go) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: on ? "largecircle.fill.circle" : "circle").font(Theme.icon).foregroundStyle(on ? Theme.link : Theme.inkSecondary).frame(width: 26).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(store.named(title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(.vertical, 8).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 
     @ViewBuilder private var preview: some View {
@@ -237,6 +272,76 @@ struct GiveSheet: View {
         guard let id = GivenReader.shared.give(draft, store: store) else { Give.shared.problem = "That couldn't be kept. It may be too big (32 MB at most)."; dismiss(); return }
         dismiss()
         Task { try? await Task.sleep(nanoseconds: 500_000_000); Give.shared.checking = .init(id: id) }
+    }
+}
+
+extension MeetingStore {
+    /// Open actions and open lines on the pages he follows: what something can go with.
+    var openForGiving: [(id: UUID, title: String, owner: String?, project: String?)] {
+        let acts = keptMeetings.flatMap { m in (m.actions ?? []).filter { !$0.done && !$0.isDismissed && !$0.isMaybe }.map { (id: $0.id, title: $0.text, owner: $0.owner, project: $0.projects(in: m).first) } }
+        let lines = followedPages.flatMap { p in p.items.filter { !$0.closed && $0.outOfPlan != true && $0.kind != .decision }.map { (id: $0.id, title: $0.text, owner: $0.holder, project: Optional(p.name)) } }
+        return acts + lines
+    }
+}
+
+/// Picks one open item by its words, its person or its project.
+struct ItemPicker: View {
+    let pick: (Given.About) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var typed = ""
+    var body: some View {
+        let words = typed.lowercased().split(separator: " ").map(String.init)
+        let list = store.openForGiving.filter { i in let hay = [i.title, i.owner ?? "", i.project ?? ""].joined(separator: " ").lowercased(); return words.allSatisfy { hay.contains($0) } }
+        NavigationStack {
+            List(list.prefix(80), id: \.id) { i in
+                Button { pick(.init(id: i.id, title: i.title, project: i.project)) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(store.named(i.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        Text(store.named([i.owner, i.project].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", "))).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+            .searchable(text: $typed, prompt: "Words, a person or a project")
+            .navigationTitle("Goes with").inlineTitle()
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+        }
+        .frame(minWidth: 320, minHeight: 420)
+    }
+}
+
+/// Everything that happened to one item, newest first, each leading to where it came from (0.62).
+struct HappenedList: View {
+    let id: UUID
+    var open: ((UUID) -> Void)?
+    @EnvironmentObject private var store: MeetingStore
+    @State private var all = false
+    var body: some View {
+        let list = store.whatHappened(id)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                PicLabel("WHAT HAPPENED").padding(.bottom, 4)
+                ForEach(list.prefix(all ? 50 : 4)) { h in
+                    Rectangle().fill(Theme.hairline).frame(height: 1)
+                    if let m = h.meeting, let open, store.meeting(m) != nil { Button { open(m) } label: { row(h, true) }.buttonStyle(.plain).accessibilityHint("Opens it") } else { row(h, false) }
+                }
+                if list.count > 4, !all { WordButton("All \(list.count)") { all = true } }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    private func row(_ h: Happened, _ leads: Bool) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(store.named(h.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                Text(h.under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            }
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            if leads { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true) }
+        }
+        .padding(.vertical, 9).frame(minHeight: 48).contentShape(Rectangle())
     }
 }
 

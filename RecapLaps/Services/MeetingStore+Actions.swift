@@ -54,6 +54,54 @@ extension MeetingStore {
         return (m.id, a.id)
     }
 
+    /// An action the user told Jonas about, their own or someone else's, with nothing to hang it on (0.62). Undoable.
+    func addHeld(_ text: String, owner: String?, due: String?, project: String?) {
+        var a = ActionItem(id: UUID(), text: text, done: false, owner: owner ?? "you", due: due.map { ActionDue.typed($0, meetingDate: Date()) }, mine: owner == nil, kind: "action")
+        a.project = project
+        let m = Meeting.holding(a)
+        save(m)
+        DueReminders.refresh(keptMeetings)
+        UndoCenter.shared.record(UndoWords.named("Added an action", text)) { [weak self] in self?.softDelete(m.id) }
+    }
+
+    /// An email, call or chat the user told Jonas about, in their own words, kept with what it's about (0.62). No AI reads it. Undoable.
+    func logGiven(_ words: String, how: String?, from: String?, project: String?, about: UUID?, at: Date = Date()) {
+        var m = Meeting.new(startedAt: at)
+        m.endedAt = at
+        m.title = Given.logged(how, from: from)
+        m.project = project
+        m.given = Given(kind: how == "email" ? .email : .words, from: from, told: true, about: about.flatMap { givenAbout($0) })
+        m.laps = [Lap(id: UUID(), number: 1, startedAt: at, endedAt: at, transcript: words)]
+        m.summary = "- " + words
+        save(m)
+        UndoCenter.shared.record("Kept: \(m.title)") { [weak self] in self?.softDelete(m.id) }
+    }
+
+    /// What an id stands for, to keep something with it.
+    func givenAbout(_ id: UUID) -> Given.About? {
+        for m in keptMeetings { if let a = m.actions?.first(where: { $0.id == id }) { return .init(id: id, title: a.text, project: a.projects(in: m).first) } }
+        for p in projects { if let i = p.items.first(where: { $0.id == id }) { return .init(id: id, title: i.text, project: p.name) } }
+        return nil
+    }
+
+    /// Everything known to have happened to an action or a line on a project's page, newest first (0.62).
+    func whatHappened(_ id: UUID) -> [Happened] {
+        once("happened\(id)") {
+            var out: [Happened] = []
+            for m in keptMeetings where m.given?.about?.id == id {
+                out.append(.init(id: m.id.uuidString, title: m.title, under: "\(ShelfView.day(m.startedAt)). \(m.given?.told == true ? "You told me" : "You gave it to me")", at: m.startedAt, meeting: m.id))
+            }
+            if let m = keptMeetings.first(where: { ($0.actions ?? []).contains { $0.id == id } }) {
+                let own = m.isOwn
+                out.append(.init(id: "from", title: own ? "You added it" : "It came up in \(m.title)", under: ShelfView.day(m.startedAt), at: m.startedAt, meeting: own ? nil : m.id))
+            }
+            if let i = projects.lazy.flatMap(\.items).first(where: { $0.id == id }) {
+                for s in i.sources { out.append(.init(id: s.meetingID.uuidString + "\(s.date.timeIntervalSince1970)", title: s.heard.map { "\u{201C}\($0)\u{201D}" } ?? "It came up in \(s.meetingTitle)", under: s.heard == nil ? ShelfView.day(s.date) : "\(s.meetingTitle), \(ShelfView.day(s.date))", at: s.date, meeting: s.meetingID)) }
+            }
+            return out.sorted { $0.at > $1.at }
+        }
+    }
+
     /// Adds an action from a discussion to a meeting's actions, as the reader's own. Undoable.
     func addAction(_ text: String, to meetingID: UUID) {
         guard var m = meetings.first(where: { $0.id == meetingID }) else { return }

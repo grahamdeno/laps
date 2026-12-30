@@ -60,6 +60,7 @@ enum GivenPrompt {
         let what = switch g.kind { case .email: "AN EMAIL"; case .photo: "THE WORDS IN A PHOTO"; case .file: "A FILE"; case .words: "WRITTEN WORDS" }
         return "THIS WAS NOT A MEETING. It is \(what)\(g.from.map { ", from \(TeamName.short($0))" } ?? ""), given by the reader to be read the way a meeting is. Nobody spoke: never write \"discussed\" or "
             + "\"the team\", say who wrote what. What the writer asks of the reader is the reader's own action (owner \"you\"). A date or fact it states is what the writer says is true now.\n"
+            + (g.about.map { "IT IS ABOUT THIS OPEN ITEM OF THE READER'S: \($0.title)\n" } ?? "")
             + (g.note.map { "WHAT THE READER SAID ABOUT IT: \($0)\n" } ?? "") + "ITS WORDS:\n"
     }
 }
@@ -78,7 +79,7 @@ final class GivenReader: ObservableObject {
         m.title = Given.title(kind: d.kind, from: d.email?.from, named: d.email?.subject ?? d.files.first.map { ($0.name as NSString).deletingPathExtension })
         m.project = d.project
         let note = d.note.trimmingCharacters(in: .whitespacesAndNewlines)
-        m.given = Given(kind: d.kind, from: d.email?.from, note: note.isEmpty ? nil : note, waiting: true)
+        m.given = Given(kind: d.kind, from: d.email?.from, note: note.isEmpty ? nil : note, about: d.about, waiting: true)
         var lap = Lap(id: UUID(), number: 1, startedAt: m.startedAt, endedAt: m.startedAt, transcript: GivenPrompt.noAddresses(d.text))
         for data in d.photos {
             let id = UUID()

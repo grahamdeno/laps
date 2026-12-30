@@ -14,6 +14,21 @@ enum SpokenYes {
         return no.contains(plain) ? .no : nil
     }
 
+    /// Several changes, read back whole, take one yes (0.62, approved 2026-12-30). Up to five: more can't be kept in mind by ear.
+    static func several(_ turn: Discussion.Turn?, now: (ChatChange) -> ChatChange) -> [ChatChange] {
+        let waiting = (turn?.changes ?? []).map(now).filter(\.isWaiting)
+        return (2...5).contains(waiting.count) || waiting.count == 1 && waiting[0].writtenByAI ? waiting : []
+    }
+    /// What each one does, to be heard before the yes.
+    static func readBack(_ list: [ChatChange]) -> String {
+        guard !list.isEmpty else { return "" }
+        let each = list.map { c in
+            let head = c.title.replacingOccurrences(of: "?", with: ""), more = c.spokenDetail.map { ", \($0.replacingOccurrences(of: "\n", with: ", "))" } ?? ""
+            return "\(head): \(c.item.trimmingCharacters(in: CharacterSet(charactersIn: ". ")))\(more)."
+        }
+        return (list.count == 1 ? "" : "\(list.count) changes. ") + each.joined(separator: " ") + " Say yes to do \(list.count == 1 ? "it" : "them")."
+    }
+
     /// The one change a yes can mean: the last answer's, when it's alone and in the records' own words. Several at once, or words the AI wrote, need a tap.
     static func meant(_ turn: Discussion.Turn?, now: (ChatChange) -> ChatChange) -> ChatChange? {
         let waiting = (turn?.changes ?? []).map(now).filter(\.isWaiting)

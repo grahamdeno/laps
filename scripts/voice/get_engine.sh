@@ -5,7 +5,7 @@ set -euo pipefail
 version=1.20.0
 want="${ENGINE_SHA256:-$(cat scripts/voice/engine.sha256 2>/dev/null || true)}"
 work="$(mktemp -d)"
-curl -fsSL --retry 3 -o "$work/ort.nupkg" "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$version/microsoft.ml.onnxruntime.$version.nupkg"
+curl -fsSL --retry 6 --retry-all-errors --retry-delay 5 --connect-timeout 20 --speed-limit 50000 --speed-time 30 -o "$work/ort.nupkg" "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/$version/microsoft.ml.onnxruntime.$version.nupkg"
 got="$(shasum -a 256 "$work/ort.nupkg" | cut -d' ' -f1)"
 echo "ENGINE|sha256|$got"
 if [ -n "$want" ]; then [ "$got" = "$want" ] || { echo "The engine isn't the one expected"; exit 1; }

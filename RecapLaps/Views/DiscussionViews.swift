@@ -26,6 +26,8 @@ struct DiscussionView: View {
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceTalk()
     @State private var queued: NextQuestion?
+    /// The answer whose changes were just read out loud: only those can take a spoken yes (0.62).
+    @State private var readBack: UUID?
     /// The question at the top of the screen since it was asked here (0.27), and how much room it has.
     @State private var stage: UUID?
     /// Selected words the next question is about (0.28).
@@ -507,6 +509,10 @@ struct DiscussionView: View {
         if !busy, let answer = SpokenYes.read(said), let last = discussion.turns.indices.last, let c = SpokenYes.meant(discussion.turns[last], now: { store.chatChange($0) }) {
             let keep: (ChatChange) -> Void = { store.keepChange($0); answeredHere = true; settledAloud($0, last) }
             if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) }
+        } else if !busy, let answer = SpokenYes.read(said), let last = discussion.turns.indices.last, readBack == discussion.turns[last].id {
+            // Only the ones that were read out loud.
+            let keep: (ChatChange) -> Void = { store.keepChange($0); answeredHere = true; settledAloud($0, last) }
+            for c in SpokenYes.several(discussion.turns[last], now: { store.chatChange($0) }) { if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) } }
         }
         send(said, spoken: true)
     }
@@ -633,7 +639,9 @@ struct DiscussionView: View {
             }
             if let aloud {
                 let done = discussion.turns.first { $0.id == id }, cards = !(done?.changes ?? []).isEmpty
-                voice.finish(aloud, extra: failure ?? (SpokenYes.meant(done, now: { store.chatChange($0) }) != nil ? "Say yes to do it." : cards ? "Tap the card to confirm." : nil))
+                let several = SpokenYes.several(done, now: { store.chatChange($0) })
+                if failure == nil, !several.isEmpty { readBack = id }
+                voice.finish(aloud, extra: failure ?? (SpokenYes.meant(done, now: { store.chatChange($0) }) != nil ? "Say yes to do it." : !several.isEmpty ? SpokenYes.readBack(several) : cards ? "Tap the card to confirm." : nil))
             }
             if aloud == nil { Platform.announce(failure == nil ? "The answer is ready" : "It didn't work") }
             working = false

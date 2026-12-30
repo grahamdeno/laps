@@ -30,6 +30,8 @@ struct ActionChatView: View {
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceTalk()
     @State private var queued: NextQuestion?
+    /// The answer whose changes were just read out loud: only those can take a spoken yes (0.62).
+    @State private var readBack: UUID?
     @State private var stage: UUID?
     /// Selected words the next question is about (0.28).
     @State private var quote: AskQuote?
@@ -286,6 +288,10 @@ struct ActionChatView: View {
         if !busy, let answer = SpokenYes.read(said), let last = discussion.turns.indices.last, let c = SpokenYes.meant(discussion.turns[last], now: { store.chatChange($0) }) {
             let keep: (ChatChange) -> Void = { keepChange($0); settledAloud($0, last) }
             if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) }
+        } else if !busy, let answer = SpokenYes.read(said), let last = discussion.turns.indices.last, readBack == discussion.turns[last].id {
+            // Only the ones that were read out loud.
+            let keep: (ChatChange) -> Void = { keepChange($0); settledAloud($0, last) }
+            for c in SpokenYes.several(discussion.turns[last], now: { store.chatChange($0) }) { if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) } }
         }
         send(said, spoken: true)
     }
@@ -405,6 +411,8 @@ struct ActionChatView: View {
                 let cards = !(t?.changes ?? []).isEmpty
                 var extra: String? = failure
                 if extra == nil, SpokenYes.meant(t, now: { store.chatChange($0) }) != nil { extra = "Say yes to do it." }
+                let several = SpokenYes.several(t, now: { store.chatChange($0) })
+                if extra == nil, !several.isEmpty, let t { readBack = t.id; extra = SpokenYes.readBack(several) }
                 if extra == nil, cards { extra = "Tap the card to confirm." }
                 if extra == nil, t?.draft != nil { extra = "The draft is on your screen." }
                 voice.finish(aloud, extra: extra)
