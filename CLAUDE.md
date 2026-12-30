@@ -729,6 +729,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Who a new voice probably is (0.58, drawing 54 approved 2026-12-30):** `Models/VoiceGuess.swift`, on the device, from what people say: their own name, called on and answering, thanked right after, the only one left on the invite.
   It's asked ("Is this Priya?") with the reason, never decided; one clue is enough only for their own name or with the person on the invite too; two that disagree ask "Priya or Kim?". Live it shows for 20 seconds over the end of the brief
   (iPad and Mac: top of the right side), then waits in the menu and on the meeting's page; a voice with no clue never shows there. No is kept on this device (`VoiceNo`, UserDefaults). An unknown voice's sound is never kept from one meeting to the next. No stored data changed.
+- **A question (0.58):** everyone listed under "Don't know yet? Ask" can be asked. Not mine to ask chooses who should: the message is written (`Tell.yourQuestion`), the user sends it, and the question waits with the asked ones. Not needed drops it.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

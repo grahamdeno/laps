@@ -99,4 +99,7 @@ final class HandleWordsTests: XCTestCase {
         XCTAssertEqual(StatusBook.unhandled("Whether milestone m17 can close depends on whether they cover it."), "Whether that milestone can close depends on whether they cover it.")
         XCTAssertEqual(StatusBook.unhandled("The cutover (m2) moved."), "The cutover moved.")
     }
+    func testAQuestionForSomeoneElseToAsk() {
+        XCTAssertEqual(Tell.yourQuestion("Did the copy test pass?", who: "Kim Park", project: "Orion").words, "Kim, can you find this out for Orion? Did the copy test pass? I think it\u{2019}s better coming from you.")
+    }
 }
