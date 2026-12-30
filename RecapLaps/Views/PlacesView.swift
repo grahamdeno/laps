@@ -40,6 +40,10 @@ struct PlacesView: View {
     @State private var typing = false
     @State private var settling = false
     @AppStorage("workPart") private var workPart = WorkPlace.Part.actions.rawValue
+    @AppStorage("workFront") private var workFront = true
+    /// Pinned to the sidebar on this device, by key, and whether the rest are open (0.63).
+    @AppStorage("sidePinned") private var pinnedRaw = ""
+    @AppStorage("sideRest") private var restOpen = false
 
     private static let find = "find"
     private static let projectPrefix = "project:"
@@ -98,6 +102,7 @@ struct PlacesView: View {
             .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
             #endif
             .onAppear {
+                if !Demo.isOn { workFront = true }
                 jira.open = { key in push(.jiraItem(key)) }
                 openDemo()
             }
@@ -139,7 +144,7 @@ struct PlacesView: View {
     /// Record float above it, over the page.
     private var tabs: some View {
         TabView(selection: Binding(get: { tab }, set: { now in
-            if now == tab { paths[now] = NavigationPath() }
+            if now == tab { paths[now] = NavigationPath(); if now == Place.work.rawValue { workFront = true } }
             selection = now
         })) {
             ForEach(Place.allCases) { p in
@@ -148,7 +153,7 @@ struct PlacesView: View {
                         .modifier(RoomForBar(on: true))
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
-                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : p == .today ? AskAbout.today(store) : AskAbout(meetings: p == .meetings), phone: true))
+                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workFront ? "" : workPart) : p == .today ? AskAbout.today(store) : AskAbout(meetings: p == .meetings), phone: true))
                         .navigationTitle("").inlineTitle()
                         #if os(iOS)
                         .toolbar(.hidden, for: .navigationBar)
@@ -181,7 +186,7 @@ struct PlacesView: View {
             if let about = ask.here, !ask.full, !ask.finding {
                 HStack(spacing: 10) {
                     if sheetTalk.talking == nil, let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.meetings { ask.finding = true } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
                                  say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
                     }
@@ -255,7 +260,7 @@ struct PlacesView: View {
 
     private var pages: some View {
         NavigationStack(path: path(selection)) {
-            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Self.people || selection == Place.work.rawValue && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif
@@ -295,10 +300,10 @@ struct PlacesView: View {
         Group {
             key("1") { select(Place.today.rawValue) }
             key("2") { open(.inbox) }
-            key("3") { UserDefaults.standard.set(WorkPlace.Part.actions.rawValue, forKey: "workPart"); select(Place.work.rawValue) }
+            key("3") { UserDefaults.standard.set(WorkPlace.Part.actions.rawValue, forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); select(Place.work.rawValue) }
             key("4") { select(Place.projects.rawValue) }
             key("5") { open(.people) }
-            key("6") { UserDefaults.standard.set(WorkPlace.Part.questions.rawValue, forKey: "workPart"); select(Place.work.rawValue) }
+            key("6") { UserDefaults.standard.set(WorkPlace.Part.questions.rawValue, forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); select(Place.work.rawValue) }
             key("7") { open(.discussions) }
             key("8") { open(.update("")) }
             key("9") { open(.prep) }
@@ -344,27 +349,11 @@ struct PlacesView: View {
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 3) {
             ForEach(Place.allCases) { p in side(p.title, p.rawValue, count: p == .today ? waiting : 0) { Pic(p.pic, 22) } }
-            if !projects.isEmpty {
-                sideLine
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 3) {
-                        ForEach(projects) { p in
-                            side(p.name, Self.projectPrefix + p.name, spoken: (store.place(of: p.name).map { "Number \($0), " } ?? "") + "\(p.name), \(store.stand(p).mark.words)") {
-                                PlaceNumber(place: store.place(of: p.name))
-                                StandMark(mark: store.stand(p).mark, size: 20)
-                            }
-                        }
-                        if store.hasSharedMeetings { side("Across projects", Self.across) { Image(systemName: "arrow.triangle.branch").font(Theme.icon).foregroundStyle(Theme.ink).frame(width: 20) } }
-                    }
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(maxHeight: CGFloat(projects.count + (store.hasSharedMeetings ? 1 : 0)) * 49)
-            }
-            sideLine
             side("People", Self.people) { Pic(.people, 22) }
+            if !projects.isEmpty { sideProjects }
+            Spacer(minLength: 12)
             // In sight, not only in the list under Ask or find (0.35).
             side("Settings", Self.settingsPage) { Pic(.gear, 22) }
-            Spacer(minLength: 12)
             Button(action: record) {
                 HStack(spacing: 10) {
                     ZStack { Circle().strokeBorder(Theme.onAccent, lineWidth: 3); Circle().fill(Theme.onAccent).padding(5) }.frame(width: 20, height: 20)
@@ -393,10 +382,68 @@ struct PlacesView: View {
         .contextMenu { if isWide { Button("Hide the sidebar") { withAnimation { columns = .detailOnly } } } }
     }
 
+    private var pinned: Set<String> { Set(pinnedRaw.split(separator: "\n").map(String.init)) }
+    private func pin(_ name: String) {
+        var p = pinned
+        let k = ProjectStatus.key(name)
+        if p.contains(k) { p.remove(k) } else { p.insert(k) }
+        pinnedRaw = p.sorted().joined(separator: "\n")
+    }
+
+    /// The ones that need the user, the ones they pinned, and the rest in one line that stays open once it's opened (0.63).
+    private var sideProjects: some View {
+        let s = SideProjects.split(projects.map { ($0.name, $0.level) }, pinned: pinned)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 3) {
+                if !s.need.isEmpty { sideLabel("NEED YOU"); ForEach(s.need, id: \.self) { sideProject($0) } }
+                if !s.pinned.isEmpty { sideLabel("YOU PINNED"); ForEach(s.pinned, id: \.self) { sideProject($0) } }
+                if !s.rest.isEmpty {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { restOpen.toggle() } } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: "chevron.right").font(Theme.caption.weight(.bold)).rotationEffect(.degrees(restOpen ? 90 : 0)).accessibilityHidden(true)
+                            Text(SideProjects.more(s)).font(Theme.Pic.button).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundStyle(Theme.ink).padding(.horizontal, 13).frame(minHeight: 45).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).padding(.top, 16).accessibilityValue(restOpen ? "Open" : "Folded")
+                    if restOpen { ForEach(s.rest, id: \.self) { sideProject($0) } }
+                }
+                if store.hasSharedMeetings, restOpen || s.rest.isEmpty { side("Across projects", Self.across) { Image(systemName: "arrow.triangle.branch").font(Theme.icon).foregroundStyle(Theme.ink).frame(width: 20) } }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .layoutPriority(1)
+    }
+
+    private func sideLabel(_ t: String) -> some View { PicLabel(t).padding(.horizontal, 13).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
+
+    private func sideProject(_ name: String) -> some View {
+        let to = Self.projectPrefix + name, level = store.project(named: name)?.level ?? .unknown, on = pinned.contains(ProjectStatus.key(name))
+        return Button {
+            select(to)
+            if !isWide { columns = .detailOnly }
+        } label: {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
+                LevelShape(level: level)
+            }
+            .padding(.horizontal, 13).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(selection == to ? Theme.selected : Color.clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .contextMenu { Button { withAnimation(.easeOut(duration: 0.2)) { pin(name) } } label: { Label(on ? "Unpin" : "Pin to the sidebar", systemImage: on ? "pin.slash" : "pin") } }
+        .accessibilityAction(named: on ? "Unpin" : "Pin to the sidebar") { pin(name) }
+        .accessibilityLabel((store.place(of: name).map { "Number \($0), " } ?? "") + "\(name), \(level.words)").accessibilityAddTraits(selection == to ? .isSelected : [])
+        .accessibilityShowsLargeContentViewer { Text(name) }
+    }
+
     private var sideLine: some View { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.horizontal, 13).padding(.vertical, 8) }
 
     private func side<Icon: View>(_ title: String, _ to: String, count: Int = 0, spoken: String? = nil, @ViewBuilder _ icon: () -> Icon) -> some View {
         Button {
+            if to == Place.work.rawValue { workFront = true }
             select(to)
             if !isWide { columns = .detailOnly }
         } label: {
@@ -419,8 +466,9 @@ struct PlacesView: View {
     /// What the first page of a place is about.
     private var detailAbout: AskAbout? {
         if selection.hasPrefix(Self.projectPrefix) { return AskAbout.page(.project(String(selection.dropFirst(Self.projectPrefix.count))), store) }
-        if selection == Place.work.rawValue { return AskAbout.work(workPart) }
+        if selection == Place.work.rawValue { return AskAbout.work(workFront ? "" : workPart) }
         if selection == Place.today.rawValue { return AskAbout.today(store) }
+        if selection == Self.people { return AskAbout.people }
         return selection == Self.find ? nil : AskAbout(meetings: selection == Place.meetings.rawValue)
     }
 
@@ -438,7 +486,7 @@ struct PlacesView: View {
         } else if selection == Self.settingsPage {
             SettingsView(wide: true).onDisappear(perform: settled)
         } else if selection == Self.people {
-            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, openWho: { push(.whoOnWhat) }, bar: panelOpen ? nil : AnyView(topBar))
+            PeopleFront(wide: true, push: push)
         } else {
             let p = Place(rawValue: selection) ?? .today
             root(p).deskPageTitle(p.title)
@@ -470,7 +518,7 @@ struct PlacesView: View {
         case "p-planned", "p-planback": open(.planBack("Orion"))
         case "p-report", "p-reported": open(.update(""))
         case "p-close", "p-closing", "p-quiet", "p-quiet-after": open(.closeOut, in: .work)
-        case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
         case "p-run": open(.project("Orion"))
         case "p-sheet", "p-sheet-talk": if let id = store.work.sheets.first?.id { open(.sheet(id), in: .work) }
@@ -481,13 +529,16 @@ struct PlacesView: View {
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
+        case "p-front": selection = "work"
+        case "p-between": if phone { open(.people) } else { selection = Self.people }
+        case "p-everyone": open(.everyone)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
-        case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
-        case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
+        case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
         case "p-jiraone", "p-jiradone", "p-jiramail":
-            UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set("yes", forKey: "jiraAdmin")
+            UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set("yes", forKey: "jiraAdmin")
             if phone { open(Demo.screen == "p-jiramail" ? .jiraSend : .jiraReview, in: .work) } else { selection = "work" }
-        case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
+        case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); selection = "work"
         case "p-share": if phone { open(.share("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion"; paths[selection] = NavigationPath([DeskRoute.share("Orion")]) }
         case "p-settle", "p-settle-tell": settling = true
         case "p-give": Give.shared.draft = .words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Orion cutover moved\n\n" + Demo.giveEmail(Date()))
@@ -530,7 +581,7 @@ struct PlacesView: View {
         case "jirasend": open(.jiraSend, in: .projects)
         case "team": if phone { open(.project("OPS TEAM"), in: .projects) } else { selection = Self.projectPrefix + "OPS TEAM" }
         case "find": if phone { open(.find) } else { selection = Self.find }
-        case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); selection = "work"
+        case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); selection = "work"
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
         case "checks": open(.checks)
         case "learned": open(.learned)
@@ -552,7 +603,7 @@ struct PlacesView: View {
         case "onepage": open(.make(.page, "ORION"), in: .projects)
         case "story": open(.make(.story, "ORION"), in: .projects)
         case "practice": open(.make(.practice, "ORION"), in: .projects)
-        case "risks", "risktalk", "notrisk": UserDefaults.standard.set("Risks", forKey: "workPart"); selection = "work"
+        case "risks", "risktalk", "notrisk": UserDefaults.standard.set("Risks", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); selection = "work"
         default: selection = "today"
         }
     }
@@ -660,7 +711,8 @@ private struct PlaceRoutes: ViewModifier {
         case .myWork(let p): MyWorkPage(part: p, push: push)
         case .area(let id): AreaView(id: id, wide: !phone, push: push) { push(.person($0)) }
         case .person(let name): PersonView(name: name, sort: { push(.across) })
-        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, openWho: { push(.whoOnWhat) })
+        case .people: PeopleFront(wide: !phone, push: push)
+        case .everyone: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, openWho: { push(.whoOnWhat) })
         case .questions:
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }

@@ -30,7 +30,10 @@ struct MeetingDetailView: View {
     @State private var nameText = ""
     @State private var summaryError: String?
     @State private var openTopic: TopicRef?
-    @State private var showBriefs = false
+    /// The parts of the record that are open.
+    @State private var openParts: Set<String> = []
+    /// Everything it changed, one project at a time.
+    @State private var closer = false
     @State private var looked: String?
     @State private var confirmProject: ConfirmRef?
     private struct ConfirmRef: Identifiable { let name: String; var id: String { name } }
@@ -56,42 +59,8 @@ struct MeetingDetailView: View {
                         if let looked { said(looked, m) }
                         if !m.isDeleted { VoicesRow(meeting: m) }
                         if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
-                        // Reading text can be selected and copied.
-                        summarySection(m)
-                        if SaidCard.has(m) {
-                            // What was said beside what came of it, where there's room (0.52, drawing 41).
-                            ViewThatFits(in: .horizontal) {
-                                HStack(alignment: .top, spacing: 14) {
-                                    SaidCard(meeting: m).frame(minWidth: 340, idealWidth: 340, maxWidth: .infinity)
-                                    VStack(alignment: .leading, spacing: 12) { cameOf(m) }.frame(minWidth: 340, idealWidth: 340, maxWidth: .infinity)
-                                }
-                                VStack(alignment: .leading, spacing: 12) { SaidCard(meeting: m); cameOf(m) }
-                            }
-                        }
-                        if let items = m.items, !items.isEmpty, !m.isDeleted {
-                            // The note for each item it went through (0.53).
-                            NavigationLink { ItemNotesView(meetingID: m.id).screenBackground().inlineTitle().roomForBar() } label: {
-                                PicRow(title: items.count == 1 ? "Notes for 1 item" : "Notes for \(items.count) items", detail: { let n = items.filter { $0.note == nil && $0.talked != nil }.count; return n == 0 ? "Ready to paste or email" : n == 1 ? "1 has no note" : "\(n) have no note" }(), warn: items.contains { $0.note == nil && $0.talked != nil }) { EmptyView() } end: {
-                                    Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                                }
-                                .glassCard().contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        statusRows(m)
-                        topicsSection(m)
-                        if !SaidCard.has(m) { cameOf(m) }
-                        asksSection(m)
-                        JiraMeetingCheck(meeting: m)
-                        photosSection(m)
-                        MeetingFilesSection(meeting: m)
-                        DisclosureGroup(isExpanded: $showBriefs) {
-                            thread(m).padding(.top, 8)
-                        } label: {
-                            Text("EVERY BRIEF, IN ORDER (\(m.laps.count + m.rebriefs.count))")
-                                .sectionLabel()
-                        }
-                        .tint(Theme.accentText)
+                        if m.summary == nil || m.isDeleted { summarySection(m) } else { MeetingChanged(meeting: m) { closer = true } }
+                        record(m)
                     }
                     .padding()
                 }
@@ -110,11 +79,69 @@ struct MeetingDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: closer) { _, on in if on { closer = false; Give.shared.checking = .init(id: meetingID) } }
         .sheet(item: $confirmProject) { ref in
             StatusConfirmView(name: ref.name).environmentObject(store).sheetStyle()
         }
         .screenBackground()
         .inlineTitle()
+    }
+
+    /// What the meeting left behind, each part folded under one line (0.63): the page starts with what it changed.
+    @ViewBuilder private func record(_ m: Meeting) -> some View {
+        let r = m.record, acts = (m.actions ?? []).filter { !$0.isDismissed }, yours = MeetingLine.yours(m), open = (r?.openQuestions.count ?? 0) + (r?.risks.count ?? 0)
+        Text("The record").font(Theme.Pic.question).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader).padding(.top, 26)
+        VStack(alignment: .leading, spacing: 0) {
+            if m.summary != nil, !m.isDeleted { fold("summary", "The summary", "The whole of it, in order") { summarySection(m) } }
+            if let r, !r.decisions.isEmpty { fold("decided", "Decided", "\(r.decisions.count)") { recordSection(r, only: ["DECISIONS"]) } }
+            if !acts.isEmpty { fold("who", "Who does what", "\(acts.count)" + (yours == 0 ? "" : yours == 1 ? ", 1 is yours" : ", \(yours) are yours")) { actionsSection(m) } }
+            if let r, open > 0 { fold("open", "Still open", "\(open)") { recordSection(r, only: ["OPEN QUESTIONS", "RISKS"]) } }
+            if SaidCard.has(m) || !m.laps.isEmpty || !m.rebriefs.isEmpty {
+                fold("said", "What was said", m.laps.isEmpty ? "All of it" : "All of it, with every brief") {
+                    if SaidCard.has(m) { SaidCard(meeting: m) }
+                    if !m.laps.isEmpty || !m.rebriefs.isEmpty { thread(m) }
+                }
+            }
+            fold("more", "Everything else", "Topics, what you asked, Jira, photos, files and who came") {
+                if let items = m.items, !items.isEmpty, !m.isDeleted {
+                    // The note for each item it went through (0.53).
+                    NavigationLink { ItemNotesView(meetingID: m.id).screenBackground().inlineTitle().roomForBar() } label: {
+                        PicRow(title: items.count == 1 ? "Notes for 1 item" : "Notes for \(items.count) items", detail: { let n = items.filter { $0.note == nil && $0.talked != nil }.count; return n == 0 ? "Ready to paste or email" : "\(n) still to write" }()) { Pic(.check, 22) } end: {
+                            Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        }
+                        .glassCard().contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                statusRows(m)
+                topicsSection(m)
+                asksSection(m)
+                JiraMeetingCheck(meeting: m)
+                photosSection(m)
+                MeetingFilesSection(meeting: m)
+                if let r { recordSection(r, attendees: m.attendees ?? [], agenda: m.agenda, only: ["PROJECTS", "INVITED", "FROM THE INVITE"]) }
+            }
+        }
+    }
+
+    private func fold<V: View>(_ key: String, _ title: String, _ under: String, @ViewBuilder _ inside: () -> V) -> some View {
+        let on = openParts.contains(key)
+        return VStack(alignment: .leading, spacing: 12) {
+            Button { withAnimation(.easeOut(duration: 0.2)) { if on { openParts.remove(key) } else { openParts.insert(key) } } } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    }
+                    .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.link).rotationEffect(.degrees(on ? 90 : 0)).padding(.top, 4).accessibilityHidden(true)
+                }
+                .padding(.vertical, 9).frame(minHeight: 48).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityValue(on ? "Open" : "Folded")
+            if on { inside() }
+        }
+        .padding(.bottom, on ? 14 : 0)
     }
 
     /// Share, discuss, and everything else a meeting can do: in the bar, or on the page beside the list.
@@ -173,12 +200,6 @@ struct MeetingDetailView: View {
             Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("More")
-    }
-
-    /// Who does what, and what was decided.
-    @ViewBuilder private func cameOf(_ m: Meeting) -> some View {
-        if !(m.actions ?? []).isEmpty { actionsSection(m) }
-        if let r = m.record { recordSection(r, attendees: m.attendees ?? [], agenda: m.agenda) }
     }
 
     private func header(_ m: Meeting) -> some View {
@@ -354,12 +375,12 @@ struct MeetingDetailView: View {
 
     /// Decisions, open questions, risks, projects and who was invited.
     @ViewBuilder
-    private func recordSection(_ r: MeetingRecord, attendees: [String], agenda: String?) -> some View {
+    private func recordSection(_ r: MeetingRecord, attendees: [String] = [], agenda: String? = nil, only: Set<String>) -> some View {
         let parts: [(String, [String])] = [("DECISIONS", r.decisions), ("OPEN QUESTIONS", r.openQuestions), ("RISKS", r.risks),
                                            ("PROJECTS", r.projects.isEmpty ? [] : [r.projects.joined(separator: ", ")]),
                                            ("INVITED", attendees.isEmpty ? [] : [attendees.joined(separator: ", ")]),
                                            ("FROM THE INVITE", agenda.map { [$0] } ?? [])]
-        let shown = parts.filter { !$0.1.isEmpty }
+        let shown = parts.filter { !$0.1.isEmpty && only.contains($0.0) }
         if !shown.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 ReadingDoc(Self.paragraphs(shown))

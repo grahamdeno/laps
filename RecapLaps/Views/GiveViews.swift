@@ -57,12 +57,14 @@ final class Give: ObservableObject {
             d.text = String(e.body.prefix(GiveDraft.longest))
             return (d, nil)
         }
-        if let word = DocxFile(data) {
-            let s = word.text
-            guard !s.isEmpty else { return (d, "That Word file has no words in it. If it's a picture, give Jonas the picture.") }
+        if let o = OfficeText.read(data) {
+            let s = o.words
+            guard !s.isEmpty else { return (d, "That \(o.what) has no words in it. If it's a picture, give Jonas the picture.") }
             d.text = String(s.prefix(GiveDraft.longest))
+            // Said, never silent: a long workbook is read as far as there's room.
+            if s.count > GiveDraft.longest { d.cut = "It's long, so Jonas reads the first \(Int((Double(GiveDraft.longest) / Double(s.count) * 100).rounded()))% of it." }
             let base = (name as NSString).deletingPathExtension
-            d.files = [.init(name: (base.isEmpty ? "Word file" : base) + ".txt", kind: .text, data: Data(d.text.utf8))]
+            d.files = [.init(name: (base.isEmpty ? o.what : base) + ".txt", kind: .text, data: Data(d.text.utf8))]
             return (d, nil)
         }
         if let jpeg = PhotoStore.scaledJPEG(data) { d.photos = [jpeg]; return (d, nil) }
@@ -146,7 +148,7 @@ struct GiveHost: ViewModifier {
         }
         return true
     }
-    private static let cant = "That couldn't be read. Emails, PDFs, pictures and plain text work; save Word or PowerPoint as PDF."
+    private static let cant = "That couldn't be read. Emails, PDFs, Word, Excel, pictures and plain text work; save PowerPoint as PDF."
 }
 
 private struct GiveDrop: ViewModifier {
@@ -188,6 +190,7 @@ struct GiveSheet: View {
                     Text(draft.line).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 preview
+                if let c = draft.cut { Text(c).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
                 goesWith
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

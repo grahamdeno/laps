@@ -139,3 +139,20 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New project, Set order (with the two orders side by side), names from meetings, Across projects | Projects, at the bottom | Projects, ••• (0.56) |
 | Reports | Projects, at the bottom | Projects, Reports: a line each, then every report (0.56) |
 | Jira | Projects, at the bottom | Work, Jira; Ask or find |
+
+## 0.63: where things went (drawing 69, approved 2026-12-30)
+
+| Before | Now |
+|---|---|
+| Work opened on Actions, with Questions, Risks and Jira beside it | Work, then All on a section, or Also. "What needs you" goes back. Command 3 and 6 still open Actions and Questions |
+| New action | Work, the menu with three dots, or Command N; still in the full list |
+| Gone quiet, What can we close? | Work, Also, and the menu |
+| Meetings by day, the month calendar, one project's or series' | Meetings, All, or Calendar |
+| Find a meeting (the bar) | Find, beside the page's name; the bar asks |
+| Everyone by team, teams' own work, sorting people, noticed cards | People, All people |
+| Who is on what | People, Teams |
+| A person: Give something, Teams, Mail | The menu beside their name |
+| A person's teams, cover, addresses, photo, remove | Role, team, address, photo |
+| A meeting's summary, decisions, actions, briefs | The record, each folded in one line |
+| A meeting's topics, asks, Jira check, photos, files, item notes, who came | Everything else, in the record |
+| Every project in the sidebar | Need you, You pinned, and the rest behind one line that stays open |

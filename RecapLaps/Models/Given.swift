@@ -89,6 +89,8 @@ struct GiveDraft: Identifiable, Equatable {
     /// The item it goes with, when it's about one (0.62).
     var about: Given.About?
     var note = ""
+    /// What to tell the user when only part of it is read.
+    var cut: String?
 
     var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty && files.isEmpty }
     var kind: Given.Kind { email != nil ? .email : !photos.isEmpty ? .photo : !files.isEmpty ? .file : .words }

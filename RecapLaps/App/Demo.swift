@@ -206,7 +206,7 @@ enum Demo {
         defer { if ["p-started", "p-startedday", "p-close", "p-closing", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
-             gaps: ended ? [] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
+             gaps: ended ? [] : screen == "p-long" ? ["How much of the sign-in setup does the test copy need: only running with its database, or set up like the others but without the handover? This depends on the change request, which Marcus reviews on Monday", "Is Priya\u{2019}s access problem a missing license?", "What is in the security notice from Dana, and does it need any changes before we move?", "Should the setup scripts move into the new tool now, or should the team wait for the vendor to improve support for scripting?", "Who approves it?"] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
         if screen == "p-ask" {
             var d = Discussion(scope: .project("Orion"))
             d.turns = [Discussion.Turn(id: UUID(), askedAt: now, question: "Why did this move?",
@@ -236,7 +236,7 @@ enum Demo {
                 m.endedAt = m.startedAt.addingTimeInterval(1800)
                 m.summary = "- \(name) moved along"
                 m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
-                if screen.hasPrefix("p-follow") || ["p-close", "p-tojira", "p-work", "p-action", "p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                if screen.hasPrefix("p-follow") || ["p-close", "p-tojira", "p-work", "p-action", "p-person", "p-people", "p-front", "p-between", "p-everyone", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
                 else if n == 0, k == 0, !ended {
                     m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
                                  ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]
@@ -619,7 +619,7 @@ enum Demo {
         let today = now.formatted(short)
         let thursday = (cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: 5), matchingPolicy: .nextTime) ?? now).formatted(short)
         func a(_ text: String, _ owner: String?, _ due: String?, mine: Bool? = nil) -> ActionItem { ActionItem(id: UUID(), text: text, done: false, owner: owner, due: due, mine: mine) }
-        if ["p-person", "p-people", "p-projects", "p-ranked", "p-ordering"].contains(screen) {
+        if ["p-person", "p-people", "p-front", "p-between", "p-everyone", "p-projects", "p-ranked", "p-ordering"].contains(screen) {
             return project == "Orion" ? [a("Rerun the copy test", "Ravi Shah", nil), a("Write the rollback plan", "Ravi Shah", thursday)] : project == "Lyra" ? [a("Run the load test", "Ravi Shah", thursday)] : nil
         }
         return project != "Orion" ? nil : [a("Send Priya the vendor list", nil, today, mine: true), a("Book the training room", nil, thursday, mine: true), a("Write the rollback plan", "Ravi Shah", thursday),

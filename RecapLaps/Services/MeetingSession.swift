@@ -406,6 +406,15 @@ final class MeetingSession: ObservableObject {
         // What the bytes are decides, not the name (Fable 0.9.2 #12).
         let kind: MeetingFile.Kind
         var note = "The AI reads it with the next brief."
+        var data = data, name = name
+        // Word and Excel are kept as their words (0.63.1).
+        if let o = OfficeText.read(data) {
+            guard !o.words.isEmpty else { notice = "That \(o.what) has no words in it."; return false }
+            let words = GivenPrompt.noAddresses(o.words)
+            if words.count > BriefPrompt.longestText { note = "It's long: the AI reads the first part of it with the next brief." }
+            data = Data(words.utf8)
+            name = ((name as NSString).deletingPathExtension.isEmpty ? o.what : (name as NSString).deletingPathExtension) + ".txt"
+        }
         if data.starts(with: Data("%PDF".utf8)) {
             if let problem = Self.pdfProblem(data) { notice = problem; return false }
             kind = .pdf
@@ -418,7 +427,7 @@ final class MeetingSession: ObservableObject {
         } else if String(data: data, encoding: .utf8) != nil {
             kind = .text
         } else {
-            notice = "That file can't be read here. PDFs, pictures and plain text work; save Word or PowerPoint as PDF."
+            notice = "That file can't be read here. PDFs, Word, Excel, pictures and plain text work; save PowerPoint as PDF."
             return false
         }
         var f = MeetingFile(id: UUID(), name: name.isEmpty ? (kind == .pdf ? "Document.pdf" : "Note.txt") : name, kind: kind, addedAt: Date())

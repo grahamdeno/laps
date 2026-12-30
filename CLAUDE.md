@@ -737,6 +737,24 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Clues from earlier meetings (0.60, drawing 56 approved 2026-12-30):** `Models/VoiceHistory.swift`, words only, on the device: who usually speaks in this series (2 or more of the last 4) and whose action
   the voice says they did. They back up a clue from the meeting itself or put a name first with the reason; alone they never make a guess. Teams files being brought in ask about each "Speaker 2"; More, Voices
   without a name (`UnnamedVoicesView.swift`) lists finished meetings that have some. A name goes on one voice in one meeting; nothing about how anyone sounds is learned from it. No stored data changed.
+- **How Jonas speaks up (0.62, drawings 63 to 67 approved 2026-12-30):** `Models/News.swift`, `Views/NewsViews.swift`. Everything raised has what was found, what it means, what's been
+  started and what's needed, with one step on a wide button and the rest as words. Names of people are bold in the app's colour (`store.named`, `SmokeName`). A project's state is a shape and a
+  word (`LevelShape`). Today is led by the clock (`TodayDayView`): a meeting coming up, one that just ended (`EndedChanges`: one yes for what it changed, the status asked by itself), the
+  one matter, the evening. When something rests on what nobody has confirmed, the user is asked before a message says it as if it were so. A plain spoken yes to changes just read back makes them.
+  What's sent to Jonas can go with an item (`Given.about`, optional; approved 2026-12-30), and that item lists what happened.
+- **Live briefs are quick (0.62.1):** `BriefRequest.quick` asks for the least thinking each model allows (`ClaudeClient.quickly`; each refuses the others' way), and the brief shows as it's
+  written (`MeetingSession.drafting`). `BriefPace` keeps times and sizes, never words, on the device (Settings, AI model). `CrashNotes` keeps Apple's own reports of closing by itself or
+  stopping, on the device; only the user shares one. A recording takes its name from the calendar in one tap (`CalendarNames`). Pages behind Settings are made when opened: never build one for a list.
+- **Pages start with what needs the user (0.63, drawing 69 approved 2026-12-30):** `Views/FrontViews.swift`, `Models/FrontLines.swift`. Meetings: Coming up, Waiting for your yes, What came out of
+  the rest. Work (`WorkFront`): Yours next, Waiting on others, Nobody has these, Also. People (`PeopleFront`): Between you now, You'll see today, Everyone. Two or three lines each, large gaps,
+  then All, which opens the list that was there before. A meeting's page starts with what it changed, its record folded below; a person's with the one thing to do. The sidebar has what
+  needs the user, what they pinned (this device, `sidePinned`) and the rest in one line that stays open; only Today has a number.
+- **Excel files (0.63.1):** .xlsx and .xlsm can be given to Jonas or added in a meeting, and Word files can be added in a meeting too (`Services/XlsxFile.swift`, `OfficeText`). Read on the
+  device into plain words; only what the cells show. Macros are never opened, hidden sheets are left out and counted, email addresses are taken out. Kept as text under the file's own name.
+- **Clean up (0.63.2, asked for 2026-12-30; to be taken out when it's done):** Settings, Clean up exports pages, slim meetings (no transcripts, briefs, photos, voices), people, teams and Jira items to one file, without email addresses
+  (`Services/Cleanup.swift`), and applies a file that comes back holding how things were (`base`) and how they should be (`clean`): a three-way merge, so what changed since stays. Old lines go aside (`Item.asideAt`), never deleted. A full copy
+  and a way to put everything back are kept in Application Support/Cleanup. The exported file and what comes back are the user's work data: never in this repo.
+- **What a milestone is (0.63.2):** a date the project is held to; a person's task is never one. A first name two people share is no longer answered once for every action.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

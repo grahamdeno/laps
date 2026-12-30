@@ -55,7 +55,12 @@ extension BriefPrompt {
     \(StatusSignals.rules)
     Start status_note with the rule that decided, in plain words.
     "again" means the meeting repeated a line that is still true. "ask" lines are help the project needs from \
-    someone outside the team. Milestones say what and when. Use an empty list when nothing changed.
+    someone outside the team. A milestone is a date the project itself is held to: a release, a cutover, an approval, a test phase, a decision day, \
+    something a leader would ask about by name. Something a person will do ("Ravi sends the list Friday"), a meeting, a \
+    review of a document or a small step is a task, never a milestone: leave it out, the meeting's actions already have it. \
+    Without a day, a month or an event it is tied to, it is not a milestone. A risk is something that may go wrong and hurt \
+    the project's date, cost or quality; an ordinary task that could be late is not one. Most meetings add no milestone \
+    and at most one risk. Milestones say what and when. Use an empty list when nothing changed.
     """
 
     /// Earlier transcripts go with a status update up to this many characters in all (0.9.5).

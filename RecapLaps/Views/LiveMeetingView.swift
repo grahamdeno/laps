@@ -896,10 +896,13 @@ struct LiveMeetingView: View {
                     .onAppear { noting = true }
                     .lineLimit(2...6)
                     .padding(12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(Theme.surfaceRaised))
-                Spacer()
             }
             .padding()
+            // Anywhere on the page types (0.63).
+            .contentShape(Rectangle())
+            .onTapGesture { noting = true }
             .screenBackground()
             .navigationTitle("Note")
             .inlineTitle()
