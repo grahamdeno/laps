@@ -756,6 +756,9 @@ Merging anything else to `main` uploads and deploys nothing.
   attached pictures or PDFs go in one call. Something added later is its own record that stays with the first (`Given.with`, `Models/GivenGroup.swift`), so its changes are found and undone by themselves. For several projects
   the changes show under each project's name with one yes. Each project page lists its Documents (`Views/GivenViews.swift`), worked out, not stored.
 - **Pull to refresh (0.64):** a pull on Today counts only after the page has rested at the top for a second (`PullGate`), so scrolling back up never refreshes.
+- **Today is the conversation (0.65, drawing 72, approved 2026-12-30):** Today is a `DiscussionView` whose opening is the day's page (`TodayPage`, `Views/TodayThread.swift`). What's typed or said there is answered there, under what it's
+  about; settled things and their talk move above, and the next thing comes last. No sheet on Today. The box grows upward as it's typed in (10 lines, then it scrolls) and the page moves up with it. The day's conversation is one of
+  `discussions.json`'s, found by a day and id kept on the device (`todayThread`); which question was about what is kept there too (`todayThreadAbout`). No stored data changed. The sheet's starters and jobs are short buttons over the box.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

@@ -159,3 +159,5 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Send to Jonas: several files, emails, photos and your words together, for one or several projects (0.64) | The + in the bar, or drop them on iPad and Mac |
 | What was kept together, your words, add more later (0.64) | The record's own page |
 | A project's documents (0.64) | The project's page |
+| Ask on Today: starter questions, jobs, find (0.65) | On the page itself; over the box, and More |
+| Ask in a sheet, on every other page | As before |

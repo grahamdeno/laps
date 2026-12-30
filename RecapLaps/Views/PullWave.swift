@@ -152,6 +152,7 @@ struct PullToRefresh<Page: View>: View {
                 Color.clear.frame(height: today.open ? Self.room : 0)
                 page
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) {
                 if today.open || meant && pulled > 6 {
                     VStack(spacing: 2) {

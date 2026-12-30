@@ -161,7 +161,7 @@ struct PlacesView: View {
                         .modifier(PlaceRoutes(phone: true, push: push, record: record, follow: follow, settings: openSettings))
                 }
                 // Over the page, not an inset on the stack: iOS doesn't pass that on to the pages in it, so the last row ended behind the bar (0.48).
-                .overlay { if !typing, tab == p.rawValue { AboveTabs { bottom } } }
+                .overlay { if !typing, !ask.boxOpen, tab == p.rawValue { AboveTabs { bottom } } }
                 #if os(iOS)
                 .toolbar(ask.full ? .hidden : .visible, for: .tabBar)
                 #endif
@@ -185,8 +185,8 @@ struct PlacesView: View {
             InlineUndo(around: true).padding(.horizontal, 14)
             if let about = ask.here, !ask.full, !ask.finding {
                 HStack(spacing: 10) {
-                    if sheetTalk.talking == nil, let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                    if !ask.inline, sheetTalk.talking == nil, let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
+                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : ask.inline && !ask.unsent.isEmpty ? ask.unsent : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
                                  say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
                     }
@@ -260,7 +260,7 @@ struct PlacesView: View {
 
     private var pages: some View {
         NavigationStack(path: path(selection)) {
-            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.today.rawValue || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif

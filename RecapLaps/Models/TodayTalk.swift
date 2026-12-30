@@ -143,6 +143,12 @@ enum TodayTalk {
     }
 
     /// "Monday" for a day close by, else "Dec 9".
+    /// Short answers to the thing on top, for the box (0.65).
+    static func replies(_ m: Matter?) -> [String] {
+        guard let m else { return [] }
+        return ["That\u{2019}s done", m.unknown.isEmpty && m.askWho.isEmpty ? nil : "I don\u{2019}t know yet", m.how.contains { $0.label == "WAITS ON IT" } ? "What waits on it?" : "Why does it matter?", "Say it shorter"].compactMap { $0 }
+    }
+
     static func near(_ d: Date, _ now: Date, calendar: Calendar = .current) -> String {
         let n = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: d)).day ?? 0
         switch n {
