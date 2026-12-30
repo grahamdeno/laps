@@ -303,7 +303,10 @@ enum VoiceShaping {
         var padded: [Double] = x[..<r].reversed()
         padded += x
         padded += x[(x.count - r)...].reversed()
-        return vDSP.convolve(padded, withKernel: w)
+        // The basic call: Apple's shorter one gives back one sample too few. The weights are the same both ways round.
+        var out = [Double](repeating: 0, count: x.count)
+        vDSP_convD(padded, 1, w, 1, &out, 1, vDSP_Length(x.count), vDSP_Length(w.count))
+        return out
     }
 
     static func treble(_ x: [Double], _ f: Double, _ db: Double) -> [Double] {
