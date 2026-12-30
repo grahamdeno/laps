@@ -444,7 +444,7 @@ final class MeetingStore: ObservableObject {
         try? FileManager.default.createDirectory(at: newDirectory, withIntermediateDirectories: true)
         let oldGlossary = glossary, oldPeople = people, oldProjects = projects, oldSeries = seriesNames
         let oldRanking = ranking
-        let oldDiscussions = discussions
+        let oldDiscussions = discussions, oldAgendas = agendas
         let oldJira = jira
         let oldKnowHow = knowHow, oldMaps = mapBook, oldLearned = learned, oldMade = made, oldWork = work, oldTriage = triage
         Self.copyNewer(from: directory, to: newDirectory)
@@ -482,7 +482,9 @@ final class MeetingStore: ObservableObject {
         workReadable = true
         triage = TriageBook()
         triageReadable = true
+        agendas = []
         load()
+        carryAgendas(oldAgendas)
         if !oldGlossary.isEmpty { importTerms(oldGlossary) }
         if !oldPeople.isEmpty { importPeople(oldPeople) }
         // Keep the newer copy of each project page; never drop one.

@@ -37,6 +37,13 @@ extension MeetingStore {
         return true
     }
 
+    /// From the folder used before: each joins unless this one has a later version.
+    func carryAgendas(_ old: [AgendaAhead]) {
+        for a in old where agendas.first(where: { $0.file == a.file }).map({ $0.updatedAt < a.updatedAt }) ?? true {
+            if writeAgenda(a) { agendas = agendas.filter { $0.file != a.file } + [a] }
+        }
+    }
+
     private func writeAgenda(_ a: AgendaAhead) -> Bool {
         let url = directory.appendingPathComponent(a.file)
         guard let data = try? Self.encoder.encode(a), (try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil else { return false }

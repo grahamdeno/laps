@@ -111,6 +111,16 @@ final class MeetingItemsTests: XCTestCase {
         XCTAssertTrue(ipad.agendas.isEmpty)
     }
 
+    /// Given before iCloud answered: it moves to the synced folder with everything else.
+    @MainActor func testAnAgendaMovesToTheSyncedFolder() {
+        let one = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), two = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: one); try? FileManager.default.removeItem(at: two) }
+        let store = MeetingStore(directory: one)
+        store.setAgendaAhead([a], title: "Change board", start: Date())
+        store.use(two)
+        XCTAssertEqual(MeetingStore(directory: two).agendas.first?.items.map(\.id), [a.id])
+    }
+
     func testTheLaterAgendaWins() {
         let t = Date(timeIntervalSince1970: 1_800_000_000)
         let one = AgendaAhead(title: "Change board", start: t, items: [a], updatedAt: t), two = AgendaAhead(title: "Change board", start: t, items: [], updatedAt: t.addingTimeInterval(9))
