@@ -759,6 +759,10 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Today is the conversation (0.65, drawing 72, approved 2026-12-30):** Today is a `DiscussionView` whose opening is the day's page (`TodayPage`, `Views/TodayThread.swift`). What's typed or said there is answered there, under what it's
   about; settled things and their talk move above, and the next thing comes last. No sheet on Today. The box grows upward as it's typed in (10 lines, then it scrolls) and the page moves up with it. The day's conversation is one of
   `discussions.json`'s, found by a day and id kept on the device (`todayThread`); which question was about what is kept there too (`todayThreadAbout`). No stored data changed. The sheet's starters and jobs are short buttons over the box.
+- **The wrap-up (0.66, drawing 71 made smaller, approved 2026-12-30):** while recording, a page that keeps only what was settled (`Models/WrapUp.swift`, `Services/WrapPrompt.swift`, `Views/WrapUpViews.swift`): decided, who does what by when,
+  still open, and what was only talked about. Nothing is sent for it until the user opens it in that meeting; from then on it's brought up to date after each brief and every 5 minutes when enough was said, with only the words heard since. "Wrap up now" adds the last words and gives
+  a text to read out; owners who didn't clearly say yes are asked. After that a changed owner, date or decision is crossed out, replaced and timed; rewording isn't a change. A line the user corrected is never changed by the AI, and the summary keeps it. After End: copy for Teams or email,
+  clean or with the changes. Data: optional `Meeting.wrap` (older files load; tested; an older version that saves the meeting drops it). Not on a device that only follows a recording.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

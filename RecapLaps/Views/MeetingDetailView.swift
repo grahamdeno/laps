@@ -60,6 +60,7 @@ struct MeetingDetailView: View {
                         if let looked { said(looked, m) }
                         if !m.isDeleted { VoicesRow(meeting: m) }
                         if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
+                        if !m.isDeleted { WrapCard(meeting: m) }
                         if m.summary == nil || m.isDeleted { summarySection(m) } else { MeetingChanged(meeting: m) { closer = true } }
                         record(m)
                     }

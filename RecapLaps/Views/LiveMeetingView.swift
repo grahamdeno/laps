@@ -34,6 +34,8 @@ struct LiveMeetingView: View {
     @State private var itemText = ""
     @State private var showAgenda = false
     @State private var moreBelow = false
+    /// The wrap-up is open: in the brief's place on iPhone, beside the meeting on iPad and Mac (0.66).
+    @State private var wrapOpen = false
     /// While holding Brief me and sliding up: which stop is chosen (0 = the newest), nil when not sliding (0.6).
     @State private var slideIndex: Int?
     @AppStorage("slideTipSeen") private var slideTipSeen = false
@@ -155,7 +157,8 @@ struct LiveMeetingView: View {
                 if session.isUnnamed { NameItRow(started: session.meeting.startedAt, use: { session.use($0) }, other: { showRename = true }) }
                 waveOrAway
                 if !roomy, !items.isEmpty { ItemStrip(items: items, current: session.meeting.currentItem, pick: { session.setItem($0) }, name: { namingItem = true }, agenda: { showAgenda = true }) }
-                briefArea.layoutPriority(1)   // the brief takes every bit of spare height
+                if !wide, !noteOpen { PicSegments(choices: ["Brief", "Wrap-up"], picked: Binding(get: { wrapOpen ? "Wrap-up" : "Brief" }, set: { wrapOpen = $0 == "Wrap-up" })) }
+                Group { if wrapOpen, !wide { WrapPanel(session: session).frame(maxHeight: .infinity, alignment: .top) } else { briefArea } }.layoutPriority(1)   // the brief takes every bit of spare height
                     // Over the end of the brief, so the brief never moves (0.58).
                     .overlay(alignment: .bottom) { if !wide { VoiceAsk(session: session) } }
                 undoBar
@@ -165,6 +168,8 @@ struct LiveMeetingView: View {
             if wide {
                 VStack(alignment: .leading, spacing: 12) {
                     VoiceAsk(session: session)
+                    if !noteOpen { PicSegments(choices: ["Notes", "Wrap-up"], picked: Binding(get: { wrapOpen ? "Wrap-up" : "Notes" }, set: { wrapOpen = $0 == "Wrap-up" })) }
+                    if wrapOpen, !noteOpen { WrapPanel(session: session).frame(maxHeight: .infinity, alignment: .top) } else {
                     if noteOpen { ScrollView { noteCard }.scrollBounceBehavior(.basedOnSize).layoutPriority(1) } else {
                         PicLabel("STILL OPEN")
                         // Longer than the column, it scrolls: squeezed, the questions were drawn over each other (0.62.1).
@@ -172,8 +177,9 @@ struct LiveMeetingView: View {
                     }
                     NotesHead { session.addPhoto($0) }
                     NotesPanel(notes: allNotes, add: { session.addNote($0) }, makeAction: { session.makeAction(fromNote: $0) }, made: session.madeActions(allNotes), titled: false)
+                    }
                 }
-                .frame(width: noteOpen ? (roomy ? 340 : 310) : roomy ? 250 : 280)
+                .frame(width: noteOpen || wrapOpen ? (roomy ? 340 : 310) : roomy ? 250 : 280)
             }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: noteOpen)
@@ -221,10 +227,15 @@ struct LiveMeetingView: View {
             while started, !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 checkQuiet()
+                session.keepWrapCurrent()
             }
         }
         // The quiet nudge goes away as soon as the user briefs, asks or looks at a brief.
-        .onChange(of: session.working.count) { _, n in if n > 0 { clearQuietCue() } }
+        .onChange(of: session.working.count) { was, n in
+            if n > 0 { clearQuietCue() }
+            // Brief me shows the brief; the wrap-up goes on building.
+            if n > was, !wide { wrapOpen = false }
+        }
         .onChange(of: session.lastBriefAt) { _, _ in clearQuietCue() }
         .onChange(of: back) { _, _ in clearQuietCue() }
         .sheet(isPresented: $showAsk) { AskSheet(session: session, quote: askQuote) { showLatest() }.sheetStyle() }
@@ -261,6 +272,7 @@ struct LiveMeetingView: View {
             // Reading an earlier brief: stay on it and offer the new one (0.9.2).
             if back > 0, new > old { back += new - old; newWaiting = true } else { back = 0; newWaiting = false }
             cue = nil
+            if new > old, session.wrapWanted { Task { await session.updateWrap() } }
             if new > old { Platform.announce("New brief.") }
         }
     }

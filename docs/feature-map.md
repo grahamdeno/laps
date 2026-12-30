@@ -161,3 +161,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | A project's documents (0.64) | The project's page |
 | Ask on Today: starter questions, jobs, find (0.65) | On the page itself; over the box, and More |
 | Ask in a sheet, on every other page | As before |
+| The wrap-up: what was settled, to read out, correct and send (0.66) | During a meeting, Wrap-up beside Brief (iPhone) or Notes (iPad, Mac); after it, on the meeting |

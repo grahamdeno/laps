@@ -121,6 +121,7 @@ struct SettleView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if let meeting, let g = meeting.given { GivenHead(meeting: meeting, given: g, wide: wide) }
+                if let meeting, meeting.given == nil { WrapCard(meeting: meeting) }
                 if let step { page(step) } else { end }
                 // Who to tell stands alone, as drawn: both were on the step before.
                 if step != nil || people.isEmpty {
