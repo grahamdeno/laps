@@ -93,7 +93,7 @@ struct ClaudeClient {
             }
         }
         content.append(["type": "text", "text": Self.nonEmpty(brief.ask)])
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             "max_tokens": brief.maxTokens + Self.thinkingRoom,
             "system": [
@@ -108,8 +108,19 @@ struct ClaudeClient {
                 ] as [String: Any],
             ] as [[String: Any]],
         ]
+        if brief.quick { body.merge(Self.quickly(model)) { _, new in new } }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         return request
+    }
+
+    /// The least each model will think before it answers. Each one takes it differently, and refuses the others' way.
+    static func quickly(_ model: String) -> [String: Any] {
+        switch BriefModel(rawValue: model) {
+        case .standard: return ["thinking": ["type": "between_tools"], "output_config": ["effort": "medium"]]
+        case .fast: return ["thinking": ["type": "disabled"], "output_config": ["effort": "medium"]]
+        case .deep: return ["output_config": ["effort": "low"]]
+        case nil: return [:]
+        }
     }
 
     private struct Reply: Decodable {

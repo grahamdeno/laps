@@ -1,4 +1,5 @@
 import Foundation
+import UserNotifications
 
 /// Reads old meetings into their projects (0.30), only when the user picks which: each one's summary is written again with the app's own rules, then its
 /// project's page takes in what it says, oldest first. An old action never lands on a list, and old changes don't wait to be confirmed.
@@ -9,6 +10,10 @@ final class OldMeetingReader: ObservableObject {
     @Published private(set) var done = 0
     @Published private(set) var problem: String?
     private var task: Task<Void, Never>?
+    /// What the last run came to, kept until the user has seen it (0.62.1): it used to stop showing without a word.
+    struct Finished: Codable, Equatable { var read: Int; var projects: [String]; var decisions: Int }
+    @Published private(set) var finished: Finished? = Demo.isOn ? nil : UserDefaults.standard.data(forKey: "oldRead").flatMap { try? JSONDecoder().decode(Finished.self, from: $0) }
+    func seen() { finished = nil; UserDefaults.standard.removeObject(forKey: "oldRead") }
     var isReading: Bool { task != nil }
 
     /// What an old action is marked with: it stays with its meeting, off every list.
@@ -19,14 +24,38 @@ final class OldMeetingReader: ObservableObject {
         problem = nil
         total = ids.count
         done = 0
+        seen()
         task = Task {
+            var read: [UUID] = []
             for id in ids.compactMap({ store.meeting($0) }).sorted(by: { $0.startedAt < $1.startedAt }).map(\.id) {
                 guard !Task.isCancelled else { break }
                 if let trouble = await one(id, store: store) { problem = trouble; break }
                 done += 1
+                read.append(id)
             }
             task = nil
+            if !read.isEmpty { finish(read, store: store) }
         }
+    }
+
+    private func finish(_ ids: [UUID], store: MeetingStore) {
+        let list = ids.compactMap { store.meeting($0) }
+        var names: [String] = []
+        for p in list.compactMap(\.project) where !names.contains(p) { names.append(p) }
+        let f = Finished(read: ids.count, projects: names, decisions: list.reduce(0) { $0 + ($1.record?.decisions.count ?? 0) })
+        finished = f
+        UserDefaults.standard.set(try? JSONEncoder().encode(f), forKey: "oldRead")
+        TubeDrums.play(.done)
+        Platform.announce(Self.words(f))
+        // Seen only when Jonas isn't in front; nothing if notices are off.
+        let c = UNMutableNotificationContent()
+        c.title = problem == nil ? "Your old meetings are read" : "Some old meetings are read"
+        c.body = Self.words(f)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "oldRead", content: c, trigger: nil))
+    }
+
+    static func words(_ f: Finished) -> String {
+        (f.read == 1 ? "1 meeting is read" : "\(f.read) meetings are read") + (f.projects.isEmpty ? "" : " into \(NextStep.list(f.projects))") + (f.decisions == 0 ? "." : f.decisions == 1 ? ", with 1 decision." : ", with \(f.decisions) decisions.")
     }
 
     func stop() { task?.cancel(); task = nil }
@@ -61,6 +90,12 @@ extension MeetingStore {
             }
             if page != p { saveProject(page, touch: false) }
         }
+    }
+
+    /// The recordings whose meetings are all here, brought in before.
+    func haveAlready(_ plans: [OldPlan]) -> Set<String> {
+        let ids = Set(meetings.map(\.id))
+        return Set(plans.filter { p in let all = p.parts.filter(\.on).map { OldPlan.meetingID(p.recording.id, $0.from) }; return !all.isEmpty && all.allSatisfy(ids.contains) }.map(\.id))
     }
 
     /// Adds the meetings; one Undo takes them all out again.

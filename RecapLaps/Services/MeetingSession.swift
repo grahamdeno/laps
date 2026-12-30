@@ -632,6 +632,7 @@ final class MeetingSession: ObservableObject {
     @discardableResult
     func lap(briefIt: Bool = true) async -> Bool {
         guard isListening, !closingLap else { return false }
+        askedAt = Date()
         closingLap = true
         let pieces = await transcriber.closeLap()
         closingLap = false
@@ -659,6 +660,7 @@ final class MeetingSession: ObservableObject {
         briefTasks[id]?.cancel()
         briefTasks[id] = nil
         working.remove(id)
+        drafting[id] = nil
         carryPieces = last.threadPieces + carryPieces
         carryTimes = (times.removeValue(forKey: last.id) ?? last.threadPieces.map { _ in nil }) + carryTimes
         pendingNotes = (last.notes ?? []) + pendingNotes
@@ -717,7 +719,7 @@ final class MeetingSession: ObservableObject {
             var failure: String?
             var rejected = false
             do {
-                data = Self.structured(try await client.send(request))
+                data = Self.structured(try await self.written(request, by: client, for: lapID))
                 if let data { self.learn(data.terms.map { GlossaryTerm(term: $0.term, meaning: $0.meaning) }) }
             } catch {
                 failure = ClaudeClient.message(for: error)
@@ -743,6 +745,7 @@ final class MeetingSession: ObservableObject {
                 self.meeting.laps[j].briefError = failure
             }
             self.working.remove(lapID)
+            self.drafting[lapID] = nil
             self.briefTasks[lapID] = nil
             self.persist()
         }
@@ -759,6 +762,29 @@ final class MeetingSession: ObservableObject {
         }
         #endif
         BriefSpeaker.shared.speakIfWanted(text)
+    }
+
+    @MainActor private final class Draft { var text = ""; var first: Date?; var shownAt = Date.distantPast }
+
+    /// The brief as it's being written, shown before it's finished (0.62.1).
+    /// `tapped`: when the user asked, so what came before the call counts too.
+    private func written(_ request: BriefRequest, by client: ClaudeClient, for id: UUID) async throws -> String {
+        let start = askedAt ?? Date(), sent = Date()
+        askedAt = nil
+        let d = Draft()
+        let reply = try await client.send(request) { [weak self] new in
+            guard let self else { return }
+            if d.first == nil { d.first = Date() }
+            d.text += new
+            // A few times a second is as fast as anyone reads.
+            guard Date().timeIntervalSince(d.shownAt) > 0.3 else { return }
+            d.shownAt = Date()
+            // Once the first part is whole: the headline never types itself under the reader's eyes.
+            if let b = BriefJSON.parse(d.text), !b.what.isEmpty, !b.stands.isEmpty { self.drafting[id] = b }
+        }
+        let now = Date(), size = request.instructions.count + request.background.count + request.meetingSoFar.count + request.ask.count
+        BriefPace.add(BriefPace(at: now, sent: sent.timeIntervalSince(start), first: (d.first ?? now).timeIntervalSince(start), done: now.timeIntervalSince(start), size: size, model: client.model))
+        return reply
     }
 
     /// Reads Claude's reply as a structured brief; falls back to plain text so something always shows.
@@ -829,7 +855,7 @@ final class MeetingSession: ObservableObject {
             var failure: String?
             var rejected = false
             do {
-                data = Self.structured(try await client.send(request))
+                data = Self.structured(try await self.written(request, by: client, for: id))
                 if let data { self.learn(data.terms.map { GlossaryTerm(term: $0.term, meaning: $0.meaning) }) }
             } catch {
                 failure = ClaudeClient.message(for: error)
@@ -846,6 +872,7 @@ final class MeetingSession: ObservableObject {
                 if rejected { self.markFilesSent(sentFiles, failed: true) }
                 self.meeting.rebriefs[j].error = failure
             }
+            self.drafting[id] = nil
             self.working.remove(id)
             self.persist()
         }
@@ -859,6 +886,9 @@ final class MeetingSession: ObservableObject {
     nonisolated static let tinyLength: TimeInterval = 120
 
     private var discarded = false
+    /// Briefs still being written, and when the last one was asked for.
+    @Published private(set) var drafting: [UUID: BriefData] = [:]
+    private var askedAt: Date?
 
     /// True during the first seconds after Start, before anything was sent: no lap closed, no brief or Ask under
     /// way (Fable review #4: a brief already sent made "nothing sent" untrue).
@@ -1157,6 +1187,19 @@ final class MeetingSession: ObservableObject {
         meeting.title = t.isEmpty ? Meeting.defaultTitle(for: meeting.startedAt) : t
         persist()
     }
+
+    /// It's this one on the calendar (0.62.1): its name, who's invited and what the invite says, as if it had been found at the start.
+    func use(_ m: UpcomingMeeting) {
+        let invite = CalendarReminders.shared.invite(for: m)
+        meeting.title = store.seriesName(forCalendarTitle: m.title) ?? m.title
+        let people = invite?.attendees ?? m.attendees
+        if !people.isEmpty { meeting.attendees = people }
+        if let a = invite?.agenda { meeting.agenda = a }
+        let items = AgendaText.fromInvite(invite?.agenda)
+        if (meeting.items ?? []).isEmpty, !items.isEmpty { meeting.items = items }
+        persist()
+    }
+    var isUnnamed: Bool { meeting.title == Meeting.defaultTitle(for: meeting.startedAt) }
 
     /// Saves this meeting, keeping what was changed elsewhere meanwhile: the summary, title and actions the
     /// Summarizer wrote, archive or delete, and speaker tags made on the meeting's page.
