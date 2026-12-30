@@ -71,6 +71,7 @@ final class TodayNowTests: XCTestCase {
         XCTAssertEqual(MoreLine.under(answers: 1, ready: 2, unrecorded: "Orion sync"), "1 answer from a meeting, 2 ready for you, Orion sync wasn\u{2019}t recorded")
         XCTAssertEqual(StandLine.words([("Orion", "at risk")], about: "Lyra", unknown: 0), "Orion is at risk. Lyra has something open.")
         XCTAssertEqual(StandLine.words([("Orion", "at risk")], about: "Orion", unknown: 2), "Orion is at risk. 2 have no status yet.")
+        XCTAssertEqual(StandLine.words([("Orion", "at risk"), ("Vega", "at risk"), ("Lyra", "late")], about: "Orion", unknown: 0), "Orion and Vega are at risk. 1 more needs care.")
         XCTAssertEqual(StandLine.words([], about: nil, unknown: 0), "Nothing you follow is marked late or at risk.")
     }
 

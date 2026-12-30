@@ -97,8 +97,9 @@ enum StopLine {
 enum StandLine {
     /// `about`: the project the page's matter is on, so the two never disagree.
     static func words(_ list: [(project: String, state: String)], about: String?, unknown: Int) -> String {
-        var parts = list.prefix(2).map { "\($0.project) is \($0.state)." }
-        if list.count > 2 { parts.append("\(list.count - 2) more need care.") }
+        // Two that stand the same are one sentence.
+        var parts = list.count > 1 && list[0].state == list[1].state ? ["\(list[0].project) and \(list[1].project) are \(list[0].state)."] : list.prefix(2).map { "\($0.project) is \($0.state)." }
+        if list.count > 2 { parts.append(list.count == 3 ? "1 more needs care." : "\(list.count - 2) more need care.") }
         if let a = about, !a.isEmpty, !list.contains(where: { MeetingLibrary.key($0.project) == MeetingLibrary.key(a) }), parts.count < 3 { parts.append("\(a) has something open.") }
         if parts.isEmpty { parts.append("Nothing you follow is marked late or at risk.") }
         if unknown > 0, parts.count < 3 { parts.append(unknown == 1 ? "1 has no status yet." : "\(unknown) have no status yet.") }
