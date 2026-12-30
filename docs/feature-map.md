@@ -58,7 +58,14 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Choices, other dates, Decide after, who needs to know, Jira now and new, where it came from, same thing, details for the team, Something's wrong, Drop it | the matter, open by itself on iPad | Today, Why; the main choice is on the button |
 | Evening: checks, tomorrow, what changed, Done for today, Show the day again | all at once | Today in the evening, one check at a time; what changed is a row |
 | When it was worked out, Jira's age, the round arrow | under the title | Today, the last line; while it works the words are at the top |
-| Bring in old meetings, follow on another device, archived, recently deleted | under the whole list | Meetings, at the top (iPhone: the last three under More) |
+| Bring in old meetings, follow on another device, archived, recently deleted, rewrite summaries that look cut off | under the whole list | Meetings, the three dots |
+| New (0.55): find a meeting by who, what and about when; every match with the sentence | six at most, below everything else, in Ask or find | Meetings, the bar; asking and looking everywhere are lines there |
+| New (0.55): a calendar that goes to a day | none | Meetings, the calendar button |
+| Meetings by project or series; emails and files | three tabs and a second row of tabs | Meetings, All meetings; each one's page is a line above its meetings |
+| New (0.55): a meeting beside the list | its own page | Meetings on iPad and Mac, with room for both; "Open it as its own page" stays |
+| Decided, in a series or project; Fix the words, No longer true | the same list, all mixed | the ones that stand, there; everything in The decision log |
+| New (0.55): the decision log, by kind, who and why, what replaced what, copy, Do both stand? | none | a series' or project's meetings page; a project's page |
+| Open actions on each meeting | everyone's, on the row | the user's own on the row; everyone's in the meeting |
 | New (0.53): Note this, the note for the ticket being talked about, with the agenda and every note afterward | none | The meeting screen, on both devices; getting ready for a meeting; a meeting's page |
 | New (0.52): old meetings from Teams, Word or .vtt, several at once, with dates asked, names matched and photos | none | Bring in old meetings |
 | New (0.52): a person's photo | none | Their page; shown wherever their circle is |
@@ -124,3 +131,8 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Jira, worked out: the fix, the questions and the evidence (new in 0.45) | advice cards in Review Jira | Work, Jira, Review; Today when a meeting changed something |
 | End of sprint reports, one for each project (new in 0.46) | not in the app before | Projects, Reports, End of sprint; Today when a sprint starts or ends |
 | Going through a project's work one after another (new in 0.47) | NEXT card on a project | Projects, a project: LATE and NEXT, and the details beside them |
+| Projects, one thing to push, clashes, every project in one line (new in 0.56) | cards with a small timeline each | Projects. The small timelines left it (approved 2026-12-29); each project's page keeps its own |
+| Teams' own work, Who is on what | Projects | People (0.56); Ask or find |
+| New project, Set order (with the two orders side by side), names from meetings, Across projects | Projects, at the bottom | Projects, ••• (0.56) |
+| Reports | Projects, at the bottom | Projects, Reports: a line each, then every report (0.56) |
+| Jira | Projects, at the bottom | Work, Jira; Ask or find |

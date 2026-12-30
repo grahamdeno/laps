@@ -17,6 +17,9 @@ struct MeetingDocument: Transferable {
 
 struct MeetingDetailView: View {
     let meetingID: UUID
+    /// Beside the list on iPad and Mac (0.55): its buttons are on the page, and it can open as its own.
+    var beside = false
+    var expand: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var summarizing = false
@@ -39,6 +42,14 @@ struct MeetingDetailView: View {
             } else if let m = store.meeting(meetingID) {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
+                        if beside {
+                            HStack(spacing: 4) {
+                                Spacer(minLength: 0)
+                                tools(m).labelStyle(.iconOnly)
+                                Button(action: expand) { Image(systemName: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel("Open it as its own page").help("Open it as its own page")
+                            }
+                            .buttonStyle(BesideTool()).padding(.bottom, -8)
+                        }
                         header(m)
                         let names = (m.voices ?? []).filter(\.isNamed).map(\.label)
                         if !names.isEmpty { MeetingFaces(names: names) }
@@ -84,64 +95,7 @@ struct MeetingDetailView: View {
                     }
                     .padding()
                 }
-                .toolbar {
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        ShareLink(item: MeetingDocument(meeting: m),
-                                  preview: SharePreview(m.title)) {
-                            Label("Share the record", systemImage: "square.and.arrow.up")
-                        }
-                        Button { discussing = true } label: { Label("Discuss this meeting", systemImage: "bubble.left.and.bubble.right") }
-                        Menu {
-                            Button { nameText = m.title; showRename = true } label: {
-                                Label("Rename", systemImage: "character.cursor.ibeam")
-                            }
-                            ShareLink(item: MeetingExport.text(m)) { Label("Share as text", systemImage: "text.quote") }
-                            if let earlier = m.earlierSummaries, !earlier.isEmpty {
-                                // Put back a summary from before it was written again (0.8.3).
-                                Menu {
-                                    ForEach(earlier.reversed()) { v in
-                                        Button("Replaced \(v.writtenBefore.formatted(date: .abbreviated, time: .shortened))") {
-                                            let current = m
-                                            store.restoreSummary(meetingID: m.id, version: v.id)
-                                            UndoCenter.shared.record("Put back an earlier summary") { [store] in store.save(current) }
-                                        }
-                                    }
-                                } label: { Label("Earlier summaries", systemImage: "clock.arrow.circlepath") }
-                            }
-                            if m.summary != nil, !m.laps.isEmpty {
-                                // A summary that came back short or wrong can be written again (0.8.1).
-                                Button {
-                                    summarizing = true
-                                    summaryError = nil
-                                    Task {
-                                        summaryError = await Summarizer.summarize(meetingID: meetingID, store: store)
-                                        summarizing = false
-                                    }
-                                } label: { Label("Write the summary again", systemImage: "arrow.clockwise") }
-                                .disabled(summarizing)
-                            }
-                            if GoogleDrive.shared.connected {
-                                Button {
-                                    Task { await GoogleDrive.shared.save(m, glossary: store.glossary, followUps: GoogleDrive.followUps(m, store.discussions)) }
-                                } label: { Label("Save to Google Drive", systemImage: "externaldrive.badge.icloud") }
-                            }
-                            if m.isDeleted {
-                                Button { store.restore(m.id) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
-                            } else {
-                                Button { store.setArchived(m.id, !m.isArchived) } label: {
-                                    Label(m.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox")
-                                }
-                                Button(role: .destructive) {
-                                    store.softDelete(m.id)
-                                    dismiss()
-                                } label: { Label("Delete", systemImage: "trash") }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle")
-                        }
-                        .accessibilityLabel("More")
-                    }
-                }
+                .toolbar { if !beside { ToolbarItemGroup(placement: .primaryAction) { tools(m) } } }
                 // Ask about this meeting, as a discussion (0.8.5).
                 .onAppear { if let w = LookedFor.words.removeValue(forKey: m.id) { looked = w } }
                 .navigationDestination(isPresented: $discussing) { DiscussionView(scope: .meeting(m.id)) }
@@ -161,6 +115,64 @@ struct MeetingDetailView: View {
         }
         .screenBackground()
         .inlineTitle()
+    }
+
+    /// Share, discuss, and everything else a meeting can do: in the bar, or on the page beside the list.
+    @ViewBuilder private func tools(_ m: Meeting) -> some View {
+        ShareLink(item: MeetingDocument(meeting: m),
+                  preview: SharePreview(m.title)) {
+            Label("Share the record", systemImage: "square.and.arrow.up")
+        }
+        Button { discussing = true } label: { Label("Discuss this meeting", systemImage: "bubble.left.and.bubble.right") }
+        Menu {
+            Button { nameText = m.title; showRename = true } label: {
+                Label("Rename", systemImage: "character.cursor.ibeam")
+            }
+            ShareLink(item: MeetingExport.text(m)) { Label("Share as text", systemImage: "text.quote") }
+            if let earlier = m.earlierSummaries, !earlier.isEmpty {
+                // Put back a summary from before it was written again (0.8.3).
+                Menu {
+                    ForEach(earlier.reversed()) { v in
+                        Button("Replaced \(v.writtenBefore.formatted(date: .abbreviated, time: .shortened))") {
+                            let current = m
+                            store.restoreSummary(meetingID: m.id, version: v.id)
+                            UndoCenter.shared.record("Put back an earlier summary") { [store] in store.save(current) }
+                        }
+                    }
+                } label: { Label("Earlier summaries", systemImage: "clock.arrow.circlepath") }
+            }
+            if m.summary != nil, !m.laps.isEmpty {
+                // A summary that came back short or wrong can be written again (0.8.1).
+                Button {
+                    summarizing = true
+                    summaryError = nil
+                    Task {
+                        summaryError = await Summarizer.summarize(meetingID: meetingID, store: store)
+                        summarizing = false
+                    }
+                } label: { Label("Write the summary again", systemImage: "arrow.clockwise") }
+                .disabled(summarizing)
+            }
+            if GoogleDrive.shared.connected {
+                Button {
+                    Task { await GoogleDrive.shared.save(m, glossary: store.glossary, followUps: GoogleDrive.followUps(m, store.discussions)) }
+                } label: { Label("Save to Google Drive", systemImage: "externaldrive.badge.icloud") }
+            }
+            if m.isDeleted {
+                Button { store.restore(m.id) } label: { Label("Restore", systemImage: "arrow.uturn.backward") }
+            } else {
+                Button { store.setArchived(m.id, !m.isArchived) } label: {
+                    Label(m.isArchived ? "Unarchive" : "Archive", systemImage: "archivebox")
+                }
+                Button(role: .destructive) {
+                    store.softDelete(m.id)
+                    if beside { UndoCenter.shared.record("Deleted \(m.title)") { [store] in store.restore(m.id) } } else { dismiss() }
+                } label: { Label("Delete", systemImage: "trash") }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("More")
     }
 
     /// Who does what, and what was decided.
@@ -488,5 +500,12 @@ struct MeetingFilesSection: View {
             }
             .glassCard()
         }
+    }
+}
+
+/// A meeting's buttons on its page beside the list.
+struct BesideTool: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(Theme.icon).foregroundStyle(Theme.link).frame(width: 44, height: 44).contentShape(Rectangle()).opacity(configuration.isPressed ? 0.5 : 1)
     }
 }

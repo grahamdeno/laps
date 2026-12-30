@@ -148,7 +148,7 @@ struct PlacesView: View {
                         .modifier(RoomForBar(on: true))
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
-                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : AskAbout(), phone: true))
+                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workPart) : AskAbout(meetings: p == .meetings), phone: true))
                         .navigationTitle("").inlineTitle()
                         #if os(iOS)
                         .toolbar(.hidden, for: .navigationBar)
@@ -178,10 +178,10 @@ struct PlacesView: View {
         VStack(spacing: 0) {
             PutAsideUndo().padding(.horizontal, 14).padding(.bottom, 4)
             InlineUndo(around: true).padding(.horizontal, 14)
-            if let about = ask.here, !ask.full {
+            if let about = ask.here, !ask.full, !ask.finding {
                 HStack(spacing: 10) {
                     if sheetTalk.talking == nil, let t = ask.talk, !ask.open { AskPutDown(talk: t) } else {
-                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.meetings { ask.finding = true } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
                                  say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
                     }
@@ -349,9 +349,9 @@ struct PlacesView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 3) {
                         ForEach(projects) { p in
-                            side(p.name, Self.projectPrefix + p.name, spoken: (store.place(of: p.name).map { "Number \($0), " } ?? "") + "\(p.name), \(p.level.words)") {
+                            side(p.name, Self.projectPrefix + p.name, spoken: (store.place(of: p.name).map { "Number \($0), " } ?? "") + "\(p.name), \(store.stand(p).mark.words)") {
                                 PlaceNumber(place: store.place(of: p.name))
-                                LevelMark(level: p.level)
+                                StandMark(mark: store.stand(p).mark, size: 20)
                             }
                         }
                         if store.hasSharedMeetings { side("Across projects", Self.across) { Image(systemName: "arrow.triangle.branch").font(Theme.icon).foregroundStyle(Theme.ink).frame(width: 20) } }
@@ -420,7 +420,7 @@ struct PlacesView: View {
     private var detailAbout: AskAbout? {
         if selection.hasPrefix(Self.projectPrefix) { return AskAbout.page(.project(String(selection.dropFirst(Self.projectPrefix.count))), store) }
         if selection == Place.work.rawValue { return AskAbout.work(workPart) }
-        return selection == Self.find ? nil : AskAbout()
+        return selection == Self.find ? nil : AskAbout(meetings: selection == Place.meetings.rawValue)
     }
 
     private var topBar: some View {
@@ -437,7 +437,7 @@ struct PlacesView: View {
         } else if selection == Self.settingsPage {
             SettingsView(wide: true).onDisappear(perform: settled)
         } else if selection == Self.people {
-            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, bar: panelOpen ? nil : AnyView(topBar))
+            OrgView(beside: true, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, openWho: { push(.whoOnWhat) }, bar: panelOpen ? nil : AnyView(topBar))
         } else {
             let p = Place(rawValue: selection) ?? .today
             root(p).deskPageTitle(p.title)
@@ -460,7 +460,9 @@ struct PlacesView: View {
         guard Demo.isOn, paths.isEmpty else { return }
         switch Demo.screen {
         case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
-        case "p-projects", "p-ranked", "p-ordering": selection = "projects"
+        case "p-projects", "p-ranked", "p-ordering", "p-push", "p-push-ask", "p-push-sent": selection = "projects"
+        case "p-push-why": if phone { open(.whyPush, in: .projects) } else { selection = "projects" }
+        case "p-push-tell": open(.tellAll, in: .projects)
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-follow": open(.follows)
         case "p-started": open(.started)
@@ -475,6 +477,7 @@ struct PlacesView: View {
         case "p-sprint", "p-sprint-report": open(.sprintReports)
         case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
+        case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
         case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
@@ -491,6 +494,7 @@ struct PlacesView: View {
         case "p-teams-person": open(.person("Kim Park"))
         case "p-give-source": open(.learned)
         case "p-give-list": selection = "meetings"
+        case let s where s.hasPrefix("p-meetings"): selection = "meetings"
         case "p-project", "p-ask", "p-tell":
             if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
             if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
@@ -647,7 +651,7 @@ private struct PlaceRoutes: ViewModifier {
         case .myWork(let p): MyWorkPage(part: p, push: push)
         case .area(let id): AreaView(id: id, wide: !phone, push: push) { push(.person($0)) }
         case .person(let name): PersonView(name: name, sort: { push(.across) })
-        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) })
+        case .people: OrgView(beside: !phone, openArea: { push(.area($0)) }, openPerson: { push(.person($0)) }, openMaps: { push(.explain) }, openAcross: { push(.across) }, openWho: { push(.whoOnWhat) })
         case .questions:
             QuestionsHome(beside: !phone, discuss: { q in push(.newDiscussion(q.text, q.projects.first.map { DiscussionScope.project($0).raw } ?? "all")) })
         case .discussion(let id): if let d = store.discussions.first(where: { $0.id == id }) { DiscussionView(discussion: d) }
@@ -679,7 +683,7 @@ private struct PlaceRoutes: ViewModifier {
         case .allMeetings: AllMeetingsView(push: push)
         case .shelf(let k, let name):
             ShelfView(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: name, wide: !phone, open: { push(.meeting($0)) },
-                      status: { push(.project($0)) })
+                      status: { push(.project($0)) }, log: { push(.decisions(k, name)) })
         case .askAbout(let q): AskView(initialQuestion: q)
         case .prep: DeskMeetingsView(push: push, record: record)
         case .find: FindPlace(wide: !phone, push: push, follow: follow, settings: settings)
@@ -693,6 +697,9 @@ private struct PlaceRoutes: ViewModifier {
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
+        case .whyPush: WhyPushPage(wide: !phone, push: push)
+        case .tellAll: TellAllPage(wide: !phone, push: push)
+        case .decisions(let k, let n): DecisionLogPage(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: n, wide: !phone, push: push)
         case .todayPart(let p): TodayTalkView(ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: ClaudeClient.current() != nil, settings: settings, part: DayPart(rawValue: p) ?? .more)
         case .sheet(let id): SheetPage(id: id, wide: !phone, push: push)
         case .askPerson(let n): AskPersonPage(name: n, wide: !phone, push: push)

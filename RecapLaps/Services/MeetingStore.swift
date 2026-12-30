@@ -684,6 +684,11 @@ final class MeetingStore: ObservableObject {
         forgetInKnowHow(id)
         changeLearned { $0.forget(id) }
         changeWork { $0.forget(id) }
+        for x in meetings where (x.decided ?? []).contains(where: { $0.replacedBy?.meeting == id || $0.ask?.meeting == id }) {
+            var m = x
+            for i in (m.decided ?? []).indices { if m.decided?[i].replacedBy?.meeting == id { m.decided?[i].replacedBy = nil }; if m.decided?[i].ask?.meeting == id { m.decided?[i].ask = nil } }
+            save(m)
+        }
         if ranking.heard.contains(where: { $0.meetingID == id }) { var r = ranking; r.heard.removeAll { $0.meetingID == id }; saveRankingQuietly(r) }
         UndoJournal.shared.forget(id)
     }
@@ -817,7 +822,11 @@ enum MeetingSearch {
     }
 
     static func haystack(_ m: Meeting) -> String {
-        var parts = [m.title, m.summary ?? ""]
+        // Who was invited and what it was about count too (0.55).
+        var parts: [String] = [m.title, m.summary ?? ""]
+        parts += m.attendees ?? []
+        for v in m.voices ?? [] where v.isNamed { parts.append(v.label) }
+        parts += MeetingLibrary.projects(of: m)
         for lap in m.laps { parts += [lap.brief ?? "", lap.transcript, (lap.speakers ?? []).joined(separator: " ")] }
         for r in m.rebriefs { parts.append(r.text ?? "") }
         for a in m.actions ?? [] { parts.append(a.text) }

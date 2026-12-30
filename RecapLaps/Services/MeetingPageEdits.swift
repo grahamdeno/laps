@@ -55,7 +55,9 @@ extension MeetingStore {
             changed.append((m.id, i, r.decisions[i]))
             r.decisions[i] = t
             m.record = r
+            m.moveNote(k, to: MeetingLibrary.key(t))
             save(m)
+            moveRefs(m.id, k, to: MeetingLibrary.key(t))
         }
         guard !changed.isEmpty else { return }
         UndoCenter.shared.record("Fixed the words") { [weak self] in
@@ -63,7 +65,9 @@ extension MeetingStore {
                 guard var m = self?.meeting(c.id), var r = m.record, r.decisions.indices.contains(c.at), r.decisions[c.at] == t else { continue }
                 r.decisions[c.at] = c.was
                 m.record = r
+                m.moveNote(MeetingLibrary.key(t), to: k)
                 self?.save(m)
+                self?.moveRefs(m.id, MeetingLibrary.key(t), to: k)
             }
         }
     }
@@ -72,5 +76,24 @@ extension MeetingStore {
     func noLongerTrue(_ decision: String, in meetings: [Meeting]) {
         let k = MeetingLibrary.key(decision)
         settle(decision, on: meetings.filter { ($0.record?.decisions ?? []).contains { MeetingLibrary.key($0) == k } }.map(\.id), label: "No longer true")
+    }
+
+    /// What points at a reworded decision still does (0.55).
+    func moveRefs(_ meeting: UUID, _ old: String, to new: String) {
+        let was = DecisionNote.Ref(meeting: meeting, key: old), now = DecisionNote.Ref(meeting: meeting, key: new)
+        for x in keptMeetings where (x.decided ?? []).contains(where: { $0.replacedBy == was || $0.ask == was }) {
+            guard var m = self.meeting(x.id), var l = m.decided else { continue }
+            for i in l.indices { if l[i].replacedBy == was { l[i].replacedBy = now }; if l[i].ask == was { l[i].ask = now } }
+            m.decided = l
+            save(m)
+        }
+    }
+}
+
+extension Meeting {
+    mutating func moveNote(_ old: String, to new: String) {
+        guard var l = decided, let i = l.firstIndex(where: { $0.key == old }) else { return }
+        l[i].key = new
+        decided = l
     }
 }

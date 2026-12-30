@@ -1,0 +1,17 @@
+{
+  "name": "R6b",
+  "model": "kokoro-jonas.onnx",
+  "style": "style.bin",
+  "pitchSemitones": 0,
+  "highestPitch": 132,
+  "trebleDB": -2,
+  "longestHesitation": 0.14,
+  "atTheEnd": 0.5,
+  "levelLUFS": -16,
+  "highestPeakDB": -1,
+  "compressAboveDB": -20,
+  "compressRatio": 2,
+  "attackMS": 15,
+  "releaseMS": 200,
+  "peakRatio": 2.5
+}

@@ -276,4 +276,10 @@ final class ProductWorkTests: XCTestCase {
         XCTAssertEqual(s?.areas.count, 3)
         XCTAssertNil(Stretched.find([("Operations", day(12, 28)), ("DevOps", day(12, 30)), ("Infrastructure", day(2, 3, 2027))], now: now, calendar: cal))
     }
+
+    /// The later one waits on the first. The AI got it the other way round until 0.55.
+    func testAWaitIsSaidTheRightWayRound() {
+        let n = ProjectStatus.Need(from: "item:a", to: "item:b", state: .yes, at: Date())
+        XCTAssertEqual(n.words(from: "Test access", to: "Copy test"), "\u{201C}Copy test\u{201D} waits on \u{201C}Test access\u{201D}")
+    }
 }

@@ -53,6 +53,8 @@ enum Theme {
     /// Behind a row of choices, and the place you're in on iPad.
     static var track: Color { c("Track") }
     static var selected: Color { c("Selected") }
+    /// Behind the one thing to push, on Projects, and nothing else (0.56).
+    static var push: Color { c("Push") }
     /// The bar beside a question to ask or words somebody said.
     static var pink: Color { c("Pink") }
 

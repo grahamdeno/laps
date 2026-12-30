@@ -373,7 +373,7 @@ private struct ConnectionsPage: View {
     }
 }
 
-private struct VoicePage: View { var body: some View { DetailPage(title: "Jonas\u{2019}s voice") { VoicePicker() } } }
+private struct VoicePage: View { var body: some View { DetailPage(title: "Jonas\u{2019}s voice") { VoicePicker(); OwnVoiceTest() } } }
 
 private struct OnePressPage: View {
     var body: some View {

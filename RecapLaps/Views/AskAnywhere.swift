@@ -19,7 +19,9 @@ struct AskAbout: Equatable {
     var explains = false
     /// The page that says what's on it (0.37).
     var screen: String? = nil
-    var field: String { explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
+    /// The Meetings page (0.55): the bar finds a meeting there first.
+    var meetings = false
+    var field: String { meetings ? "Find a meeting, or ask" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)" }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
     @MainActor static func page(_ r: DeskRoute, _ store: MeetingStore) -> AskAbout? {
@@ -44,7 +46,7 @@ struct AskAbout: Equatable {
             return AskAbout(scope: p.isEmpty ? .meeting(a.meeting.id) : .project(p), title: p.isEmpty ? a.meeting.title : p, viewing: "the action \u{201C}\(a.item.text)\u{201D}. " + (store.sheet(id)?.text(names: TeamName.owner) ?? "").replacingOccurrences(of: "\n", with: " "), short: "this")
         case .askPerson(let n): return AskAbout(title: n, viewing: "everything to ask \(TeamName.owner(n))", short: MeetingBrief.first(n))
         case .matter(let id):
-            guard let m = store.dayRun?.matters.first(where: { $0.id == id }) else { return AskAbout() }
+            guard let m = store.matter(id) else { return AskAbout() }
             return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)")
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
@@ -57,11 +59,15 @@ struct AskAbout: Equatable {
             guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
             return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")
         case .myWork: return AskAbout(title: "My work", viewing: "the drawing of the reader's organization, teams and projects", explains: true)
+        case .decisions(let k, let n):
+            let what = "the decision log of \u{201C}\(n)\u{201D}"
+            return k == MeetingLibrary.Kind.projects.rawValue ? project(n, what) : AskAbout(title: n, viewing: what)
         case .shelf(let k, let n):
             return k == MeetingLibrary.Kind.projects.rawValue ? project(n) : AskAbout(title: n, viewing: "the page for the meeting \u{201C}\(n)\u{201D}, every time it was held: what's still open and what was decided")
         case .map(let id):
             guard let m = store.mapBook.maps.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: m.title, viewing: "the map \u{201C}\(m.title)\u{201D}")
+        case .whyPush: return store.pushing().matter.map { AskAbout(scope: .project($0.project), title: $0.project, viewing: "why \u{201C}\($0.title)\u{201D} is what to push: \($0.line)") } ?? AskAbout()
         default: return AskAbout()
         }
     }
@@ -108,6 +114,8 @@ final class AskAnywhere: ObservableObject {
     @Published var go: DeskRoute?
     @Published private(set) var talk: Talk?
     @Published var open = false
+    /// Looking for a meeting, on the Meetings page (0.55).
+    @Published var finding = false
     /// The page on screen. Nil: it has no button.
     @Published private(set) var here: AskAbout?
     /// Words selected on a page, for the next question (0.28).
@@ -232,7 +240,7 @@ extension AskSpot {
     private func bar(_ about: AskAbout) -> some View {
         Group {
             if let t = ask.talk { AskPutDown(talk: t) } else {
-                AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
+                AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.meetings { ask.finding = true } else if about.isEverything, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
             }
         }
         .frame(width: 290)

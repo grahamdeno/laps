@@ -195,11 +195,15 @@ struct Meeting: Codable, Identifiable, Equatable {
     var given: Given? = nil
     /// The items on its agenda, when each was talked about, and the note written for it (0.53). Optional; older files load.
     var items: [MeetingItem]? = nil
+    /// What kind each decision in the record is, who and why, and what replaced it (0.55, approved 2026-12-29). Optional; older files load.
+    var decided: [DecisionNote]? = nil
 
     /// What was decided and still stands: one the user said is no longer true is kept with the settled lines, and the record keeps its words (0.36).
     var standingDecisions: [String] {
-        guard let all = record?.decisions, let settled = answeredOpen, !settled.isEmpty else { return record?.decisions ?? [] }
-        let gone = Set(settled.map(MeetingLibrary.key))
+        guard let all = record?.decisions else { return [] }
+        // One a later decision replaced, or that isn't one, doesn't stand either (0.55).
+        let gone = Set((answeredOpen ?? []).map(MeetingLibrary.key) + (decided ?? []).filter { $0.replacedBy != nil || $0.kind == .not }.map(\.key))
+        guard !gone.isEmpty else { return all }
         return all.filter { !gone.contains(MeetingLibrary.key($0)) }
     }
     var isOwn: Bool { own == true }

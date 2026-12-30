@@ -58,7 +58,7 @@ struct Matter: Codable, Equatable, Identifiable {
         lead(refs).map { "m-\($0.kind)-" + ($0.kind == "question" ? MeetingLibrary.key($0.id) : $0.id) } ?? "m-"
     }
     static func lead(_ refs: [Ref]) -> Ref? {
-        let order = ["date", "risk", "action", "question", "ticket"]
+        let order = ["date", "risk", "action", "question", "ticket", "ask"]
         return refs.min { (order.firstIndex(of: $0.kind) ?? 9, $0.id) < (order.firstIndex(of: $1.kind) ?? 9, $1.id) }
     }
     /// What it's named for: only this is ever finished with it.

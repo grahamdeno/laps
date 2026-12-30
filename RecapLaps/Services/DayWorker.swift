@@ -161,8 +161,8 @@ extension MeetingStore {
                 t += l + "\n"
             }
             for w in p.needs where w.state == .yes {
-                guard let a = p.items.first(where: { "item:" + $0.id.uuidString == w.from }), let b = p.items.first(where: { "item:" + $0.id.uuidString == w.to }) else { continue }
-                t += "Waits: \u{201C}\(ProjectLine.title(a.text))\u{201D} waits on \u{201C}\(ProjectLine.title(b.text))\u{201D}\n"
+                guard let first = p.items.first(where: { "item:" + $0.id.uuidString == w.from }), let then = p.items.first(where: { "item:" + $0.id.uuidString == w.to }) else { continue }
+                t += "Waits: " + w.words(from: ProjectLine.title(first.text), to: ProjectLine.title(then.text)) + "\n"
             }
             let decided = p.items.filter { (i: ProjectStatus.Item) -> Bool in i.kind == .decision && !i.closed && !i.isPast && i.outOfPlan != true && i.updatedAt >= week }
             for d in decided.suffix(6) { t += "Decided \(day(d.updatedAt)): \(d.text)\n" }
@@ -286,6 +286,7 @@ extension MeetingStore {
         case "date", "risk":
             guard let i = project(named: r.project)?.items.first(where: { $0.id.uuidString == r.id }), !i.closed, i.outOfPlan != true else { return false }
             return r.kind == "risk" ? i.column != .resolved : i.text == r.was
+        case "ask": return project(named: r.project)?.open(.ask).contains { $0.id.uuidString == r.id } ?? false
         case "action":
             let a = r.meeting.flatMap { meeting($0) }.flatMap { $0.isDeleted ? nil : $0 }?.actions?.first { $0.id.uuidString == r.id } ?? keptMeetings.lazy.compactMap { $0.actions?.first { $0.id.uuidString == r.id } }.first
             return a.map { !$0.done && !$0.isDismissed } ?? false
@@ -300,8 +301,13 @@ extension MeetingStore {
         return m.lead.map { isOpen($0) } ?? false
     }
 
+    /// The pick shared with Projects comes first (0.56), so the two pages never name different things.
     func liveMatters(_ now: Date = Date()) -> [Matter] {
-        once("matters") { DayRules.live(dayRun, marks: work.matters, today: TodayLog.day(now), now: now, open: { self.isOpen($0) }) }
+        once("matters") {
+            let own = ownMatters(now)
+            guard let m = pushing(now).matter, !m.tell.isEmpty || own.contains(where: { $0.id == m.id }) else { return own }
+            return [m] + own.filter { $0.id != m.id }
+        }
     }
 
     /// Cards that a matter already holds, also one put off today: it doesn't come back as a card.

@@ -16,101 +16,6 @@ extension MeetingStore {
     }
 }
 
-/// Every project and how it stands, the ones that need a look first (0.12).
-struct ProjectsPlace: View {
-    var wide = false
-    let push: (DeskRoute) -> Void
-    @EnvironmentObject private var store: MeetingStore
-    @State private var adding = false
-    @State private var typed = ""
-
-    @State private var ordering = Demo.isOn && Demo.screen == "p-ordering"
-
-    var body: some View {
-        if ordering { SetOrderPage(wide: wide) { ordering = false } } else { list }
-    }
-
-    private var list: some View {
-        let teams = store.teamPages
-        let pages = store.productsInOrder
-        let heard = store.newProjectNames
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(alignment: .top, spacing: 12) {
-                    BigTitle("Projects", wide: wide)
-                    if pages.count > 1 { Button("Set order") { ordering = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityHint("Puts what matters most to you first") }
-                }
-                if let h = store.orderHeard { OrderHeardCard(heard: h) }
-                if let g = store.portfolioGap { PortfolioGapCard(gap: g, open: { push(.project(g.project)) }) }
-                TwoOrders(open: { push(.project($0)) }).frame(maxWidth: wide ? 620 : .infinity)
-                NewProjectNames(most: 5)
-                if pages.isEmpty, heard.isEmpty {
-                    Text("Name a project, or record a meeting and Jonas asks about the names it hears.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: wide ? 320 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                    ForEach(pages) { p in Button { push(.project(p.name)) } label: { card(p) }.buttonStyle(.plain) }
-                }
-                pulled
-                if !teams.isEmpty {
-                    Text("TEAMS").sectionLabel()
-                    ForEach(teams) { t in
-                        Button { push(.area(Subject.key(t.name))) } label: {
-                            let w = store.wholeTeam(t.name).map { store.teamWork($0) }, n = (w?.own.count ?? 0) + t.items.filter { !$0.closed && $0.kind != .decision }.count
-                            PlaceRow(title: t.name, detail: n == 0 ? "Work that isn't for one project" : "\(n) for the whole team", symbol: "person.3")
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                VStack(spacing: 0) {
-                    word("New project") { typed = ""; adding = true }
-                    if !pages.isEmpty { word("Reports") { push(.update("")) } }
-                    if store.hasSharedMeetings { word("Across projects") { push(.across) } }
-                    if !pages.isEmpty, !store.knowHow.areas.isEmpty { word("Who is on what") { push(.whoOnWhat) } }
-                    word(store.jira.isEmpty ? "Bring in Jira" : "Jira") { push(.jira) }
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .screenBackground()
-        .alert("New project", isPresented: $adding) {
-            TextField("Name", text: $typed)
-            Button("Add") { store.addProject(typed) }
-            Button("Cancel", role: .cancel) {}
-        }
-    }
-
-    private func word(_ t: String, _ go: @escaping () -> Void) -> some View {
-        Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
-    }
-
-    /// Its name, its line, and the one thing to know.
-    private func card(_ p: ProjectStatus) -> some View {
-        let next = store.line(for: p.name).ahead.first
-        let why = StatusReport.say(p, signals: store.statusSignals(p))
-        let say = !why.isEmpty ? why : next.map { "\($0.late ? "Was due" : "Next:") \(ShelfView.day($0.date)), \($0.text)" } ?? "Nothing heard yet"
-        return VStack(alignment: .leading, spacing: 10) {
-            MiniLine(name: p.name, level: p.level, line: store.line(for: p.name), place: store.place(of: p.name)).frame(maxWidth: 300, alignment: .leading)
-            Text(say.hasSuffix(".") ? String(say.dropLast()) : say).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2).multilineTextAlignment(.leading)
-        }
-        .glassCard()
-        .accessibilityElement(children: .combine)
-    }
-
-    /// Somebody two projects want at once.
-    @ViewBuilder private var pulled: some View {
-        ForEach(AcrossProjects.pulls(store.wanted()).filter { !store.learned.isSettled(MeetingStore.pullKey($0)) }.prefix(2)) { p in
-            if p.items.filter({ store.place(of: $0.project) != nil }).count > 1 { PulledCard(pull: p, push: push) } else {
-            Button { push(.person(p.name)) } label: {
-                PicRow(title: "\(MeetingBrief.first(p.name)) is pulled two ways", detail: NextStep.list(p.items.map(\.project)) + ", " + TodayTalk.near(p.from, Date())) { EmptyView() } end: { Pic(.people, 24) }.glassCard()
-            }
-            .buttonStyle(.plain)
-            }
-        }
-    }
-}
-
 /// Names heard in meetings that aren't one of the user's projects: only the user makes a project, and names it (0.13).
 struct NewProjectNames: View {
     var most = 1
@@ -441,6 +346,7 @@ struct ProjectPlace: View {
     private func more(_ meetings: [Meeting]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("MORE ABOUT \(title.uppercased())").sectionLabel()
+            row("Decision log", "By kind, with who, why and what was replaced", "checkmark.seal") { push(.decisions(MeetingLibrary.Kind.projects.rawValue, title)) }
             row("Ask about it", "Anything said, decided or written about it", "sparkles") { push(store.isOn(.thread) ? .thread(title) : .newDiscussion("", DiscussionScope.project(title).raw)) }
             if page != nil, store.isOn(.premortem) { row(JobKind.premortem.title, "Imagine it failed, and work back to why", JobKind.premortem.symbol) { push(.jobStart(.premortem, title)) } }
             row("Everything on the page", "Dates and Jira links, all risks, closed items", "list.bullet.rectangle") { push(.status(title)) }

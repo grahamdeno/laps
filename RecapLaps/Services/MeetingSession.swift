@@ -1374,6 +1374,8 @@ enum Summarizer {
                     if firstSummary { await JiraFixer.shared.listen(store) }
                     // Then what it answered of what the user wanted to know and, late in the day, everything together (0.49).
                     if firstSummary { await DayWorker.shared.afterMeeting(meetingID, store: store) }
+                    // And what kind each decision is, and what it replaces (0.55).
+                    await DecisionSorter.shared.sort([meetingID], store: store)
                 }
             }
             return nil
