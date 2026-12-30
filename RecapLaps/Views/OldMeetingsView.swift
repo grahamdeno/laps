@@ -18,6 +18,12 @@ struct OldMeetingsView: View {
     @State private var files: [TeamsFile] = []
     @State private var found: [FoundPerson] = []
     @State private var asking = false
+    /// Voices without a name in them (0.60): what the user said, and which they left.
+    @State private var voices: [ImportVoices.One] = []
+    @State private var called: [String: String] = [:]
+    @State private var left: Set<String> = []
+    @State private var whyVoice: String?
+    @State private var saidNo = 0
 
     var body: some View {
         ScrollView {
@@ -37,8 +43,9 @@ struct OldMeetingsView: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: [.json, UTType(filenameExtension: "docx") ?? .data, UTType(filenameExtension: "vtt") ?? .plainText, .plainText, .data], allowsMultipleSelection: true) { read($0) }
         .task {
             if Demo.isOn, Demo.screen.hasPrefix("oldmeetings"), plans.isEmpty { demo() }
-            if Demo.isOn, Demo.screen.hasPrefix("p-teams"), files.isEmpty { files = Demo.teamsFiles; found = people(files); asking = Demo.screen == "p-teams-people" }
+            if Demo.isOn, Demo.screen.hasPrefix("p-teams"), files.isEmpty { files = Demo.screen == "p-teams-voices" ? Demo.voiceFiles : Demo.teamsFiles; found = people(files); asking = Demo.screen == "p-teams-people" || Demo.screen == "p-teams-voices" }
         }
+        .task(id: voiceKey) { await lookForVoices() }
     }
 
     /// What the list leads to: a long one to look at, or what's next once they're in. Beside the list on iPad and Mac.
@@ -182,12 +189,13 @@ struct OldMeetingsView: View {
                 deskTitle(files.count == 1 ? "1 old meeting" : "\(files.count) old meetings", "From Teams")
                 HStack(alignment: .top, spacing: 20) {
                     VStack(alignment: .leading, spacing: 14) { TeamsDates(files: $files, already: already); if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }; bringTeams }.frame(maxWidth: .infinity, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 14) { TeamsPeople(found: $found); photoNote }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 14) { voicesCard; whyCard; TeamsPeople(found: $found); photoNote }.frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
         } else if asking {
             VStack(alignment: .leading, spacing: 14) {
-                deskTitle(found.count == 1 ? "1 person" : "\(found.count) people")
+                deskTitle(found.count == 1 ? "1 person" : "\(found.count) people", openVoices.isEmpty ? nil : openVoices.count == 1 ? "1 voice needs a name" : "\(openVoices.count) voices need a name")
+                voicesCard
                 TeamsPeople(found: $found)
                 photoNote
                 bringTeams
@@ -198,7 +206,7 @@ struct OldMeetingsView: View {
                 deskTitle(files.count == 1 ? "1 old meeting" : "\(files.count) old meetings", "From Teams")
                 TeamsDates(files: $files, already: already)
                 if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
-                if found.isEmpty { bringTeams } else {
+                if found.isEmpty, voices.isEmpty { bringTeams } else {
                     Button { withAnimation { asking = true } } label: { Text("Next: who\u{2019}s in them").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(files.contains { $0.start == nil })
                     if files.contains(where: { $0.start == nil }) { Text("Set the missing dates first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
@@ -226,7 +234,7 @@ struct OldMeetingsView: View {
     private func bringInTeams() {
         source = "Teams"
         let names = Dictionary(found.map { ($0.said, $0.known == .me ? AppSettings.userName : $0.name) }, uniquingKeysWith: { a, _ in a })
-        let made = files.filter { !already($0) }.compactMap { $0.recording(names: names) }.map { r in OldPlan(recording: r, parts: [.init(title: r.title, from: 0, to: r.seconds)], checked: true) }
+        let made = files.filter { !already($0) }.compactMap { $0.recording(names: named($0, names)) }.map { r in OldPlan(recording: r, parts: [.init(title: r.title, from: 0, to: r.seconds)], checked: true) }
         var n = 0
         UndoCenter.shared.together(made.isEmpty ? "Added people from Teams" : "Brought in \(made.count) from Teams") {
             n = store.bringIn(made, from: source).count
@@ -240,6 +248,70 @@ struct OldMeetingsView: View {
         added = n
         TubeDrums.play(.done)
     }
+
+    // MARK: Voices without a name (0.60, drawing 56)
+
+    private var voiceKey: String { files.map { "\($0.id)\($0.start?.timeIntervalSince1970 ?? 0)\($0.title)" }.joined() + found.map { $0.chosen ?? "" }.joined(separator: ",") + "\(called.count)|\(saidNo)" }
+    private var openVoices: [ImportVoices.One] { voices.filter { !left.contains($0.id) } }
+
+    /// What the user called each "Speaker 2" of this file, with the names it has.
+    private func named(_ f: TeamsFile, _ names: [String: String]) -> [String: String] {
+        var out = names
+        for who in f.people { if let n = called[ImportVoices.id(f, OldPlan.voice(who))] { out[who] = n == VoiceLabel.you && !AppSettings.userName.isEmpty ? AppSettings.userName : n } }
+        return out
+    }
+
+    private func lookForVoices() async {
+        let new = files.filter { !already($0) }
+        guard new.contains(where: { $0.people.contains { !VoiceLabel.isNamed(OldPlan.voice($0)) } }) else { voices = []; return }
+        let names = Dictionary(found.map { ($0.said, $0.known == .me ? AppSettings.userName : $0.name) }, uniquingKeysWith: { a, _ in a }), me = AppSettings.userName
+        var made: [(file: TeamsFile, meeting: Meeting)] = [], refused: [UUID: [String: Set<String>]] = [:]
+        for f in new {
+            guard let r = f.recording(names: named(f, names)), let m = OldPlan(recording: r, parts: [.init(title: r.title, from: 0, to: r.seconds)], checked: true).meetings(from: "Teams", me: me).first else { continue }
+            made.append((file: f, meeting: m))
+            for v in m.voices ?? [] { refused[m.id, default: [:]][v.label] = VoiceNo.names(m.id, v.label) }
+        }
+        let all = store.keptMeetings, people = store.people.map(\.name)
+        let these = made, no = refused
+        // Off the main thread: every word of every file.
+        let got = await Task.detached(priority: .userInitiated) { ImportVoices.all(these, kept: all, people: people, me: me, no: no) }.value
+        if !Task.isCancelled { voices = got }
+    }
+
+    @ViewBuilder private var voicesCard: some View {
+        let open = openVoices
+        if !open.isEmpty {
+            DeskCard(title: open.count == 1 ? "1 VOICE NEEDS A NAME" : "\(open.count) VOICES NEED A NAME") {
+                ForEach(Array(open.prefix(ImportVoices.most).enumerated()), id: \.element.id) { i, v in
+                    if i > 0 { Divider().overlay(Theme.hairline) }
+                    UnnamedVoiceRow(voice: v.voice, place: v.place, quote: v.meeting.quote(v.voice.label), guess: v.guess, names: v.names.isEmpty ? store.voiceChoices(v.meeting, for: v.voice.label) : v.names + store.voiceChoices(v.meeting, for: v.voice.label).filter { !v.names.contains($0) },
+                                    reasons: v.guess == nil ? v.reasons : [:], why: why(v), skip: { withAnimation { _ = left.insert(v.id) } }, refuse: { refuse(v, $0) }) { call(v, $0) }
+                }
+                Text(open.count > ImportVoices.most ? "The other \(open.count - ImportVoices.most), and any you skip, come in as \u{201C}Voice 1\u{201D}. You can name them later." : "Any you skip come in as \u{201C}Voice 1\u{201D}. You can name them later.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    /// iPad and Mac: the words behind the guess, under the voices.
+    @ViewBuilder private var whyCard: some View {
+        if let v = openVoices.first(where: { $0.id == whyVoice }), let g = v.guess {
+            DeskCard(title: "WHY I THINK IT\u{2019}S \(VoiceGuess.first(g.name).uppercased())") { VoiceProof(guess: g, lines: v.meeting.voiceLines) }
+        }
+    }
+
+    private func why(_ v: ImportVoices.One) -> UnnamedVoiceRow.Why {
+        guard let g = v.guess else { return .hidden }
+        if wide { return whyVoice == v.id ? .hidden : .beside { withAnimation { whyVoice = v.id } } }
+        return .page(WhyVoice(meetingID: v.meeting.id, guess: g, meeting: v.meeting, yes: { call(v, $0) }, no: { saidNo += 1 }))
+    }
+
+    private func call(_ v: ImportVoices.One, _ name: String) {
+        let n = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !n.isEmpty else { return }
+        withAnimation { called[v.id] = n; voices.removeAll { $0.id == v.id } }
+        Platform.announce("That\u{2019}s \(VoiceFace.short(n))")
+    }
+    private func refuse(_ v: ImportVoices.One, _ g: VoiceGuess) { VoiceNo.add(g, v.meeting.id); saidNo += 1 }
 
     private func take(_ data: Data) async {
         do {
@@ -528,6 +600,7 @@ struct OldSplitView: View {
 struct OldMeetingsDone: View {
     let added: Int
     let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
         deskTitle(added == 0 ? "They were in already" : "They're in", added == 0 ? "Nothing was added twice." : "\(added) meeting\(added == 1 ? "" : "s"), on the days they happened")
@@ -539,6 +612,14 @@ struct OldMeetingsDone: View {
                 HStack { Text("See them in Meetings").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText); Spacer() }.frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            let unnamed = store.activeMeetings.reduce(0) { $0 + ($1.cameFrom == nil ? 0 : UnnamedVoices.open($1).count) }
+            if unnamed > 0 {
+                Divider().overlay(Theme.hairline)
+                Button { push(.voices) } label: {
+                    HStack { Text(unnamed == 1 ? "Name 1 voice" : "Name \(unnamed) voices").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText); Spacer() }.frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
         }
         OldReadCard()
     }

@@ -1034,7 +1034,17 @@ final class MeetingSession: ObservableObject {
 
     private func guessed(_ label: String, _ lines: [VoiceLine]) -> VoiceGuess? {
         VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName,
-                         voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label))
+                         voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
+    }
+
+    /// What earlier meetings say about who could be here (0.60), worked out again when the title changes.
+    private var pastKept: (key: String, past: VoiceHistory)?
+    private var past: VoiceHistory {
+        let key = meeting.title
+        if let have = pastKept, have.key == key { return have.past }
+        let made = VoiceHistory.about(meeting, in: store.keptMeetings)
+        pastKept = (key, made)
+        return made
     }
 
     private func lookForNames() {
@@ -1089,11 +1099,19 @@ final class MeetingSession: ObservableObject {
         lookForNames()
     }
 
+    /// Why the first one is first, when earlier meetings say so: "Kim spoke in 3 of the last 4 “Orion sync” meetings."
+    func reason(for label: String) -> String? {
+        let r = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
+        guard let top = r.first, choices(for: label).first == top.name, let c = top.clues.first(where: { !$0.isHere }) else { return nil }
+        return VoiceGuess.words(c)
+    }
+
     /// Likeliest first: names with a clue, then the invite, then the people list.
     func choices(for label: String) -> [String] {
         let no = VoiceNo.names(meeting.id, label), all = voiceChoices.filter { !no.contains($0) }
-        let likely = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: no).map(\.name)
-        let firsts = likely.filter(all.contains)
+        let likely = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: no, past: past).map(\.name)
+        // Someone from earlier meetings can be neither invited nor in People (0.60).
+        let firsts = likely
         // "You" only leads when something points to it.
         return firsts + all.filter { !firsts.contains($0) && $0 != VoiceLabel.you } + (firsts.contains(VoiceLabel.you) || !all.contains(VoiceLabel.you) ? [] : [VoiceLabel.you])
     }

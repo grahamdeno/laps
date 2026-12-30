@@ -734,6 +734,9 @@ Merging anything else to `main` uploads and deploys nothing.
   Set aside, never called done: actions `dismissed == "aside"`, lines closed with `Item.asideAt`, questions not needed with `GapState.asideAt` (both optional in projects.json; older pages load). Never in reports, "done" lists or the AI's list of what not to ask.
   A later meeting that brings one up brings it back. Kept open: a date ahead, something waits on it, a serious risk, asked and waiting, being worked on. One tap sets all aside, also ones not looked at (his yes); one Undo, and a list to bring any back.
   An older version that saves a page drops `asideAt`: the line then reads as done. Every device should run 0.59.
+- **Clues from earlier meetings (0.60, drawing 56 approved 2026-12-30):** `Models/VoiceHistory.swift`, words only, on the device: who usually speaks in this series (2 or more of the last 4) and whose action
+  the voice says they did. They back up a clue from the meeting itself or put a name first with the reason; alone they never make a guess. Teams files being brought in ask about each "Speaker 2"; More, Voices
+  without a name (`UnnamedVoicesView.swift`) lists finished meetings that have some. A name goes on one voice in one meeting; nothing about how anyone sounds is learned from it. No stored data changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

@@ -28,16 +28,34 @@ struct VoiceFace: View {
 /// Names to choose for a voice, and one to type.
 struct VoiceChoices: View {
     let names: [String]
+    /// Why each could be it (0.60). Those with a reason are rows of their own.
+    var reasons: [String: String] = [:]
     var later: (() -> Void)?
+    var laterTitle = "Later"
     let choose: (String) -> Void
     @State private var typing = false
     @State private var typed = ""
 
     var body: some View {
+        let told = names.filter { reasons[$0] != nil }.prefix(3)
+        VStack(alignment: .leading, spacing: 8) {
+        ForEach(told, id: \.self) { n in
+            Button { choose(n) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(n).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(reasons[n] ?? "").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                }
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 14).padding(.vertical, 9).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1)).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+        }
         FlowButtons {
-            ForEach(names.prefix(6), id: \.self) { n in Button(n) { choose(n) }.buttonStyle(SmallButtonStyle(primary: false)) }
+            ForEach(names.filter { n in !told.contains(n) }.prefix(told.isEmpty ? 6 : 3), id: \.self) { n in Button(n) { choose(n) }.buttonStyle(SmallButtonStyle(primary: false)) }
             Button("Someone else") { typed = ""; typing = true }.buttonStyle(SmallButtonStyle(primary: false))
-            if let later { Button("Later", action: later).buttonStyle(SmallButtonStyle(primary: false)) }
+            if let later { Button(laterTitle, action: later).buttonStyle(SmallButtonStyle(primary: false)) }
+        }
         }
         .alert("Whose voice is it?", isPresented: $typing) {
             TextField("Name", text: $typed)
@@ -68,7 +86,9 @@ struct TalkingPanel: View {
             } else if let new {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Who is this?").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                    if let l = lines.last(where: { $0.who == new.label }) {
+                    if let why = session.reason(for: new.label) {
+                        Text(why).font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                    } else if let l = lines.last(where: { $0.who == new.label }) {
                         Text("\u{201C}\(LiveMeetingView.tail(l.text, words: 14))\u{201D}").font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(2)
                     }
                     VoiceChoices(names: Array(session.choices(for: new.label).prefix(wide ? 6 : 3)), later: { session.askAboutVoiceLater(new.label) }) { session.nameVoice(new.label, $0) }
@@ -181,7 +201,7 @@ struct VoiceAsk: View {
 
     private func choose(_ label: String) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            VoiceAskHead(title: "Who is this?", detail: session.lastSaid(by: label).map { "\u{201C}\($0)\u{201D}" } ?? "")
+            VoiceAskHead(title: "Who is this?", detail: session.reason(for: label) ?? session.lastSaid(by: label).map { "\u{201C}\($0)\u{201D}" } ?? "")
             VoiceChoices(names: Array(session.choices(for: label).prefix(3)), later: { session.askAboutVoiceLater(label); others = nil }) { n in
                 others = nil
                 session.sayYes(VoiceGuess(label: label, name: n, clues: []), n)
@@ -274,7 +294,7 @@ struct VoiceNamesView: View {
     private func found(_ m: Meeting, _ lines: [VoiceLine]) -> [VoiceGuess] {
         _ = no
         return (m.voices ?? []).filter { !$0.isNamed }.compactMap {
-            VoiceGuess.about($0.label, lines: lines, invited: m.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label))
+            VoiceGuess.about($0.label, lines: lines, invited: m.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label), past: store.voicePast(m))
         }
     }
 
@@ -301,42 +321,17 @@ struct VoiceNamesView: View {
     }
 
     private func unnamed(_ v: MeetingVoice, _ m: Meeting, _ g: VoiceGuess?, shown: VoiceGuess?) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            VoiceFace(label: v.label)
-            VStack(alignment: .leading, spacing: 9) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(g?.question ?? "Who is this?").font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    Text(length(v.seconds) + ". " + (g?.why(all: true) ?? "Nobody said a name I can use.")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
-                }
-                .accessibilityElement(children: .combine)
-                if let q = quote(v.label, m) { Text("\u{201C}\(q)\u{201D}").font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(3) }
-                if let g {
-                    FlowButtons {
-                        if let other = g.other {
-                            Button(VoiceFace.short(g.name)) { name(v.label, g.name) }.buttonStyle(SmallButtonStyle(primary: false))
-                            Button(VoiceFace.short(other)) { name(v.label, other) }.buttonStyle(SmallButtonStyle(primary: false))
-                            Button("Neither") { refuse(g) }.buttonStyle(SmallButtonStyle(primary: false))
-                        } else {
-                            Button("Yes") { name(v.label, g.name) }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityLabel("Yes, it\u{2019}s \(VoiceGuess.first(g.name))")
-                            Button("No") { refuse(g) }.buttonStyle(SmallButtonStyle(primary: false))
-                        }
-                    }
-                    if g.clues.contains(where: { !$0.lines.isEmpty }) {
-                        if !wide { NavigationLink { WhyVoice(meetingID: meetingID, guess: g).environmentObject(store) } label: { seeWhere } }
-                        else if shown?.label != g.label { Button { why = g.label } label: { seeWhere } }
-                    }
-                } else { VoiceChoices(names: choices(m, for: v.label)) { name(v.label, $0) } }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .buttonStyle(.plain)
-        .padding(.vertical, 4)
+        UnnamedVoiceRow(voice: v, quote: m.quote(v.label), guess: g, names: choices(m, for: v.label), reasons: g == nil ? reasons(m, v.label) : [:],
+                        why: whyRow(g, shown: shown),
+                        refuse: { refuse($0) }) { name(v.label, $0) }
     }
 
-    private var seeWhere: some View {
-        HStack(spacing: 4) { Text("See where"); Image(systemName: "chevron.right").imageScale(.small) }
-            .font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle())
+    private func whyRow(_ g: VoiceGuess?, shown: VoiceGuess?) -> UnnamedVoiceRow.Why {
+        guard let g, shown?.label != g.label else { return .hidden }
+        return wide ? .beside { why = g.label } : .page(WhyVoice(meetingID: meetingID, guess: g))
     }
+
+    private func reasons(_ m: Meeting, _ label: String) -> [String: String] { store.voiceRanked(m, label).0 }
 
     private func known(_ v: MeetingVoice, _ m: Meeting) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -413,27 +408,104 @@ struct VoiceNamesView: View {
         } label: { Text(only.map(VoiceFace.words) ?? "Everyone").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
     }
 
-    private func choices(_ m: Meeting, for label: String) -> [String] {
-        let taken = Set((m.voices ?? []).map { KnowHow.plain($0.label) })
-        let me = KnowHow.plain(AppSettings.userName)
-        let list = MeetingFocus.speakerChoices(attendees: m.attendees ?? [], people: store.people, heard: []).filter { !taken.contains(KnowHow.plain($0)) && KnowHow.plain($0) != me }
-        // Likeliest first, without the ones the user said no to (0.58).
-        let no = VoiceNo.names(m.id, label), all = ((taken.contains("you") ? [] : [VoiceLabel.you]) + list).filter { !no.contains($0) }
-        guard !VoiceLabel.isNamed(label) else { return all }
-        let likely = VoiceGuess.ranked(label, lines: m.voiceLines, invited: m.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: m.voices ?? [], not: no).map(\.name).filter(all.contains)
-        return likely + all.filter { !likely.contains($0) }
-    }
+    private func choices(_ m: Meeting, for label: String) -> [String] { store.voiceChoices(m, for: label) }
+    private func quote(_ label: String, _ m: Meeting) -> String? { m.quote(label) }
+    private func length(_ s: Double) -> String { UnnamedVoiceRow.length(s) }
+}
 
+extension Meeting {
     /// The voice's longest line, short enough to read at a glance.
-    private func quote(_ label: String, _ m: Meeting) -> String? {
+    @MainActor func quote(_ label: String) -> String? {
         var longest = ""
-        for l in m.laps {
+        for l in laps {
             for (piece, who) in zip(l.pieces ?? [], l.said ?? []) where who == label && piece.count > longest.count { longest = piece }
         }
         return longest.split(separator: " ").count > 3 ? LiveMeetingView.tail(longest, words: 18) : nil
     }
+}
 
-    private func length(_ s: Double) -> String { s < 60 ? "Under a minute" : Int((s / 60).rounded()) == 1 ? "1 minute" : "\(Int((s / 60).rounded())) minutes" }
+extension MeetingStore {
+    /// What earlier meetings say about who could be in this one (0.60).
+    func voicePast(_ m: Meeting, with more: [Meeting] = []) -> VoiceHistory {
+        more.isEmpty ? once("voicePast|\(m.id)") { VoiceHistory.about(m, in: keptMeetings) } : VoiceHistory.about(m, in: keptMeetings + more)
+    }
+
+    /// Why each name could be this voice, and the names, likeliest first.
+    func voiceRanked(_ m: Meeting, _ label: String, with more: [Meeting] = []) -> ([String: String], [String]) {
+        let r = VoiceGuess.ranked(label, lines: m.voiceLines, invited: m.attendees ?? [], people: people.map(\.name), me: AppSettings.userName, voices: m.voices ?? [], not: VoiceNo.names(m.id, label), past: voicePast(m, with: more))
+        return (VoiceGuess.reasons(r), r.map(\.name))
+    }
+
+    /// Likeliest first, without the ones the user said no to (0.58).
+    func voiceChoices(_ m: Meeting, for label: String, with more: [Meeting] = []) -> [String] {
+        let taken = Set((m.voices ?? []).map { KnowHow.plain($0.label) }), me = KnowHow.plain(AppSettings.userName)
+        let list = MeetingFocus.speakerChoices(attendees: m.attendees ?? [], people: people, heard: []).filter { !taken.contains(KnowHow.plain($0)) && KnowHow.plain($0) != me }
+        let no = VoiceNo.names(m.id, label), all = ((taken.contains("you") ? [] : [VoiceLabel.you]) + list).filter { !no.contains($0) }
+        guard !VoiceLabel.isNamed(label) else { return all }
+        // Someone from earlier meetings can be neither invited nor in People.
+        let likely = voiceRanked(m, label, with: more).1
+        return likely + all.filter { !likely.contains($0) }
+    }
+}
+
+/// A finished meeting's voice without a name: the guess and why, or who it could be.
+struct UnnamedVoiceRow: View {
+    enum Why { case hidden, page(WhyVoice), beside(() -> Void) }
+    let voice: MeetingVoice
+    /// "Orion sync, Dec 9", when voices of several meetings are together.
+    var place: String?
+    var quote: String?
+    let guess: VoiceGuess?
+    let names: [String]
+    var reasons: [String: String] = [:]
+    var why = Why.hidden
+    var skip: (() -> Void)?
+    let refuse: (VoiceGuess) -> Void
+    let choose: (String) -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    static func length(_ s: Double) -> String { s < 60 ? "Under a minute" : Int((s / 60).rounded()) == 1 ? "1 minute" : "\(Int((s / 60).rounded())) minutes" }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VoiceFace(label: voice.label)
+            VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(guess?.question ?? "Who is this?").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text((place ?? Self.length(voice.seconds)) + ". " + (guess?.why(all: true) ?? "Nobody said a name I can use.")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+                if let quote { Text("\u{201C}\(quote)\u{201D}").font(Theme.callout).foregroundStyle(Theme.ink).lineLimit(3) }
+                if let g = guess {
+                    FlowButtons {
+                        if let other = g.other {
+                            Button(VoiceFace.short(g.name)) { choose(g.name) }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button(VoiceFace.short(other)) { choose(other) }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button("Neither") { refuse(g) }.buttonStyle(SmallButtonStyle(primary: false))
+                        } else {
+                            Button("Yes") { choose(g.name) }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityLabel("Yes, it\u{2019}s \(VoiceGuess.first(g.name))")
+                            Button("No") { refuse(g) }.buttonStyle(SmallButtonStyle(primary: false))
+                        }
+                    }
+                    if g.clues.contains(where: { !$0.lines.isEmpty }) {
+                        switch why {
+                        case .hidden: EmptyView()
+                        case .page(let p): NavigationLink { p.environmentObject(store) } label: { seeWhere }
+                        case .beside(let show): Button(action: show) { seeWhere }
+                        }
+                    }
+                } else { VoiceChoices(names: names, reasons: reasons, later: skip, laterTitle: "Skip", choose: choose) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 4)
+    }
+
+    private var seeWhere: some View {
+        HStack(spacing: 4) { Text("See where"); Image(systemName: "chevron.right").imageScale(.small) }
+            .font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle())
+    }
 }
 
 /// The lines a guess rests on, marked, with what was said between them.
@@ -461,6 +533,19 @@ struct VoiceProof: View {
                 .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(marked.contains(i) ? Theme.selected : Color.clear))
                 .accessibilityElement(children: .combine)
             }
+            let past = guess.clues.filter { !$0.isHere }
+            if !past.isEmpty {
+                Text("FROM EARLIER MEETINGS").sectionLabel().padding(.top, 6)
+                ForEach(Array(past.enumerated()), id: \.offset) { _, c in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(c.kind == .work ? "\(VoiceFace.short(c.name)): \(c.earlier)" : VoiceGuess.words(c)).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                        if c.kind == .work { Text("Action from \(c.by)").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
+                    }
+                    .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.selected))
+                    .accessibilityElement(children: .combine)
+                }
+            }
             if shown.contains(where: { lines[$0].at != nil }) { Text("Times are close, not exact.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
         }
     }
@@ -486,33 +571,38 @@ struct VoiceProof: View {
 struct WhyVoice: View {
     let meetingID: UUID
     let guess: VoiceGuess
+    /// A meeting that isn't in Jonas yet (0.60), and what yes and no do there.
+    var meeting: Meeting?
+    var yes: ((String) -> Void)?
+    var no: (() -> Void)?
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         ScrollView {
-            if let m = store.meeting(meetingID) {
+            if let m = meeting ?? store.meeting(meetingID) {
                 VStack(alignment: .leading, spacing: 14) {
                     BigTitle(guess.question)
                     DeskCard { VoiceProof(guess: guess, lines: m.voiceLines) }
                     FlowButtons {
                         if let other = guess.other {
-                            Button("It\u{2019}s \(VoiceGuess.first(guess.name))") { yes(guess.name) }.buttonStyle(SmallButtonStyle(primary: false))
-                            Button("It\u{2019}s \(VoiceGuess.first(other))") { yes(other) }.buttonStyle(SmallButtonStyle(primary: false))
-                            Button("Neither") { VoiceNo.add(guess, meetingID); dismiss() }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button("It\u{2019}s \(VoiceGuess.first(guess.name))") { name(guess.name) }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button("It\u{2019}s \(VoiceGuess.first(other))") { name(other) }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button("Neither", action: refuse).buttonStyle(SmallButtonStyle(primary: false))
                         } else {
-                            Button("Yes, it\u{2019}s \(VoiceGuess.first(guess.name))") { yes(guess.name) }.buttonStyle(SmallButtonStyle(primary: true))
-                            Button("No") { VoiceNo.add(guess, meetingID); dismiss() }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button("Yes, it\u{2019}s \(VoiceGuess.first(guess.name))") { name(guess.name) }.buttonStyle(SmallButtonStyle(primary: true))
+                            Button("No", action: refuse).buttonStyle(SmallButtonStyle(primary: false))
                         }
                     }
                 }
                 .padding(20).frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .screenBackground().inlineTitle()
+        .screenBackground().inlineTitle().roomForBar(meeting != nil)
     }
 
-    private func yes(_ n: String) { store.nameVoice(guess.label, n, in: meetingID); dismiss() }
+    private func name(_ n: String) { if let yes { yes(n) } else { store.nameVoice(guess.label, n, in: meetingID) }; dismiss() }
+    private func refuse() { VoiceNo.add(guess, meetingID); no?(); dismiss() }
 }
 
 // MARK: A transcript from Teams

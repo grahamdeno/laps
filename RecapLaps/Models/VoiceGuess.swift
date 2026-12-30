@@ -12,7 +12,7 @@ struct VoiceLine: Equatable {
 
 struct VoiceGuess: Equatable {
     struct Clue: Equatable {
-        enum Kind: Equatable { case said, called, thanked, left }
+        enum Kind: Equatable { case said, called, thanked, left, work, usual }
         var kind: Kind
         var name: String
         /// Who said the name.
@@ -21,8 +21,12 @@ struct VoiceGuess: Equatable {
         /// The lines it rests on.
         var lines: [Int] = []
         var asked = true
+        /// From an earlier meeting (0.60): the action that was theirs, or how often they speak in this series. `by` says which meeting.
+        var earlier = ""
 
-        var weight: Double { kind == .said ? 3 : kind == .thanked ? 1.5 : 2 }
+        var weight: Double { kind == .said ? 3 : kind == .thanked || kind == .work ? 1.5 : kind == .usual ? 1 : 2 }
+        /// Something in this meeting, not what earlier ones say.
+        var isHere: Bool { kind != .work && kind != .usual }
     }
 
     /// The voice asked about: "Voice 2".
@@ -43,20 +47,35 @@ struct VoiceGuess: Equatable {
     /// Why, in a line. `all`: every kind of clue, for the meeting's page.
     func why(all: Bool = false) -> String {
         if let other, let a = clues.first(where: { $0.name == name }), let b = clues.first(where: { $0.name == other }) { return Self.brief(a) + " " + Self.brief(b) }
+        // An earlier meeting that backs it up is worth saying, after what was heard here (0.60).
+        if let c = clues.first(where: \.isHere), c.kind != .said, let p = clues.first(where: { !$0.isHere }) { return Self.brief(c) + " " + Self.words(p) }
         var kinds: [Clue] = []
         for c in clues where !kinds.contains(where: { $0.kind == c.kind }) { kinds.append(c) }
         return (all ? kinds.prefix(2) : kinds.prefix(1)).map(Self.words).joined(separator: " ")
     }
 
     private static func speaker(_ by: String) -> String { by == VoiceLabel.you ? "You" : VoiceLabel.isNamed(by) && !by.isEmpty ? first(by) : "Someone" }
-    private static func words(_ c: Clue) -> String {
+    static func words(_ c: Clue) -> String {
         let n = first(c.name)
         switch c.kind {
         case .said: return "Said \u{201C}\(c.quote)\u{201D}."
         case .called: return "\(speaker(c.by)) \(c.asked ? "asked" : "said") \u{201C}\(c.quote)\u{201D} and this voice answered."
         case .thanked: return "\(speaker(c.by)) thanked \(n) right after this voice."
         case .left: return "Everyone else on the invite has a voice."
+        case .work: return "\u{201C}\(short(c.earlier))\u{201D} was \(c.name == VoiceLabel.you ? "your" : n + "\u{2019}s") action in \(c.by)."
+        case .usual: return "\(c.name == VoiceLabel.you ? "You" : n) \(c.earlier)."
         }
+    }
+    private static func short(_ t: String) -> String {
+        let w = t.trimmingCharacters(in: CharacterSet(charactersIn: ". ")).split(separator: " ")
+        return w.count <= 9 ? w.joined(separator: " ") : w.prefix(9).joined(separator: " ") + "\u{2026}"
+    }
+
+    /// Why someone could be it, beside their name when there's no guess: "Spoke in 3 of the last 4 “Orion sync” meetings".
+    static func reasons(_ ranked: [(name: String, score: Double, clues: [Clue])]) -> [String: String] {
+        var out: [String: String] = [:]
+        for r in ranked { if let c = r.clues.first(where: { $0.kind == .usual }) ?? r.clues.first { out[r.name] = c.kind == .usual ? c.earlier.prefix(1).uppercased() + c.earlier.dropFirst() : words(c) } }
+        return out
     }
     private static func brief(_ c: Clue) -> String {
         let n = first(c.name)
@@ -65,6 +84,7 @@ struct VoiceGuess: Equatable {
         case .called: return "\(speaker(c.by)) asked for \(n)."
         case .thanked: return "\(speaker(c.by)) thanked \(n)."
         case .left: return "Only \(n) is left on the invite."
+        case .work, .usual: return words(c)
         }
     }
 
@@ -74,9 +94,10 @@ struct VoiceGuess: Equatable {
     private static let enough = 3.0, lead = 1.5, invitedAdds = 1.0
 
     /// `invited` and `people`: full names. `not`: names the user already said no to for this voice. Nil when there's nothing good to ask.
-    static func about(_ label: String, lines: [VoiceLine], invited: [String], people: [String], me: String, voices: [MeetingVoice], not: Set<String> = []) -> VoiceGuess? {
+    static func about(_ label: String, lines: [VoiceLine], invited: [String], people: [String], me: String, voices: [MeetingVoice], not: Set<String> = [], past: VoiceHistory = VoiceHistory()) -> VoiceGuess? {
         guard !VoiceLabel.isNamed(label) else { return nil }
-        let r = ranked(label, lines: lines, invited: invited, people: people, me: me, voices: voices, not: not)
+        // Earlier meetings alone never make a guess: something here has to point to them too.
+        let r = ranked(label, lines: lines, invited: invited, people: people, me: me, voices: voices, not: not, past: past).filter { $0.clues.contains(where: \.isHere) }
         guard let a = r.first else { return nil }
         if r.count > 1, r[1].score >= 2, a.score - r[1].score < lead {
             return VoiceGuess(label: label, name: a.name, other: r[1].name, clues: a.clues + r[1].clues)
@@ -85,7 +106,7 @@ struct VoiceGuess: Equatable {
     }
 
     /// Names with a clue for this voice, likeliest first.
-    static func ranked(_ label: String, lines: [VoiceLine], invited: [String], people: [String], me: String, voices: [MeetingVoice], not: Set<String> = []) -> [(name: String, score: Double, clues: [Clue])] {
+    static func ranked(_ label: String, lines: [VoiceLine], invited: [String], people: [String], me: String, voices: [MeetingVoice], not: Set<String> = [], past: VoiceHistory = VoiceHistory()) -> [(name: String, score: Double, clues: [Clue])] {
         let taken = Set(voices.map { KnowHow.plain($0.label) }), meKey = KnowHow.plain(me)
         var open: [Listed] = []
         func add(_ raw: String, _ onInvite: Bool) {
@@ -97,6 +118,7 @@ struct VoiceGuess: Equatable {
         invited.forEach { add($0, true) }
         if !meKey.isEmpty { add(me, false) }
         people.forEach { add($0, false) }
+        past.regulars.forEach { add($0.name, false) }
         let all = open
         // Two with the same first name: the one on the invite, else nobody can tell.
         func person(_ first: String) -> Listed? {
@@ -133,12 +155,26 @@ struct VoiceGuess: Equatable {
         let here = all.filter { $0.invited }, unheard = here.filter { !taken.contains($0.key) && !($0.name == VoiceLabel.you && taken.contains("you")) && $0.name != VoiceLabel.you }
         if here.count >= 2, unheard.count == 1, voices.filter({ !$0.isNamed }).map(\.label) == [label] { found.append(Clue(kind: .left, name: unheard[0].name)) }
 
+        // What earlier meetings say (0.60).
+        for g in past.regulars { if let p = all.first(where: { $0.key == KnowHow.plain(g.name) }) { found.append(Clue(kind: .usual, name: p.name, by: g.series, earlier: "spoke in \(g.times) of the last \(g.of) \u{201C}\(g.series)\u{201D} meetings")) } }
+        if !past.work.isEmpty {
+            var had = Set<String>()
+            for i in lines.indices where lines[i].who == label {
+                for s in VoiceHistory.ownWork(lines[i].text) {
+                    guard let w = past.work(s.stems) else { continue }
+                    let k = KnowHow.plain(w.owner), first = k.split(separator: " ").first.map(String.init) ?? k
+                    guard let p = w.owner == VoiceLabel.you ? all.first(where: { $0.name == VoiceLabel.you }) : all.first(where: { $0.key == k }) ?? person(first), had.insert(p.name).inserted else { continue }
+                    found.append(Clue(kind: .work, name: p.name, by: w.from, quote: s.sentence, lines: [i], earlier: w.text))
+                }
+            }
+        }
+
         var out: [(name: String, score: Double, clues: [Clue])] = []
         for c in found where !ruledOut.contains(c.name) && !not.contains(c.name) && !taken.contains(KnowHow.plain(c.name)) {
             if let i = out.firstIndex(where: { $0.name == c.name }) { out[i].clues.append(c) } else { out.append((c.name, 0, [c])) }
         }
         for i in out.indices {
-            out[i].clues.sort { $0.weight > $1.weight }
+            out[i].clues.sort { $0.isHere != $1.isHere ? $0.isHere : $0.weight > $1.weight }
             out[i].score = out[i].clues.reduce(0) { $0 + $1.weight } + (all.contains { $0.name == out[i].name && ($0.invited || $0.name == VoiceLabel.you) } ? invitedAdds : 0)
         }
         return out.sorted { $0.score != $1.score ? $0.score > $1.score : $0.name < $1.name }

@@ -491,7 +491,8 @@ struct PlacesView: View {
         case "p-settle", "p-settle-tell": settling = true
         case "p-give": Give.shared.draft = .words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Orion cutover moved\n\n" + Demo.giveEmail(Date()))
         case "p-give-found", "p-give-unsure": if let id = Demo.givenID { Give.shared.checking = .init(id: id) }
-        case "p-teams", "p-teams-people": open(.oldMeetings)
+        case "p-teams", "p-teams-people", "p-teams-voices": open(.oldMeetings)
+        case "p-unnamed": open(.voices, in: .meetings)
         case "p-teams-meeting": if let id = Demo.givenID { open(.meeting(id)) }
         case "p-teams-person": open(.person("Kim Park"))
         case "p-give-source": open(.learned)
@@ -617,7 +618,7 @@ private struct RoomForBar: ViewModifier {
 
 extension View {
     /// For a page another page opens by itself: the places give room only to the ones they open, so the last buttons sat under the bar (0.58).
-    func roomForBar() -> some View { modifier(RoomForBar(on: true)) }
+    func roomForBar(_ on: Bool = true) -> some View { modifier(RoomForBar(on: on)) }
 }
 
 private struct PlaceRoutes: ViewModifier {
@@ -702,6 +703,7 @@ private struct PlaceRoutes: ViewModifier {
         case .jiraSend: JiraEmailPage(wide: !phone, push: push)
         case .jiraChanges: JiraSendView(push: push)
         case .oldMeetings: OldMeetingsView(wide: !phone, push: push)
+        case .voices: UnnamedVoicesPage(wide: !phone)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
         case .whyPush: WhyPushPage(wide: !phone, push: push)

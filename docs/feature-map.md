@@ -22,6 +22,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.32): Explain my work: organization, teams and projects from one interview, a question at a time | Maps, organization only | Today until done once; Ask or find; People |
 | New (0.32): My work, three drawings, shared as a picture, PDF, PowerPoint slide or Mermaid text | Maps | Explain my work, any row; beside the questions on iPad and Mac |
 | New (0.32): who leads a project | none | My work, Projects: tap the project's name |
+| New (0.60): voices without a name in old meetings, and clues from earlier meetings | none | Bring in old meetings; Meetings, More |
 | New (0.59): what has gone quiet, set aside by meeting, and brought back | none | Work, What can we close? |
 | New (0.58): a guess at who a new voice is, with why | none | Recording screen; a meeting’s page, Who was talking |
 | New (0.14): who is talking, names for voices, known voices | tapping who is talking (kept where voices can't be told apart) | Recording screen; a meeting's page, Who was talking; Settings, Voices |
