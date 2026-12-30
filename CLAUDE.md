@@ -754,6 +754,7 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Clean up (0.63.2, asked for 2026-12-30; to be taken out when it's done):** Settings, Clean up exports pages, slim meetings (no transcripts, briefs, photos, voices), people, teams and Jira items to one file, without email addresses
   (`Services/Cleanup.swift`), and applies a file that comes back holding how things were (`base`) and how they should be (`clean`): a three-way merge, so what changed since stays. Old lines go aside (`Item.asideAt`), never deleted. A full copy
   and a way to put everything back are kept in Application Support/Cleanup. The exported file and what comes back are the user's work data: never in this repo.
+  From 0.63.3 what comes back can carry addresses (added, or put under the right name; one the user typed stays) and joined names, so photos move to the right name.
 - **What a milestone is (0.63.2):** a date the project is held to; a person's task is never one. A first name two people share is no longer answered once for every action.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).

@@ -72,4 +72,13 @@ final class CleanupTests: XCTestCase {
         c.people = []
         XCTAssertEqual(Cleanup.counts(CleanupChanges(note: nil, base: back, clean: c)).map(\.name), ["People"])
     }
+
+    func testAddressesAreAddedOrPutUnderTheRightName() {
+        let now = [Contact(name: "Dana R", email: "dana@example.com"), Contact(name: "Boss", email: "kim@example.com", byUser: true), Contact(name: "Luis Vega", email: "luis@example.com")]
+        let clean = [Contact(name: "Dana Reyes", email: "dana@example.com"), Contact(name: "Kim Park", email: "kim@example.com"), Contact(name: "Dana Reyes", email: "dana@partner.example.com")]
+        let out = Cleanup.contacts(now, base: [], clean: clean)
+        XCTAssertEqual(out.map(\.name), ["Dana Reyes", "Boss", "Luis Vega", "Dana Reyes"])
+        // And all of it can be put back.
+        XCTAssertEqual(Cleanup.contacts(out, base: out, clean: now), now)
+    }
 }
