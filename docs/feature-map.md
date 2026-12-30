@@ -51,6 +51,14 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.30): go through what's off in Jira, one card at a time, and email the files with steps | none | Work, Jira; Projects, Jira |
 | New (0.30): bring in old meetings from another recorder | none | Ask or find |
 | New (0.54): pull down to refresh, with a word for what he's doing | the round arrow, which stays | Today |
+| New (0.54): Today after the argument: one matter with its real next step, the next meeting, one line if someone asks, the rest behind one row | the whole day as cards | Today |
+| Today's parts (0.54), and where each went: every other matter, answers from meetings, Ready for you, what wasn't recorded, what moved, everything else, what isn't followed, Explain my work, Undo all day | open on the page | Today, the last row ("3 more, none due today") |
+| If someone asks: each project's line, Copy, the projects' lines and the few sentences from the records | open on the page | Today, If someone asks |
+| The day's other meetings with a question each | open on the page | iPhone: Today, "6 more today"; iPad and Mac: beside the matter |
+| Choices, other dates, Decide after, who needs to know, Jira now and new, where it came from, same thing, details for the team, Something's wrong, Drop it | the matter, open by itself on iPad | Today, Why; the main choice is on the button |
+| Evening: checks, tomorrow, what changed, Done for today, Show the day again | all at once | Today in the evening, one check at a time; what changed is a row |
+| When it was worked out, Jira's age, the round arrow | under the title | Today, the last line; while it works the words are at the top |
+| Bring in old meetings, follow on another device, archived, recently deleted | under the whole list | Meetings, at the top (iPhone: the last three under More) |
 | New (0.53): Note this, the note for the ticket being talked about, with the agenda and every note afterward | none | The meeting screen, on both devices; getting ready for a meeting; a meeting's page |
 | New (0.52): old meetings from Teams, Word or .vtt, several at once, with dates asked, names matched and photos | none | Bring in old meetings |
 | New (0.52): a person's photo | none | Their page; shown wherever their circle is |

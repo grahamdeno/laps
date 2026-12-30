@@ -701,6 +701,12 @@ Merging anything else to `main` uploads and deploys nothing.
   Data: optional `Meeting.items` (`MeetingItem`, `ItemNote`; older files load; tested; approved with the drawing). Notes go to Drive with the meeting's record (approved 2026-12-29). An older version that saves the meeting drops them.
 - **Refresh Today (0.54, approved 2026-12-29, drawing 43):** pull down and let go (⌘R on a keyboard and the Mac; a VoiceOver action). The wave stretches, rings and lights a dot for each step done (`Views/PullWave.swift`); the words say exactly what he's doing when that's known (`RefreshWords`: "Comparing notes from Orion sync"; never something this refresh doesn't read), and a playful one only for what's left of the wait (`BusyWords`).
   It reads iCloud's files and the calendar again; the AI works the day through only when there's something it hasn't read (`hasNewForDay`). A long think goes on under the title. Still with Reduce Motion. No stored data changed.
+- **Today after the argument (0.54, drawing 45, approved 2026-12-29):** rules in `Models/TodayNow.swift` (tested), the store's part in `Services/TodayMoves.swift`, the page in `Views/TodayDayView.swift`.
+  One matter, its button the real next step (`NextMove`; a new date also says who still has to hear), Not today, Why; then the next meeting, one line if someone asks (`StandLine`), and one row
+  for the rest that says what's due today (`MoreLine`). iPad and Mac: the next meeting beside it, replaced by Why or a row. Ten minutes before a meeting (iPhone) the meeting is on top, never while
+  recording. Someone invited today who'd know, in a meeting about that project: the question goes there and the matter comes back after it. Evening: "You can stop" only when it's true (`StopLine`); at most
+  three checks, answerable tonight, chosen once and never refilled (`EveningCheck`). One count for the page and its number (`DayList`). A status not known is a dotted ring, never a check (`LevelMark`).
+  Nothing Today could do was removed: `docs/feature-map.md`. How Today is doing (`TodayUse`) is counted in jobs.json with the other uses, as numbers only, on the user's devices, never sent. No stored shape changed.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

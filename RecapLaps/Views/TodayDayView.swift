@@ -249,13 +249,13 @@ extension TodayTalkView {
         if wide { withAnimation(.easeOut(duration: 0.2)) { picked = picked == p.rawValue ? nil : p.rawValue } } else { push(.todayPart(p.rawValue)) }
     }
 
-    private func ask(_ b: MeetingBrief?) -> String { b.flatMap(question).map { "Ask \($0)" } ?? "Nothing to ask" }
-    private func open(_ b: MeetingBrief?) -> Int { b.map { b in b.asks.filter { !store.wasAsked($0, b) }.count } ?? 0 }
+    private func askLine(_ b: MeetingBrief?) -> String { b.flatMap(question).map { "Ask \($0)" } ?? "Nothing to ask" }
+    private func toAsk(_ b: MeetingBrief?) -> Int { b.map { b in b.asks.filter { !store.wasAsked($0, b) }.count } ?? 0 }
 
     @ViewBuilder private func nextRow(_ v: Shown, _ now: Date) -> some View {
         if let m = v.coming.first {
-            row(m.title, m.start <= now ? "NOW" : "NEXT, \(m.start.clock)", ask(briefs[MeetingBrief.id(m.title, m.start)])) { open(m) }
-            let rest = v.coming.dropFirst(), n = rest.reduce(0) { $0 + open(briefs[MeetingBrief.id($1.title, $1.start)]) }
+            row(m.title, m.start <= now ? "NOW" : "NEXT, \(m.start.clock)", askLine(briefs[MeetingBrief.id(m.title, m.start)])) { open(m) }
+            let rest = v.coming.dropFirst(), n = rest.reduce(0) { $0 + toAsk(briefs[MeetingBrief.id($1.title, $1.start)]) }
             if !rest.isEmpty { row("\(rest.count) more today" + (n > 0 ? ", \(n) to ask" : ""), "", "") { openPart(.meetings) } }
         } else if Demo.isOn || CalendarReminders.shared.hasCalendarAccess {
             hair
@@ -282,7 +282,7 @@ extension TodayTalkView {
 
     @ViewBuilder private func tomorrowRow(_ v: Shown, _ now: Date) -> some View {
         if !wide, let m = nextDay(now) {
-            let n = open(store.meetingBrief(m, now: now))
+            let n = toAsk(store.meetingBrief(m, now: now))
             row(m.title, "\(TodayTalk.near(m.start, now).uppercased()), \(m.start.clock)", n == 0 ? "Nothing to ask yet" : n == 1 ? "1 thing to ask" : "\(n) things to ask") { open(m) }
         }
     }
@@ -478,7 +478,7 @@ extension TodayTalkView {
     }
 
     private func laterRow(_ m: UpcomingMeeting) -> some View {
-        let n = open(briefs[MeetingBrief.id(m.title, m.start)])
+        let n = toAsk(briefs[MeetingBrief.id(m.title, m.start)])
         return Button { open(m) } label: {
             HStack(spacing: 10) {
                 Text(m.start.clock).font(Theme.Pic.soft).foregroundStyle(Theme.inkSecondary).frame(minWidth: 56, alignment: .leading)
@@ -510,12 +510,12 @@ extension TodayTalkView {
             moved(now)
         case .more:
             BigTitle(MoreLine.title(v.list.more, due: v.list.dueInMore), wide: wide)
-            others(v, now)
+            everythingElse(v, now)
         }
     }
 
     /// Everything Today holds behind its first lines, what's due first.
-    @ViewBuilder private func others(_ v: Shown, _ now: Date) -> some View {
+    @ViewBuilder private func everythingElse(_ v: Shown, _ now: Date) -> some View {
         let l = v.list, list = l.otherMatters.filter { l.dueMatters.contains($0.id) } + l.otherMatters.filter { !l.dueMatters.contains($0.id) }, cards = l.due + l.otherFirst
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 0) {

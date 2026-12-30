@@ -18,6 +18,7 @@ enum Demo {
             let cal = Calendar.current
             if screen.hasPrefix("p-matter") {
                 func at(_ h: Double, _ t: String, _ who: [String]) -> UpcomingMeeting { UpcomingMeeting(title: t, start: now.addingTimeInterval(h * 3600), end: now.addingTimeInterval(h * 3600 + 1800), people: 3, attendees: who) }
+                if screen == "p-matter-before" { return [at(0.15, "Orion sync", ["Ravi Shah", "Priya Shah"]), at(3, "Vega sync", ["Kim Park", "Marcus Lee"])] }
                 let first = at(moment == .morning ? 1 : -1, "Orion sync", ["Ravi Shah", "Priya Shah"]), third = at(moment == .evening ? -2 : 5.5, "Lyra review", ["Dana Reyes"])
                 return moment == .evening ? [first, third] : [first, at(3, "Vega sync", ["Kim Park", "Marcus Lee"]), third]
             }
