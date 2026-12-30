@@ -187,7 +187,13 @@ enum BriefPrompt {
         if !people.isEmpty {
             out += "\nPEOPLE (who they are; use names only when the transcript or a tag supports it):\n"
             // First name and last initial, with the role (0.9.5).
-            for p in people { out += p.role.isEmpty ? "\(TeamName.short(p.name))\n" : "\(TeamName.short(p.name)): \(p.role)\n" }
+            // And what else they're called, so "Robert" in an invite and "Rob" in the room are one person (0.63.3).
+            for p in people {
+                let name = p.short
+                var seen = Set([name])
+                let other = ([p.name] + (p.also ?? [])).map(TeamName.short).filter { seen.insert($0).inserted }.prefix(4)
+                out += name + (other.isEmpty ? "" : " (also \(other.joined(separator: ", ")); always write \(name))") + (p.role.isEmpty ? "\n" : ": \(p.role)\n")
+            }
         }
         if !focus.isEmpty { out += "\n" + focus }
         out += "\nGLOSSARY:\n"

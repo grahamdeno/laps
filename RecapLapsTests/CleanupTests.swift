@@ -72,4 +72,35 @@ final class CleanupTests: XCTestCase {
         c.people = []
         XCTAssertEqual(Cleanup.counts(CleanupChanges(note: nil, base: back, clean: c)).map(\.name), ["People"])
     }
+
+    func testAddressesAreAddedOrPutUnderTheRightName() {
+        let now = [Contact(name: "Dana R", email: "dana@example.com"), Contact(name: "Boss", email: "kim@example.com", byUser: true), Contact(name: "Luis Vega", email: "luis@example.com")]
+        let clean = [Contact(name: "Dana Reyes", email: "dana@example.com"), Contact(name: "Kim Park", email: "kim@example.com"), Contact(name: "Dana Reyes", email: "dana@partner.example.com")]
+        let out = Cleanup.contacts(now, base: [], clean: clean)
+        XCTAssertEqual(out.map(\.name), ["Dana Reyes", "Boss", "Luis Vega", "Dana Reyes"])
+        // And all of it can be put back.
+        XCTAssertEqual(Cleanup.contacts(out, base: out, clean: now), now)
+    }
+
+    func testTheNameSomeoneGoesBy() throws {
+        let people = [Person(name: "Rob Hale", role: "Lead", also: ["Robert Hale", "Bobby"]), Person(name: "Tom Vance", role: "", also: ["Thomas Vance"]), Person(name: "Thomas Wells", role: "")]
+        func who(_ n: String) -> String? { MeetingFocus.matchPerson(n, people: people)?.name }
+        XCTAssertEqual(who("Robert Hale"), "Rob Hale")
+        XCTAssertEqual(who("Hale, Robert J CTR ORG HQ (USA)"), "Rob Hale")
+        XCTAssertEqual(who("Robert H."), "Rob Hale")
+        XCTAssertEqual(who("Bobby"), "Rob Hale")
+        XCTAssertEqual(who("Thomas Vance"), "Tom Vance")
+        XCTAssertEqual(who("Tom"), "Tom Vance")
+        let mac = Person(name: "Michael Macready", role: "", called: "Mac"), will = Person(name: "Will Marsh Green", role: "", called: "Will MG")
+        XCTAssertEqual([mac.short, will.short, people[0].short], ["Mac", "Will MG", "Rob H."])
+        XCTAssertEqual(MeetingFocus.matchPerson("Mac", people: [mac, will])?.name, "Michael Macready")
+        XCTAssertEqual(MeetingFocus.matchPerson("Will MG", people: [mac, will])?.name, "Will Marsh Green")
+        XCTAssertNil(who("Thomas"), "Two people it could be: asked, not guessed")
+        // One person in the book, with the address from the invite.
+        let book = PeopleBook(people: people, contacts: [Contact(name: "Hale, Robert J CTR ORG", email: "robert.hale@example.com")])
+        XCTAssertEqual(book.entries.map(\.name), ["Rob Hale", "Tom Vance", "Thomas Wells"])
+        XCTAssertEqual(book.person("Robert Hale")?.emails, ["robert.hale@example.com"])
+        // Older files load.
+        XCTAssertNil(try JSONDecoder().decode(Person.self, from: Data(#"{"name":"Dana Reyes","role":""}"#.utf8)).also)
+    }
 }

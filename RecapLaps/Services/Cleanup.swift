@@ -46,6 +46,9 @@ struct CleanupChanges: Codable {
     var note: String?
     var base: CleanupFile
     var clean: CleanupFile
+    /// Names that were joined, the old one first, so a photo saved under the old one goes along (0.63.3).
+    var names: [Joined]? = nil
+    struct Joined: Codable, Equatable { var from: String; var to: String }
 }
 
 enum Cleanup {
@@ -71,6 +74,7 @@ enum Cleanup {
         out.append(Count(name: "Open actions", was: actions(c.base), now: actions(c.clean)))
         out.append(Count(name: "Ideas nobody took on", was: ideas(c.base), now: ideas(c.clean)))
         out.append(Count(name: "People", was: c.base.people.count, now: c.clean.people.count))
+        out.append(Count(name: "Email addresses added", was: 0, now: c.clean.know.contacts.filter { n in !c.base.know.contacts.contains { $0.id == n.id } }.count))
         return out.filter { $0.was != $0.now }
     }
 
@@ -91,6 +95,21 @@ enum Cleanup {
             out.append(merged)
         }
         for c in clean where !base.contains(where: { $0.id == c.id }) && !now.contains(where: { $0.id == c.id }) { out.append(c) }
+        return out
+    }
+
+    /// Addresses to add or put under the right name (0.63.3). An export has none, so what comes back only adds; one the user typed keeps its name.
+    static func contacts(_ now: [Contact], base: [Contact], clean: [Contact]) -> [Contact] {
+        let was = Dictionary(base.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a }), want = Dictionary(clean.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var out: [Contact] = []
+        for c in now {
+            guard let w = want[c.id] else {
+                if was[c.id] == nil || was[c.id] != c { out.append(c) }
+                continue
+            }
+            out.append(was[c.id] == nil && c.byUser ? c : was[c.id] == nil || was[c.id] == c ? w : c)
+        }
+        for c in clean where was[c.id] == nil && !now.contains(where: { $0.id == c.id }) { out.append(c) }
         return out
     }
 
@@ -149,6 +168,8 @@ extension MeetingStore {
     /// Applies it. How everything was before and after is kept first, so it can all be put back, even after the app was closed.
     func applyCleanup(_ c: CleanupChanges) throws {
         let before = cleanupFile(full: true)
+        // Only photos that will move are moved back.
+        let back = (c.names ?? []).filter { PersonPhotos.shared.has($0.from) && !PersonPhotos.shared.has($0.to) }.map { CleanupChanges.Joined(from: $0.to, to: $0.from) }
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         // Nothing is touched before the copy is safely written.
@@ -156,9 +177,9 @@ extension MeetingStore {
         f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmmss"
         try e.encode(before).write(to: Self.cleanupFolder.appendingPathComponent("before-\(f.string(from: Date())).json"), options: .atomic)
         // Written before the changes too: a stop half way can still be put back.
-        try e.encode(CleanupChanges(note: nil, base: c.clean, clean: before)).write(to: Self.undoURL, options: .atomic)
+        try e.encode(CleanupChanges(note: nil, base: c.clean, clean: before, names: back)).write(to: Self.undoURL, options: .atomic)
         putCleanup(c)
-        try? e.encode(CleanupChanges(note: nil, base: cleanupFile(full: true), clean: before)).write(to: Self.undoURL, options: .atomic)
+        try? e.encode(CleanupChanges(note: nil, base: cleanupFile(full: true), clean: before, names: back)).write(to: Self.undoURL, options: .atomic)
     }
 
     func putCleanupBack() throws {
@@ -187,12 +208,13 @@ extension MeetingStore {
         if c.base.know != c.clean.know {
             changeKnowHow { k in
                 var mine = c.clean.know, was = c.base.know
-                // Addresses never left, so they aren't compared.
-                mine.contacts = k.contacts; was.contacts = k.contacts
+                let addresses = Cleanup.contacts(k.contacts, base: c.base.know.contacts, clean: c.clean.know.contacts)
+                mine.contacts = addresses; was.contacts = addresses; k.contacts = addresses
                 mine.updatedAt = now
                 k = KnowHow.merge(mine: mine, theirs: k, base: was)
             }
         }
+        for n in c.names ?? [] { PersonPhotos.shared.rename(n.from, to: n.to) }
         DueReminders.refresh(keptMeetings)
         objectWillChange.send()
     }

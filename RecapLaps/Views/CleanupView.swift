@@ -6,6 +6,7 @@ struct CleanupView: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var file: URL?
     @State private var picking = false
+    @State private var saving = false
     @State private var ready: CleanupChanges?
     @State private var said: String?
     @State private var busy = false
@@ -14,7 +15,10 @@ struct CleanupView: View {
     var body: some View {
         DetailPage(title: "Clean up") {
             Section {
-                if let file { ShareLink(item: file) { Label("Share the export", systemImage: "square.and.arrow.up").frame(minHeight: 44) } }
+                if let file {
+                    ShareLink(item: file) { Label("Share the export", systemImage: "square.and.arrow.up").frame(minHeight: 44) }
+                    Button { saving = true } label: { Label("Save it to Files", systemImage: "folder").frame(minHeight: 44) }
+                }
                 else { Button { export() } label: { Label("Export everything", systemImage: "tray.and.arrow.up").frame(minHeight: 44) } }
             } header: { Text("1. Export") } footer: {
                 Text("One file with your projects, meetings\u{2019} summaries, actions, people and Jira items. No transcripts, email addresses, photos, voices or keys. Then leave Jonas alone on every device until the import.")
@@ -40,6 +44,10 @@ struct CleanupView: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             do { ready = try store.readCleanup(Data(contentsOf: url)); said = nil } catch { ready = nil; said = "That isn\u{2019}t the cleanup file, or it\u{2019}s damaged. Nothing was changed." }
+        }
+        .fileMover(isPresented: $saving, file: file) { r in
+            // Moved, so there's nothing left here to share.
+            if case .success = r { file = nil; said = "Saved. Don\u{2019}t change anything in Jonas until the import." }
         }
         .confirmationDialog("Put everything back?", isPresented: $sure, titleVisibility: .visible) {
             Button("Put it back", role: .destructive) { run("Everything is as it was before the import.") { try store.putCleanupBack() } }
