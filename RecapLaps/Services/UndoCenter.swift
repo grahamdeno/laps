@@ -188,13 +188,15 @@ struct OwnUndo: PreferenceKey {
 struct SheetUndo: ViewModifier {
     @ObservedObject private var center = UndoCenter.shared
     @State private var own = false
+    /// The bars there before the sheet opened. Another one since is this sheet's own.
+    @State private var under = UndoCenter.shared.ownBars
 
     func body(content: Content) -> some View {
         content
             .onPreferenceChange(OwnUndo.self) { v in Task { @MainActor in own = v } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
-                    if !own, let e = center.showing {
+                    if !own, center.ownBars.subtracting(under).isEmpty, let e = center.showing {
                         UndoNotice(text: e.label) { center.undo(e.id) }.frame(maxWidth: 640).padding(.horizontal, 16).padding(.vertical, 8)
                     }
                 }
