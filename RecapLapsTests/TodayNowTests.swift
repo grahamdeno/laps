@@ -63,6 +63,13 @@ final class TodayNowTests: XCTestCase {
         XCTAssertEqual(StopLine.words(due: [], reportDue: false, tonight: ("Night cutover", "9:00"), first: nil).title, "Before you stop")
     }
 
+    func testSomethingLateIsNeverCalledDueToday() {
+        XCTAssertEqual(StopLine.words(due: ["Send the list"], late: 1, was: "yesterday", reportDue: false, tonight: nil, first: nil).line, "This was due yesterday: send the list.")
+        XCTAssertEqual(StopLine.words(due: ["Send the list"], reportDue: false, tonight: nil, first: nil).line, "This is due today: send the list.")
+        XCTAssertEqual(StopLine.words(due: ["a", "b"], late: 1, reportDue: false, tonight: nil, first: nil).line, "2 things of yours are due, 1 of them late.")
+        XCTAssertEqual(StopLine.words(due: ["a", "b"], late: 2, reportDue: false, tonight: nil, first: nil).line, "2 things of yours are late.")
+    }
+
     func testTheLinesSayWhatIsBehindThem() {
         XCTAssertEqual(MoreLine.title(3, due: 0), "3 more, none due today")
         XCTAssertEqual(MoreLine.title(3, due: 1), "3 more, 1 due today")

@@ -404,7 +404,8 @@ extension TodayTalkView {
 
     @ViewBuilder private func evening(_ v: Shown, _ now: Date) -> some View {
         let checks = store.eveningChecks(now).list, next = v.coming.first { $0.start > now }, first = nextDay(now)
-        let stop = StopLine.words(due: store.ownDue(now).map(\.text), reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
+        let due = store.ownDue(now), late = due.filter { $0.on < Calendar.current.startOfDay(for: now) }
+        let stop = StopLine.words(due: due.map(\.text), late: late.count, was: due.count == 1 ? late.first.map { TodayTalk.near($0.on, now) } : nil, reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
                                   first: first.map { "\($0.start.clock) \(TodayTalk.near($0.start, now))" })
         VStack(alignment: .leading, spacing: 12) {
             NewsLabel(checks.isEmpty ? stop.title : "Before you stop", checks.isEmpty && stop.title == "You can stop" ? .ready : .open)
@@ -597,7 +598,7 @@ extension TodayTalkView {
                 NewsMark(mark: news.mark).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(news.words).font(Theme.Pic.subStrong).foregroundStyle(Theme.name)
-                    Text(store.named(told ? "Tell \(who ?? "them") about \(m.project.isEmpty ? "it" : m.project)" : m.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(store.named(told ? "Tell \(who.map { w in MeetingFocus.matchPerson(w, people: store.people)?.short ?? w } ?? "them") about \(m.project.isEmpty ? "it" : m.project)" : m.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                     if told { Text("The words are ready.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                     if due { Text("Due today").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
                     if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
