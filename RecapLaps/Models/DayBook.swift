@@ -156,9 +156,10 @@ enum DayMoment: Equatable {
 
 enum DayRules {
     /// Whether everything should be worked through again. `tried`: the last attempt, whether or not it worked. `fresh`: there's something it hasn't read.
-    static func isDue(last: Date?, tried: Date?, fresh: Bool, today: Int, now: Date, calendar: Calendar = .current) -> Bool {
+    static func isDue(last: Date?, tried: Date?, fresh: Bool, today: Int, now: Date, onlyNew: Bool = false, calendar: Calendar = .current) -> Bool {
         guard today < 4, tried.map({ now.timeIntervalSince($0) > 45 * 60 }) ?? true else { return false }
         guard let last else { return true }
+        if onlyNew, !fresh { return false }
         let age = now.timeIntervalSince(last)
         guard age > 45 * 60 else { return false }
         switch calendar.component(.hour, from: now) {

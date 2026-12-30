@@ -264,7 +264,7 @@ enum StatusUpdater {
                                                          org: store.knowHow.orgText, riskTest: store.isOn(.riskcheck),
                                                          notRisks: StatusBook.notRiskExamples(store.projects.filter { $0.id != current.id }), order: store.projectOrderText,
                                                          team: store.knowHow.isTeam(current) ? WholeTeam.statusRule(current.name, projects: store.products.map(\.name)) : ""),
-                  let reply = try? await client.send(request),
+                  let reply = try? await client.send(request, meeting: meetingID),
                   let update = BriefParser.parseStatus(reply)
             else { continue }
             // The meeting may have been deleted while Claude answered (Fable review #10).

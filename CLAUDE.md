@@ -770,6 +770,10 @@ Merging anything else to `main` uploads and deploys nothing.
   still open, and what was only talked about. Nothing is sent for it until the user opens it in that meeting; from then on it's brought up to date after each brief and every 5 minutes when enough was said, with only the words heard since. "Wrap up now" adds the last words and gives
   a text to read out; owners who didn't clearly say yes are asked. After that a changed owner, date or decision is crossed out, replaced and timed; rewording isn't a change. A line the user corrected is never changed by the AI, and the summary keeps it. After End: copy for Teams or email,
   clean or with the changes. Data: optional `Meeting.wrap` (older files load; tested; an older version that saves the meeting drops it). Not on a device that only follows a recording.
+- **What Jonas uses (0.67, drawing 79, approved 2026-12-30):** every AI call is counted in `ClaudeClient` (`Models/Usage.swift`, `Services/UsageLog.swift`, `Views/UsageViews.swift`): tokens read and
+  written, an estimate in dollars from Claude's published prices (`UsagePrice`; change it when they or the models change), what it was for (`UsageJob`, a fixed list), the meeting's ID, whether it ran by
+  itself, with nothing new, or failed. Data: new `usage-<device>.json` beside the meetings, written only by its own device; days for 90 days, then months without meetings for a year. Never to the AI or Drive (guard rule
+  11), and it holds no names. "Tell me at $25" shows on Today once when a month passes it; nothing stops by itself. "Only run when something changed" is a switch in jobs.json (`dayonlynew`). A new file that calls the AI is added to `UsageJob.from`.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

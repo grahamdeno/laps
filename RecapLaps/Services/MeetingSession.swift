@@ -278,7 +278,7 @@ final class MeetingSession: ObservableObject {
         noteWriting = true
         Task {
             do {
-                if let r = NotePrompt.parse(try await client.send(request), said: said) { self.landed(r, thought: it?.id, sure: another != nil) }
+                if let r = NotePrompt.parse(try await client.send(request, job: .note, meeting: meeting.id), said: said) { self.landed(r, thought: it?.id, sure: another != nil) }
                 else { self.noteProblem = "The note couldn't be written. Try again." }
             } catch { self.noteProblem = ClaudeClient.message(for: error) }
             self.noteWriting = false
@@ -499,7 +499,7 @@ final class MeetingSession: ObservableObject {
             var failure: String?
             var changes: [ChatChange] = []
             do {
-                let reply = ChatProposal.split(try await client.send(request))
+                let reply = ChatProposal.split(try await client.send(request, job: .ask, meeting: meeting.id))
                 data = Self.structured(reply.text)
                 // Not this meeting's own actions: it's still being recorded. No adding either (0.9.6).
                 let found = ChatProposal.changes(reply.raw, in: self.store.chatRecords(excluding: self.meeting.id))
@@ -781,7 +781,7 @@ final class MeetingSession: ObservableObject {
         let start = askedAt ?? Date(), sent = Date()
         askedAt = nil
         let d = Draft()
-        let reply = try await client.send(request) { [weak self] new in
+        let reply = try await client.send(request, meeting: meeting.id) { [weak self] new in
             guard let self else { return }
             if d.first == nil { d.first = Date() }
             d.text += new
@@ -945,7 +945,7 @@ final class MeetingSession: ObservableObject {
         let refs = wrap.lines.map(\.id), everyone = store.everyone.map { Person(name: $0, role: "") }, me = AppSettings.userName
         let request = WrapPrompt.request(meeting, wrap: wrap, new: new, notes: meeting.laps.flatMap { $0.notes ?? [] } + pendingNotes, names: Array(Set((meeting.attendees ?? []) + store.everyone)).sorted(), glossary: store.glossary)
         do {
-            guard var heard = WrapPrompt.parse(try await client.send(request)) else { throw ClaudeError.badResponse }
+            guard var heard = WrapPrompt.parse(try await client.send(request, job: .note, meeting: meeting.id)) else { throw ClaudeError.badResponse }
             // Full names; a first name two people share stays a first name.
             for i in heard.lines.indices {
                 guard let o = heard.lines[i].owner else { continue }
@@ -1545,13 +1545,13 @@ enum Summarizer {
         do {
             let reply: String
             do {
-                reply = try await client.send(request)
+                reply = try await client.send(request, job: .summary, meeting: meetingID)
             } catch let e as ClaudeError where Self.worthRetrying(e) {
                 // The summary model answered with no text: try once more with the brief model (0.8.1).
                 guard let fallback = ClaudeClient.current() else { throw e }
                 var roomier = request
                 roomier.maxTokens *= 2
-                reply = try await ClaudeClient(apiKey: fallback.apiKey, model: BriefModel.standard.rawValue).send(roomier)
+                reply = try await ClaudeClient(apiKey: fallback.apiKey, model: BriefModel.standard.rawValue).send(roomier, job: .summary, meeting: meetingID)
             }
             let order = ProjectOrder.takeHeard(reply)
             let read = KnowHow.takeDiffers(order.reply)

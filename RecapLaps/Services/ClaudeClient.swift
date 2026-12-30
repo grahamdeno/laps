@@ -151,19 +151,46 @@ struct ClaudeClient {
         return text
     }
 
-    /// `onText`: hears the reply as it's written, for speaking it (0.9.7).
-    func send(_ brief: BriefRequest, onText: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
+    /// `onText`: hears the reply as it's written, for speaking it (0.9.7). `job`, `meeting`: what it's counted under (0.67); left out, the file it's called from says.
+    func send(_ brief: BriefRequest, job: UsageJob? = nil, meeting: UUID? = nil, file: String = #fileID,
+              onText: (@MainActor @Sendable (String) -> Void)? = nil) async throws -> String {
         let request = try makeRequest(brief)
-        if let onText {
-            let reply = try await Self.stream(request, onText: onText)
-            let text = StreamedReply.text(reply.content)
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.noText(reason: reply.stop) }
-            if brief.mustBeComplete, reply.stop == "max_tokens" { throw ClaudeError.noText(reason: "max_tokens") }
-            return text
+        return try await counted(job ?? .from(file), meeting) { meter in
+            if let onText {
+                let reply = try await Self.stream(request, meter, onText: onText)
+                let text = StreamedReply.text(reply.content)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { throw ClaudeError.noText(reason: reply.stop) }
+                if brief.mustBeComplete, reply.stop == "max_tokens" { throw ClaudeError.noText(reason: "max_tokens") }
+                return text
+            }
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { throw ClaudeError.badResponse }
+            meter.tokens = UsageTokens.of(data)
+            return try Self.decode(data: data, status: http.statusCode, mustBeComplete: brief.mustBeComplete)
         }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw ClaudeError.badResponse }
-        return try Self.decode(data: data, status: http.statusCode, mustBeComplete: brief.mustBeComplete)
+    }
+
+    /// What one call used, filled in as the reply arrives.
+    final class Meter: @unchecked Sendable { var tokens: UsageTokens? }
+
+    /// Counts a call whether or not it worked: a reply that was no use is paid for too. `first`: false for the later steps of one question.
+    private func counted<T>(_ job: UsageJob, _ meeting: UUID?, first: Bool = true, _ work: (Meter) async throws -> T) async throws -> T {
+        let meter = Meter(), own = job.runsByItself || UsageNow.byItself, same = UsageNow.sameAsBefore
+        func row(failed: Bool) -> UsageRow {
+            let t = meter.tokens ?? UsageTokens(), cost = UsagePrice.micros(t, model: model), n = first ? 1 : 0
+            return UsageRow(day: UsageBook.day(Date()), job: job.rawValue, meeting: meeting, times: n, byItself: own ? n : 0, same: same ? n : 0, failed: failed ? 1 : 0,
+                            read: t.read, written: t.output, readCost: cost.read, writtenCost: cost.written, sameCost: same ? cost.read + cost.written : 0)
+        }
+        do {
+            let r = try await work(meter)
+            await UsageLog.shared.add(row(failed: false))
+            return r
+        } catch {
+            // Stopped by the user before anything came back: nothing to count.
+            let stopped = error is CancellationError || (error as? URLError)?.code == .cancelled
+            if !stopped || meter.tokens != nil { await UsageLog.shared.add(row(failed: !stopped)) }
+            throw error
+        }
     }
 
     // MARK: Talk it through (0.9): a conversation with tools the app runs on the device
@@ -171,6 +198,7 @@ struct ClaudeClient {
     /// One turn: the system text, the conversation so far and the tools. Returns Claude's content blocks (text and
     /// tool_use) as JSON objects, and why it stopped. Nothing but Anthropic is contacted.
     func converse(system: String, messages: [[String: Any]], tools: [[String: Any]], maxTokens: Int = 2000,
+                  meeting: UUID? = nil, first: Bool = true, file: String = #fileID,
                   onText: (@MainActor @Sendable (String) -> Void)? = nil)
         async throws -> (content: [[String: Any]], stop: String) {
         var request = URLRequest(url: Self.endpoint)
@@ -187,14 +215,18 @@ struct ClaudeClient {
             "tools": tools,
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        if let onText { return try await Self.stream(request, onText: onText) }
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw ClaudeError.badResponse }
-        return try Self.decodeTurn(data: data, status: http.statusCode)
+        let ready = request
+        return try await counted(.from(file), meeting, first: first) { meter in
+            if let onText { return try await Self.stream(ready, meter, onText: onText) }
+            let (data, response) = try await URLSession.shared.data(for: ready)
+            guard let http = response as? HTTPURLResponse else { throw ClaudeError.badResponse }
+            meter.tokens = UsageTokens.of(data)
+            return try Self.decodeTurn(data: data, status: http.statusCode)
+        }
     }
 
     /// The same request with the reply arriving as it's written.
-    private static func stream(_ original: URLRequest, onText: @MainActor @Sendable (String) -> Void)
+    private static func stream(_ original: URLRequest, _ meter: Meter, onText: @MainActor @Sendable (String) -> Void)
         async throws -> (content: [[String: Any]], stop: String) {
         var request = original
         var body = (try JSONSerialization.jsonObject(with: original.httpBody ?? Data())) as? [String: Any] ?? [:]
@@ -212,7 +244,9 @@ struct ClaudeClient {
         }
         var reply = StreamedReply()
         for try await line in bytes.lines {
-            if let text = try reply.take(line) { await onText(text) }
+            let text = try reply.take(line)
+            meter.tokens = reply.usage
+            if let text { await onText(text) }
         }
         return try reply.finished()
     }
@@ -240,11 +274,14 @@ struct StreamedReply {
     private var blocks: [Int: [String: Any]] = [:]
     private var input: [Int: String] = [:]
     private var stop: String?
+    /// What it has used so far (0.67). Nil until it says.
+    private(set) var usage: UsageTokens?
 
     /// Reads one line of the stream. Returns new words, if it had any.
     mutating func take(_ line: String) throws -> String? {
         guard line.hasPrefix("data:"),
               let event = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(5).utf8)) as? [String: Any] else { return nil }
+        if event["message"] != nil || event["usage"] != nil { var u = usage ?? UsageTokens(); u.take(event); usage = u }
         let i = event["index"] as? Int ?? 0
         switch event["type"] as? String {
         case "content_block_start":

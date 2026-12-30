@@ -34,7 +34,7 @@ struct AskAbout: Equatable {
             return name.isEmpty ? AskAbout() : AskAbout(scope: .project(name), title: name, viewing: viewing)
         }
         switch r {
-        case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions: return nil
+        case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions, .usage: return nil
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
         case .project(let n), .status(let n), .jiraProject(let n): return project(n)

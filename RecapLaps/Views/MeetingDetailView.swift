@@ -27,6 +27,7 @@ struct MeetingDetailView: View {
     /// What the user said was wrong, on its way to a conversation that suggests what to change (0.18).
     @State private var fixing: String?
     @State private var showRename = false
+    @State private var showUsage = false
     @State private var nameText = ""
     @State private var summaryError: String?
     @State private var openTopic: TopicRef?
@@ -71,6 +72,8 @@ struct MeetingDetailView: View {
                 .onAppear { if let w = LookedFor.words.removeValue(forKey: m.id) { looked = w } }
                 .navigationDestination(isPresented: $discussing) { DiscussionView(scope: .meeting(m.id)) }
                 .navigationDestination(isPresented: Binding(get: { fixing != nil }, set: { if !$0 { fixing = nil } })) { DiscussionView(start: fixing ?? "", scope: .meeting(m.id)) }
+                .sheet(isPresented: $showUsage) { NavigationStack { MeetingUsagePage(id: meetingID).environmentObject(store).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showUsage = false } } } } }
+                .onAppear { if Demo.isOn, Demo.screen == "p-usage-meeting" { showUsage = true } }
                 .alert("Meeting name", isPresented: $showRename) {
                     TextField("Meeting name", text: $nameText)
                     Button("Save") { store.rename(m.id, to: nameText) }
@@ -182,6 +185,7 @@ struct MeetingDetailView: View {
                 } label: { Label("Write the summary again", systemImage: "arrow.clockwise") }
                 .disabled(summarizing)
             }
+            Button { showUsage = true } label: { Label("What it used", systemImage: "chart.bar") }
             if GoogleDrive.shared.connected {
                 Button {
                     Task { await GoogleDrive.shared.save(m, glossary: store.glossary, followUps: GoogleDrive.followUps(m, store.discussions)) }

@@ -161,10 +161,10 @@ final class JiraChat: ObservableObject {
 
     private func run(_ client: ClaudeClient, store: MeetingStore) async {
         defer { busy = false }
-        for _ in 0..<8 {
+        for turn in 0..<8 {
             let reply: (content: [[String: Any]], stop: String)
             do {
-                reply = try await client.converse(system: system(store), messages: trimmed(), tools: Self.tools(store))
+                reply = try await client.converse(system: system(store), messages: trimmed(), tools: Self.tools(store), first: turn == 0)
             } catch {
                 lines.append(Line(role: .claude, text: ClaudeClient.message(for: error)))
                 return

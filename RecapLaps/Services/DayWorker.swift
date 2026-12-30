@@ -21,8 +21,9 @@ final class DayWorker: ObservableObject {
 
     func refreshIfDue(_ store: MeetingStore) async {
         guard !Demo.isOn, !Features.paused, !working, store.workReady, ClaudeClient.current() != nil, !store.followedPages.isEmpty else { return }
-        guard DayRules.isDue(last: store.dayRun?.madeAt, tried: Self.tried, fresh: store.hasNewForDay, today: Self.tries, now: Date()) else { return }
-        await run(store)
+        guard DayRules.isDue(last: store.dayRun?.madeAt, tried: Self.tried, fresh: store.hasNewForDay, today: Self.tries, now: Date(), onlyNew: store.dayOnlyNew) else { return }
+        let same = store.dayRun != nil && !store.hasNewForDay
+        await UsageNow.$byItself.withValue(true) { await UsageNow.$sameAsBefore.withValue(same) { await run(store) } }
     }
 
     func run(_ store: MeetingStore) async {
@@ -57,7 +58,7 @@ final class DayWorker: ObservableObject {
             let text = m.laps.map { l in l.threadPieces.joined(separator: "\n") }.joined(separator: "\n")
             let request = BriefRequest(instructions: DayPrompt.answersRules, background: "", meetingSoFar: store.shortNames("THE MEETING: \(m.title)\n" + String((m.summary ?? "").prefix(3000)) + "\n\nTRANSCRIPT:\n" + String((text.isEmpty ? m.allTranscript : text).suffix(60_000))),
                                        ask: "THE QUESTIONS:\n" + store.shortNames(list), maxTokens: 2000, mustBeComplete: true)
-            if let reply = try? await client.send(request) {
+            if let reply = try? await client.send(request, job: .after, meeting: id) {
                 store.used("day", calls: 1)
                 let found = DayPrompt.readAnswers(reply, questions: asked, meeting: m, full: { names.whole($0) })
                 if !found.isEmpty { store.changeWork { $0.answers += found } }
@@ -70,6 +71,8 @@ final class DayWorker: ObservableObject {
 
 @MainActor
 extension MeetingStore {
+    /// The user would rather it waits for something new (0.67).
+    var dayOnlyNew: Bool { work.isOn("dayonlynew", usually: false) }
     var dayRun: DayRun? { work.days.max { $0.madeAt < $1.madeAt } }
 
     /// Projects the user follows, in their order.

@@ -511,6 +511,7 @@ struct PlacesView: View {
         case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
         case "p-projects", "p-ranked", "p-ordering", "p-push", "p-push-ask", "p-push-sent": selection = "projects"
         case "p-push-why": if phone { open(.whyPush, in: .projects) } else { selection = "projects" }
+        case "p-usage": open(.usage)
         case "p-push-tell": open(.tellAll, in: .projects)
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-follow": open(.follows)
@@ -759,6 +760,7 @@ private struct PlaceRoutes: ViewModifier {
         case .voices: UnnamedVoicesPage(wide: !phone)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
+        case .usage: UsagePage(wide: !phone)
         case .whyPush: WhyPushPage(wide: !phone, push: push)
         case .tellAll: TellAllPage(wide: !phone, push: push)
         case .decisions(let k, let n): DecisionLogPage(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: n, wide: !phone, push: push)

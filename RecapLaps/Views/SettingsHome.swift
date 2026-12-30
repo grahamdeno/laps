@@ -49,6 +49,7 @@ struct SettingsView: View {
     @ObservedObject private var sync = CloudSync.shared
     @ObservedObject private var drive = GoogleDrive.shared
     @ObservedObject private var undo = UndoCenter.shared
+    @ObservedObject private var usage = UsageLog.shared
     @AppStorage("appearance") private var appearance = "dark"
     @State private var words = ""
     @State private var picked: SettingsGroup?
@@ -187,6 +188,7 @@ struct SettingsView: View {
         }
         card(spacing: 2) {
             NavigationLink { RecentChangesView() } label: { line("arrow.uturn.backward", "Recent changes", undo.recent.isEmpty ? "None yet" : "\(undo.recent.count) to undo") }.buttonStyle(.plain)
+            NavigationLink { UsagePage(wide: wide).environmentObject(store) } label: { line("chart.bar", "What Jonas uses", usage.book.isEmpty ? "Counted from now on" : "About \(UsageWords.money(usage.book.month(UsageBook.month(Date())).cost)) this month") }.buttonStyle(.plain)
             NavigationLink { CleanupView() } label: { line("wand.and.stars", "Clean up", "Export, sort, import") }.buttonStyle(.plain)
             NavigationLink { LookSettings() } label: { line("circle.lefthalf.filled", "Look", appearance == "system" ? "Same as this \(Platform.deviceWord)" : appearance.capitalized) }.buttonStyle(.plain)
             if !reports.notes.isEmpty { NavigationLink { ReportsPage() } label: { line("exclamationmark.bubble", "When Jonas closed by itself", reports.notes.count == 1 ? "1 report to send" : "\(reports.notes.count) reports to send") }.buttonStyle(.plain) }

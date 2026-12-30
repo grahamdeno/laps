@@ -327,6 +327,7 @@ final class MeetingStore: ObservableObject {
         loadMade()
         loadWork()
         loadTriage()
+        UsageLog.shared.read(directory)
         loadAgendas(files)
         PersonPhotos.shared.refresh(people)
         if !unsavedDiscussions.isEmpty, discussionsReadable {

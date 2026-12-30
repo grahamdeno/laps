@@ -131,6 +131,7 @@ extension TodayTalkView {
         if v.isDone { return ("done", "") }
         if let soon { return ("meeting " + MeetingBrief.id(soon.title, soon.start), soon.title) }
         if let ended { return ("ended " + ended.id.uuidString, ended.title) }
+        if let t = usage.passed(Date()) { return ("usage \(t)", "What Jonas uses this month") }
         if v.moment == .evening { return ("evening", "Before you stop") }
         return (v.list.topID ?? "", v.live.first?.title ?? "")
     }
@@ -144,6 +145,8 @@ extension TodayTalkView {
         } else if let ended {
             EndedChanges(meeting: ended.meeting, steps: ended.steps, look: { Give.shared.checking = .init(id: ended.meeting.id) }, later: { UserDefaults.standard.set(ended.meeting.id.uuidString, forKey: "endedLater"); store.objectWillChange.send() }, summary: { push(.meeting(ended.meeting.id)) })
                 .padding(.bottom, 14)
+        } else if let t = usage.passed(now) {
+            UsageTold(amount: t) { push(.usage) }.padding(.bottom, 14)
         } else if v.moment == .evening {
             evening(v, now)
         } else {

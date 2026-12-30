@@ -87,9 +87,11 @@ enum AppLookup {
         system += "\nRECENT MEETINGS IN SCOPE:\n" + inScope.sorted { $0.startedAt > $1.startedAt }.prefix(25)
             .map { "\($0.id.uuidString) · \(f.string(from: $0.startedAt)) · \($0.title)" }.joined(separator: "\n")
         var messages: [[String: Any]] = [["role": "user", "content": DiscussionReply.earlier(earlier) + "QUESTION:\n\(question)"]]
-        for _ in 0..<8 {
+        var about: UUID?
+        if case .meeting(let id) = scope { about = id }
+        for turn in 0..<8 {
             try Task.checkCancellation()   // stopped by the user (0.27)
-            let reply = try await client.converse(system: system, messages: messages, tools: tools, maxTokens: 4000, onText: onText)
+            let reply = try await client.converse(system: system, messages: messages, tools: tools, maxTokens: 4000, meeting: about, first: turn == 0, onText: onText)
             guard !reply.content.isEmpty else { throw ClaudeError.badResponse }
             messages.append(["role": "assistant", "content": reply.content])
             let uses = reply.content.filter { $0["type"] as? String == "tool_use" }
