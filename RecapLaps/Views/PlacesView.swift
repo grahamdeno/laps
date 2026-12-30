@@ -491,6 +491,7 @@ struct PlacesView: View {
         case "p-teams-person": open(.person("Kim Park"))
         case "p-give-source": open(.learned)
         case "p-give-list": selection = "meetings"
+        case let s where s.hasPrefix("p-meetings"): selection = "meetings"
         case "p-project", "p-ask", "p-tell":
             if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
             if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }

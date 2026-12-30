@@ -58,7 +58,12 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Choices, other dates, Decide after, who needs to know, Jira now and new, where it came from, same thing, details for the team, Something's wrong, Drop it | the matter, open by itself on iPad | Today, Why; the main choice is on the button |
 | Evening: checks, tomorrow, what changed, Done for today, Show the day again | all at once | Today in the evening, one check at a time; what changed is a row |
 | When it was worked out, Jira's age, the round arrow | under the title | Today, the last line; while it works the words are at the top |
-| Bring in old meetings, follow on another device, archived, recently deleted | under the whole list | Meetings, at the top (iPhone: the last three under More) |
+| Bring in old meetings, follow on another device, archived, recently deleted, rewrite summaries that look cut off | under the whole list | Meetings, the three dots |
+| New (0.55): find a meeting by who, what and about when; every match with the sentence | six at most, below everything else, in Ask or find | Meetings, the bar; asking and looking everywhere are lines there |
+| New (0.55): a calendar that goes to a day | none | Meetings, the calendar button |
+| Meetings by project or series; emails and files | three tabs and a second row of tabs | Meetings, All meetings; each one's page is a line above its meetings |
+| New (0.55): a meeting beside the list | its own page | Meetings on iPad and Mac, with room for both; "Open it as its own page" stays |
+| Open actions on each meeting | everyone's, on the row | the user's own on the row; everyone's in the meeting |
 | New (0.53): Note this, the note for the ticket being talked about, with the agenda and every note afterward | none | The meeting screen, on both devices; getting ready for a meeting; a meeting's page |
 | New (0.52): old meetings from Teams, Word or .vtt, several at once, with dates asked, names matched and photos | none | Bring in old meetings |
 | New (0.52): a person's photo | none | Their page; shown wherever their circle is |

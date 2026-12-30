@@ -241,7 +241,7 @@ struct AllMeetingsView: View {
         return VStack(alignment: .leading, spacing: 0) {
             hair
             Button { open(m, said: said) } label: {
-                MeetingRow(meeting: m, said: said, words: finding ? MeetingQuery.parse(clean).words : [], project: { if case .shelf(.projects, _) = filter { return false } else { return true } }())
+                MeetingDayRow(meeting: m, said: said, words: finding ? MeetingQuery.parse(clean).words : [], project: { if case .shelf(.projects, _) = filter { return false } else { return true } }())
                     .padding(.vertical, 10).padding(.horizontal, on ? 10 : 0)
                     .background { if on { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.selected) } }
                     .padding(.horizontal, on ? -10 : 0).contentShape(Rectangle())
@@ -351,6 +351,45 @@ struct AllMeetingsView: View {
         }
         rewriting = 0
         store.removeOrphanPages()
+    }
+}
+
+/// A meeting under its day: its name, when, what about, who and what's the user's, then one line that says something.
+struct MeetingDayRow: View {
+    let meeting: Meeting
+    /// The sentence that was found, and the words looked for.
+    var said: String? = nil
+    var words: [String] = []
+    var project = true
+
+    var body: some View {
+        let line = said.map { "\u{201C}\($0)\u{201D}" } ?? MeetingLine.line(meeting.summary), yours = MeetingLine.yours(meeting)
+        let about = project ? MeetingLibrary.projects(of: meeting).prefix(2).joined(separator: " and ") : ""
+        let rest = [meeting.startedAt.clock + (meeting.endedAt == nil ? ", not ended" : ""), about, MeetingLine.people(meeting, me: AppSettings.userName)].filter { !$0.isEmpty }.joined(separator: ", ")
+        VStack(alignment: .leading, spacing: 2) {
+            Text(marked(meeting.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(2)
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                if let g = meeting.given { Image(systemName: g.kind.symbol).font(Theme.caption).foregroundStyle(Theme.link).accessibilityLabel(g.kind.word) }
+                (Text(marked(rest)).foregroundColor(Theme.inkSecondary) + (yours == 0 ? Text("") : Text(", ").foregroundColor(Theme.inkSecondary) + Text("\(yours) yours").font(Theme.Pic.subStrong).foregroundColor(Theme.link))).font(Theme.Pic.sub)
+            }
+            if !line.isEmpty { Text(marked(line)).font(Theme.Pic.sub).foregroundStyle(Theme.ink).lineLimit(said == nil ? 1 : 3) }
+        }
+        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// The words looked for stand out.
+    private func marked(_ s: String) -> AttributedString {
+        var out = AttributedString(s)
+        for w in words {
+            var from = out.startIndex
+            while from < out.endIndex, let r = out[from...].range(of: w, options: [.caseInsensitive]) {
+                out[r].backgroundColor = Theme.selected
+                out[r].underlineStyle = .single
+                from = r.upperBound
+            }
+        }
+        return out
     }
 }
 
