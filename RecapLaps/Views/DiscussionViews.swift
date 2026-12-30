@@ -450,6 +450,8 @@ struct DiscussionView: View {
 
     private var replyBar: some View {
         VStack(spacing: 0) {
+            // Above the box, never over it (0.64). Beside a page, the page shows it.
+            if !beside { InlineUndo().padding(.horizontal, 16).padding(.top, 6) }
             VoiceStatus(voice: voice, onStage: busy)
             if let next = queued { NextQuestionLine(next: next) { queued = nil } }
             if let quote { QuoteBar(quote: quote, send: { send($0) }, drop: { self.quote = nil }) }
