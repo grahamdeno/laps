@@ -40,7 +40,7 @@ jobs:
   upload:
     needs: [privacy-guard, voice-model]
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 110
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -70,7 +70,7 @@ jobs:
           xcodebuild -version
       # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
       - name: Metal compiler
-        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
+        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; for i in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 15; done; exit 1; }
       - name: Install XcodeGen and generate project
         run: |
           # The ready-made program: Homebrew builds it from source on Intel, which took ten minutes.
@@ -159,7 +159,7 @@ jobs:
   upload-mac:
     needs: privacy-guard
     runs-on: macos-15-intel
-    timeout-minutes: 60
+    timeout-minutes: 110
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -182,7 +182,7 @@ jobs:
           xcodebuild -version
       # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
       - name: Metal compiler
-        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
+        run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; for i in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 15; done; exit 1; }
       - name: Install XcodeGen and generate project
         run: |
           # The ready-made program: Homebrew builds it from source on Intel, which took ten minutes.
