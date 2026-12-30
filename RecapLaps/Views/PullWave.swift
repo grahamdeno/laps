@@ -23,12 +23,12 @@ final class TodayRefresh: ObservableObject {
         Platform.announce("Refreshing")
         let before = Self.known(store)
         // Each step stays long enough to be read.
-        word = words.next(.gather)
+        word = RefreshWords.gathering(synced: CloudSync.isOn, summary: SummaryQueue.ids.compactMap { store.meeting($0) }.first { $0.summary == nil && !$0.isDeleted }?.title)
         async let one: Void = Self.pause(1.1)
         if !Demo.isOn { store.load(); SummaryQueue.resume(store: store) }
         await one
         lit = 1
-        word = words.next(.check)
+        word = RefreshWords.calendar
         async let two: Void = Self.pause(1.1)
         if !Demo.isOn { await CalendarReminders.shared.reschedule() }
         store.objectWillChange.send()
@@ -36,13 +36,17 @@ final class TodayRefresh: ObservableObject {
         lit = 2
         let worker = DayWorker.shared
         if !Demo.isOn, worker.working || (!Features.paused && store.workReady && !store.followedPages.isEmpty && store.hasNewForDay && ClaudeClient.current() != nil) {
+            // Read before it starts, so what's said is what it reads.
+            let facts = store.dayFacts(), last = store.dayRun
+            let fresh = facts.read.filter { id in !(last?.meetings.contains(id) ?? false) }.compactMap { store.meeting($0)?.title }
+            let doing = RefreshWords.thinking(facts, meetings: fresh, jiraIsNew: store.jira.importedAt.map { $0 > last?.madeAt ?? .distantPast } ?? false, hour: Calendar.current.component(.hour, from: Date()))
             let work = Task { if !worker.working { await worker.run(store) } else { while worker.working { await Self.pause(0.5) } } }
             let turn = Task {
                 var n = 0
                 while !Task.isCancelled {
-                    word = words.next(.think)
+                    word = n < doing.count ? doing[n] : words.next()
                     n += 1
-                    await Self.pause(2.6)
+                    await Self.pause(n == doing.count ? 6 : 3)
                     // The page comes back to be read; the word stays under the title.
                     if n == 2, !Task.isCancelled { withAnimation(.easeOut(duration: 0.35)) { open = false } }
                 }
@@ -50,12 +54,12 @@ final class TodayRefresh: ObservableObject {
             await work.value
             turn.cancel()
         } else {
-            word = words.next(.think)
-            await Self.pause(0.8)
+            word = RefreshWords.nothingNew
+            await Self.pause(1)
         }
         lit = 3
         let new = Self.known(store).subtracting(before).count
-        word = worker.problem != nil ? "That didn\u{2019}t finish" : BusyWords.result(Demo.isOn ? 1 : new)
+        word = worker.problem != nil ? "That didn\u{2019}t finish" : RefreshWords.result(Demo.isOn ? 1 : new)
         Platform.announce(word)
         await Self.pause(1.3)
         withAnimation(.easeOut(duration: 0.35)) { open = false }
@@ -136,7 +140,7 @@ struct PullToRefresh<Page: View>: View {
                 if today.open || pulled > 6 {
                     VStack(spacing: 2) {
                         PullWave(pull: min(1, pulled / 120), ringing: today.open, lit: today.lit, began: today.began).frame(height: 80)
-                        Text(today.open ? today.word : armed ? "Let go" : "Pull").font(Theme.Pic.text).foregroundStyle(Theme.link).lineLimit(1).contentTransition(.opacity)
+                        Text(today.open ? today.word : armed ? "Let go" : "Pull").font(Theme.Pic.text).foregroundStyle(Theme.link).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.opacity)
                             .opacity(today.open ? 1 : min(1, max(0, (pulled - 45) / 35)))
                     }
                     .padding(.horizontal, 18).frame(maxWidth: 520).frame(height: Self.room, alignment: .top)
