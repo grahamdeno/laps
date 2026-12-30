@@ -27,7 +27,7 @@ struct HomeView: View {
         #endif
     }
     /// Sample screens shown over the places; the others are opened there.
-    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-key", "p-away", "p-asked", "p-note", "p-note-open", "p-note-standup", "p-note-after", "p-guess", "p-guess-yes", "p-guess-no", "p-guess-either", "p-guess-past"]
+    private static let overHome: Set<String> = ["setup", "settings", "live", "questions", "ask", "topic", "summary", "answer", "p-live", "p-long", "p-key", "p-away", "p-asked", "p-note", "p-note-open", "p-note-standup", "p-note-after", "p-guess", "p-guess-yes", "p-guess-no", "p-guess-either", "p-guess-past"]
 
     private func finishSetup() {
         setupDone = true
