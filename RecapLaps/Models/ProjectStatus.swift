@@ -374,6 +374,37 @@ enum StatusBook {
         return out
     }
 
+    /// The AI's own handle for a line ("m17") put into words by mistake (0.58): the line itself goes there instead, since nobody else can know what it means.
+    static func spelled(_ text: String, _ refs: [String: UUID], _ items: [ProjectStatus.Item]) -> String {
+        guard let e = try? NSRegularExpression(pattern: "\\b(?:(?:milestone|risk|decision|ask|line|item)s? )?([mrda][0-9]{1,3})\\b") else { return text }
+        var out = text
+        for m in e.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+            guard let whole = Range(m.range, in: out), let h = Range(m.range(at: 1), in: out), let id = refs[String(out[h])], let i = items.first(where: { $0.id == id }) else { continue }
+            var title = i.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            while title.hasSuffix(".") { title.removeLast() }
+            out.replaceSubrange(whole, with: "\u{201C}\(title)\u{201D}")
+        }
+        return out
+    }
+    static func spelled(_ u: Update, _ refs: [String: UUID], _ items: [ProjectStatus.Item]) -> Update {
+        var out = u
+        out.note = u.note.map { spelled($0, refs, items) }
+        for i in out.changes.indices { out.changes[i].text = spelled(out.changes[i].text, refs, items) }
+        out.gapAreas = [:]; out.gapWhys = [:]
+        out.gaps = u.gaps.map { g in
+            let new = spelled(g, refs, items), was = MeetingLibrary.key(g), now = MeetingLibrary.key(new)
+            if let a = u.gapAreas[was] { out.gapAreas[now] = a }
+            if let w = u.gapWhys[was] { out.gapWhys[now] = spelled(w, refs, items) }
+            return new
+        }
+        return out
+    }
+    /// The same slip in words kept from before, where the line can't be told any more: "milestone m17" reads "that milestone".
+    static func unhandled(_ text: String) -> String {
+        text.replacingOccurrences(of: " ?\\([mrda][0-9]{1,3}\\)", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "\\b(?:the )?(milestone|risk|decision) [mrda][0-9]{1,3}\\b", with: "that $1", options: .regularExpression)
+    }
+
     /// Folds one meeting's update in. Every change is applied now (as heard, not confirmed) and kept as a proposal
     /// so the user can confirm or undo it. A meeting already folded in changes nothing.
     /// `sentRefs` are the handles Claude was shown; pass them when the page may have changed while Claude answered,
@@ -383,7 +414,7 @@ enum StatusBook {
         var s = status
         guard !s.meetingIDs.contains(meetingID) else { return s }
         s.meetingIDs.append(meetingID)
-        let refs = sentRefs ?? refs(status)
+        let refs = sentRefs ?? refs(status), u = spelled(u, refs, status.items)
         // Pages from 0.8 have no lastMeetingDate: use the newest meeting their lines came from (Fable re-check #1).
         let newestKnown = s.lastMeetingDate ?? s.items.flatMap(\.sources).map(\.date).max()
         let isLatest = newestKnown.map { date >= $0 } ?? true

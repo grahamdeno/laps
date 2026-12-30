@@ -82,3 +82,21 @@ final class VoiceGuessTests: XCTestCase {
         XCTAssertEqual(guess([("Marcus Lee", "Pat, can you take that?"), ("Voice 1", "Yes, I can take that one.")])?.question, "Is this you?")
     }
 }
+
+/// 0.58: the AI's own handles never reach the reader.
+final class HandleWordsTests: XCTestCase {
+    func testAHandleInWordsBecomesTheLine() {
+        let item = ProjectStatus.Item(id: UUID(), kind: .milestone, text: "Copy test passes.", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: Date())
+        let refs = ["m17": item.id]
+        XCTAssertEqual(StatusBook.spelled("Whether milestone m17 can close depends on it.", refs, [item]), "Whether \u{201C}Copy test passes\u{201D} can close depends on it.")
+        XCTAssertEqual(StatusBook.spelled("m3 and M365 stay.", refs, [item]), "m3 and M365 stay.")
+        var u = StatusBook.Update(level: nil, note: nil, changes: [], gaps: ["Does m17 hold?"])
+        u.gapWhys = [MeetingLibrary.key("Does m17 hold?"): "It waits on m17."]
+        let out = StatusBook.spelled(u, refs, [item])
+        XCTAssertEqual(out.gapWhys[MeetingLibrary.key(out.gaps[0])], "It waits on \u{201C}Copy test passes\u{201D}.")
+    }
+    func testWordsKeptFromBefore() {
+        XCTAssertEqual(StatusBook.unhandled("Whether milestone m17 can close depends on whether they cover it."), "Whether that milestone can close depends on whether they cover it.")
+        XCTAssertEqual(StatusBook.unhandled("The cutover (m2) moved."), "The cutover moved.")
+    }
+}

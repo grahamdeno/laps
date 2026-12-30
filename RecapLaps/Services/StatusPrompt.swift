@@ -23,6 +23,9 @@ extension BriefPrompt {
 
     Never add something true for one day only, such as a canceled stand-up or who is out. Write dates, never "tomorrow".
 
+    The ids ("m1", "r2") are only for the "id", "on" and "replaces" fields. The reader never sees them: in any words, \
+    name the thing itself.
+
     Propose only what this meeting's record supports. Never invent dates, owners or numbers. Keep every line at \
     most 15 words, in plain words a leader would understand.
 
