@@ -130,6 +130,9 @@ struct PullToRefresh<Page: View>: View {
     private static var room: CGFloat { 118 }
     private static var enough: CGFloat { 92 }
 
+    private var fade: Double { today.open ? 1 : Double(min(1, max(0, (pulled - 45) / 35))) }
+    private var says: String { today.open ? today.word : armed ? "Let go" : "Pull" }
+
     var body: some View {
         ScrollView {
             VStack(spacing: 0) {
@@ -140,8 +143,8 @@ struct PullToRefresh<Page: View>: View {
                 if today.open || pulled > 6 {
                     VStack(spacing: 2) {
                         PullWave(pull: min(1, pulled / 120), ringing: today.open, lit: today.lit, began: today.began).frame(height: 80)
-                        Text(today.open ? today.word : armed ? "Let go" : "Pull").font(Theme.Pic.text).foregroundStyle(Theme.link).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.opacity)
-                            .opacity(today.open ? 1 : min(1, max(0, (pulled - 45) / 35)))
+                        Text(says).font(Theme.Pic.text).foregroundStyle(Theme.link).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.opacity)
+                            .opacity(fade)
                     }
                     .padding(.horizontal, 18).frame(maxWidth: 520).frame(height: Self.room, alignment: .top)
                     // In the space the pull opens, above the page.
