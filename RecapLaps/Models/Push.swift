@@ -104,9 +104,9 @@ enum Push {
         if let d = s.due { out.append(s.isLate(now) ? "It was due \(near(d, now))." : "It\u{2019}s due \(near(d, now)).") }
         if let f = s.held.first {
             let when = f.date.map { " \($0 < now ? "It was" : "It\u{2019}s") due \(near($0, now))." } ?? ""
-            out.append(s.held.count == 1 ? "\(f.title) waits on it.\(when)" : "\(s.held.count) things wait on it, first \(Tell.lower(f.title))\(f.date.map { ", \($0 < now ? "was due" : "due") \(near($0, now))" } ?? "").")
+            out.append(s.held.count == 1 ? "\(f.title) waits on it.\(when)" : "\(s.held.count) things wait on it. The first is \(Tell.the(f.title))\(f.date.map { ", \($0 < now ? "was due" : "due") \(near($0, now))" } ?? "").")
         }
-        if s.kind == "ask" { out.append("Asked for \(near(s.heard, now)), and nobody has said it came.") }
+        if s.kind == "ask" { out.append("It last came up \(near(s.heard, now)), and nobody has said it\u{2019}s sorted.") }
         out.append(s.holder.map { "\(MeetingBrief.first($0)) has it." } ?? "Nobody has it.")
         return out.joined(separator: " ")
     }

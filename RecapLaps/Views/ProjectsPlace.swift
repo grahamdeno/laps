@@ -79,7 +79,7 @@ struct PushProof: View {
                     PicLabel("HOW I KNOW")
                     Text("\u{201C}\(s.said)\u{201D}").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     if let id = s.meeting {
-                        Button { push(.meeting(id)) } label: { Text(s.from).font(Theme.Pic.sub).foregroundStyle(Theme.link).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens the meeting")
+                        Button { push(.meeting(id)) } label: { Text(s.from).font(Theme.Pic.sub).foregroundStyle(Theme.link).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain).padding(.vertical, -11).accessibilityHint("Opens the meeting")
                     } else { Text(s.from).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
             }
@@ -129,11 +129,14 @@ struct PushBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(next ? "PUSH THIS NEXT" : "PUSH THIS").font(Theme.Pic.label).tracking(0.3).foregroundStyle(Theme.accentText)
-            Text(matter.title).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.47).tight(1.12).foregroundStyle(Theme.accentText).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text(next ? "PUSH THIS NEXT" : "PUSH THIS").font(Theme.Pic.label).tracking(0.3).foregroundStyle(Theme.link)
+            Text(matter.title).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.47).tight(1.12).foregroundStyle(Theme.link).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             Text(matter.line).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
             FlowButtons {
-                ForEach(Array(store.moves(matter, now: Date()).prefix(2).enumerated()), id: \.offset) { n, x in Button(x.words) { act(x) }.buttonStyle(SmallButtonStyle(primary: n == 0)) }
+                ForEach(Array(store.moves(matter, now: Date()).prefix(2).enumerated()), id: \.offset) { n, x in
+                    Button(x.words) { act(x) }.buttonStyle(SmallButtonStyle(primary: n == 0))
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(n == 0 ? Color.clear : Theme.surface))
+                }
             }
             .padding(.top, 5)
         }
@@ -224,7 +227,7 @@ struct ProjectsPlace: View {
     @ViewBuilder private func main(_ p: MeetingStore.Pushing) -> some View {
         if let w = p.waiting.first {
             VStack(alignment: .leading, spacing: 4) {
-                Text("WITH \(MeetingBrief.first(w.who).uppercased()) NOW").font(Theme.Pic.label).tracking(0.3).foregroundStyle(Theme.accentText)
+                Text("WITH \(MeetingBrief.first(w.who).uppercased()) NOW").font(Theme.Pic.label).tracking(0.3).foregroundStyle(Theme.link)
                 Text("You wrote about \(Tell.the(w.stuck.title)) for \(w.stuck.project)").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                 small("I\u{2019}ll bring it back \(TodayTalk.near(BackPlan.workday(w.since, 2, .current), Date())) if nobody says it\u{2019}s done." + (p.waiting.count > 1 ? " \(p.waiting.count - 1) more like it." : ""))
                 Button("It\u{2019}s done") { cleared(w.stuck) }.buttonStyle(SmallButtonStyle(primary: false)).padding(.top, 6).accessibilityHint("\(w.stuck.title) is finished")
@@ -254,12 +257,12 @@ struct ProjectsPlace: View {
     private func maybe(_ q: MaybeStuck) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             PicLabel("I CAN\u{2019}T TELL YET")
-            Text("Does \(Tell.lower(q.waits)) wait on \(Tell.lower(q.title))?").font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            Text("Does \(Tell.the(q.waits)) wait on \(Tell.the(q.title))?").font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             small("\(q.project). Your answer is how I learn what\u{2019}s stuck. Nothing else is recorded as stuck.")
             FlowButtons {
                 Button("Yes, it waits") { store.answerWaits([(q.from, q.to)], true, in: q.project) }.buttonStyle(SmallButtonStyle(primary: false))
                 Button("No") { store.answerWaits([(q.from, q.to)], false, in: q.project) }.buttonStyle(SmallButtonStyle(primary: false))
-                if let w = q.who { Button("Ask \(MeetingBrief.first(w))") { UndoCenter.shared.telling = .question("Does \(Tell.lower(q.waits)) wait on \(Tell.lower(q.title))?", who: w, project: q.project) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                if let w = q.who { Button("Ask \(MeetingBrief.first(w))") { UndoCenter.shared.telling = .question("Does \(Tell.the(q.waits)) wait on \(Tell.the(q.title))?", who: w, project: q.project) }.buttonStyle(SmallButtonStyle(primary: false)) }
             }
             .padding(.top, 5)
         }
