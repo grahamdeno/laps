@@ -1,0 +1,18 @@
+name: Walk
+on:
+  push:
+    branches: [walk-mac-engine]
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL --retry 6 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg
+          shasum -a 256 ort.nupkg; cat scripts/voice/engine.sha256
+          unzip -q ort.nupkg -d pkg; find pkg/runtimes pkg/build -maxdepth 4 | sort | head -80
+          for f in $(find pkg/runtimes -name "*.dylib"); do ls -la $f; lipo -info $f; otool -L $f; otool -l $f | grep -A4 LC_BUILD_VERSION; codesign -dv $f 2>&1 | head -4; done
+          find pkg -name "onnxruntime*.h" | head
