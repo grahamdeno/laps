@@ -26,7 +26,9 @@ extension BriefPrompt {
     The ids ("m1", "r2") are only for the "id", "on" and "replaces" fields. The reader never sees them: in any words, \
     name the thing itself.
 
-    Propose only what this meeting's record supports. Never invent dates, owners or numbers. Keep every line at \
+    Propose only what this meeting's record supports. Never invent dates, owners or numbers. A line \
+    has a date only when the record gives one for that very thing; keep "about" when the record has it. Never move a \
+    date from one thing to another. Keep every line at \
     most 15 words, in plain words a leader would understand.
 
     Reply with one JSON object and nothing else:
@@ -252,7 +254,7 @@ enum StatusUpdater {
         for name in MeetingLibrary.projects(of: meeting) {
             // The user names projects, not the AI (0.13): a name it heard waits for their yes (NewProjectNames). One they chose for
             // this meeting is theirs.
-            let chosen = meeting.project.map { MeetingLibrary.key($0) == MeetingLibrary.key(name) } ?? false
+            let chosen = ((meeting.project.map { [$0] } ?? []) + (meeting.given?.projects ?? [])).contains { MeetingLibrary.key($0) == MeetingLibrary.key(name) }
             guard let current = store.project(named: name) ?? (chosen ? ProjectStatus(name: name, updatedAt: meeting.startedAt) : nil) else { continue }
             let sent = StatusBook.refs(current)
             guard !current.meetingIDs.contains(meetingID),
@@ -262,7 +264,7 @@ enum StatusUpdater {
                                                          org: store.knowHow.orgText, riskTest: store.isOn(.riskcheck),
                                                          notRisks: StatusBook.notRiskExamples(store.projects.filter { $0.id != current.id }), order: store.projectOrderText,
                                                          team: store.knowHow.isTeam(current) ? WholeTeam.statusRule(current.name, projects: store.products.map(\.name)) : ""),
-                  let reply = try? await client.send(request),
+                  let reply = try? await client.send(request, meeting: meetingID),
                   let update = BriefParser.parseStatus(reply)
             else { continue }
             // The meeting may have been deleted while Claude answered (Fable review #10).

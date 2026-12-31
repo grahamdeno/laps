@@ -362,8 +362,8 @@ struct NameCheckRow: View {
                 FlowButtons {
                     Button(t) { join(n, t) }.buttonStyle(SmallButtonStyle(primary: true))
                     Menu { ForEach(store.knowHow.areas.filter { $0.name != t }) { a in Button(a.name) { join(n, a.name) } } } label: {
-                        Text("Another\u{2026}").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
-                            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
+                        Text("Another\u{2026}").font(Theme.Pic.button).foregroundStyle(Theme.ink).padding(.horizontal, 17).frame(minHeight: 49)
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Rectangle())
                     }
                     Button("None") { settle() }.buttonStyle(SmallButtonStyle(primary: false))
                 }

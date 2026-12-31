@@ -278,7 +278,7 @@ final class MeetingSession: ObservableObject {
         noteWriting = true
         Task {
             do {
-                if let r = NotePrompt.parse(try await client.send(request), said: said) { self.landed(r, thought: it?.id, sure: another != nil) }
+                if let r = NotePrompt.parse(try await client.send(request, job: .note, meeting: meeting.id), said: said) { self.landed(r, thought: it?.id, sure: another != nil) }
                 else { self.noteProblem = "The note couldn't be written. Try again." }
             } catch { self.noteProblem = ClaudeClient.message(for: error) }
             self.noteWriting = false
@@ -499,7 +499,7 @@ final class MeetingSession: ObservableObject {
             var failure: String?
             var changes: [ChatChange] = []
             do {
-                let reply = ChatProposal.split(try await client.send(request))
+                let reply = ChatProposal.split(try await client.send(request, job: .ask, meeting: meeting.id))
                 data = Self.structured(reply.text)
                 // Not this meeting's own actions: it's still being recorded. No adding either (0.9.6).
                 let found = ChatProposal.changes(reply.raw, in: self.store.chatRecords(excluding: self.meeting.id))
@@ -781,7 +781,7 @@ final class MeetingSession: ObservableObject {
         let start = askedAt ?? Date(), sent = Date()
         askedAt = nil
         let d = Draft()
-        let reply = try await client.send(request) { [weak self] new in
+        let reply = try await client.send(request, meeting: meeting.id) { [weak self] new in
             guard let self else { return }
             if d.first == nil { d.first = Date() }
             d.text += new
@@ -895,6 +895,84 @@ final class MeetingSession: ObservableObject {
     nonisolated static let tinyLength: TimeInterval = 120
 
     private var discarded = false
+    // MARK: The wrap-up (0.66)
+
+    @Published private(set) var wrapping = false
+    @Published private(set) var wrapProblem: String?
+    /// The user looked at the wrap-up in this meeting: from then on it keeps itself current. Until then nothing is sent for it.
+    @Published private(set) var wrapWanted = false
+    private var wrapSent = 0
+    private var wrapAgain = false
+
+    /// Everything heard, with what came in since the last brief.
+    private var allWords: String { (meeting.laps.map(\.transcript) + [currentLapText]).filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// Opened: brought up to date, and kept that way.
+    func openWrap() {
+        let first = !wrapWanted
+        wrapWanted = true
+        if first || wrapStale(after: 60) { Task { await updateWrap() } }
+    }
+
+    private func wrapStale(after seconds: TimeInterval) -> Bool { Date().timeIntervalSince(meeting.wrap?.updatedAt ?? .distantPast) > seconds && allWords.count > wrapSent + 80 }
+
+    /// Every half minute while recording: after five minutes, when enough was said to matter.
+    func keepWrapCurrent() {
+        guard wrapWanted, isListening, !wrapping, !Features.paused, wrapStale(after: 290), allWords.count > wrapSent + 600 else { return }
+        Task { await updateWrap() }
+    }
+
+    /// The last words go in first, then everything after this is marked.
+    func wrapUpNow() async {
+        wrapWanted = true
+        await updateWrap()
+        guard wrapProblem == nil else { return }
+        if meeting.wrap?.wrappedAt == nil { meeting.wrap?.wrappedAt = Date() }
+        persist()
+    }
+
+    func updateWrap() async {
+        guard !wrapping else { wrapAgain = true; return }
+        let all = allWords, new = WrapPrompt.since(wrapSent, in: all).trimmingCharacters(in: .whitespacesAndNewlines)
+        var wrap = meeting.wrap ?? WrapUp()
+        guard !new.isEmpty else {
+            if wrap.isEmpty { wrapProblem = "Nothing heard yet." } else { wrapProblem = nil }
+            return
+        }
+        guard let client = ClaudeClient.current() else { wrapProblem = ClaudeError.noKey.userMessage; return }
+        wrapping = true
+        wrapProblem = nil
+        let refs = wrap.lines.map(\.id), everyone = store.everyone.map { Person(name: $0, role: "") }, me = AppSettings.userName
+        let request = WrapPrompt.request(meeting, wrap: wrap, new: new, notes: meeting.laps.flatMap { $0.notes ?? [] } + pendingNotes, names: Array(Set((meeting.attendees ?? []) + store.everyone)).sorted(), glossary: store.glossary)
+        do {
+            guard var heard = WrapPrompt.parse(try await client.send(request, job: .note, meeting: meeting.id)) else { throw ClaudeError.badResponse }
+            // Full names; a first name two people share stays a first name.
+            for i in heard.lines.indices {
+                guard let o = heard.lines[i].owner else { continue }
+                heard.lines[i].owner = ["you", "me", "the reader"].contains(o.lowercased()) ? (me.isEmpty ? "You" : me) : MeetingFocus.matchPerson(o, people: everyone)?.name ?? o
+            }
+            // The user may have fixed a line while it was being written.
+            wrap = meeting.wrap ?? wrap
+            wrap.take(heard, refs: refs, at: Date())
+            wrap.updatedAt = Date()
+            meeting.wrap = wrap
+            wrapSent = all.count
+            persist()
+        } catch { wrapProblem = ClaudeClient.message(for: error) }
+        wrapping = false
+        if wrapAgain { wrapAgain = false; await updateWrap() }
+    }
+
+    func fixWrap(_ id: UUID, text: String, owner: String?, due: String?, kind: WrapUp.Kind) {
+        meeting.wrap?.fix(id, text: text, owner: owner, due: due, kind: kind, at: Date())
+        persist()
+    }
+    func dropWrap(_ id: UUID) {
+        guard let i = meeting.wrap?.lines.firstIndex(where: { $0.id == id }) else { return }
+        if meeting.wrap?.wrappedAt != nil { meeting.wrap?.lines[i].goneAt = Date(); meeting.wrap?.lines[i].fixed = true } else { meeting.wrap?.lines.remove(at: i) }
+        persist()
+    }
+
     /// Briefs still being written, and when the last one was asked for.
     @Published private(set) var drafting: [UUID: BriefData] = [:]
     private var askedAt: Date?
@@ -1457,7 +1535,7 @@ enum Summarizer {
         let org = store.knowHow.orgText
         let standing = (org.isEmpty ? "" : "\n" + org + KnowHow.areaRule + (team.map { WholeTeam.summaryRule($0.name) } ?? KnowHow.teamRule)) + (notes.isEmpty ? "" : "\n" + KnowHow.text(notes) + KnowHow.differsRule)
             + (store.projectOrderText.isEmpty ? "" : store.projectOrderText + ProjectOrder.heardRule)
-            + store.learned.styleText("summary") + store.learned.correctionsText(meetingID)
+            + store.learned.styleText("summary") + store.learned.correctionsText(meetingID) + (meeting.wrap?.forTheSummary ?? "")
         guard let request = BriefPrompt.summary(meeting: meeting, glossary: store.glossary, people: store.people,
                                                 knownProjects: Self.knownProjects(store, except: meetingID),
                                                 chosenProject: meeting.project,
@@ -1467,13 +1545,13 @@ enum Summarizer {
         do {
             let reply: String
             do {
-                reply = try await client.send(request)
+                reply = try await client.send(request, job: .summary, meeting: meetingID)
             } catch let e as ClaudeError where Self.worthRetrying(e) {
                 // The summary model answered with no text: try once more with the brief model (0.8.1).
                 guard let fallback = ClaudeClient.current() else { throw e }
                 var roomier = request
                 roomier.maxTokens *= 2
-                reply = try await ClaudeClient(apiKey: fallback.apiKey, model: BriefModel.standard.rawValue).send(roomier)
+                reply = try await ClaudeClient(apiKey: fallback.apiKey, model: BriefModel.standard.rawValue).send(roomier, job: .summary, meeting: meetingID)
             }
             let order = ProjectOrder.takeHeard(reply)
             let read = KnowHow.takeDiffers(order.reply)
@@ -1511,6 +1589,8 @@ enum Summarizer {
                                              project: team.map { WholeTeam.place(a.text, said: a.project, projects: store.products, team: $0.name) },
                                              area: store.knowHow.area(named: a.area)?.name))
                 }
+                // What was read out and corrected wins over what the summary heard (0.66).
+                if let w = latest.wrap { claude = w.settle(claude, isMe: { store.isMe($0) }) }
                 latest.actions = MeetingSession.keepMade(made, adding: claude)
             }
             latest.record = parsed.record

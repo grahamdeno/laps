@@ -197,6 +197,8 @@ struct Meeting: Codable, Identifiable, Equatable {
     var items: [MeetingItem]? = nil
     /// What kind each decision in the record is, who and why, and what replaced it (0.55, approved 2026-12-29). Optional; older files load.
     var decided: [DecisionNote]? = nil
+    /// What the user wrapped up with, and what changed after (0.66). Optional; older files load.
+    var wrap: WrapUp? = nil
 
     /// What was decided and still stands: one the user said is no longer true is kept with the settled lines, and the record keeps its words (0.36).
     var standingDecisions: [String] {

@@ -106,4 +106,25 @@ final class PeopleBookTests: XCTestCase {
         XCTAssertEqual(Set(KnowHow.merge(mine: a, theirs: b, base: KnowHow()).gone), ["owen clark", "sam ortiz"])
         XCTAssertTrue(try JSONDecoder().decode(KnowHow.self, from: Data("{}".utf8)).gone.isEmpty)
     }
+
+    func testAMainAddressFromTheCalendarCounts() {
+        let two = [Contact(name: "Dana Reyes", email: "dana@old.example"), Contact(name: "Dana Reyes", email: "dana@new.example", main: true)]
+        let b = PeopleBook(people: [Person(name: "Dana Reyes", role: "Lead")], contacts: two)
+        XCTAssertEqual(b.person("Dana Reyes")?.email, "dana@new.example")
+        XCTAssertTrue(b.toFix.isEmpty)
+        var k = KnowHow(); k.contacts = two
+        XCTAssertEqual(k.address(for: "Dana Reyes"), "dana@new.example")
+    }
+
+    func testTheUserIsNeverAskedForTheirOwnAddress() {
+        let b = PeopleBook(people: [Person(name: "Alex Moore", role: "")], contacts: [Contact(name: "Alex Moore", email: "a@one.example"), Contact(name: "Alex Moore", email: "a@two.example")], me: "Alex")
+        XCTAssertTrue(b.toFix.isEmpty)
+        XCTAssertNotNil(b.person("Alex Moore"))
+    }
+
+    func testWhatSomebodyDidIsNotAName() {
+        XCTAssertTrue(OwnerNames.read("facilitator (tagged Dana R., possibly you)").isNobody)
+        XCTAssertEqual(OwnerNames.read("Dana Reyes (contractor)").people.count, 1)
+        XCTAssertEqual(OwnerNames.read("dana").people, ["dana"])
+    }
 }

@@ -31,6 +31,8 @@ struct PhotoLines: View {
 /// question asked; Send to notes puts it with the next brief, which checks whether it got answered. From 0.4.
 struct QuestionsView: View {
     @ObservedObject var session: MeetingSession
+    /// Inside the ••• page (0.67).
+    var bare = false
     @Environment(\.dismiss) private var dismiss
     @State private var sent: Set<String> = []
     @State private var showAnswered = false
@@ -38,40 +40,45 @@ struct QuestionsView: View {
     private var groups: [MeetingTopics.Group] { MeetingTopics.questions(session.meeting) }
 
     var body: some View {
-        NavigationStack {
-            List {
-                if groups.isEmpty && session.projectGaps.isEmpty {
-                    Text("Questions appear here as the AI writes briefs. Tap Brief me to get the first ones.")
-                        .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                }
-                ForEach(groups) { g in
-                    let shown = g.questions.filter { showAnswered || $0.answeredAt == nil }
-                    if !shown.isEmpty {
-                        Section {
-                            ForEach(shown) { q in row(q) }
-                        } header: {
-                            Text(g.cameBackAt.map { "\(g.topic) · back at \(clock($0))" } ?? g.topic)
-                        }
-                    }
-                }
-                ForEach(session.projectGaps, id: \.project) { pg in
+        if bare { list.scrollContentBackground(.hidden) } else {
+            NavigationStack {
+                list.navigationTitle("My questions")
+                    .inlineTitle()
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            }
+        }
+    }
+
+    private var list: some View {
+        List {
+            if groups.isEmpty && session.projectGaps.isEmpty {
+                Text("Questions appear here as the AI writes briefs. Tap Brief me to get the first ones.")
+                    .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
+            }
+            ForEach(groups) { g in
+                let shown = g.questions.filter { showAnswered || $0.answeredAt == nil }
+                if !shown.isEmpty {
                     Section {
-                        ForEach(pg.gaps, id: \.self) { g in
-                            row(MeetingTopics.Question(text: g, asked: (session.meeting.askedQuestions ?? []).contains(g)))
-                        }
+                        ForEach(shown) { q in row(q) }
                     } header: {
-                        Text("For the \(pg.project) status report")
-                    }
-                }
-                if groups.contains(where: { $0.questions.contains { $0.answeredAt != nil } }) {
-                    Section {
-                        Toggle("Show answered questions", isOn: $showAnswered)
+                        Text(g.cameBackAt.map { "\(g.topic) · back at \(clock($0))" } ?? g.topic)
                     }
                 }
             }
-            .navigationTitle("My questions")
-            .inlineTitle()
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            ForEach(session.projectGaps, id: \.project) { pg in
+                Section {
+                    ForEach(pg.gaps, id: \.self) { g in
+                        row(MeetingTopics.Question(text: g, asked: (session.meeting.askedQuestions ?? []).contains(g)))
+                    }
+                } header: {
+                    Text("For the \(pg.project) status report")
+                }
+            }
+            if groups.contains(where: { $0.questions.contains { $0.answeredAt != nil } }) {
+                Section {
+                    Toggle("Show answered questions", isOn: $showAnswered)
+                }
+            }
         }
     }
 

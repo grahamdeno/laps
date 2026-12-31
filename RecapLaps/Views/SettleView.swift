@@ -25,6 +25,7 @@ struct SettleView: View {
     @State private var dropped: Set<UUID> = []
     @State private var showSmaller = false
     @State private var showSummary = false
+    @State private var closer = false
     @State private var setting: ProjectStatus?
     @State private var editing: Settle.Act?
     @State private var said: Said?
@@ -55,6 +56,7 @@ struct SettleView: View {
                 // Something given to Jonas (0.52): what he couldn't read first, then what he found beside it.
                 if !g.asks.isEmpty { UnsureView(meeting: m, done: done) }
                 else if m.summary == nil { writing }
+                else if !closer, !updating, steps.compactMap(\.project).count > 1 { together(m) }
                 else if wide { HStack(alignment: .top, spacing: 0) { GivenOriginal(meeting: m, marks: marks(m)).frame(maxWidth: 420); ready } }
                 else { ready }
             } else if case .meeting = source, meeting?.summary == nil { writing } else { ready }
@@ -66,6 +68,22 @@ struct SettleView: View {
         .sheet(item: $editing) { ActionEditSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
         .onDisappear { if Demo.isOn { TellLater.shared.clear() } }
         .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
+    }
+
+    /// Given for several projects (0.64, drawing 70): what changes on each, under its name, with one yes.
+    private func together(_ m: Meeting) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 2) {
+                    BigTitle(m.title, wide: wide)
+                    Text(GivenGroup.line(m)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                }
+                EndedChanges(meeting: m, label: "Ready to approve", own: true, headed: true, steps: steps, look: { closer = true }, later: {}, summary: {})
+                Button("Not now", action: done).buttonStyle(SecondaryButtonStyle())
+            }
+            .padding(20).frame(maxWidth: 720, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom) { InlineUndo() }
     }
 
     // MARK: Before the words are in
@@ -103,6 +121,7 @@ struct SettleView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: wide ? 16 : 14) {
                 if let meeting, let g = meeting.given { GivenHead(meeting: meeting, given: g, wide: wide) }
+                if let meeting, meeting.given == nil { WrapCard(meeting: meeting) }
                 if let step { page(step) } else { end }
                 // Who to tell stands alone, as drawn: both were on the step before.
                 if step != nil || people.isEmpty {

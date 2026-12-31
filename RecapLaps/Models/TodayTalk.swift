@@ -78,7 +78,7 @@ enum TodayTalk {
     private static func quoted(_ s: String) -> String {
         "\u{201C}" + s.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")) + "\u{201D}"
     }
-    static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+    nonisolated static func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
     private static func source(_ a: Action) -> String { "\(a.meetingTitle), \(day(a.meetingDate))" }
 
     private static func yours(_ a: Action, _ b: ActionDue.Bucket, _ now: Date) -> Topic {
@@ -143,6 +143,12 @@ enum TodayTalk {
     }
 
     /// "Monday" for a day close by, else "Dec 9".
+    /// Short answers to the thing on top, for the box (0.65).
+    static func replies(_ m: Matter?) -> [String] {
+        guard let m else { return [] }
+        return ["That\u{2019}s done", m.unknown.isEmpty && m.askWho.isEmpty ? nil : "I don\u{2019}t know yet", m.how.contains { $0.label == "WAITS ON IT" } ? "What waits on it?" : "Why does it matter?", "Say it shorter"].compactMap { $0 }
+    }
+
     static func near(_ d: Date, _ now: Date, calendar: Calendar = .current) -> String {
         let n = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: d)).day ?? 0
         switch n {
@@ -380,7 +386,7 @@ final class TodayLog: ObservableObject {
         keep()
     }
 
-    static func day(_ now: Date = Date()) -> String {
+    nonisolated static func day(_ now: Date = Date()) -> String {
         let c = Calendar.current.dateComponents([.year, .month, .day], from: now)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }

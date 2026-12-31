@@ -53,7 +53,7 @@ struct ProjectHead: View {
     }
 
     @ViewBuilder private func sentence(_ work: ProductWork) -> some View {
-        let late = StepRun.order(work.steps).filter { $0.state == .late }
+        let late = StepRun.order(work.whole).filter { $0.state == .late }
         if page.level == .onTrack, let first = late.first {
             // On track above dates that have passed is a contradiction: say both, and let the user decide.
             HStack(alignment: .center, spacing: 10) {
@@ -81,7 +81,7 @@ struct ProjectHead: View {
     }
 
     private func buttons(_ work: ProductWork) -> some View {
-        let next = StepRun.order(work.steps), step = next.first
+        let next = StepRun.order(work.whole), step = next.first
         let owner = next.compactMap(\.who).first { !store.isMe($0) }
         return FlowButtons {
             if !wide, page.level == .onTrack, step?.state == .late { Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false)) }
@@ -112,7 +112,7 @@ struct ProjectHead: View {
         if runner.run.isOn {
             return runner.run.list.map { e in Shown(id: e.id, itemID: e.itemID, title: e.title, late: e.late, step: work.step(e.id), left: runner.run.left[e.id]?.words) }
         }
-        return StepRun.order(work.steps).compactMap { s in s.itemID.map { Shown(id: s.id, itemID: $0, title: s.title, late: s.state == .late, step: s) } }
+        return StepRun.order(work.whole).compactMap { s in s.itemID.map { Shown(id: s.id, itemID: $0, title: s.title, late: s.state == .late, step: s) } }
     }
 
     @ViewBuilder private func lists(_ work: ProductWork) -> some View {
@@ -160,16 +160,17 @@ struct ProjectHead: View {
                 Button { if let x = s.step { openStep(x) } } label: {
                     HStack(spacing: 8) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(s.title).font(Theme.Pic.text).strikethrough(gone).foregroundStyle(gone ? Theme.inkSecondary : Theme.ink)
+                            Text(s.title).font(Theme.Pic.text).strikethrough(gone).foregroundStyle(gone ? Theme.inkSecondary : Theme.ink).fixedSize(horizontal: false, vertical: true)
                             // Orange means late, and nothing else.
-                            Text(detail).font(Theme.Pic.sub).foregroundStyle(s.late && !gone ? Theme.warning : Theme.inkSecondary)
+                            Text(detail).font(Theme.Pic.sub).foregroundStyle(s.late && !gone ? Theme.warning : Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
                         }
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 6)
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                         if who == nil || gone { Image(systemName: "chevron.right").font(Theme.callout).foregroundStyle(Theme.inkSecondary).accessibilityHidden(true) }
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                 }
+                // As tall as its words at this width: a button under a two-line title sat on its last line (0.64).
+                .fixedSize(horizontal: false, vertical: true)
                 .buttonStyle(.plain).disabled(s.step == nil).accessibilityHint("Opens its details").accessibilityAddTraits(on ? .isSelected : [])
                 if let guess {
                     Button("Give it to \(MeetingBrief.first(guess))?") { store.setMilestoneOwner(s.itemID, guess, in: page.name) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityLabel("Give \(s.title) to \(guess)")
@@ -185,7 +186,7 @@ struct ProjectHead: View {
     }
 
     private func tick(_ s: Shown, _ work: ProductWork) {
-        let steps = work.steps
+        let steps = work.whole
         // The order is taken before it changes.
         store.finishMilestone(s.itemID, true, in: page.name)
         TubeDrums.play(.done)

@@ -89,7 +89,9 @@ struct PersonEntry: Identifiable, Equatable {
     var teams: [String]? = nil
     var id: String { PersonName.key(name) }
     var email: String? { emails.count == 1 || hasMain ? emails.first : nil }
-    var needs: Bool { known && email == nil }
+    /// The user: nobody needs their address to write to them.
+    var mine = false
+    var needs: Bool { known && email == nil && !mine }
 }
 
 struct PeopleBook {
@@ -120,13 +122,15 @@ struct PeopleBook {
         for c in contacts { add(c.name, "", known: c.byUser) }
         for i in entries.indices { entries[i].teams = [] }
         for t in teams { for n in t.everyone { if let i = at[PersonName.key(n)], entries[i].teams?.contains(t.name) == false { entries[i].teams?.append(t.name) } } }
+        // "Dana" in Settings is "Dana Reyes" on the list.
+        if let p = MeetingFocus.matchPerson(me, people: people), let i = at[PersonName.key(p.name)] { entries[i].mine = true }
         var typed = Set<Int>()
-        for c in contacts.filter({ $0.byUser && $0.main == true }) + contacts.filter({ $0.byUser && $0.main != true }) + contacts.filter({ !$0.byUser }) {
+        for c in contacts.filter({ $0.byUser && $0.main == true }) + contacts.filter({ $0.byUser && $0.main != true }) + contacts.filter({ !$0.byUser && $0.main == true }) + contacts.filter({ !$0.byUser && $0.main != true }) {
             guard let i = at[PersonName.key(c.name)] else { continue }
             // One the user typed or picked settles it.
             if typed.contains(i), !c.byUser { continue }
             if c.byUser { typed.insert(i) }
-            if c.byUser, c.main == true { entries[i].hasMain = true }
+            if c.main == true { entries[i].hasMain = true }
             if !entries[i].emails.contains(where: { $0.lowercased() == c.id }) { entries[i].emails.append(c.email) }
         }
     }

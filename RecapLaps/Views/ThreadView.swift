@@ -4,6 +4,8 @@ import SwiftUI
 struct ThreadView: View {
     @ObservedObject var session: MeetingSession
     @ObservedObject var transcriber: LiveTranscriber
+    /// Inside the ••• page, which has its own title and way back (0.67).
+    var bare = false
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
 
@@ -29,26 +31,32 @@ struct ThreadView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 10) {
-                        ForEach(items) { item in
-                            itemView(item).id(item.id)
-                        }
-                        nowSection.id("now")
+        if bare { thread } else {
+            NavigationStack {
+                thread
+                    .screenBackground()
+                    .navigationTitle("Full thread")
+                    .inlineTitle()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                     }
-                    .padding(.horizontal)
-                    .padding(.bottom, 12)
+            }
+        }
+    }
+
+    private var thread: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(items) { item in
+                        itemView(item).id(item.id)
+                    }
+                    nowSection.id("now")
                 }
-                .onAppear { proxy.scrollTo("now", anchor: .bottom) }
+                .padding(.horizontal, bare ? 0 : 16)
+                .padding(.bottom, 12)
             }
-            .screenBackground()
-            .navigationTitle("Full thread")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            .onAppear { proxy.scrollTo("now", anchor: .bottom) }
         }
     }
 

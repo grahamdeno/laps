@@ -21,7 +21,7 @@ extension MeetingStore {
         return Calendar.current.startOfDay(for: d) <= Calendar.current.startOfDay(for: now)
     }
 
-    struct Due: Equatable { var id: UUID; var text: String }
+    struct Due: Equatable { var id: UUID; var text: String; var on = Date.distantPast }
     /// The user's own open actions due today or before, that nobody put off.
     func ownDue(_ now: Date) -> [Due] {
         let left = TodayLog.shared.left(now)
@@ -32,7 +32,7 @@ extension MeetingStore {
                 (m.actions ?? []).compactMap { a -> Due? in
                     guard a.mine == true, !a.done, !a.isDismissed, !a.isMaybe, !left.contains("a-" + a.id.uuidString), !away.contains(a.id.uuidString), follows(a, in: m),
                           let d = ActionDue.date(from: a.due, meetingDate: m.startedAt), Calendar.current.startOfDay(for: d) <= end else { return nil }
-                    return Due(id: a.id, text: a.text)
+                    return Due(id: a.id, text: a.text, on: d)
                 }
             }
         }

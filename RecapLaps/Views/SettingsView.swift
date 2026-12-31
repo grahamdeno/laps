@@ -432,7 +432,8 @@ struct PrivacyNote: View {
                 Text("People\u{2019}s photos, from a Teams transcript or added by you, stay on your devices and in your own iCloud. They never go to the AI or to Google Drive.")
                 Text("With sync on, meetings, your glossary, people list, notes, email addresses and project status pages are also kept in your own private iCloud, which only you can see.")
                 Text("Your AI key is kept in your Keychain and syncs to your other devices through iCloud Keychain, encrypted by Apple. It goes only to the AI's own service, to sign your requests.")
-                Text("No account, no analytics.")
+                Text("Jonas counts what each AI call used, by day, by what it was for and by meeting, with the amount you asked to be told at. The counts stay on your devices and in your own iCloud. They never go to the AI or to Google Drive, and hold no names.")
+                Text("No account. Nothing about how you use Jonas is sent to anyone.")
             }
             .font(Theme.callout)
         }

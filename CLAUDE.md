@@ -758,6 +758,24 @@ Merging anything else to `main` uploads and deploys nothing.
 - **The name someone goes by (0.63.3, asked for 2026-12-30):** `Person.name` is the name they go by, shown and said everywhere; `Person.also` (optional in people.json; older files load) holds the other ways they're written, and `Person.called` what the user calls them for short (else first name and last initial, `Person.short`). A first name
   that fits two people is never guessed (`MeetingFocus.matchPerson`), and an invite's official name joins the same person (`PeopleBook`). An older version that saves the people list drops `also`.
 - **What a milestone is (0.63.2):** a date the project is held to; a person's task is never one. A first name two people share is no longer answered once for every action.
+- **Files and words kept together (0.64, drawing 70, approved 2026-12-30):** Send to Jonas takes the user's words and any number of files, emails, photos and pasted words, read as one, for one or several
+  projects (`GiveDraft.others`, `projects`; `Given.projects`, `parts`, `with`: optional, older files load; an older version that saves the record drops them, and `Meeting.project` stays the first). Words already text and
+  attached pictures or PDFs go in one call. Something added later is its own record that stays with the first (`Given.with`, `Models/GivenGroup.swift`), so its changes are found and undone by themselves. For several projects
+  the changes show under each project's name with one yes. Each project page lists its Documents (`Views/GivenViews.swift`), worked out, not stored.
+- **Pull to refresh (0.64):** a pull on Today counts only after the page has rested at the top for a second (`PullGate`), so scrolling back up never refreshes.
+- **Today is the conversation (0.65, drawing 72, approved 2026-12-30):** Today is a `DiscussionView` whose opening is the day's page (`TodayPage`, `Views/TodayThread.swift`). What's typed or said there is answered there, under what it's
+  about; settled things and their talk move above, and the next thing comes last. No sheet on Today. The box grows upward as it's typed in (10 lines, then it scrolls) and the page moves up with it. The day's conversation is one of
+  `discussions.json`'s, found by a day and id kept on the device (`todayThread`); which question was about what is kept there too (`todayThreadAbout`). No stored data changed. The sheet's starters and jobs are short buttons over the box.
+- **The wrap-up (0.66, drawing 71 made smaller, approved 2026-12-30):** while recording, a page that keeps only what was settled (`Models/WrapUp.swift`, `Services/WrapPrompt.swift`, `Views/WrapUpViews.swift`): decided, who does what by when,
+  still open, and what was only talked about. Nothing is sent for it until the user opens it in that meeting; from then on it's brought up to date after each brief and every 5 minutes when enough was said, with only the words heard since. "Wrap up now" adds the last words and gives
+  a text to read out; owners who didn't clearly say yes are asked. After that a changed owner, date or decision is crossed out, replaced and timed; rewording isn't a change. A line the user corrected is never changed by the AI, and the summary keeps it. After End: copy for Teams or email,
+  clean or with the changes. Data: optional `Meeting.wrap` (older files load; tested; an older version that saves the meeting drops it). Not on a device that only follows a recording.
+- **What Jonas uses (0.67, drawing 79, approved 2026-12-30):** every AI call is counted in `ClaudeClient` (`Models/Usage.swift`, `Services/UsageLog.swift`, `Views/UsageViews.swift`): tokens read and
+  written, an estimate in dollars from Claude's published prices (`UsagePrice`; change it when they or the models change), what it was for (`UsageJob`, a fixed list), the meeting's ID, whether it ran by
+  itself, with nothing new, or failed. Data: new `usage-<device>.json` beside the meetings, written only by its own device; days for 90 days, then months without meetings for a year. Never to the AI or Drive (guard rule
+  11), and it holds no names. "Tell me at $25" shows on Today once when a month passes it; nothing stops by itself. "Only run when something changed" is a switch in jobs.json (`dayonlynew`). A new file that calls the AI is added to `UsageJob.from`.
+- **The ••• in a meeting (0.67, drawing 80, approved 2026-12-30):** a page (`Views/MorePanel.swift`), never a menu: a menu was drawn again while people talked and jumped to its top. Sorted by what the user
+  wants to do; empty things aren't shown. On iPad and Mac the notes always stay in sight, whatever else is open (product owner, 2026-12-30).
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

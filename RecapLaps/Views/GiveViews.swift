@@ -15,15 +15,47 @@ final class Give: ObservableObject {
     struct Checking: Identifiable, Equatable { let id: UUID }
     /// Another picker or sheet is still closing.
     private var project: String?
+    /// The sheet that's open waits here while something else is picked to go with it (0.64).
+    private var waiting: GiveDraft?
+    /// The record this is added to.
+    private var with: UUID?
+    @Published var arrived: GiveDraft?
+
+    /// Another thing for the same sheet.
+    func another(_ kind: AddKind?, for d: GiveDraft) {
+        waiting = d
+        draft = nil
+        // The sheet is on its way out; a picker asked for now wouldn't open.
+        Task { try? await Task.sleep(nanoseconds: 600_000_000); if let kind { adding = kind } else { paste() } }
+    }
+    /// A picker closed with nothing picked: the sheet comes back as it was.
+    func pickerClosed() {
+        guard adding == nil, let w = waiting else { return }
+        Task { try? await Task.sleep(nanoseconds: 700_000_000); if adding == nil, draft == nil, let still = waiting, still.id == w.id { waiting = nil; draft = still } }
+    }
+    /// Something more for a record that's already here.
+    func add(_ kind: AddKind?, to m: Meeting) {
+        with = m.id
+        project = nil
+        if let kind { adding = kind } else { paste() }
+    }
 
     func start(_ kind: AddKind?, about: AskAbout?) {
+        waiting = nil; with = nil; missed = nil
         if case .project(let p) = about?.scope { project = p } else { project = nil }
+        if let kind { adding = kind } else { paste() }
+    }
+
+    /// From a project's own page.
+    func start(_ kind: AddKind?, project name: String) {
+        waiting = nil; with = nil; missed = nil
+        project = name
         if let kind { adding = kind } else { paste() }
     }
 
     private func paste() {
         if let picture = Platform.pasteboardPicture { _ = photo(picture); return }
-        guard let s = Platform.pasteboardString, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { problem = "There's nothing to paste. Copy an email, some words or a picture first."; return }
+        guard let s = Platform.pasteboardString, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { problem = "There's nothing to paste. Copy an email, some words or a picture first."; pickerClosed(); return }
         show(.words(s))
     }
 
@@ -35,9 +67,14 @@ final class Give: ObservableObject {
         return true
     }
 
+    /// Dropped on the page.
+    func drop(_ d: GiveDraft) { waiting = nil; with = nil; project = nil; show(d) }
+    /// Why one of several couldn't be read, said on the sheet.
+    @Published var missed: String?
+
     func file(_ name: String, _ type: String, _ data: Data) -> Bool {
         guard let d = Self.draft(name, type, data) else { return false }
-        if let p = d.problem { problem = p; return true }
+        if let p = d.problem { problem = p; pickerClosed(); return true }
         show(d.draft)
         return true
     }
@@ -64,6 +101,7 @@ final class Give: ObservableObject {
             // Said, never silent: a long workbook is read as far as there's room.
             if s.count > GiveDraft.longest { d.cut = "It's long, so Jonas reads the first \(Int((Double(GiveDraft.longest) / Double(s.count) * 100).rounded()))% of it." }
             let base = (name as NSString).deletingPathExtension
+            d.detail = o.detail
             d.files = [.init(name: (base.isEmpty ? o.what : base) + ".txt", kind: .text, data: Data(d.text.utf8))]
             return (d, nil)
         }
@@ -76,11 +114,34 @@ final class Give: ObservableObject {
 
     private func show(_ d: GiveDraft) {
         var d = d
-        d.project = project
+        if var w = waiting {
+            waiting = nil
+            w.others.append(d)
+            d = w
+        } else if draft != nil {
+            // The sheet came back before a slow photo did.
+            adding = nil
+            arrived = d
+            return
+        } else {
+            d.project = project
+            d.with = with
+        }
         // The picker is on its way out; a sheet asked for now wouldn't open.
         let wait = adding != nil
         adding = nil
         Task { if wait { try? await Task.sleep(nanoseconds: 600_000_000) }; draft = d }
+    }
+}
+
+/// The ways something can be given. Nil pastes.
+struct GiveKinds: View {
+    let go: (AddKind?) -> Void
+    var body: some View {
+        Button { go(nil) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+        if PhotoButton.hasCamera { Button { go(.camera) } label: { Label("Take a photo", systemImage: "camera") } }
+        Button { go(.photo) } label: { Label("Choose a photo", systemImage: "photo") }
+        Button { go(.file) } label: { Label("Choose a file", systemImage: "doc") }
     }
 }
 
@@ -90,10 +151,7 @@ struct GivePlus: View {
     var body: some View {
         Menu {
             Section("Give Jonas something") {
-                Button { Give.shared.start(nil, about: about) } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                if PhotoButton.hasCamera { Button { Give.shared.start(.camera, about: about) } label: { Label("Take a photo", systemImage: "camera") } }
-                Button { Give.shared.start(.photo, about: about) } label: { Label("Choose a photo", systemImage: "photo") }
-                Button { Give.shared.start(.file, about: about) } label: { Label("Choose a file", systemImage: "doc") }
+                GiveKinds { Give.shared.start($0, about: about) }
             }
         } label: {
             Image(systemName: "plus").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.link)
@@ -121,6 +179,7 @@ struct GiveHost: ViewModifier {
             .modifier(GiveDrop(on: drops, types: Self.types, over: $over, take: take))
             .overlay { if over { DropPanel() } }
             .adding($give.adding, photo: { give.photo($0) }, file: { give.file($0, $1, $2) }, email: true)
+            .onChange(of: give.adding) { was, now in if was != nil, now == nil { give.pickerClosed() } }
             .sheet(item: $give.draft) { d in GiveSheet(draft: d).environmentObject(store).sheetStyle() }
             #if os(iOS)
             .fullScreenCover(item: $give.checking) { c in SettleView(meetingID: c.id) { give.checking = nil }.environmentObject(store) }
@@ -131,22 +190,34 @@ struct GiveHost: ViewModifier {
     }
 
     private func take(_ providers: [NSItemProvider]) -> Bool {
-        guard let p = providers.first, let type = Self.types.first(where: { p.hasItemConformingToTypeIdentifier($0.identifier) }) else { return false }
-        let name = p.suggestedName ?? ""
-        if type == .fileURL {
-            _ = p.loadObject(ofClass: URL.self) { url, _ in
-                guard let url else { return }
-                Task { @MainActor in if !AddButton.read(url, into: { give.file($0, $1, $2) }) { give.problem = Self.cant } }
+        let known = providers.compactMap { p in Self.types.first { p.hasItemConformingToTypeIdentifier($0.identifier) }.map { (p, $0) } }
+        guard !known.isEmpty else { return false }
+        // Several dropped at once stay together (0.64).
+        Task { @MainActor in
+            var got: [GiveDraft] = [], bad: String?
+            for (p, type) in known.prefix(12) {
+                guard let d = await Self.load(p, type) else { bad = Self.cant; continue }
+                if let why = d.problem { bad = why } else { got.append(d.draft) }
             }
-        } else {
-            p.loadDataRepresentation(forTypeIdentifier: type.identifier) { data, _ in
-                Task { @MainActor in
-                    let named = type == .emailMessage && !name.lowercased().hasSuffix(".eml") ? name + ".eml" : name
-                    if data.map({ give.file(named, type.identifier, $0) }) != true { give.problem = Self.cant }
-                }
-            }
+            guard var d = got.first else { give.problem = bad ?? Self.cant; return }
+            d.others = Array(got.dropFirst())
+            give.drop(d)
+            if let bad { give.missed = bad }
         }
         return true
+    }
+
+    private static func load(_ p: NSItemProvider, _ type: UTType) async -> (draft: GiveDraft, problem: String?)? {
+        let name = p.suggestedName ?? ""
+        if type == .fileURL {
+            let url: URL? = await withCheckedContinuation { c in _ = p.loadObject(ofClass: URL.self) { u, _ in c.resume(returning: u) } }
+            var out: (draft: GiveDraft, problem: String?)?
+            if let url { _ = AddButton.read(url) { out = Give.draft($0, $1, $2); return out != nil } }
+            return out
+        }
+        let data: Data? = await withCheckedContinuation { c in _ = p.loadDataRepresentation(forTypeIdentifier: type.identifier) { d, _ in c.resume(returning: d) } }
+        let named = type == .emailMessage && !name.lowercased().hasSuffix(".eml") ? name + ".eml" : name
+        return data.flatMap { Give.draft(named, type.identifier, $0) }
     }
     private static let cant = "That couldn't be read. Emails, PDFs, Word, Excel, pictures and plain text work; save PowerPoint as PDF."
 }
@@ -181,67 +252,141 @@ struct GiveSheet: View {
     @State private var looked = false
     @State private var likely: [Given.About] = []
     @State private var choosing = false
+    @State private var guessed = false
+    @FocusState private var writing: Bool
+    @ObservedObject private var give = Give.shared
+
+    /// Everything that goes together, and one more.
+    private var things: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PicLabel("GOES WITH THEM").padding(.bottom, 6)
+            ForEach(draft.all) { d in
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                HStack(spacing: 12) {
+                    if let p = d.photos.first, let image = PhotoThumb.image(p) { image.resizable().scaledToFill().frame(width: 38, height: 38).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small)).accessibilityHidden(true) } else { mark(d.symbol) }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(store.named(d.name)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        if !d.under.isEmpty { Text(d.under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if draft.all.count > 1 {
+                        Button { withAnimation { draft = draft.without(d.id) } } label: { Image(systemName: "xmark").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.link).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).accessibilityLabel("Take out \(d.name)")
+                    }
+                }
+                .padding(.vertical, 8).frame(minHeight: 56)
+            }
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+            Menu { GiveKinds { give.another($0, for: draft) } } label: {
+                HStack(spacing: 12) {
+                    mark("plus")
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("Add another").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        Text("A file, a photo or pasted words").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    private func mark(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(Theme.icon).foregroundStyle(Theme.link).frame(width: 38, height: 38)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous).fill(Theme.track)).accessibilityHidden(true)
+    }
+
+    /// One project or several: tap each.
+    @ViewBuilder private var projects: some View {
+        let all = store.products.map(\.name)
+        if !all.isEmpty {
+            let near = draft.projects + all.filter { !draft.projects.contains($0) }
+            let shown = Array(near.prefix(max(3, draft.projects.count)))
+            VStack(alignment: .leading, spacing: 8) {
+                PicLabel("FOR")
+                FlowButtons {
+                    ForEach(shown, id: \.self) { n in
+                        let on = draft.projects.contains(n)
+                        Button { toggle(n) } label: { if on { Label(n, systemImage: "checkmark") } else { Text(n) } }
+                            .buttonStyle(SmallButtonStyle(primary: on, compact: true)).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                    if all.count > shown.count {
+                        Menu("More") { ForEach(all.filter { !shown.contains($0) }, id: \.self) { n in Button(n) { toggle(n) } } }
+                            .font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).accessibilityLabel("More projects")
+                    }
+                }
+                Text(draft.projects.isEmpty ? "None picked: Jonas works it out." : guessed ? (draft.projects.count == 1 ? "I picked this one from what it says. Tap to change." : "I picked these from what they say. Tap to change.") : "Pick as many as it\u{2019}s for.")
+                    .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+    private func toggle(_ n: String) {
+        guessed = false
+        if draft.projects.contains(n) { draft.projects.removeAll { $0 == n } } else { draft.projects.append(n) }
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 2) {
                     BigTitle("Send to Jonas")
-                    Text(draft.line).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                    if let w = draft.with, let m = store.meeting(w) { Text("Stays with \(m.title)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
-                preview
-                if let c = draft.cut { Text(c).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
-                goesWith
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Project").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                        Text(draft.project ?? "Jonas works it out").font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                    }
-                    Spacer()
-                    if !store.products.isEmpty {
-                        Menu("Change") {
-                            ForEach(store.products) { p in Button(p.name) { draft.project = p.name } }
-                            Divider()
-                            Button("Jonas works it out") { draft.project = nil }
-                        }
-                        .font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).fixedSize().accessibilityLabel("Change the project")
-                    }
+                VStack(alignment: .leading, spacing: 8) {
+                    PicLabel("YOUR WORDS")
+                    TextField("What is this, and what should he know? (optional)", text: $draft.note, axis: .vertical).textFieldStyle(.plain).lineLimit(3...10).font(Theme.Pic.plain).focused($writing)
+                        .padding(14).frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
+                        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+                        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(writing ? Theme.link : Theme.hairline, lineWidth: 1.5))
+                        .contentShape(Rectangle()).onTapGesture { writing = true }
                 }
-                .glassCard()
-                TextField("Anything he should know? (optional)", text: $draft.note, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4).font(Theme.Pic.plain)
-                    .padding(14).frame(minHeight: 52)
-                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
-                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                things
+                if let c = draft.short { Text(c).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+                if let m = give.missed { Text("One wasn\u{2019}t added. \(m)").font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+                projects
+                if !likely.isEmpty || draft.about != nil || !store.openForGiving.isEmpty { goesWith }
+            }
+            .padding(20)
+        }
+        // Always in sight: under the edge of the sheet nobody knew it was there.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
                 Button(action: read) { Text("Read it").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
                 Text(Keychain.readAPIKey() == nil ? "It's kept, and read once your AI key is in Settings." : "It goes to the AI, as your meetings do.")
                     .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
             }
-            .padding(20)
+            .padding(.horizontal, 20).padding(.vertical, 12).background(Theme.ground)
         }
         .screenBackground()
-        .presentationDetents([.medium, .large])
+        .presentationDetents(Platform.deviceWord == "iPad" ? [.large] : [.medium, .large])
+        .onChange(of: give.arrived) { _, d in if let d { draft.others.append(d); give.arrived = nil } }
         .onAppear {
             guard !looked else { return }
             looked = true
             let open = store.openForGiving
-            likely = GoesWith.best([draft.email?.subject, draft.text].compactMap { $0 }.joined(separator: " "), from: draft.email?.from, among: open.map { ($0.id, $0.title, $0.owner) }).compactMap { store.givenAbout($0) }
+            likely = GoesWith.best(draft.all.flatMap { [$0.email?.subject, $0.text] }.compactMap { $0 }.joined(separator: " "), from: draft.all.count == 1 ? draft.email?.from : nil, among: open.map { ($0.id, $0.title, $0.owner) }).compactMap { store.givenAbout($0) }
             if draft.about == nil { draft.about = likely.first }
-            if draft.project == nil { draft.project = draft.about?.project.flatMap { store.project(named: $0)?.name } }
-            if draft.project == nil { draft.project = draft.likely(store.products.map { (project: $0.name, also: $0.aliases) }) }
+            if draft.projects.isEmpty, let w = draft.with, let m = store.meeting(w) { draft.projects = MeetingLibrary.projects(of: m).filter { store.project(named: $0) != nil } }
+            if draft.projects.isEmpty {
+                draft.projects = draft.likelyAll(store.products.map { (project: $0.name, also: $0.aliases) })
+                if let p = draft.about?.project.flatMap({ store.project(named: $0)?.name }), !draft.projects.contains(p) { draft.projects.insert(p, at: 0) }
+                guessed = !draft.projects.isEmpty
+            }
         }
     }
 
     /// The one item it's about, the project, or something else he picks.
     private var goesWith: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PicLabel("GOES WITH").padding(.bottom, 4)
+            PicLabel("ABOUT ONE ITEM?").padding(.bottom, 4)
             let shown = likely + (draft.about.map { a in likely.contains { $0.id == a.id } ? [] : [a] } ?? [])
-            ForEach(shown, id: \.id) { a in pick(a.title, a.id == likely.first?.id ? "Best match" : a.project ?? "", on: draft.about?.id == a.id) { draft.about = a; if let p = a.project, let page = store.project(named: p) { draft.project = page.name } } }
-            pick(draft.project.map { "Just \($0)" } ?? "Nothing in particular", draft.project == nil ? "Jonas works it out" : "The project, no single item", on: draft.about == nil) { draft.about = nil }
+            ForEach(shown, id: \.id) { a in pick(a.title, a.id == likely.first?.id ? "Best match" : a.project ?? "", on: draft.about?.id == a.id) { draft.about = a; if let p = a.project, let page = store.project(named: p), !draft.projects.contains(page.name) { draft.projects.append(page.name) } } }
+            pick("Nothing in particular", "", on: draft.about == nil) { draft.about = nil }
             Button("Something else") { choosing = true }.buttonStyle(.plain).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44)
         }
         .frame(maxWidth: .infinity, alignment: .leading).glassCard()
-        .sheet(isPresented: $choosing) { ItemPicker { a in draft.about = a; if let p = a.project, let page = store.project(named: p) { draft.project = page.name }; choosing = false }.environmentObject(store).sheetStyle() }
+        .sheet(isPresented: $choosing) { ItemPicker { a in draft.about = a; if let p = a.project, let page = store.project(named: p), !draft.projects.contains(page.name) { draft.projects.append(page.name) }; choosing = false }.environmentObject(store).sheetStyle() }
     }
 
     private func pick(_ title: String, _ under: String, on: Bool, _ go: @escaping () -> Void) -> some View {
@@ -259,20 +404,9 @@ struct GiveSheet: View {
         .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 
-    @ViewBuilder private var preview: some View {
-        if let p = draft.photos.first, let image = PhotoThumb.image(p) {
-            image.resizable().scaledToFit().frame(maxHeight: 180).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small)).frame(maxWidth: .infinity).accessibilityLabel("The photo")
-        } else if !draft.text.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                if let s = draft.email?.subject, !s.isEmpty { Text(s).font(Theme.Pic.text).foregroundStyle(Theme.ink) }
-                Text(draft.text).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(4)
-            }
-            .glassCard()
-        }
-    }
-
     private func read() {
         guard let id = GivenReader.shared.give(draft, store: store) else { Give.shared.problem = "That couldn't be kept. It may be too big (32 MB at most)."; dismiss(); return }
+        give.missed = nil
         dismiss()
         Task { try? await Task.sleep(nanoseconds: 500_000_000); Give.shared.checking = .init(id: id) }
     }

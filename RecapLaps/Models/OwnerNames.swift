@@ -18,6 +18,8 @@ enum OwnerNames {
     static func read(_ raw: String?, knowHow: KnowHow = KnowHow(), me: String = "") -> Who {
         let t = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !nobody.contains(t.lowercased()) else { return Who() }
+        // "facilitator (tagged Dana, possibly you)" is what somebody did, not who.
+        if t.contains("("), !t.replacingOccurrences(of: #"\([^)]*\)?"#, with: "", options: .regularExpression).contains(where: \.isUppercase), !t.lowercased().hasPrefix("you") { return Who() }
         var out = Who()
         for part in parts(t) {
             let words = part.lowercased().split { !$0.isLetter && $0 != "'" && $0 != "\u{2019}" }.map(String.init)

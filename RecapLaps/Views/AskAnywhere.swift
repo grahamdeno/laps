@@ -34,7 +34,7 @@ struct AskAbout: Equatable {
             return name.isEmpty ? AskAbout() : AskAbout(scope: .project(name), title: name, viewing: viewing)
         }
         switch r {
-        case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions: return nil
+        case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions, .usage: return nil
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
         case .project(let n), .status(let n), .jiraProject(let n): return project(n)
@@ -79,7 +79,7 @@ struct AskAbout: Equatable {
 
     /// Today: about the one thing on top, else about everything.
     @MainActor static func today(_ store: MeetingStore) -> AskAbout {
-        store.liveMatters().isEmpty ? AskAbout() : AskAbout(title: "Today", viewing: "today's page. What the reader says there is most likely about the one thing on top, and may be what's different about it: propose the changes", screen: "today", tells: true)
+        AskAbout(title: "Today", viewing: "today's page. What the reader says there is most likely about the one thing on top, and may be what's different about it: propose the changes", screen: "today", says: store.liveMatters().isEmpty ? "Ask me anything" : "Reply, or ask me anything")
     }
 
     /// The lists in Work: a question there is about what's on screen, by its number too (0.37).
@@ -150,6 +150,17 @@ final class AskAnywhere: ObservableObject {
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
 
+    /// Today is on screen and is a conversation itself (0.65): what's asked about it is asked there, not in a sheet.
+    @Published var inline = false
+    enum Want { case type, listen }
+    @Published var want: Want?
+    /// Today's own box is in use, so the bar under the page makes way for it.
+    @Published var boxOpen = false
+    /// Words typed on Today and not sent yet, shown in the bar.
+    @Published var unsent = ""
+    /// The question in `ready` is for Today's page, not the panel.
+    private(set) var readyHere = false
+
     /// A page with one job and its own button at the bottom: on iPhone the bars make room for it, as drawn (0.31).
     @Published private(set) var full = false
 
@@ -160,6 +171,11 @@ final class AskAnywhere: ObservableObject {
 
     /// Picks up the conversation that was put down, else starts one about the page.
     func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil, spoken: Bool = false) {
+        if inline, about == nil || about == here {
+            if let asking { readySpoken = spoken; readyHere = true; ready = asking } else { want = listen ? .listen : .type }
+            return
+        }
+        readyHere = false
         listening = listen
         readySpoken = spoken
         ready = asking

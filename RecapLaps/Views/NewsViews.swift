@@ -162,6 +162,8 @@ struct EndedChanges: View {
     var label: String? = nil
     /// On the meeting's own page (0.63) there's nothing to put off, and its summary is below.
     var own = false
+    /// Something given for several projects (0.64): each project under its name.
+    var headed = false
     let steps: [Settle.Step]
     /// Everything about it, one project at a time.
     let look: () -> Void
@@ -170,7 +172,7 @@ struct EndedChanges: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var off: Set<UUID> = []
 
-    struct Row: Identifiable { var id: UUID; var title: String; var under: String }
+    struct Row: Identifiable { var id: UUID; var title: String; var under: String; var project: String? = nil }
 
     /// The lines that matter of each project, and its actions. Smaller ones wait behind the words.
     private func lines(_ s: Settle.Step) -> [ChangeLines.Line] { ChangeLines(s.others, on: s.project.flatMap { store.project(named: $0) }).first }
@@ -178,12 +180,12 @@ struct EndedChanges: View {
     private var rows: [Row] {
         let several = steps.compactMap(\.project).count > 1
         return steps.flatMap { s -> [Row] in
-            let on = several ? s.project : nil
+            let on = several && !headed ? s.project : nil, head = headed ? s.project ?? "Not about one project" : nil
             func under(_ t: String) -> String { [t, on].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". ") }
-            return lines(s).map { Row(id: $0.id, title: $0.main.text, under: under($0.main.action == .close ? "Done" : $0.main.action == .update ? was($0.main, s.project) : $0.main.action == .again ? "Said again" : "New")) }
+            return lines(s).map { Row(id: $0.id, title: $0.main.text, under: under($0.main.action == .close ? "Done" : $0.main.action == .update ? was($0.main, s.project) : $0.main.action == .again ? "Said again" : "New"), project: head) }
                 + s.actions.map { a in
                     let mine = a.item.mine == true, who = MeetingBrief.first(a.item.owner ?? ""), due = a.item.due ?? ""
-                    return Row(id: a.id, title: a.item.text, under: under((mine ? "Yours" : who.isEmpty ? "Nobody has it" : "\(who) has it") + (due.isEmpty ? "" : ", due \(due)")))
+                    return Row(id: a.id, title: a.item.text, under: under((mine ? "Yours" : who.isEmpty ? "Nobody has it" : "\(who) has it") + (due.isEmpty ? "" : ", due \(due)")), project: head)
                 }
         }
     }
@@ -197,9 +199,12 @@ struct EndedChanges: View {
         VStack(alignment: .leading, spacing: 10) {
             NewsLabel(label ?? "\(meeting.title) ended", .ready)
             if all.isEmpty { ForEach(steps.filter { $0.status != nil }) { stands($0) } }
-            else { Text("I heard \(all.count) \(all.count == 1 ? "change" : "changes") and wrote \(all.count == 1 ? "it" : "them") down.").font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+            else { Text("I \(meeting.given == nil ? "heard" : "found") \(all.count) \(all.count == 1 ? "change" : "changes") and wrote \(all.count == 1 ? "it" : "them") down.").font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             VStack(spacing: 0) {
-                ForEach(all) { r in
+                ForEach(Array(all.enumerated()), id: \.element.id) { i, r in
+                    if let p = r.project, i == 0 || all[i - 1].project != p {
+                        Text(p).font(Theme.Pic.question).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading).padding(.top, i == 0 ? 10 : 26).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
+                    }
                     Rectangle().fill(Theme.hairline).frame(height: 1)
                     HStack(alignment: .top, spacing: 4) {
                         Button { if off.contains(r.id) { off.remove(r.id) } else { off.insert(r.id) } } label: { PicBox(done: !off.contains(r.id)).frame(width: 44, height: 44, alignment: .leading).contentShape(Rectangle()) }

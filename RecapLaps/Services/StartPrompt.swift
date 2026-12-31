@@ -181,7 +181,7 @@ final class Starter: ObservableObject {
         let known = on.compactMap { store.project(named: $0) }.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && store.follows($0, on: p) }.map { (page: p.name, item: $0) } }.prefix(25)
         let r = StartPrompt.afterMeeting(m, actions: actions, book: store.jira, had: store.work.started, risks: known.map(\.item.text), reader: AppSettings.userName.isEmpty ? "" : TeamName.short(AppSettings.userName),
                                          following: store.followText, standing: store.standingText(about: m.title + " " + (m.summary ?? ""), projects: on, action: nil, area: nil))
-        guard let reply = try? await client.send(r.request), let found = StartPrompt.items(reply), let still = store.meeting(id), !still.isDeleted else { return }
+        guard let reply = try? await client.send(r.request, meeting: id), let found = StartPrompt.items(reply), let still = store.meeting(id), !still.isDeleted else { return }
         store.used("started", calls: 1)
         func risk(_ h: String?) -> (page: String, item: ProjectStatus.Item)? {
             guard let h = h?.uppercased().trimmingCharacters(in: .whitespaces), h.hasPrefix("K"), let n = Int(h.dropFirst()), n >= 1, n <= known.count else { return nil }

@@ -135,7 +135,7 @@ final class NoteWriter: ObservableObject {
         writing = item
         defer { writing = nil }
         do {
-            guard let reply = NotePrompt.parse(try await client.send(r), said: m.allTranscript) else { problem = "The note couldn't be written. Try again."; return }
+            guard let reply = NotePrompt.parse(try await client.send(r, meeting: m.id), said: m.allTranscript) else { problem = "The note couldn't be written. Try again."; return }
             store.changeItems(meeting, "Wrote the note for \(it.short)") { items in
                 guard let i = items.firstIndex(where: { $0.id == item }) else { return }
                 items[i].note = reply.note

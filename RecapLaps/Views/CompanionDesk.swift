@@ -17,6 +17,9 @@ struct CompanionDesk: View {
     @State private var showOpen = false
     @State private var showTools = false
     @State private var showHeard = false
+    @State private var showMore = false
+    @State private var morePage: MorePage?
+    @State private var afterMore: (() -> Void)?
     @State private var confirmEnd = false
     @State private var noteOpen = Demo.isOn && Demo.screen == "p-note-desk"
     @State private var namingItem = false
@@ -64,7 +67,9 @@ struct CompanionDesk: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 34) {
-            if roomy {
+            if roomy, showMore {
+                more.frame(width: 320)
+            } else if roomy {
                 VStack(alignment: .leading, spacing: 18) {
                     if !items.isEmpty { AgendaColumn(items: items, current: current?.id, pick: { link.onItem($0) }, open: { showAgenda = true }).frame(maxHeight: items.count > 6 ? 420 : nil).layoutPriority(1) }
                     SoFar(rows: rows, selected: shown?.id, newWaiting: newWaiting, select: { pick($0) }, latest: { pick(nil) })
@@ -88,6 +93,9 @@ struct CompanionDesk: View {
         .fileDrop { name, type, data in link.addFile(name: name, type: type, data: data) }
         .sheet(isPresented: $showNotes) { page("Notes", $showNotes) { notes.padding(16) } }
         .sheet(isPresented: $showOpen) { page("Still open", $showOpen) { ScrollView { VStack(alignment: .leading, spacing: 12) { openRows(all: true) }.padding(18) } } }
+        .sheet(isPresented: Binding(get: { showMore && !wide }, set: { if !$0 { closeMore() } }), onDismiss: { let go = afterMore; afterMore = nil; go?() }) {
+            more.padding(.horizontal, 20).padding(.top, 24).presentationDetents([.fraction(0.82), .large]).sheetStyle()
+        }
         .sheet(isPresented: $showTools) { page("In this meeting", $showTools) { tools } }
         .sheet(isPresented: $showHeard) {
             page("What it's hearing", $showHeard) {
@@ -120,9 +128,11 @@ struct CompanionDesk: View {
         VStack(alignment: .leading, spacing: wide ? 15 : 13) {
             topRow
             trouble
+            if wide, !roomy, showMore { more.layoutPriority(1) } else {
             wave
             if !roomy, !items.isEmpty { ItemStrip(items: items, current: current, pick: { link.onItem($0) }, name: { namingItem = true }, agenda: { showAgenda = true }) }
             briefArea.layoutPriority(1)
+            }
             bar
         }
     }
@@ -149,61 +159,60 @@ struct CompanionDesk: View {
         }
     }
 
-    /// What the menu's items depend on; not the words as they arrive.
-    private var menuKey: [String] {
-        var key: [String] = [wide.description, roomy.description, shown?.id.uuidString ?? "", state.suggested ?? "", state.project ?? ""]
-        func add(_ list: [String]) { key.append("-"); key.append(contentsOf: list) }
-        add(state.speakers ?? [])
-        add(state.talking ?? [])
-        add(toSay)
-        add(state.saved ?? [])
-        add(stops.map(\.title))
-        add(entries.map { $0.id.uuidString })
-        return key
-    }
-
     private var menu: some View {
-        CalmMenu(key: menuKey) {
-            Section {
-                if !wide { Button { showNotes = true } label: { Label("Notes", systemImage: "pencil") } }
-                Button { showAgenda = true } label: { Label("Agenda", systemImage: "list.number") }
-                Button { showTools = true } label: { Label("Add a photo or file", systemImage: "paperclip") }
-                if !(state.speakers ?? []).isEmpty {
-                    Menu {
-                        ForEach(state.speakers ?? [], id: \.self) { n in
-                            Button { link.speaker(n) } label: { if state.talking?.contains(n) == true { Label(n, systemImage: "checkmark") } else { Text(n) } }
-                        }
-                    } label: { Label("Who's talking", systemImage: "person.wave.2") }
-                }
-                Button { showTools = true } label: { Label(state.suggested.map { "Is this about \($0)?" } ?? state.project.map { "About \($0)" } ?? "What this is about", systemImage: "folder") }
-                if !wide { Button { showOpen = true } label: { Label("Still open", systemImage: "circle.dashed") } }
-                if !toSay.isEmpty {
-                    Menu {
-                        ForEach(toSay, id: \.self) { v in Button { link.save(v) } label: { if state.saved?.contains(v) == true { Label(v, systemImage: "checkmark") } else { Text(v) } } }
-                    } label: { Label("Save something to say later", systemImage: "bookmark") }
-                }
-            }
-            Section {
-                if !stops.isEmpty { Menu { ForEach(stops) { s in Button(s.title) { brief(from: s) } } } label: { Label("Brief a longer stretch", systemImage: "clock.arrow.circlepath") } }
-                if !roomy, entries.count > 1 {
-                    Menu {
-                        ForEach(entries.reversed()) { e in
-                            let words = "\(e.at.clock): \(e.question ?? e.data?.headline ?? "Brief")"
-                            Button { pick(e.id) } label: { if e.id == shown?.id { Label(words, systemImage: "checkmark") } else { Text(words) } }
-                        }
-                    } label: { Label("Earlier briefs, \(entries.count - 1)", systemImage: "rectangle.stack") }
-                }
-                Button { showHeard = true } label: { Label("What it's hearing", systemImage: "waveform") }
-            }
-            Section { Button { naming = true } label: { Label("Rename meeting", systemImage: "character.cursor.ibeam") }; Button(action: leave) { Label("Close here, keep recording", systemImage: "xmark") } }
-        } face: {
+        Button { morePage = nil; showMore.toggle() } label: {
             Image(systemName: "ellipsis").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.ink).frame(width: 44, height: 41)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(showMore ? Theme.selected : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                 .overlay(alignment: .topTrailing) { if state.suggested != nil { Circle().fill(Theme.pink).frame(width: 12, height: 12).offset(x: 3, y: -3) } }
                 .contentShape(Rectangle().inset(by: -3))
         }
-        .equatable()
+        .buttonStyle(.plain)
         .accessibilityLabel(state.suggested != nil ? "More. Something here has a question for you" : "More")
+    }
+
+    // MARK: The ••• page (0.67)
+
+    private func then(_ go: @escaping () -> Void) { if wide { go() } else { afterMore = go; showMore = false } }
+    private func closeMore() { showMore = false; morePage = nil }
+
+    private var more: some View {
+        let open = (state.open ?? []).filter { $0.answered != true }.count
+        var tiles: [MoreTile] = []
+        if !wide { tiles.append(.init(title: "Notes", symbol: "pencil") { then { showNotes = true } }) }
+        tiles.append(.init(title: "Photo or file", symbol: "paperclip") { morePage = .add })
+        if !(state.speakers ?? []).isEmpty { tiles.append(.init(title: "Who\u{2019}s talking", symbol: "person.wave.2") { morePage = .talking }) }
+        tiles.append(.init(title: "Close here", symbol: "xmark") { then(leave) })
+        let at = items.firstIndex { $0.id == current?.id }
+        let about: [MoreRow] = [
+            .init(title: "Name", value: state.title) { then { naming = true } },
+            .init(title: "Project", value: state.suggested.map { "Is this \($0)?" } ?? state.project ?? "Choose one", flagged: state.suggested != nil) { morePage = .project },
+            .init(title: "Agenda", value: items.isEmpty ? "Add one" : at.map { "\($0 + 1) of \(items.count)" } ?? "\(items.count) items") { then { showAgenda = true } },
+        ]
+        var catchUp: [MoreCell] = [], say: [MoreCell] = []
+        if !stops.isEmpty { catchUp.append(.init(title: "Go back further") { morePage = .back }) }
+        if entries.count > 1 { catchUp.append(.init(title: "Earlier briefs", count: entries.count - 1) { morePage = .earlier }) }
+        catchUp.append(.init(title: "What it\u{2019}s hearing") { morePage = .words })
+        if open > 0 { say.append(.init(title: "Still open", count: open) { morePage = .open }) }
+        if !toSay.isEmpty { say.append(.init(title: "Save for later", count: toSay.count) { morePage = .later }) }
+        return MorePanel(title: state.title, under: under(Date()), tiles: tiles, about: about, groups: [.init(title: "CATCH UP", cells: catchUp), .init(title: "FOR YOU TO SAY OR ASK", cells: say)],
+                         page: $morePage, close: closeMore) { p in morePageView(p) }
+    }
+
+    @ViewBuilder private func morePageView(_ p: MorePage) -> some View {
+        switch p {
+        case .add: ScrollView { addPart }.scrollBounceBehavior(.basedOnSize)
+        case .talking: ScrollView { SpeakerRow(names: state.speakers ?? [], selected: state.talking ?? []) { link.speaker($0) } }.scrollBounceBehavior(.basedOnSize)
+        case .project: ScrollView { aboutPart }.scrollBounceBehavior(.basedOnSize)
+        case .back: MoreList(intro: "Brief me on everything since:", lines: stops.map { s in .init(id: "\(s.id)", title: s.title) { closeMore(); brief(from: s) } })
+        case .earlier:
+            MoreList(lines: entries.reversed().map { e in .init(id: e.id.uuidString, title: e.question ?? e.data?.headline ?? "Brief", detail: e.at.clock + (e.question == nil ? "" : ", you asked"), on: e.id == shown?.id) { pick(e.id); if !wide { closeMore() } } })
+        case .words:
+            ScrollView { ReadingText(state.hearing.isEmpty ? "Nothing heard since the last brief." : state.hearing, .body).frame(maxWidth: .infinity, alignment: .leading) }
+        case .open: ScrollView { VStack(alignment: .leading, spacing: 12) { openRows(all: true) }.frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
+        case .later: MoreList(intro: "Kept for the next time this project meets.", lines: toSay.map { v in .init(id: v, title: v, on: state.saved?.contains(v) == true) { link.save(v) } })
+        case .topics, .questions, .cue: EmptyView()
+        }
     }
 
     /// Anything that isn't as it should be: the link, or what the recording device hears.
@@ -346,29 +355,36 @@ struct CompanionDesk: View {
 
     // MARK: What it's about, who's talking, photos and files
 
+    private var aboutPart: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let s = state.suggested { Button("Use \(s)") { link.setProject(s) }.buttonStyle(SmallButtonStyle(primary: true)) }
+            if let p = state.project {
+                Text("\(p)\((state.contextLine ?? "").isEmpty ? "" : ". \(state.contextLine ?? "")")").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            }
+            FlowButtons {
+                ForEach((state.choices ?? []).filter { $0 != state.project }, id: \.self) { c in Button(c) { link.setProject(c) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                if state.project != nil { Button("No project") { link.setProject(nil) }.buttonStyle(SmallButtonStyle(primary: false)) }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var addPart: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("They go with the next brief.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            AddButton(addPhoto: { link.addFile(name: "Photo.jpg", type: "public.jpeg", data: $0) }, addFile: { link.addFile(name: $0, type: $1, data: $2) }, waiting: 0, words: "Add a photo or file")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var tools: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                VStack(alignment: .leading, spacing: 10) {
-                    PicLabel("WHAT THIS IS ABOUT")
-                    if let s = state.suggested { Button("Use \(s)") { link.setProject(s) }.buttonStyle(SmallButtonStyle(primary: true)) }
-                    if let p = state.project {
-                        Text("\(p)\((state.contextLine ?? "").isEmpty ? "" : ". \(state.contextLine ?? "")")").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                    }
-                    FlowButtons {
-                        ForEach((state.choices ?? []).filter { $0 != state.project }, id: \.self) { c in Button(c) { link.setProject(c) }.buttonStyle(SmallButtonStyle(primary: false)) }
-                        if state.project != nil { Button("No project") { link.setProject(nil) }.buttonStyle(SmallButtonStyle(primary: false)) }
-                    }
-                }
-                .glassCard()
+                VStack(alignment: .leading, spacing: 10) { PicLabel("WHAT THIS IS ABOUT"); aboutPart }.glassCard()
                 if !(state.speakers ?? []).isEmpty {
                     VStack(alignment: .leading, spacing: 10) { PicLabel("WHO IS TALKING"); SpeakerRow(names: state.speakers ?? [], selected: state.talking ?? []) { link.speaker($0) } }.glassCard()
                 }
-                VStack(alignment: .leading, spacing: 10) {
-                    PicLabel("PHOTOS AND FILES")
-                    Text("They go with the next brief.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                    AddButton(addPhoto: { link.addFile(name: "Photo.jpg", type: "public.jpeg", data: $0) }, addFile: { link.addFile(name: $0, type: $1, data: $2) }, waiting: 0, words: "Add a photo or file")
-                }
+                VStack(alignment: .leading, spacing: 10) { PicLabel("PHOTOS AND FILES"); addPart }
                 .glassCard()
             }
             .padding(18)

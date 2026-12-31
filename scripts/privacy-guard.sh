@@ -16,6 +16,7 @@
 #   8. Only TeamsLink.swift may name Microsoft's chat link, which the system opens on the user's tap; nothing is fetched (0.12).
 #   9. What a voice sounds like stays in KnownVoices.swift and the files that work it out: nothing that sends may name it (0.14).
 #  10. People's photos stay in the app's own storage: no file that sends or writes for the AI, Drive or another device may name them (0.52).
+#  11. What Jonas uses is counted in ClaudeClient.swift and stays on the user's devices and iCloud: nothing written for the AI or Drive may name it (0.67).
 # Usage: scripts/privacy-guard.sh [source-dir]   (default: RecapLaps)
 #        scripts/privacy-guard.sh --self-test
 set -euo pipefail
@@ -41,6 +42,7 @@ MAIL_APIS='MFMailComposeViewController|composeEmail|mailto:'
 VOICE_FILES='^(KnownVoices|VoiceEngine|Voices|MeetingSession|VoiceNameViews|ProjectEdits)\.swift$'
 VOICE_APIS='KnownVoice|VoiceMemory|VoiceBook'
 PHOTO_SENDERS='^(ClaudeClient|GoogleDrive|LivingDocs|DeviceLink|AppLookup|GivenReader|Summarizer|MeetingInvite|[A-Za-z]*Prompt)\.swift$'
+USAGE_SENDERS='^(GoogleDrive|LivingDocs|DeviceLink|AppLookup|GivenReader|Summarizer|MeetingInvite|[A-Za-z]*Prompt)\.swift$'
 BANNED='Firebase|Amplitude|Mixpanel|Segment|Sentry|Crashlytics|AppsFlyer|Adjust|FacebookSDK|GoogleAnalytics|TelemetryDeck'
 
 check() {
@@ -107,6 +109,13 @@ check() {
       fail=1
     fi
   done < <(grep -rl 'PersonPhotos' "$dir" --include='*.swift' || true)
+
+  while IFS= read -r file; do
+    if [[ "$(basename "$file")" =~ $USAGE_SENDERS ]]; then
+      echo "FAIL: $file names the usage counts, which never go to the AI or Drive"
+      fail=1
+    fi
+  done < <(grep -rlE 'Usage(Log|Book|File|Row)' "$dir" --include='*.swift' || true)
 
   if grep -rnE "import ($BANNED)" "$dir" --include='*.swift'; then
     echo "FAIL: analytics or tracking SDK imported"

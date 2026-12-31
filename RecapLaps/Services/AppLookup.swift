@@ -87,9 +87,11 @@ enum AppLookup {
         system += "\nRECENT MEETINGS IN SCOPE:\n" + inScope.sorted { $0.startedAt > $1.startedAt }.prefix(25)
             .map { "\($0.id.uuidString) · \(f.string(from: $0.startedAt)) · \($0.title)" }.joined(separator: "\n")
         var messages: [[String: Any]] = [["role": "user", "content": DiscussionReply.earlier(earlier) + "QUESTION:\n\(question)"]]
-        for _ in 0..<8 {
+        var about: UUID?
+        if case .meeting(let id) = scope { about = id }
+        for turn in 0..<8 {
             try Task.checkCancellation()   // stopped by the user (0.27)
-            let reply = try await client.converse(system: system, messages: messages, tools: tools, maxTokens: 4000, onText: onText)
+            let reply = try await client.converse(system: system, messages: messages, tools: tools, maxTokens: 4000, meeting: about, first: turn == 0, onText: onText)
             guard !reply.content.isEmpty else { throw ClaudeError.badResponse }
             messages.append(["role": "assistant", "content": reply.content])
             let uses = reply.content.filter { $0["type"] as? String == "tool_use" }
@@ -192,6 +194,12 @@ enum AppLookup {
                 if i.kind == .risk { line += " [\(i.column.words)\(i.roamOwner.map { ", \(TeamName.owner($0))" } ?? "")]" }
                 if i.kind == .risk, i.likelihood != nil || i.impact != nil { line += " [\(ChatChange.scoreWords("\(i.likelihood ?? 0),\(i.impact ?? 0)"))]" }
                 line += " [id \(i.id.uuidString)]"
+                // Where it came from, so "who said that date?" has an answer (0.64).
+                if let from = i.sources.last {
+                    line += "\n  From: \(from.meetingTitle), \(f.string(from: from.date))"
+                    if let h = from.heard, !h.isEmpty { line += ", the record says \u{201C}\(h)\u{201D}" }
+                    if i.sources.count > 1 { line += ". First heard \(f.string(from: i.sources[0].date))" }
+                } else { line += "\n  From: the reader's own entry, or not kept" }
                 if let past = ItemHistory.line(i, day: { f.string(from: $0) }) { line += "\n  How it changed: " + past }
                 out += line + "\n"
             }

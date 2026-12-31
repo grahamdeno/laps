@@ -27,6 +27,7 @@ struct MeetingDetailView: View {
     /// What the user said was wrong, on its way to a conversation that suggests what to change (0.18).
     @State private var fixing: String?
     @State private var showRename = false
+    @State private var showUsage = false
     @State private var nameText = ""
     @State private var summaryError: String?
     @State private var openTopic: TopicRef?
@@ -54,11 +55,13 @@ struct MeetingDetailView: View {
                             .buttonStyle(BesideTool()).padding(.bottom, -8)
                         }
                         header(m)
+                        if m.given != nil, !m.isDeleted { GivenTogether(meeting: m) }
                         let names = (m.voices ?? []).filter(\.isNamed).map(\.label)
                         if !names.isEmpty { MeetingFaces(names: names) }
                         if let looked { said(looked, m) }
                         if !m.isDeleted { VoicesRow(meeting: m) }
                         if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
+                        if !m.isDeleted { WrapCard(meeting: m) }
                         if m.summary == nil || m.isDeleted { summarySection(m) } else { MeetingChanged(meeting: m) { closer = true } }
                         record(m)
                     }
@@ -69,6 +72,8 @@ struct MeetingDetailView: View {
                 .onAppear { if let w = LookedFor.words.removeValue(forKey: m.id) { looked = w } }
                 .navigationDestination(isPresented: $discussing) { DiscussionView(scope: .meeting(m.id)) }
                 .navigationDestination(isPresented: Binding(get: { fixing != nil }, set: { if !$0 { fixing = nil } })) { DiscussionView(start: fixing ?? "", scope: .meeting(m.id)) }
+                .sheet(isPresented: $showUsage) { NavigationStack { MeetingUsagePage(id: meetingID).environmentObject(store).toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showUsage = false } } } } }
+                .onAppear { if Demo.isOn, Demo.screen == "p-usage-meeting" { showUsage = true } }
                 .alert("Meeting name", isPresented: $showRename) {
                     TextField("Meeting name", text: $nameText)
                     Button("Save") { store.rename(m.id, to: nameText) }
@@ -180,6 +185,7 @@ struct MeetingDetailView: View {
                 } label: { Label("Write the summary again", systemImage: "arrow.clockwise") }
                 .disabled(summarizing)
             }
+            Button { showUsage = true } label: { Label("What it used", systemImage: "chart.bar") }
             if GoogleDrive.shared.connected {
                 Button {
                     Task { await GoogleDrive.shared.save(m, glossary: store.glossary, followUps: GoogleDrive.followUps(m, store.discussions)) }
@@ -214,13 +220,13 @@ struct MeetingDetailView: View {
             if !projects.isEmpty || (m.summary != nil && !store.products.isEmpty) {
                 // The AI works out the projects from what was said; the user can change them here (0.13).
                 Menu {
-                    Section("This meeting is about") {
+                    Section(m.given == nil ? "This meeting is about" : "This is for") {
                         ForEach(store.products) { p in
                             let on = projects.contains { p.matches($0) }
                             Button { store.linkMeeting(m.id, to: p.name, !on) } label: {
                                 if on { Label(p.name, systemImage: "checkmark") } else { Text(p.name) }
                             }
-                            .disabled(!on && projects.count >= 3)
+                            .disabled(!on && projects.count >= (m.given == nil ? 3 : 8))
                         }
                     }
                     if !store.knowHow.areas.isEmpty {

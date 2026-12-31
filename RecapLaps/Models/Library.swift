@@ -35,7 +35,7 @@ enum MeetingLibrary {
     static func projects(of m: Meeting) -> [String] {
         var seen = Set<String>()
         // The project the user chose comes first (0.9.2, Fable #6), then Claude's.
-        let names: [String] = ((m.project.map { [$0] } ?? []) + (m.record?.projects ?? [])).compactMap { p in
+        let names: [String] = ((m.project.map { [$0] } ?? []) + (m.given?.projects ?? []) + (m.record?.projects ?? [])).compactMap { p in
             let raw = cleanProjectName(p)
             let t = aliases[key(raw)] ?? raw
             guard !t.isEmpty, !["none", "n/a", "unknown"].contains(key(t)), !notProjects.contains(key(t)),
@@ -44,7 +44,7 @@ enum MeetingLibrary {
         }
         // At most 3 per meeting, as the summary is told (0.8.2; earlier summaries listed up to 10).
         // One for a whole team, like sprint planning, covers up to 6 and the team (0.44).
-        return Array(names.prefix(m.project.map { teams.contains(key($0)) } == true ? 7 : 3))
+        return Array(names.prefix(m.project.map { teams.contains(key($0)) } == true ? 7 : max(3, m.given?.projects?.count ?? 0)))
     }
 
     /// A project name, not a description: anything in brackets or after a dash or colon goes, and a name longer

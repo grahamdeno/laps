@@ -104,7 +104,7 @@ extension MeetingStore {
 
     func isMe(_ name: String) -> Bool {
         let n = KnowHow.plain(name)
-        return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && n == KnowHow.plain(AppSettings.userName))
+        return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && (n == KnowHow.plain(AppSettings.userName) || n == once("myListedName") { MeetingFocus.matchPerson(AppSettings.userName, people: people).map { KnowHow.plain($0.name) } ?? "" }))
     }
 
     /// The owner of a date that moved hears about it from the user, when it isn't their own.
@@ -383,17 +383,19 @@ extension MeetingStore {
     func linkMeeting(_ id: UUID, to project: String, _ on: Bool) {
         if on, let a = wholeTeam(project) { setWholeTeam(id, a.name); return }
         guard var m = meeting(id), m.record != nil else { return }
-        let was = (project: m.project, projects: m.record?.projects ?? [])
+        let was = (project: m.project, projects: m.record?.projects ?? [], given: m.given?.projects)
         var names = MeetingLibrary.projects(of: m).filter { MeetingLibrary.key($0) != MeetingLibrary.key(project) }
-        if on { names = Array((names + [project]).prefix(3)) }
+        if on { names = Array((names + [project]).prefix(m.given == nil ? 3 : 8)) }
         m.record?.projects = names
         // The first is kept as the user's choice, so writing the summary again doesn't lose it.
         m.project = names.first
+        if m.given != nil { m.given?.projects = names.count > 1 ? names : nil }
         save(m)
         UndoCenter.shared.record(on ? "Linked to \(project)" : "Not about \(project)") { [weak self] in
             guard let self, var back = self.meeting(id) else { return }
             back.record?.projects = was.projects
             back.project = was.project
+            back.given?.projects = was.given
             self.save(back)
         }
         if on, self.project(named: project) != nil { Task { await StatusUpdater.update(meetingID: id, store: self) } }

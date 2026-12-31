@@ -210,7 +210,7 @@ struct KnowHow: Codable, Equatable {
 
     private func mainAddress(_ name: String) -> String? {
         let k = PersonName.key(name)
-        return contacts.first { $0.byUser && $0.main == true && PersonName.key($0.name) == k }?.email
+        return contacts.first { $0.main == true && PersonName.key($0.name) == k }?.email
     }
 
     /// Every address on record for someone, the ones the user keeps first and the main one before them all.

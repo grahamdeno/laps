@@ -120,6 +120,16 @@ struct PullWave: View {
     }
 }
 
+/// Tells a pull that's meant from a scroll that runs into the top (0.64): the page has to have rested there for a second first.
+struct PullGate: Equatable {
+    static let rest: TimeInterval = 1
+    private var topSince: Date? = .distantPast
+    mutating func moved(to y: CGFloat, now: Date = Date()) {
+        if y > 2 { topSince = nil } else if topSince == nil { topSince = now }
+    }
+    func rested(now: Date = Date()) -> Bool { topSince.map { now.timeIntervalSince($0) >= Self.rest } ?? false }
+}
+
 /// Today's page, with the wave above it.
 struct PullToRefresh<Page: View>: View {
     let refresh: () -> Void
@@ -127,6 +137,9 @@ struct PullToRefresh<Page: View>: View {
     @ObservedObject private var today = TodayRefresh.shared
     @State private var pulled: CGFloat = 0
     @State private var armed = false
+    @State private var gate = PullGate()
+    /// This pull began with the page resting at the top.
+    @State private var meant = false
     private static var room: CGFloat { 118 }
     private static var enough: CGFloat { 92 }
 
@@ -139,8 +152,9 @@ struct PullToRefresh<Page: View>: View {
                 Color.clear.frame(height: today.open ? Self.room : 0)
                 page
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .top) {
-                if today.open || pulled > 6 {
+                if today.open || meant && pulled > 6 {
                     VStack(spacing: 2) {
                         PullWave(pull: min(1, pulled / 120), ringing: today.open, lit: today.lit, began: today.began).frame(height: 80)
                         Text(says).font(Theme.Pic.text).foregroundStyle(Theme.link).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.opacity)
@@ -154,11 +168,14 @@ struct PullToRefresh<Page: View>: View {
                 }
             }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { g in max(0, -(g.contentOffset.y + g.contentInsets.top)) } action: { _, p in
+        .onScrollGeometryChange(for: CGFloat.self) { g in g.contentOffset.y + g.contentInsets.top } action: { _, y in
+            gate.moved(to: y)
+            let p = max(0, -y)
             pulled = p
-            if !today.on, !armed, p >= Self.enough { armed = true } else if armed, p < Self.enough * 0.6 { armed = false }
+            if !today.on, meant, !armed, p >= Self.enough { armed = true } else if armed, p < Self.enough * 0.6 { armed = false }
         }
         .onScrollPhaseChange { was, now in
+            if now == .interacting, was != .interacting { meant = gate.rested() }
             // Let go while it's stretched far enough.
             guard was == .interacting, now != .interacting, armed else { return }
             armed = false

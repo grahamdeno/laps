@@ -108,18 +108,16 @@ extension TodayTalkView {
             }
             .navigationTitle("").inlineTitle()
         } else {
-            PullToRefresh(refresh: { Task { await TodayRefresh.shared.run(store) } }) {
-                Group {
-                    if wide {
-                        HStack(alignment: .top, spacing: 26) {
-                            VStack(alignment: .leading, spacing: 0) { column(v, now) }.frame(maxWidth: .infinity, alignment: .topLeading)
-                            VStack(alignment: .leading, spacing: 14) { beside(v, now) }.frame(maxWidth: .infinity, alignment: .topLeading)
-                        }
-                    } else { VStack(alignment: .leading, spacing: 0) { column(v, now) } }
-                }
-                .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 6).padding(.bottom, wide ? 24 : 14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            let soon = soonMeeting(v, now), ended = soon == nil && !v.isDone ? store.justEnded(now) : nil
+            let (key, title) = onTop(v, soon, ended?.meeting)
+            // Today is the conversation (0.65): the page opens it, and what's said goes on under it.
+            DiscussionView(today: TodayPage(header: AnyView(topBar(v, now)), item: AnyView(VStack(alignment: .leading, spacing: 0) { column(v, soon, ended, now) }.frame(maxWidth: .infinity, alignment: .leading)),
+                                            links: AnyView(VStack(alignment: .leading, spacing: 0) { after(v, soon, ended, now) }),
+                                            side: wide ? AnyView(VStack(alignment: .leading, spacing: 14) { beside(v, now) }) : nil, key: key, title: title,
+                                            suggestions: key == v.live.first?.id ? TodayTalk.replies(v.live.first) : [], find: { push(.find) },
+                                            refresh: { Task { await TodayRefresh.shared.run(store) } }),
+                           about: AskAbout.today(store), discussion: store.discussions.first { $0.id == TodayThread.id(now) } ?? Discussion(id: TodayThread.id(now), scope: .all))
+                .id(TodayThread.id(now))
             .onChange(of: list.topID, initial: true) { _, id in TodayTop.id = id }
             .onAppear { store.countedOnce(.opened); if list.isEvening { store.countedOnce(.evenings) } }
             .onChange(of: list.isEvening) { _, on in if on { store.countedOnce(.evenings) } }
@@ -128,27 +126,42 @@ extension TodayTalkView {
 
     // MARK: The page
 
-    @ViewBuilder private func column(_ v: Shown, _ now: Date) -> some View {
-        let soon = soonMeeting(v, now), ended = soon == nil && !v.isDone ? store.justEnded(now) : nil
-        topBar(v, now)
+    /// What's on top, as a key and in words.
+    private func onTop(_ v: Shown, _ soon: UpcomingMeeting?, _ ended: Meeting?) -> (String, String) {
+        if v.isDone { return ("done", "") }
+        if let soon { return ("meeting " + MeetingBrief.id(soon.title, soon.start), soon.title) }
+        if let ended { return ("ended " + ended.id.uuidString, ended.title) }
+        if let t = usage.passed(Date()) { return ("usage \(t)", "What Jonas uses this month") }
+        if v.moment == .evening { return ("evening", "Before you stop") }
+        return (v.list.topID ?? "", v.live.first?.title ?? "")
+    }
+
+    /// The one thing on top.
+    @ViewBuilder private func column(_ v: Shown, _ soon: UpcomingMeeting?, _ ended: (meeting: Meeting, steps: [Settle.Step])?, _ now: Date) -> some View {
         if v.isDone {
             ended_(now)
         } else if let soon {
             meetingUp(soon, v, now).padding(.bottom, 14)
-            links {
-                if let m = v.live.first { WordButton("After it: \(m.title) \u{203A}", quiet: true) { show(m) } }
-                WordButton("See the day \u{203A}", quiet: true) { seeDay = MeetingBrief.id(soon.title, soon.start) }
-            }
         } else if let ended {
             EndedChanges(meeting: ended.meeting, steps: ended.steps, look: { Give.shared.checking = .init(id: ended.meeting.id) }, later: { UserDefaults.standard.set(ended.meeting.id.uuidString, forKey: "endedLater"); store.objectWillChange.send() }, summary: { push(.meeting(ended.meeting.id)) })
                 .padding(.bottom, 14)
-            quiet(v, now)
+        } else if let t = usage.passed(now) {
+            UsageTold(amount: t) { push(.usage) }.padding(.bottom, 14)
         } else if v.moment == .evening {
             evening(v, now)
         } else {
             VStack(alignment: .leading, spacing: 0) { top(v, now) }.padding(.bottom, 14)
-            quiet(v, now)
         }
+    }
+
+    /// What leads elsewhere, and when the page was worked out.
+    @ViewBuilder private func after(_ v: Shown, _ soon: UpcomingMeeting?, _ ended: (meeting: Meeting, steps: [Settle.Step])?, _ now: Date) -> some View {
+        if v.isDone { EmptyView() } else if let soon {
+            links {
+                if let m = v.live.first { WordButton("After it: \(m.title) \u{203A}", quiet: true) { show(m) } }
+                WordButton("See the day \u{203A}", quiet: true) { seeDay = MeetingBrief.id(soon.title, soon.start) }
+            }
+        } else if ended != nil || v.moment != .evening { quiet(v, now) }
         asOf(store.dayRun).padding(.top, 10)
     }
 
@@ -404,7 +417,8 @@ extension TodayTalkView {
 
     @ViewBuilder private func evening(_ v: Shown, _ now: Date) -> some View {
         let checks = store.eveningChecks(now).list, next = v.coming.first { $0.start > now }, first = nextDay(now)
-        let stop = StopLine.words(due: store.ownDue(now).map(\.text), reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
+        let due = store.ownDue(now), late = due.filter { $0.on < Calendar.current.startOfDay(for: now) }
+        let stop = StopLine.words(due: due.map(\.text), late: late.count, was: due.count == 1 ? late.first.map { TodayTalk.near($0.on, now) } : nil, reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
                                   first: first.map { "\($0.start.clock) \(TodayTalk.near($0.start, now))" })
         VStack(alignment: .leading, spacing: 12) {
             NewsLabel(checks.isEmpty ? stop.title : "Before you stop", checks.isEmpty && stop.title == "You can stop" ? .ready : .open)
@@ -597,7 +611,7 @@ extension TodayTalkView {
                 NewsMark(mark: news.mark).padding(.top, 2)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(news.words).font(Theme.Pic.subStrong).foregroundStyle(Theme.name)
-                    Text(store.named(told ? "Tell \(who ?? "them") about \(m.project.isEmpty ? "it" : m.project)" : m.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(store.named(told ? "Tell \(who.map { w in MeetingFocus.matchPerson(w, people: store.people)?.short ?? w } ?? "them") about \(m.project.isEmpty ? "it" : m.project)" : m.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                     if told { Text("The words are ready.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                     if due { Text("Due today").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }
                     if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning) }

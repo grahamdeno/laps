@@ -115,7 +115,7 @@ struct ProjectPlace: View {
 
     private var page: ProjectStatus? { store.project(named: name) }
     private var title: String { page?.name ?? name }
-    private func openStep(_ s: WorkStep) { runner.open(s, of: store.work(for: title).steps); step = s }
+    private func openStep(_ s: WorkStep) { runner.open(s, of: store.work(for: title).whole); step = s }
 
     var body: some View {
         let meetings = store.projectMeetings(name)
@@ -149,6 +149,7 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
+                ProjectDocuments(name: title, push: push)
                 if page == nil || everything { Group {
                 if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
                     if let p = page { StatusCard(status: p) } else {
