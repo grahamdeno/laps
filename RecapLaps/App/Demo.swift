@@ -789,6 +789,8 @@ enum Demo {
         } else if screen == "p-ready" {
             p.items.append(.init(id: UUID(), kind: .risk, text: "The login rule may block the copy", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: "owned", roamOwner: "Owen Clark", likelihood: 3, impact: 3, area: "Security"))
             store.saveProject(p)
+        } else if screen.hasPrefix("p-thing") {
+            seedThing(store, now)
         } else if screen.hasPrefix("p-import") {
             seedImport(store, now)
         } else if screen.hasPrefix("p-jira"), !screen.hasPrefix("p-jirafix") {
@@ -803,6 +805,33 @@ enum Demo {
             risk("Legal is slow", "Orion", "Dana Reyes", "owned")
             risk("Copy fails on big tables", "Orion", "Ravi Shah", "mitigated")
             risk("Demo without live data", "Vega", "you", "mitigated")
+        }
+    }
+
+    /// One milestone with everything that goes with it: an action, a risk, a question, a ticket, and what waits on it (0.71).
+    @MainActor private static func seedThing(_ store: MeetingStore, _ now: Date) {
+        func at(_ d: Double) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(d * 86_400 + 43_200) }
+        guard var p = store.project(named: "Orion") else { return }
+        let m = store.keptMeetings.max { $0.startedAt < $1.startedAt }
+        func heard(_ t: String, _ d: Double) -> ProjectStatus.Source { .init(meetingID: m?.id ?? UUID(), meetingTitle: "Orion standup", date: at(d), heard: t) }
+        func words(_ t: String, _ d: Double) -> String { MilestoneEdit.dated(t, at(d)) }
+        let first = heard("Done by the \(Calendar.current.component(.day, from: at(-3)))th", -16), then = heard("I should have it sometime next week", -2)
+        let big = ProjectStatus.Item(id: UUID(), kind: .milestone, text: words("Monitoring", 6), heardCount: 2, confirmed: true, closed: false, sources: [first, then], updatedAt: at(-2), roamOwner: "Ravi Shah", jiraKey: "ORI-12",
+                                     versions: [.init(text: words("Monitoring", -3), owner: nil, at: at(-16), source: first), .init(text: words("Monitoring", 6), owner: "Ravi Shah", at: at(-2), source: then)])
+        let load = ProjectStatus.Item(id: UUID(), kind: .milestone, text: words("Load test", 9), heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roamOwner: "Dana Reyes")
+        let risk = ProjectStatus.Item(id: UUID(), kind: .risk, text: "No one sees problems early", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roamOwner: "Ravi Shah")
+        p.items = [big, load, risk]
+        p.gaps = ["Is monitoring ready for the first users?", "Who runs monitoring at night?"]
+        p.gapStates = []
+        store.saveProject(p)
+        var t = JiraItem(key: "ORI-12", summary: "Set up monitoring", type: "Story", status: "In Progress")
+        t.projectName = "Orion"
+        store.importJira([t], source: "one.csv")
+        store.changeThreads { b in
+            b.join(.line(big.id), .jira("ORI-12"), at: now)
+            b.join(.line(big.id), .line(risk.id), at: now)
+            b.join(.line(big.id), .question(p.gaps[0], project: "Orion"), at: now)
+            b.link(.line(big.id), .line(load.id), .blocks, state: .confirmed, at: now)
         }
     }
 

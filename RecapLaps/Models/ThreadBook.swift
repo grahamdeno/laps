@@ -188,6 +188,13 @@ struct ThreadBook: Codable, Equatable {
         updatedAt = now
     }
 
+    /// The user said these two aren't the same work.
+    mutating func setApart(_ a: ThingRef, _ b: ThingRef, at now: Date) {
+        guard a != b, !saidApart(a, b) else { return }
+        apart.append(Self.pair(a, b))
+        updatedAt = now
+    }
+
     /// Takes one thing off its thread and remembers it isn't the same as the rest.
     mutating func takeOff(_ r: ThingRef, at now: Date) {
         guard let i = threads.firstIndex(where: { $0.things.contains(r) }) else { return }

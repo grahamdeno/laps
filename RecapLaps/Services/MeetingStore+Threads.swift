@@ -87,6 +87,7 @@ extension MeetingStore {
     /// What a thing is called, whose it is and where it's kept.
     func thingName(_ r: ThingRef) -> (title: String, owner: String?, project: String?)? {
         if r.isJira { return jira.item(r.id).map { ("\($0.key), \($0.summary)", $0.assignee, nil) } }
+        if let q = question(r) { return (q.text, nil, q.project.name) }
         guard let id = UUID(uuidString: r.id) else { return nil }
         if r.kind == "line" {
             for p in projects { if let i = p.items.first(where: { $0.id == id }) { return (ProjectLine.title(i.text), i.roamOwner, p.name) } }
@@ -186,4 +187,106 @@ extension MeetingStore {
 extension MeetingStore {
     /// The last import has something to show.
     var importSays: Bool { !movedByImport.isEmpty || !importNews.isEmpty }
+}
+
+/// The page for one thing (0.71).
+@MainActor
+extension MeetingStore {
+    func line(_ r: ThingRef) -> (item: ProjectStatus.Item, project: ProjectStatus)? {
+        guard r.kind == "line", let id = UUID(uuidString: r.id) else { return nil }
+        for p in projects { if let i = p.items.first(where: { $0.id == id }) { return (i, p) } }
+        return nil
+    }
+    func action(_ r: ThingRef) -> (action: ActionItem, meeting: Meeting)? {
+        guard r.kind == "action", let id = UUID(uuidString: r.id) else { return nil }
+        for m in keptMeetings { if let a = m.actions?.first(where: { $0.id == id }) { return (a, m) } }
+        return nil
+    }
+    /// A project's open question, as it's written on its page.
+    func question(_ r: ThingRef) -> (text: String, project: ProjectStatus)? {
+        guard r.kind == "question", let bar = r.id.firstIndex(of: "|") else { return nil }
+        let p = String(r.id[..<bar]), t = String(r.id[r.id.index(after: bar)...])
+        guard let page = projects.first(where: { $0.id == p }) else { return nil }
+        return page.gaps.first { $0.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == t }.map { ($0, page) }
+    }
+
+    /// What's written down about its date, else what its history says.
+    func knownDate(_ r: ThingRef) -> KnownDate? {
+        let own = threads.date(of: r)
+        guard let l = line(r), l.item.kind == .milestone else { return own }
+        let day = MilestoneOrder.rows([l.item]).first?.due
+        if let own, let a = own.day, let b = day, Calendar.current.isDate(a, inSameDayAs: b) { return own }
+        // A meeting or the user changed it since: that's what counts now, with what came before.
+        var now = KnownDate.worked(l.item, day: day)
+        now?.before = own?.before ?? []
+        return now
+    }
+
+    private static func refs(_ s: String) -> ThingRef? {
+        if s.hasPrefix("item:"), let id = UUID(uuidString: String(s.dropFirst(5))) { return .line(id) }
+        return s.hasPrefix("jira:") ? .jira(String(s.dropFirst(5))) : nil
+    }
+    private var pageWaits: [(from: ThingRef, to: ThingRef)] {
+        once("pageWaits") { projects.flatMap { p in p.needs.filter { $0.state == .yes }.compactMap { n in Self.refs(n.from).flatMap { a in Self.refs(n.to).map { (from: a, to: $0) } } } } }
+    }
+    /// What waits on it, from threads and from the waits confirmed on its project's page.
+    func waiting(for r: ThingRef) -> [ThingRef] {
+        let me = Set([r] + threads.together(with: r))
+        var seen = me
+        return (threads.waiting(for: r) + pageWaits.filter { me.contains($0.from) }.map(\.to)).filter { seen.insert($0).inserted && isOpen($0) }
+    }
+    func waitsOn(_ r: ThingRef) -> [ThingRef] {
+        let me = Set([r] + threads.together(with: r))
+        var seen = me
+        return (threads.waitsOn(r) + pageWaits.filter { me.contains($0.to) }.map(\.from)).filter { seen.insert($0).inserted && isOpen($0) }
+    }
+
+    func isOpen(_ r: ThingRef) -> Bool {
+        if r.isJira { return jira.item(r.id).map { !$0.isDone } ?? false }
+        if let q = question(r) { return q.project.openGaps.contains(q.text) }
+        if let l = line(r) { return !l.item.closed && l.item.kind != .decision }
+        if let a = action(r) { return !a.action.done && !a.action.isDismissed }
+        return false
+    }
+
+    func ifDone(_ r: ThingRef) -> [IfDone] {
+        let gone = Set([r] + threads.together(with: r))
+        return IfDone.list(r, in: threads, waiting: waiting(for: r), stillOpen: { isOpen($0) }, waitsOnOthers: { w in waitsOn(w).contains { !gone.contains($0) } })
+    }
+
+    /// Everything ticked, as one change.
+    func settle(_ list: [IfDone], label: String) {
+        UndoCenter.shared.together(label) {
+            for d in list {
+                switch d.what {
+                case .close:
+                    if let q = question(d.thing) { setGap(q.text, .answered, in: q.project.name) } else { close(d.thing, true) }
+                case .ticket: try? jiraUpdate(d.thing.id, ["Status": "Done"], why: "Finished here")
+                case .frees: break
+                }
+            }
+        }
+    }
+
+    /// Open things on the same project that may be part of this one: they share its words, and nobody said they aren't. Asked, never joined by itself.
+    func mayGoWith(_ r: ThingRef) -> [ThingRef] {
+        guard let l = line(r), !l.item.closed else { return [] }
+        return once("mayGo|" + r.name) {
+            let want = JiraMilestones.words(ProjectLine.title(l.item.text)), mine = Set(threads.together(with: r))
+            guard !want.isEmpty else { return [] }
+            func fits(_ t: String) -> Bool {
+                let have = JiraMilestones.words(t), shared = want.intersection(have).count
+                return shared >= 2 || shared == 1 && want.count == 1 && (want.first?.count ?? 0) >= 6
+            }
+            func ask(_ x: ThingRef) -> Bool { x != r && !mine.contains(x) && !threads.saidApart(r, x) && threads.thread(of: x) == nil }
+            var out: [ThingRef] = []
+            for i in l.project.items where !i.closed && [.risk, .ask].contains(i.kind) && fits(i.text) { out.append(.line(i.id)) }
+            for q in l.project.openGaps where fits(q) { out.append(.question(q, project: l.project.name)) }
+            for m in keptMeetings { for a in m.actions ?? [] where !a.done && !a.isDismissed && !a.isMaybe && a.counts(toward: l.project.name, in: m) && fits(a.text) { out.append(.action(a.id)) } }
+            return Array(out.filter(ask).prefix(5))
+        }
+    }
+    func goesWith(_ x: ThingRef, _ r: ThingRef) { changeThreads("Goes with it") { $0.join(r, x, at: Date()) } }
+    func notWith(_ x: ThingRef, _ r: ThingRef) { changeThreads("Not part of it") { b in b.setApart(x, r, at: Date()) } }
+    func takeOff(_ x: ThingRef) { changeThreads("Taken off") { $0.takeOff(x, at: Date()) } }
 }

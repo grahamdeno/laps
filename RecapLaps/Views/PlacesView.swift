@@ -520,6 +520,7 @@ struct PlacesView: View {
         case "p-report", "p-reported": open(.update(""))
         case "p-close", "p-closing", "p-quiet", "p-quiet-after": open(.closeOut, in: .work)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case let s where s.hasPrefix("p-thing"): if let i = store.project(named: "Orion")?.items.first(where: { $0.text.hasPrefix("Monitoring") }) { open(.thing("line", i.id.uuidString), in: .projects) }
         case let s where s.hasPrefix("p-import"): open(.jiraImport, in: .work)
         case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
         case "p-run": open(.project("Orion"))
@@ -761,6 +762,7 @@ private struct PlaceRoutes: ViewModifier {
         case .voices: UnnamedVoicesPage(wide: !phone)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .jiraImport: JiraImportPage(wide: !phone, push: push)
+        case .thing(let k, let id): ThingPage(thing: ThingRef(kind: k, id: id), wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
         case .usage: UsagePage(wide: !phone)
         case .whyPush: WhyPushPage(wide: !phone, push: push)

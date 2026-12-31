@@ -306,6 +306,8 @@ struct DiscussionView: View {
                 TodaySuggestions(list: t.suggestions, send: { send($0) }, find: { closeBox(); t.find() }).padding(.top, 8)
                 if discussion.turns.isEmpty { Text("What you write goes to the AI, with the records it needs.").font(Theme.caption).foregroundStyle(Theme.inkSecondary).padding(.top, 6) }
             }
+            // On iPad and Mac, above the box: it used to sit over it (0.71). On iPhone the bar with Record shows it.
+            if t.side != nil { InlineUndo().frame(maxWidth: 640).padding(.horizontal, 20).padding(.top, 6) }
             VoiceStatus(voice: voice, onStage: busy)
             if let next = queued { NextQuestionLine(next: next) { queued = nil } }
             if let quote { QuoteBar(quote: quote, send: { send($0) }, drop: { self.quote = nil }) }

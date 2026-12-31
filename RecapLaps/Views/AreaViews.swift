@@ -493,6 +493,7 @@ struct StepSheet: View {
     }
 
     @ViewBuilder private func links(_ s: WorkStep) -> some View {
+        if let id = s.itemID { Button("Everything about it") { dismiss(); push(.thing("line", id.uuidString)) }.buttonStyle(SmallButtonStyle(primary: false)) }
         if let id = s.itemID, let it = store.project(named: project)?.items.first(where: { $0.id == id }), !it.sources.isEmpty {
             Button("What was said") { said = it }.buttonStyle(SmallButtonStyle(primary: false))
         }
