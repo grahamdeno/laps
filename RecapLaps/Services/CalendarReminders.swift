@@ -424,6 +424,8 @@ final class StartRequest: ObservableObject {
     @Published var title: String?
     /// Open Today, from a tapped brief notice.
     @Published var today = false
+    /// Open Today itself, from a "Due today" notice (0.72).
+    @Published var due = false
 }
 
 /// Handles taps on reminders and shows them while the app is open.
@@ -439,20 +441,23 @@ final class ReminderNotificationHandler: NSObject, UNUserNotificationCenterDeleg
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
-        // Tapping a name cue just brings the live meeting back; it never starts a new one.
-        if response.notification.request.content.userInfo["kind"] as? String == SpeakUpCue.notificationKind {
-            completionHandler()
-            return
+        let r = response.notification.request
+        switch Self.tapped(id: r.identifier, kind: r.content.userInfo["kind"] as? String, title: r.content.userInfo["title"] as? String) {
+        case .record(let title): Task { @MainActor in StartRequest.shared.title = title }
+        case .brief: Task { @MainActor in StartRequest.shared.today = true }
+        case .today: Task { @MainActor in StartRequest.shared.due = true }
+        case .open: break
         }
-        // The brief's notice opens Today; it never starts recording.
-        if response.notification.request.content.userInfo["kind"] as? String == CalendarReminders.briefKind {
-            Task { @MainActor in StartRequest.shared.today = true }
-            completionHandler()
-            return
-        }
-        let title = response.notification.request.content.userInfo["title"] as? String ?? "Meeting"
-        Task { @MainActor in StartRequest.shared.title = title }
         completionHandler()
+    }
+
+    enum Tap: Equatable { case record(String), brief, today, open }
+    /// Only the notice that says "Tap to record" records (0.72). Until then every notice this didn't know, like "Due today", started a meeting.
+    static func tapped(id: String, kind: String?, title: String?) -> Tap {
+        if kind == nil, let title, id.hasPrefix(CalendarReminders.idPrefix) { return .record(title) }
+        if kind == CalendarReminders.briefKind { return .brief }
+        if id.hasPrefix(DueReminders.prefix) { return .today }
+        return .open
     }
 }
 

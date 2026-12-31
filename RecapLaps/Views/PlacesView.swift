@@ -125,6 +125,11 @@ struct PlacesView: View {
                 TellPanel(tell: t) { undo.telling = nil }.environmentObject(store).presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).sheetStyle()
             }
             .onChange(of: Inbox.needYou(store.inbox)) { was, now in if was > 0, now == 0 { TubeDrums.inboxEmptied() } }
+            .onChange(of: startRequest.due, initial: true) { _, open in
+                guard open else { return }
+                startRequest.due = false
+                select(Place.today.rawValue)
+            }
             .onChange(of: startRequest.today, initial: true) { _, open in
                 guard open else { return }
                 startRequest.today = false

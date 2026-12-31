@@ -56,8 +56,10 @@ struct HomeView: View {
             SettingsView().environmentObject(store).sheetStyle()
         }
         .onChange(of: startRequest.title) { _, title in
-            guard let title, session == nil else { return }
+            guard let title else { return }
+            // Asked for while one records: dropped, never started later by itself (0.72).
             startRequest.title = nil
+            guard session == nil else { return }
             session = MeetingSession(store: store, title: title)
         }
         .onChange(of: showSetup) { _, on in

@@ -996,8 +996,8 @@ final class MeetingSession: ObservableObject {
         ((m.endedAt ?? Date()).timeIntervalSince(m.startedAt)) < tinyLength && !hasBriefs(m)
     }
 
-    private func stopListening() async -> [String] {
-        let rest = await transcriber.stop()
+    private func stopListening(throwAway: Bool = false) async -> [String] {
+        let rest = await transcriber.stop(throwAway: throwAway)
         isListening = false
         if ActiveMeeting.shared.session === self { ActiveMeeting.shared.session = nil }
         LiveActivityController.end()
@@ -1014,7 +1014,7 @@ final class MeetingSession: ObservableObject {
         briefTasks = [:]
         for p in pendingPhotos { PhotoStore.delete(p.id) }
         pendingPhotos = []
-        _ = await stopListening()
+        _ = await stopListening(throwAway: true)
         store.delete(meeting.id)
         DeviceLink.shared.finish(self, kept: nil)
     }

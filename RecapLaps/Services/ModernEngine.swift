@@ -287,7 +287,8 @@ final class ModernEngine {
         }
     }
 
-    func stop() async {
+    /// `throwAway`: the recording is being discarded, so nobody waits for its last words (0.72).
+    func stop(throwAway: Bool = false) async {
         guard running else { return }
         running = false
         for o in observers { NotificationCenter.default.removeObserver(o) }
@@ -299,8 +300,13 @@ final class ModernEngine {
         microphone = nil
         #endif
         feeder?.finish()
-        try? await analyzer?.finalizeAndFinishThroughEndOfInput()
-        try? await Task.sleep(nanoseconds: 300_000_000)
+        if throwAway {
+            onUpdate = nil
+            if let a = analyzer { Task { await a.cancelAndFinishNow() } }
+        } else {
+            try? await analyzer?.finalizeAndFinishThroughEndOfInput()
+            try? await Task.sleep(nanoseconds: 300_000_000)
+        }
         resultsTask?.cancel()
         resultsTask = nil
         analyzer = nil
