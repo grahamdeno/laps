@@ -391,7 +391,7 @@ struct DiscussionView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     subjectChip("Everything", nil)
-                    ForEach(names, id: \.key) { s in subjectChip(store.named(s.title), s.key) }
+                    ForEach(names, id: \.key) { s in subjectChip(s.title, s.key) }
                 }
                 .padding(.horizontal, 20)
             }
