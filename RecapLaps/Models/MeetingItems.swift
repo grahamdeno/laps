@@ -124,7 +124,8 @@ enum AgendaText {
     private static let edges = CharacterSet(charactersIn: " \t:;,.|-\u{2013}\u{2014}[]()#")
     /// Letters, a dash and digits, or capitals and digits: "CR-12", "CR 12", "CHG0012". Not "Dec 29" or "Phase 2".
     private static func number(in s: String) -> Range<String.Index>? {
-        s.range(of: #"\b[A-Za-z][A-Za-z0-9]{1,9}-\d{1,7}\b"#, options: .regularExpression)
+        // Never a clock's zone or a stretch of time: "(UTC-06:00)", "1:00 PM-1:30 PM" (0.74).
+        s.range(of: #"\b(?!(?i:UTC|GMT)-)(?!(?<=\d|\d\s)(?i:[ap]m)-)[A-Za-z][A-Za-z0-9]{1,9}-\d{1,7}\b"#, options: .regularExpression)
             ?? s.range(of: #"\b(?!FY|PI|IL|Q[1-4]\b|SP|ID\b|AM\b|PM\b)[A-Z]{2,8} ?\d{1,8}\b"#, options: .regularExpression)
     }
 

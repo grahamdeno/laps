@@ -111,7 +111,7 @@ struct MeetingDetailView: View {
                 if let items = m.items, !items.isEmpty, !m.isDeleted {
                     // The note for each item it went through (0.53).
                     PageLink { ItemNotesView(meetingID: m.id).screenBackground().inlineTitle().roomForBar() } label: {
-                        PicRow(title: items.count == 1 ? "Notes for 1 item" : "Notes for \(items.count) items", detail: { let n = items.filter { $0.note == nil && $0.talked != nil }.count; return n == 0 ? "Ready to paste or email" : "\(n) still to write" }()) { Pic(.check, 22) } end: {
+                        PicRow(title: items.count == 1 ? "Notes for 1 item" : "Notes for \(items.count) items", detail: { let n = items.filter { $0.note == nil && $0.talked != nil }.count; return !items.contains { $0.note != nil || $0.talked != nil } ? "None was talked about" : n == 0 ? "Ready to paste or email" : "\(n) still to write" }()) { Pic(.check, 22) } end: {
                             Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         .glassCard().contentShape(Rectangle())
