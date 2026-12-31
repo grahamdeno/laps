@@ -66,7 +66,11 @@ struct SettleView: View {
         .environment(\.colorScheme, meeting?.given == nil ? .dark : scheme)
         .sheet(item: $setting) { SetStatusSheet(status: $0).environmentObject(store).sheetStyle() }
         .sheet(item: $editing) { ActionEditSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
-        .onDisappear { if Demo.isOn { TellLater.shared.clear() } }
+        .onDisappear {
+            if Demo.isOn { TellLater.shared.clear() }
+            // Today is brought up to date from what was just confirmed (0.75).
+            if case .meeting(let id) = source, !finished.isEmpty { Task { await DayWorker.shared.wentThrough(id, store) } }
+        }
         .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
     }
 

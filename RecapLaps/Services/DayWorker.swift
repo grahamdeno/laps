@@ -21,7 +21,11 @@ final class DayWorker: ObservableObject {
 
     func refreshIfDue(_ store: MeetingStore) async {
         guard !Demo.isOn, !Features.paused, !working, store.workReady, ClaudeClient.current() != nil, !store.followedPages.isEmpty else { return }
-        guard DayRules.isDue(last: store.dayRun?.madeAt, tried: Self.tried, fresh: store.hasNewForDay, today: Self.tries, now: Date(), onlyNew: store.dayOnlyNew) else { return }
+        // What a meeting changed is added by itself (0.75); everything is read again only in the morning, in the evening and when Jira is new.
+        await updateIfReady(store)
+        guard !working else { return }
+        let updating = store.canUpdateDay()
+        guard DayRules.isDue(last: store.dayRun?.madeAt, tried: Self.tried, fresh: updating ? store.jiraIsNewForDay : store.hasNewForDay, today: Self.tries, now: Date(), onlyNew: store.dayOnlyNew, updated: !(store.dayRun?.covered ?? []).isEmpty) else { return }
         let same = store.dayRun != nil && !store.hasNewForDay
         await UsageNow.$byItself.withValue(true) { await UsageNow.$sameAsBefore.withValue(same) { await run(store) } }
     }
@@ -46,6 +50,49 @@ final class DayWorker: ObservableObject {
         } catch { problem = ClaudeClient.message(for: error) }
     }
 
+    // MARK: After a meeting, only what it changed (0.75)
+
+    private static let updateKey = "dayUpdateTried"
+    private var gone = Set<UUID>()
+    /// The user went through a meeting: it's added at once. With something left for later, it waits its half hour.
+    func wentThrough(_ id: UUID, _ store: MeetingStore) async {
+        gone.insert(id)
+        // The last tap is saved first.
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        await updateIfReady(store)
+    }
+
+    /// Meetings that are over and gone through (or half an hour old), together in one small call. Nothing changed: no call.
+    @discardableResult
+    func updateIfReady(_ store: MeetingStore, asked: Bool = false, now: Date = Date()) async -> Bool {
+        guard !Demo.isOn, asked || !Features.paused, !working, store.workReady, store.canUpdateDay(now) else { return false }
+        let waiting = store.meetingsForUpdate(now)
+        let ready = waiting.filter { m in asked || DayUpdate.ready((m.id, m.endedAt ?? m.startedAt, gone.contains(m.id) && store.settleSteps(.meeting(m.id)).isEmpty), now: now) }
+        guard !ready.isEmpty else { return false }
+        let what = ready.filter(store.changedAnything), title = ready.last?.title ?? "", ids = ready.map(\.id)
+        guard !what.isEmpty else {
+            store.addToDay(DayUpdate(), after: title, ids, quiet: true)
+            return true
+        }
+        // A call that failed isn't made again right away.
+        let last = UserDefaults.standard.object(forKey: Self.updateKey) as? Date
+        guard asked || last.map({ now.timeIntervalSince($0) > 5 * 60 }) ?? true, let client = ClaudeClient.current(deep: true) else { return false }
+        working = true
+        problem = nil
+        defer { working = false }
+        UserDefaults.standard.set(now, forKey: Self.updateKey)
+        let names = store.fullNames, (facts, shown) = store.updateFacts(what, now: now)
+        let request = BriefRequest(instructions: DayPrompt.updateRules, background: store.dayBackground, meetingSoFar: facts.text, ask: "Say what changed.", maxTokens: 4000, mustBeComplete: true)
+        do {
+            let reply = try await UsageNow.$byItself.withValue(!asked) { try await client.send(request, job: .dayUpdate, onText: { _ in }) }
+            store.used("day", calls: 1)
+            guard let u = DayPrompt.readUpdate(reply, now: shown, facts: facts, book: store.jira, known: store.dayPeople, full: { names.whole($0) }) else { problem = "It didn\u{2019}t come back right. Try again."; return false }
+            store.addToDay(u, after: title, ids)
+            Platform.announce("Today is up to date with \(title)")
+            return true
+        } catch { problem = ClaudeClient.message(for: error); return false }
+    }
+
     /// What a meeting answered of what the user wanted to know. Then, late in the day, everything.
     func afterMeeting(_ id: UUID, store: MeetingStore) async {
         guard !Demo.isOn, !Features.paused, store.workReady, let m = store.meeting(id), m.summary != nil, !m.isDeleted, !m.isOwn else { return }
@@ -66,6 +113,61 @@ final class DayWorker: ObservableObject {
             listening.remove(id)
         }
         await refreshIfDue(store)
+        // Not gone through: it's added half an hour after the end, while the app is open. Later, when Today is opened.
+        let wait = 30 * 60 + 5 - Date().timeIntervalSince(m.endedAt ?? Date())
+        if wait > 0 {
+            Task { [weak store] in
+                try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+                if let store { await DayWorker.shared.updateIfReady(store) }
+            }
+        }
+    }
+}
+
+@MainActor
+extension MeetingStore {
+    /// There's a page from today to add to. A new day starts with everything.
+    func canUpdateDay(_ now: Date = Date()) -> Bool { dayRun.map { Calendar.current.isDate($0.madeAt, inSameDayAs: now) } ?? false }
+    var jiraIsNewForDay: Bool { dayRun.map { r in jira.importedAt.map { $0 > r.madeAt } ?? false } ?? true }
+
+    /// Over, written up, and not in today's page yet.
+    func meetingsForUpdate(_ now: Date = Date()) -> [Meeting] {
+        guard let run = dayRun else { return [] }
+        let read = Set(work.days.flatMap { $0.meetings + ($0.covered ?? []) }), since = max(run.madeAt.addingTimeInterval(-6 * 3600), now.addingTimeInterval(-24 * 3600))
+        return keptMeetings.filter { $0.summary != nil && !$0.isOwn && $0.startedAt > since && !read.contains($0.id) && isFollowed($0) }.sorted { $0.startedAt < $1.startedAt }
+    }
+
+    /// Whether it left anything Today could show: work, a decision, an answer, an open question, or a line on a project's page.
+    func changedAnything(_ m: Meeting) -> Bool {
+        if (m.actions ?? []).contains(where: { !$0.isDismissed && !$0.isMaybe }) || !m.standingDecisions.isEmpty || !(m.record?.openQuestions ?? []).isEmpty { return true }
+        return work.answers.contains { $0.meetingID == m.id && $0.answered } || projects.contains { p in p.items.contains { $0.sources.contains { $0.meetingID == m.id } } }
+    }
+
+    func addToDay(_ u: DayUpdate, after title: String, _ ids: [UUID], quiet: Bool = false) {
+        guard let id = dayRun?.id else { return }
+        changeWork { b in
+            guard let i = b.days.firstIndex(where: { $0.id == id }) else { return }
+            var r = u.on(b.days[i], after: title, meetings: ids)
+            // Nothing changed is still said, so the page doesn't look forgotten.
+            if quiet { r.changed = b.days[i].changed }
+            b.days[i] = r
+        }
+    }
+
+    /// Only the meetings and the projects they touched, and what Today says about those now, each with a handle.
+    func updateFacts(_ meetings: [Meeting], now: Date = Date()) -> (DayFacts, [String: String]) {
+        let ids = Set(meetings.map(\.id))
+        var on = Set(meetings.flatMap { MeetingLibrary.projects(of: $0) }.compactMap { project(named: $0)?.name })
+        for p in projects where p.items.contains(where: { i in i.sources.contains { ids.contains($0.meetingID) } }) { on.insert(p.name) }
+        var f = dayFacts(now: now, only: .init(projects: on, meetings: ids)), shown: [String: String] = [:]
+        var t = "\nTODAY NOW:\n"
+        for (n, m) in liveMatters(now).filter({ m in on.contains(m.project) || m.project.isEmpty || m.refs.contains { $0.meeting.map(ids.contains) ?? false } }).enumerated() {
+            shown["T\(n + 1)"] = m.id
+            let handles = f.refs.filter { m.refs.contains($0.value) }.map(\.key).sorted()
+            t += "T\(n + 1) \(m.title). \(m.line)" + (handles.isEmpty ? "" : " [\(handles.joined(separator: ", "))]") + "\n"
+        }
+        f.text += shortNames(shown.isEmpty ? t + "Nothing about these.\n" : t)
+        return (f, shown)
     }
 }
 
@@ -91,7 +193,7 @@ extension MeetingStore {
     var hasNewForDay: Bool {
         guard let last = dayRun else { return true }
         if let j = jira.importedAt, j > last.madeAt { return true }
-        let read = Set(work.days.flatMap(\.meetings)), since = Date().addingTimeInterval(-36 * 3600)
+        let read = Set(work.days.flatMap { $0.meetings + ($0.covered ?? []) }), since = Date().addingTimeInterval(-36 * 3600)
         return keptMeetings.contains { $0.summary != nil && !$0.isOwn && $0.startedAt > since && !read.contains($0.id) && isFollowed($0) }
     }
 
@@ -130,11 +232,14 @@ extension MeetingStore {
     }
 
     /// What the user follows, as lines with handles.
-    func dayFacts(now: Date = Date()) -> DayFacts {
+    struct DayPart { var projects: Set<String>; var meetings: Set<UUID> }
+    /// `only`: after a meeting, the projects it touched and itself (0.75).
+    func dayFacts(now: Date = Date(), only: DayPart? = nil) -> DayFacts {
         func day(_ d: Date) -> String { d.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()) }
         func who(_ s: String?) -> String { (s ?? "").isEmpty ? "nobody" : TeamName.owner(s ?? "") }
+        func touches(_ names: [String]) -> Bool { only.map { o in names.contains { o.projects.contains($0) } } ?? true }
         var f = DayFacts(), t = "", keys: [String] = []
-        let pages = Array(followedPages.prefix(10)), week = now.addingTimeInterval(-7 * 86_400), today = Calendar.current.startOfDay(for: now)
+        let pages = Array(followedPages.filter { only?.projects.contains($0.name) ?? true }.prefix(10)), week = now.addingTimeInterval(-7 * 86_400), today = Calendar.current.startOfDay(for: now)
         for p in pages {
             f.projects[MeetingLibrary.key(p.name)] = p.name
             let since: String = p.levelChangedAt.map { " since \(day($0))" } ?? ""
@@ -176,7 +281,10 @@ extension MeetingStore {
         }
         let ranked = RankedActions(store: self, mineOnly: false)
         t += "\nOPEN ACTIONS, in the reader's order:\n"
-        let rows: [RankedActions.Row] = ranked.list.compactMap { ranked.rows[$0] }.filter { follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }
+        let rows: [RankedActions.Row] = ranked.list.compactMap { ranked.rows[$0] }.filter { follows($0.item, in: $0.meeting, waitingOn: $0.input.waitingOn) }.filter { r in
+            guard let only else { return true }
+            return only.meetings.contains(r.meeting.id) || r.item.projects(in: r.meeting).contains { n in project(named: n).map { only.projects.contains($0.name) } ?? false }
+        }
         for r in rows.prefix(45) {
             let on = r.item.projects(in: r.meeting).first ?? "", page = project(named: on)?.name ?? ""
             let h = f.add("A", .init(kind: "action", id: r.id.uuidString, project: page, was: r.item.text, meeting: r.meeting.id))
@@ -192,13 +300,13 @@ extension MeetingStore {
         // Tickets: the ones linked, talked about, late, or in the sprint now.
         if !jira.isEmpty {
             let ours = Set(pages.compactMap { jiraProject(forPage: $0.name) })
-            let recent = keptMeetings.filter { $0.startedAt > week && isFollowed($0) }
+            let recent = keptMeetings.filter { $0.startedAt > week && isFollowed($0) && (only?.meetings.contains($0.id) ?? true) }
             let said = recent.reduce(into: Set<String>()) { $0.formUnion(JiraMentions.keys(in: ($1.summary ?? "") + " " + $1.allTranscript)) }
             let open = jira.items.filter { !$0.isDone && !$0.proposed && ours.contains($0.project) }
             var list = keys.compactMap(jira.item) + open.filter { said.contains($0.key.lowercased()) }
             let soon = now.addingTimeInterval(21 * 86_400)
             let near: [JiraItem] = open.filter { (i: JiraItem) -> Bool in (i.targetEnd ?? .distantFuture) < soon }
-            list += near.sorted { ($0.targetEnd ?? now) < ($1.targetEnd ?? now) }
+            if only == nil { list += near.sorted { ($0.targetEnd ?? now) < ($1.targetEnd ?? now) } }
             var seen = Set<String>()
             t += "\nTICKETS IN JIRA:\n"
             for i in list where seen.insert(i.key).inserted && seen.count <= 45 {
@@ -208,7 +316,7 @@ extension MeetingStore {
             let mine = jira.changes.filter { c in isFollowed(jira.item(c.key).flatMap { pageName(forJira: $0.project) } ?? "") }
             if !mine.isEmpty { t += "Already on the reader's list for Jira: " + mine.suffix(12).map { "\($0.key) \($0.field) to \(String($0.to.prefix(60)))" }.joined(separator: "; ") + "\n" }
         }
-        if let plan = piPlan {
+        if only == nil, let plan = piPlan {
             t += "\nTHE PLAN, \(plan.words):\n"
             for o in plan.objectives.prefix(20) {
                 var l = "- " + o.title
@@ -220,7 +328,7 @@ extension MeetingStore {
 
         let since = min(dayRun?.madeAt ?? .distantFuture, now.addingTimeInterval(-30 * 3600))
         t += "\nMEETINGS SINCE \(day(max(since, week))):\n"
-        let seenNow = keptMeetings.filter { $0.summary != nil && !$0.isOwn && ($0.endedAt ?? $0.startedAt) > max(since, week) && isFollowed($0) }.sorted { $0.startedAt < $1.startedAt }
+        let seenNow = keptMeetings.filter { if let only { return only.meetings.contains($0.id) }; return $0.summary != nil && !$0.isOwn && ($0.endedAt ?? $0.startedAt) > max(since, week) && isFollowed($0) }.sorted { $0.startedAt < $1.startedAt }
         f.read = seenNow.map(\.id)
         for (n, m) in seenNow.suffix(10).enumerated() {
             f.meetings["N\(n + 1)"] = m.id
@@ -230,7 +338,7 @@ extension MeetingStore {
                 if !r.openQuestions.isEmpty { t += "Left open: " + r.openQuestions.prefix(8).joined(separator: "; ") + "\n" }
             }
         }
-        for a in work.answers.suffix(12) where a.at > max(since, week) && isFollowed(a.project) { t += a.answered ? "Answered in \(a.meetingTitle): \(a.question) \(a.answer)\n" : "Didn't come up in \(a.meetingTitle): \(a.question)\n" }
+        for a in work.answers.suffix(12) where (only == nil ? a.at > max(since, week) : only!.meetings.contains(a.meetingID)) && isFollowed(a.project) { t += a.answered ? "Answered in \(a.meetingTitle): \(a.question) \(a.answer)\n" : "Didn't come up in \(a.meetingTitle): \(a.question)\n" }
 
         let next = CalendarReminders.shared.meetings(from: now, to: now.addingTimeInterval(36 * 3600)).filter { $0.start > now }.prefix(14)
         if !next.isEmpty {
@@ -241,9 +349,9 @@ extension MeetingStore {
                 t += "\n"
             }
         }
-        let told = work.told.filter { $0.at > now.addingTimeInterval(-14 * 86_400) && ($0.projects.isEmpty || $0.projects.contains(where: isFollowed)) }.suffix(8)
+        let told = work.told.filter { $0.at > now.addingTimeInterval(-14 * 86_400) && ($0.projects.isEmpty || $0.projects.contains(where: isFollowed)) && touches($0.projects) }.suffix(8)
         if !told.isEmpty { t += "\nWHAT THE READER TOLD PEOPLE:\n"; for x in told { t += "- \(day(x.at)), to \(TeamName.owner(x.to)): \(String(x.words.prefix(700)))\n" } }
-        if let last = dayRun, !last.matters.isEmpty {
+        if only == nil, let last = dayRun, !last.matters.isEmpty {
             t += "\nLAST TIME (\(last.madeAt.formatted(.dateTime.weekday(.wide).hour().minute()))), and what became of it:\n"
             for m in last.matters where isFollowed(m.project) {
                 let k = work.matterMark(m.id), left: [String] = DayRules.left(m, k ?? .init(id: m.id)).map { TeamName.owner($0.who) }
@@ -260,9 +368,9 @@ extension MeetingStore {
                 t += "- \(m.title). You said: \(m.best?.label ?? "nothing to choose"). \(end)\n"
             }
         }
-        let over = work.matters.filter { (k: MatterMark) -> Bool in ["done", "dropped"].contains(k.state) && k.at > now.addingTimeInterval(-14 * 86_400) && isFollowed(k.project) }.suffix(30)
+        let over = work.matters.filter { (k: MatterMark) -> Bool in ["done", "dropped"].contains(k.state) && k.at > now.addingTimeInterval(-14 * 86_400) && isFollowed(k.project) && touches([k.project]) }.suffix(30)
         if !over.isEmpty { t += "\nDEALT WITH OR DROPPED BY THE READER: don't bring one back unless something new was said about it since:\n"; for k in over { t += "- \(k.title) (\(k.state), \(day(k.at)))\n" } }
-        for k in work.matters.suffix(60) where isFollowed(k.project) { for (other, yes) in k.same { t += "The reader said \u{201C}\(k.title)\u{201D} and \u{201C}\(other)\u{201D} are \(yes ? "the same" : "separate").\n" } }
+        for k in work.matters.suffix(60) where isFollowed(k.project) && touches([k.project]) { for (other, yes) in k.same { t += "The reader said \u{201C}\(k.title)\u{201D} and \u{201C}\(other)\u{201D} are \(yes ? "the same" : "separate").\n" } }
         f.text = shortNames(t)
         return f
     }

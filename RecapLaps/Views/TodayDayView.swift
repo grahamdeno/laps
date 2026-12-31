@@ -187,7 +187,7 @@ extension TodayTalkView {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide)
-                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : v.list.count, due: v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.madeAt, now: now)) }
+                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : v.list.count, due: v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
             }
             listen(v, now)
             // iPad and Mac have Settings beside the sidebar's button (0.74).
@@ -237,7 +237,7 @@ extension TodayTalkView {
             if let p = worker.problem { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 4) {
                 if let run {
-                    small((Calendar.current.isDateInToday(run.madeAt) ? "" : "Worked out \(when(run.madeAt)). ") + (run.jiraAt.map { "Jira from \(TodayTalk.near($0, Date()))." } ?? "Work it through again"))
+                    small((run.updatedAt.map { "Updated after \(store.named(run.updatedAfter ?? "a meeting")), \($0.clock). " } ?? "") + (Calendar.current.isDateInToday(run.madeAt) ? "" : "Worked out \(when(run.madeAt)). ") + (run.jiraAt.map { "Jira from \(TodayTalk.near($0, Date()))." } ?? "Work it through again"))
                 } else if hasKey, !store.followedPages.isEmpty { small("I haven\u{2019}t worked through today yet.") }
                 if hasKey, !store.followedPages.isEmpty {
                     Button { Task { await worker.run(store) } } label: { Image(systemName: "arrow.clockwise").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 44, height: 34).contentShape(Rectangle().inset(by: -5)) }

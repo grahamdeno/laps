@@ -195,7 +195,7 @@ struct WorkBook: Codable, Equatable {
         out.started = SyncMerge.list(mine.started, theirs.started, base?.started, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.sprints = SyncMerge.list(mine.sprints, theirs.sprints, base?.sprints, preferMine: p, key: { $0.id }, both: { m, t, _ in SprintList.both(m, t) })
         out.sprintSetup = [mine.sprintSetup, theirs.sprintSetup].compactMap { $0 }.max { $0.changedAt < $1.changedAt }
-        out.days = SyncMerge.list(mine.days, theirs.days, base?.days, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
+        out.days = SyncMerge.list(mine.days, theirs.days, base?.days, preferMine: p, key: { $0.id }, both: { m, t, _ in DayRun.both(m, t) })
         out.matters = SyncMerge.list(mine.matters, theirs.matters, base?.matters, preferMine: p, key: { $0.id }, both: { m, t, _ in m == t ? m : MatterMark.both(m, t) })
         out.told = SyncMerge.list(mine.told, theirs.told, base?.told, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
         out.answers = SyncMerge.list(mine.answers, theirs.answers, base?.answers, preferMine: p, key: { $0.id }, both: { m, t, b in m.state == t.state ? m : b.map { $0.state == m.state ? t : m } ?? (m.state.isEmpty ? t : m) })
@@ -223,7 +223,7 @@ struct WorkBook: Codable, Equatable {
     mutating func forget(_ meeting: UUID) {
         for i in runs.indices { for j in runs[i].parts.indices { runs[i].parts[j].meetings.removeAll { $0 == meeting } } }
         started.removeAll { $0.meetingID == meeting }
-        days.removeAll { $0.meetings.contains(meeting) }
+        days.removeAll { $0.meetings.contains(meeting) || ($0.covered ?? []).contains(meeting) }
         sheets.removeAll { $0.meetingID == meeting || $0.meetings.contains(meeting) }
         answers.removeAll { $0.meetingID == meeting }
         matters.removeAll { $0.meetings.contains(meeting) }

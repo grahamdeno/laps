@@ -52,6 +52,8 @@ struct Matter: Codable, Equatable, Identifiable {
     var tell: [Say] = []
     var same: Same?
     var team: [String] = []
+    /// When a meeting last changed it, after the day was worked through (0.75). Nil: it's as old as the run.
+    var at: Date? = nil
 
     /// The same matter keeps its id from one run to the next: it goes by the weightiest thing in it.
     static func id(_ refs: [Ref]) -> String {
@@ -89,6 +91,13 @@ struct DayRun: Codable, Equatable, Identifiable {
     var meetings: [UUID] = []
     /// Everything it was given that was Jira's was this old.
     var jiraAt: Date?
+    /// Meetings added to it since, a small update each time (0.75): when the last one was, what it was after, and which are in.
+    var updatedAt: Date? = nil
+    var updatedAfter: String? = nil
+    var covered: [UUID]? = nil
+
+    /// When what it says was last true.
+    var asOf: Date { max(madeAt, updatedAt ?? .distantPast) }
 }
 
 /// What the user did with a matter, kept from one run to the next.
@@ -156,17 +165,18 @@ enum DayMoment: Equatable {
 
 enum DayRules {
     /// Whether everything should be worked through again. `tried`: the last attempt, whether or not it worked. `fresh`: there's something it hasn't read.
-    static func isDue(last: Date?, tried: Date?, fresh: Bool, today: Int, now: Date, onlyNew: Bool = false, calendar: Calendar = .current) -> Bool {
+    static func isDue(last: Date?, tried: Date?, fresh: Bool, today: Int, now: Date, onlyNew: Bool = false, updated: Bool = false, calendar: Calendar = .current) -> Bool {
         guard today < 4, tried.map({ now.timeIntervalSince($0) > 45 * 60 }) ?? true else { return false }
         guard let last else { return true }
-        if onlyNew, !fresh { return false }
+        if onlyNew, !fresh, !updated { return false }
         let age = now.timeIntervalSince(last)
         guard age > 45 * 60 else { return false }
         switch calendar.component(.hour, from: now) {
         // A new day is worked through once, new things or not: yesterday's page never stands under today's name (0.73, his ask).
         case 4..<12: return fresh || !calendar.isDate(last, inSameDayAs: now)
         case 12..<16: return !calendar.isDate(last, inSameDayAs: now)
-        default: return fresh || age > 10 * 3600
+        // After small updates through the day, the evening reads everything once (0.75).
+        default: return fresh || age > 10 * 3600 || (updated && (!calendar.isDate(last, inSameDayAs: now) || calendar.component(.hour, from: last) < 16))
         }
     }
 
@@ -176,11 +186,12 @@ enum DayRules {
         let by = Dictionary(marks.map { ($0.id, $0) }, uniquingKeysWith: { a, b in a.at >= b.at ? a : b })
         return run.matters.filter { m in
             guard let k = by[m.id] else { return open(m) }
+            let raised = max(run.madeAt, m.at ?? .distantPast)
             if k.isAway(today, now) { return false }
             switch k.state {
             // Finished or dropped, and brought up again by something newer.
-            case "done", "dropped": return run.madeAt > k.at && open(m)
-            case "settled": return run.madeAt > k.at ? open(m) : !left(m, k).isEmpty
+            case "done", "dropped": return raised > k.at && open(m)
+            case "settled": return raised > k.at ? open(m) : !left(m, k).isEmpty
             default: return open(m)
             }
         }
@@ -194,7 +205,7 @@ extension WorkBook {
     /// What the user did with it. Brought up again by a newer run, what they decided the time before no longer counts.
     func matterMark(_ id: String) -> MatterMark? {
         guard var k = matters.last(where: { $0.id == id }) else { return nil }
-        if !k.state.isEmpty, let r = days.map(\.madeAt).max(), r > k.at { k.state = ""; k.date = ""; k.told = []; k.inJira = false }
+        if !k.state.isEmpty, let run = days.max(by: { $0.madeAt < $1.madeAt }), max(run.madeAt, run.matters.first { $0.id == id }?.at ?? .distantPast) > k.at { k.state = ""; k.date = ""; k.told = []; k.inJira = false }
         return k
     }
     mutating func mark(_ m: Matter, _ change: (inout MatterMark) -> Void) {
@@ -336,5 +347,55 @@ extension MatterMark {
         k.same.merge(o.same) { mine, _ in mine }
         k.meetings += o.meetings.filter { !k.meetings.contains($0) }
         return k
+    }
+}
+
+/// What a meeting changed on Today, added to the day's run without reading everything again (0.75, approved 2026-12-31).
+struct DayUpdate: Equatable {
+    /// Ids of matters it settled.
+    var gone: [String] = []
+    /// New ones, and ones it changed, whole.
+    var matters: [Matter] = []
+    var changed: [String] = []
+    var known: [String] = []
+
+    static let most = 7
+
+    /// The order the user was reading in stays: a changed one keeps its place, and a new one comes after the first.
+    func on(_ run: DayRun, after title: String, meetings: [UUID], now: Date = Date()) -> DayRun {
+        var r = run
+        r.matters.removeAll { gone.contains($0.id) }
+        for new in matters {
+            var m = new
+            m.at = now
+            let same = r.matters.indices.filter { r.matters[$0].id == m.id || !Set(r.matters[$0].refs).isDisjoint(with: m.refs) }
+            if let first = same.first {
+                r.matters[first] = m
+                for i in same.dropFirst().reversed() { r.matters.remove(at: i) }
+            } else { r.matters.insert(m, at: min(1, r.matters.count)) }
+        }
+        r.matters = Array(r.matters.prefix(Self.most))
+        r.changed = Array((changed + r.changed).prefix(3))
+        r.known = Array((known + r.known).prefix(2))
+        // What was said out loud about a project may no longer hold.
+        let touched = Set(matters.map(\.project))
+        if !matters.isEmpty || !gone.isEmpty { r.say.removeAll { touched.contains($0.project) } }
+        r.updatedAt = now
+        r.updatedAfter = title
+        r.covered = (r.covered ?? []) + meetings.filter { !(r.covered ?? []).contains($0) }
+        return r
+    }
+
+    /// Which meetings are ready to be added: gone through by the user, or half an hour over.
+    static func ready(_ m: (id: UUID, ended: Date, settled: Bool), now: Date) -> Bool { m.settled || now.timeIntervalSince(m.ended) >= 30 * 60 }
+}
+
+extension DayRun {
+    /// The same run on two devices: the one updated last, and every meeting either has in it.
+    static func both(_ a: DayRun, _ b: DayRun) -> DayRun {
+        var r = (a.updatedAt ?? .distantPast) >= (b.updatedAt ?? .distantPast) ? a : b
+        let all = (a.covered ?? []) + (b.covered ?? []).filter { !(a.covered ?? []).contains($0) }
+        r.covered = all.isEmpty ? nil : all
+        return r
     }
 }

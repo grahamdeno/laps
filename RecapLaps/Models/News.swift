@@ -97,10 +97,10 @@ enum NameMarks {
 /// The line under the day's name.
 enum NeedLine {
     /// `due`: how many of them are due today or late. `stopped`: nothing is left to do tonight, and the rest keep until morning.
-    static func words(_ n: Int, due: Int = 0, stopped: Bool = false, at: Date?, now: Date) -> String {
+    static func words(_ n: Int, due: Int = 0, stopped: Bool = false, at: Date?, updated: Bool = false, now: Date) -> String {
         let need = n == 0 ? "" : stopped ? "\(n) more can wait. " : (n == 1 ? "1 needs you" : "\(n) need you") + (due == 0 ? "" : due == n ? ", due now" : ", \(due) of them due") + ". "
         guard let at else { return need.trimmingCharacters(in: .whitespaces) }
-        return need + "Worked out \(Calendar.current.isDate(at, inSameDayAs: now) ? "" : TodayTalk.near(at, now) + " ")\(at.clock)"
+        return need + (updated ? "Updated " : "Worked out ") + "\(Calendar.current.isDate(at, inSameDayAs: now) ? "" : TodayTalk.near(at, now) + " ")\(at.clock)"
     }
 }
 
