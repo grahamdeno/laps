@@ -22,8 +22,12 @@ struct VoiceFace: View {
 
     /// "Priya", or "Priya S." when that's all there is.
     static func short(_ l: String) -> String { l == VoiceLabel.you ? "You" : VoiceGuess.first(l) }
-    /// On a button that answers "Who is this?" (0.74, his words 2026-12-31). Everywhere else Jonas says "You".
-    static func answer(_ l: String, short: Bool = false) -> String { l == VoiceLabel.you ? "That\u{2019}s me" : short ? VoiceGuess.first(l) : l }
+    /// On a button that answers "Who is this?": "Me (Alex)", among the other names (0.74, his words 2026-12-31). Everywhere else Jonas says "You".
+    static func answer(_ l: String, short: Bool = false, me: String = AppSettings.userName) -> String {
+        guard l == VoiceLabel.you else { return short ? VoiceGuess.first(l) : l }
+        let n = VoiceGuess.first(me)
+        return n.isEmpty ? "Me" : "Me (\(n))"
+    }
     static func words(_ l: String) -> String { VoiceLabel.isNamed(l) ? l : "New voice (\(l))" }
 }
 
