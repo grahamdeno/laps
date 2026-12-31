@@ -70,7 +70,7 @@ final class NewsTests: XCTestCase {
         XCTAssertEqual(moves(m).first?.draft(nil)?.hasPrefix("Dana, is January 6 right?"), true)
         m.unknown = ""
         XCTAssertEqual(moves(m).first?.button, "Open message to Kim")
-        XCTAssertEqual(moves(m).first?.started, "I\u{2019}ve written to Kim.")
+        XCTAssertEqual(moves(m).first?.started, "I\u{2019}ve drafted a note to Kim.")
         XCTAssertEqual(moves(m).first?.draft(nil), "Kim, training is January 6.")
     }
 

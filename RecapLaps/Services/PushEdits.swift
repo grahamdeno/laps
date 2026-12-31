@@ -70,8 +70,11 @@ extension MeetingStore {
 
     /// One true line to say about a project: the AI's while nothing has changed since, else where it stands.
     func sayLine(_ p: ProjectStatus) -> String {
-        if let r = dayRun, p.updatedAt <= r.madeAt, let t = r.say.first(where: { $0.project == p.name })?.text { return MeetingBrief.ended(t) }
-        let s = MeetingBrief.ended(stand(p).text), all = pushing()
+        let now = stand(p)
+        // Never "On track" out loud beside a page that says it's stuck or late (0.73): what's known on the device wins, and says that the two differ.
+        let differs = now.mark == .warn && p.level == .onTrack
+        if !differs, let r = dayRun, p.updatedAt <= r.madeAt, let t = r.say.first(where: { $0.project == p.name })?.text { return MeetingBrief.ended(t) }
+        let s = MeetingBrief.ended(differs ? "Marked on track, but \(Tell.lower(now.text))" : now.text), all = pushing()
         guard let k = ([all.top].compactMap { $0 } + all.beat).first(where: { $0.project == p.name }) else { return s }
         return s + " " + Push.why(k, now: Date())
     }
