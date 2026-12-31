@@ -203,14 +203,42 @@ struct StillOpenList: View {
 struct SpeakerRow: View {
     let names: [String]
     let selected: [String]
+    /// A page of its own: everyone, found by typing, and a name nobody has typed before (0.73).
+    var all = false
     let tap: (String) -> Void
+    @State private var typed = ""
+    @State private var choosing = false
 
     var body: some View {
+        if all { everyone } else { row }
+    }
+
+    private var everyone: some View {
+        let t = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        let found = t.isEmpty ? selected + names.filter { !selected.contains($0) }.prefix(12) : names.filter { $0.localizedCaseInsensitiveContains(t) }
+        return VStack(alignment: .leading, spacing: 12) {
+            TextField("Type a name", text: $typed).textFieldStyle(.plain).font(Theme.Pic.text).foregroundStyle(Theme.ink).autocorrectionDisabled().padding(.horizontal, 14).frame(minHeight: 48)
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
+                .onSubmit { if let n = found.first ?? (t.isEmpty ? nil : t) { tap(n); typed = "" } }
+            FlowButtons {
+                ForEach(found, id: \.self) { n in
+                    let on = selected.contains(n)
+                    Button { tap(n); typed = "" } label: { HStack(spacing: 6) { if on { Image(systemName: "checkmark").accessibilityHidden(true) }; Text(TeamName.owner(n)) } }
+                        .buttonStyle(SmallButtonStyle(primary: on)).accessibilityLabel(n).accessibilityAddTraits(on ? .isSelected : []).accessibilityHint("Marks \(n) as talking, for the next brief")
+                }
+                if !t.isEmpty, !names.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) { Button("Use \u{201C}\(t)\u{201D}") { tap(t); typed = "" }.buttonStyle(SmallButtonStyle(primary: found.isEmpty)) }
+            }
+            if t.isEmpty, names.count > 12 { Text("Type to find anyone else.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private var row: some View {
         if !names.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     Text("TALKING").sectionLabel()
-                    ForEach(names, id: \.self) { n in
+                    ForEach(selected + names.filter { !selected.contains($0) }.prefix(8), id: \.self) { n in
                         let on = selected.contains(n)
                         Button { tap(n) } label: {
                             HStack(spacing: 6) {
@@ -230,6 +258,8 @@ struct SpeakerRow: View {
                         .accessibilityAddTraits(on ? .isSelected : [])
                         .accessibilityHint("Marks \(n) as talking, for the next brief")
                     }
+                    Button("Someone else") { choosing = true }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
+                        .popover(isPresented: $choosing) { SpeakerRow(names: names, selected: selected, all: true, tap: { tap($0); choosing = false }).padding(18).frame(width: 360) }
                 }
             }
         }
