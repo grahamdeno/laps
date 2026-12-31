@@ -137,10 +137,20 @@ enum MeetingFocus {
             let t = n.trimmingCharacters(in: .whitespaces)
             if !t.isEmpty, !out.contains(where: { $0.caseInsensitiveCompare(t) == .orderedSame }) { out.append(t) }
         }
-        for a in attendees { add(matchPerson(a, people: people)?.name ?? a) }
+        invited(attendees, people: people).forEach(add)
         heard.forEach(add)
         people.map(\.name).forEach(add)
         return Array(out.prefix(120))
+    }
+
+    /// Who was invited, by the names people go by: "Reyes, Dana M CTR ORG HQ (USA)" is Dana Reyes, and a shared mailbox ("orioncyber") isn't anyone (0.74).
+    static func invited(_ attendees: [String], people: [Person]) -> [String] {
+        attendees.compactMap { a in
+            if let p = matchPerson(a, people: people) { return p.name }
+            let n = PersonName.clean(a)
+            if let p = matchPerson(n, people: people) { return p.name }
+            return !n.contains(" ") && n == n.lowercased() ? nil : n
+        }
     }
 
     private static let lowered = Kept<String, (all: String, first: String?)>(most: 5_000)

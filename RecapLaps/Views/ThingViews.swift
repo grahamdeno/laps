@@ -72,7 +72,7 @@ struct ThingPage: View {
     /// Who has it, and what it holds up.
     private var says: String {
         let owner = store.thingName(thing)?.owner.map { MeetingBrief.first($0) }, open = store.isOpen(thing)
-        var out = [!open ? "Done." : owner.map { "\($0) has it." } ?? "Nobody has it yet."]
+        var out = [!open ? "Done." : owner.map { "\($0) has it." } ?? "No owner heard yet."]
         let after = store.waiting(for: thing).compactMap { store.thingName($0)?.title }, before = store.waitsOn(thing).compactMap { store.thingName($0)?.title }
         if open, !before.isEmpty { out.append("It waits on \(before.prefix(3).formatted(.list(type: .and))).") }
         if open, !after.isEmpty { out.append("\(after.prefix(3).formatted(.list(type: .and))) \(after.count == 1 ? "waits" : "wait") on it.") }
@@ -115,7 +115,7 @@ struct ThingPage: View {
         if let q = store.question(r) { return q.project.openGaps.contains(q.text) ? "Nobody has answered" : "Answered" }
         if !store.isOpen(r) { return "Done" }
         if store.line(r)?.item.kind == .risk { return "A risk, until this is done" }
-        return store.thingName(r)?.owner.map { MeetingBrief.first($0) + " has it" } ?? "Nobody has it yet"
+        return store.thingName(r)?.owner.map { MeetingBrief.first($0) + " has it" } ?? "No owner heard yet"
     }
     private func open(_ r: ThingRef) {
         if r.isJira { push(.jiraItem(r.id)) } else if r.kind == "question", let p = store.question(r)?.project.name { push(.project(p)) } else { push(.thing(r.kind, r.id)) }

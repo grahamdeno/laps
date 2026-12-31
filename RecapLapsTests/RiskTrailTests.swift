@@ -17,7 +17,7 @@ final class RiskTrailTests: XCTestCase {
 
     func testNobodyHasItNeedsAStep() {
         let t = trail(risk())
-        XCTAssertEqual(t.reached, 1); XCTAssertFalse(t.moving); XCTAssertEqual(t.next, "Nobody has it")
+        XCTAssertEqual(t.reached, 1); XCTAssertFalse(t.moving); XCTAssertEqual(t.next, "No owner heard yet")
         XCTAssertEqual(trail(risk(owner: "Ravi Shah")).next, "Ravi Shah has it, with no next step")
     }
 

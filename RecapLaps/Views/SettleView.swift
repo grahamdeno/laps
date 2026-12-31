@@ -13,10 +13,12 @@ struct SettleView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var spoken
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    private var wide: Bool { sizeClass == .regular }
+    private var wide: Bool { sizeClass == .regular && (width == 0 || width >= 700) }
     #else
-    private let wide = true
+    private var wide: Bool { width == 0 || width >= 700 }
     #endif
+    /// Columns only where they have room: a narrow window on the Mac gets one (0.74).
+    @State private var width: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
     @State private var settled = false
     /// Steps answered or left for later here, so one that comes back with folded changes isn't asked twice.
@@ -61,6 +63,7 @@ struct SettleView: View {
                 else { ready }
             } else if case .meeting = source, meeting?.summary == nil { writing } else { ready }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .screenBackground()
         // Dark, like the meeting it follows (0.31).
         .environment(\.colorScheme, meeting?.given == nil ? .dark : scheme)
@@ -219,15 +222,15 @@ struct SettleView: View {
 
     private func nobody(_ a: Settle.Act) -> Bool { a.item.mine != true && (a.item.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// "Ravi has the rollback plan", "You owe the vendor list": who took what, in a few words.
+    /// "Ravi will write the rollback plan", "You'll send the vendor list": who took what. The verb stays: "Ravi has a review" doesn't say he's to set it up (0.74).
     private func said(_ a: Settle.Act) -> String {
-        let thing = Tell.thing(a.item.text)
-        guard thing != a.item.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")), !nobody(a) else { return a.item.text }
-        return "\(a.item.mine == true ? "You have" : "\(MeetingBrief.first(a.item.owner ?? "")) has") \(Tell.lower(thing))"
+        let text = a.item.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+        guard Tell.thing(a.item.text) != text, !nobody(a) else { return a.item.text }
+        return (a.item.mine == true ? "You\u{2019}ll " : "\(MeetingBrief.first(a.item.owner ?? "")) will ") + Tell.lower(text)
     }
 
     private func when(_ a: Settle.Act) -> String {
-        if nobody(a) { return "Nobody has it" }
+        if nobody(a) { return "No owner heard yet" }
         let due = store.meeting(a.meetingID).flatMap { ActionDue.date(from: a.item.due, meetingDate: $0.startedAt) }
         return due.map { "Due \(TodayTalk.near($0, Date()))" } ?? (a.item.mine == true ? "Yours. No date" : "No date")
     }

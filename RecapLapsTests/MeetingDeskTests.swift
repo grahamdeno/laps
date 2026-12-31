@@ -55,6 +55,13 @@ final class MeetingFocusTests: XCTestCase {
         XCTAssertTrue(MeetingFocus.answeredBy(["", "yes"], in: items).isEmpty)
     }
 
+    @MainActor func testTheUserOnAVoiceButton() {
+        XCTAssertEqual(VoiceFace.answer(VoiceLabel.you, me: "Alex Reed"), "Me (Alex)")
+        XCTAssertEqual(VoiceFace.answer(VoiceLabel.you, me: ""), "Me")
+        XCTAssertEqual(VoiceFace.answer("Dana Hartwell"), "Dana Hartwell")
+        XCTAssertEqual(VoiceFace.answer("Dana Hartwell", short: true), "Dana")
+    }
+
     func testChoicesAndSpeakersAndPeopleMatching() {
         let ms = [meeting("A", daysAgo: 1, project: "Shed"), meeting("Garden sync", daysAgo: 2), meeting("Garden sync", daysAgo: 9)]
         let choices = MeetingFocus.choices(projects: [], meetings: ms)
@@ -64,6 +71,7 @@ final class MeetingFocusTests: XCTestCase {
         XCTAssertEqual(MeetingFocus.matchPerson("dana", people: people)?.name, "Dana Hartwell")
         XCTAssertNil(MeetingFocus.matchPerson("Sam", people: people), "Two Sams: not guessed")
         XCTAssertEqual(MeetingFocus.speakerChoices(attendees: ["Dana"], people: people, heard: []).first, "Dana Hartwell")
+        XCTAssertEqual(MeetingFocus.invited(["Okafor, Lena M CTR ORG HQ (USA)", "orioncyber"], people: people), ["Lena Okafor"], "Said the way people say it; a mailbox isn't anyone")
     }
 
     func testFocusTextLeavesOutWhatTheUserDropped() {

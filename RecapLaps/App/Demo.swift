@@ -12,6 +12,7 @@ enum Demo {
 
     /// One made-up meeting: 25 minutes away for the brief's picture, otherwise later in the day.
     static func today(_ now: Date) -> [UpcomingMeeting] {
+        if screen == "p-nocalendar" { return [] }
         if screen.hasPrefix("p-") {
             if screen == "p-note-agenda" { return [UpcomingMeeting(title: "Change board", start: noteStart, end: nil, people: 3, attendees: ["Ravi Shah", "Dana Reyes"])] }
             guard screen != "p-ended", screen != "p-none" else { return [] }

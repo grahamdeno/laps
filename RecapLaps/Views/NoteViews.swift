@@ -463,7 +463,8 @@ struct AfterMeeting: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var seen = false
     var body: some View {
-        if !seen, !(store.meeting(meetingID)?.items ?? []).isEmpty {
+        // Only when the meeting got to one of them: a list nobody talked about has no notes to show (0.74).
+        if !seen, (store.meeting(meetingID)?.items ?? []).contains(where: { $0.note != nil || $0.talked != nil }) {
             ItemNotesView(meetingID: meetingID, next: { seen = true }).screenBackground().environment(\.colorScheme, .dark)
         } else { SettleView(meetingID: meetingID, done: done) }
     }
@@ -478,10 +479,12 @@ struct ItemNotesView: View {
     @ObservedObject private var writer = NoteWriter.shared
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    private var wide: Bool { sizeClass == .regular }
+    private var wide: Bool { sizeClass == .regular && (width == 0 || width >= 700) }
     #else
-    private let wide = true
+    private var wide: Bool { width == 0 || width >= 700 }
     #endif
+    /// Two columns only where both have room: right after a meeting it's in a narrow window on the Mac (0.74).
+    @State private var width: CGFloat = 0
     @State private var chosen: UUID?
     @State private var opened: Opened?
     @State private var changing = false
@@ -510,7 +513,8 @@ struct ItemNotesView: View {
                         .safeAreaInset(edge: .bottom) { buttons(m, items).padding(.horizontal, 18).padding(.vertical, 10).background(Theme.ground) }
                 }
             }
-            .frame(maxHeight: .infinity, alignment: .top)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 == "Not sent" ? nil : $0 + "." })
             .sheet(item: $opened) { o in ItemNoteSheet { card(m, o.id) { opened = nil } } }
             .sheet(item: $saying) { o in if let i = items.first(where: { $0.id == o.id }) { SaidAbout(meeting: m, item: i).environment(\.colorScheme, scheme).sheetStyle() } }

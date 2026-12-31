@@ -120,7 +120,7 @@ enum Push {
             out.append(s.held.count == 1 ? "\(f.title) waits on it.\(when)" : "\(s.held.count) things wait on it. The first is \(Tell.the(f.title))\(f.date.map { ", \($0 < now ? "was due" : "due") \(near($0, now))" } ?? "").")
         }
         if s.kind == "ask" { out.append("It last came up \(near(s.heard, now)), and nobody has said it\u{2019}s sorted.") }
-        out.append(s.yours ? "You have it." : s.holder.map { "\(MeetingBrief.first($0)) has it." } ?? "Nobody has it.")
+        out.append(s.yours ? "You have it." : s.holder.map { "\(MeetingBrief.first($0)) has it." } ?? "No owner heard yet.")
         return out.joined(separator: " ")
     }
 

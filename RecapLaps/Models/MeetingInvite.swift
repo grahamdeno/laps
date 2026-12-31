@@ -69,10 +69,15 @@ enum MeetingInvite {
                        "join on your", "join zoom", "join microsoft", "join by phone", "find a local number", "meeting options",
                        "need help?", "tenant key", "video id", "reset pin", "reset dial", "phone conference", "for organizers"]
         let labelled = "^(meeting |phone |host )?(passcode|password|access code|pin|sip)\\s*[:#]|^(microsoft teams( meeting| need help\\?)?|webex|zoom)\\W*$"
+        // A forwarded invite's own header ("From: …, Sent: …, When: …") says nothing about the agenda (0.74). One such line alone may be real words.
+        let header = "^\\W*(from|sent|to|cc|bcc|when|where|subject|date|required|optional|organizer|importance)\\s*:"
+        func isHeader(_ l: String) -> Bool { l.trimmingCharacters(in: .whitespaces).range(of: header, options: [.regularExpression, .caseInsensitive]) != nil }
+        let forwarded = s.components(separatedBy: .newlines).filter(isHeader).count > 1
         var lines: [String] = []
         for line in s.components(separatedBy: .newlines) {
             var t = line.trimmingCharacters(in: .whitespaces)
             let low = t.lowercased()
+            if forwarded, isHeader(t) || low.range(of: "^-+ ?original (appointment|message) ?-+$", options: .regularExpression) != nil { continue }
             if joining.contains(where: low.contains) || low.range(of: labelled, options: .regularExpression) != nil { continue }
             // A dial-in line ("+1 910-555-0142,,…"): nothing on it is agenda.
             if t.range(of: "\\+\\d[\\d\\s().-]{6,}", options: .regularExpression) != nil { continue }

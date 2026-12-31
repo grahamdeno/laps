@@ -82,7 +82,9 @@ struct ProjectHead: View {
 
     private func buttons(_ work: ProductWork) -> some View {
         let next = StepRun.order(work.whole), step = next.first
-        let owner = next.compactMap(\.who).first { !store.isMe($0) }
+        // Whoever has what's late, or what's next: never someone from further down the list, who has nothing to do with it (0.74).
+        let late = next.filter { $0.state == .late }
+        let owner = (late.isEmpty ? Array(next.prefix(1)) : late).compactMap(\.who).first { !store.isMe($0) }
         return FlowButtons {
             if !wide, page.level == .onTrack, step?.state == .late { Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false)) }
             if let step, let id = step.itemID {
@@ -93,7 +95,7 @@ struct ProjectHead: View {
             }
             .buttonStyle(SmallButtonStyle(primary: step == nil))
             if let owner {
-                Button("Tell \(Tell.first(owner))") {
+                Button("Tell \(TeamName.owner(owner))") {
                     let words = StatusReport.say(page, signals: store.statusSignals(page))
                     UndoCenter.shared.telling = Tell(who: owner, project: page.name, words: "\(Tell.first(owner)), \(page.name) is \(page.level.words.lowercased()). \(words.isEmpty ? "" : MeetingBrief.ended(words) + " ")How is your part going?", subject: page.name)
                 }
@@ -148,7 +150,7 @@ struct ProjectHead: View {
         let on = runner.run.at == s.id, gone = s.left != nil, who = s.step?.who
         let date = s.step?.date.map { (s.late ? "Was due " : "") + ShelfView.day($0) } ?? "No date"
         let has = who.map { store.isMe($0) ? "you have it" : "\(MeetingBrief.first($0)) has it" }
-        let holder: String = has ?? "nobody has it"
+        let holder: String = has ?? "no owner heard yet"
         let detail: String = s.left ?? "\(date), \(holder)"
         let guess = who == nil && !gone ? StepRun.named(in: s.title, people: store.everyone.filter { !store.isMe($0) }) : nil
         return HStack(alignment: .top, spacing: 4) {
@@ -202,7 +204,7 @@ struct ProjectHead: View {
             PicLabel("IN THE WAY")
             if let r = risks.first {
                 let nobody = r.holder == nil
-                PicRow(r.text, nobody ? "Nobody has it" : "\(MeetingBrief.first(r.holder ?? "")) has it", warn: nobody)
+                PicRow(r.text, nobody ? "No owner heard yet" : "\(MeetingBrief.first(r.holder ?? "")) has it", warn: nobody)
                 Button { openRisk(r) } label: { Text(nobody ? "Give it to someone" : "Open it").frame(maxWidth: .infinity) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
             } else { Text("Nothing in the way.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(minHeight: 46) }
         }

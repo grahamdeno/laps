@@ -78,12 +78,12 @@ enum FrontLines {
 
 /// Projects in the sidebar (0.63): the ones that need the user, the ones they pinned, and the rest folded in one line.
 enum SideProjects {
-    struct Split: Equatable { var need: [String]; var pinned: [String]; var rest: [String]; var allOnTrack: Bool }
-    static func split(_ list: [(name: String, level: ProjectStatus.Level, look: Bool)], pinned: Set<String>) -> Split {
-        let need = list.filter { $0.level == .atRisk || $0.level == .offTrack || $0.look }.map(\.name)
+    struct Split: Equatable { var need: [String]; var pinned: [String]; var rest: [String]; var allOnTrack: Bool; var trouble = 0 }
+    static func split(_ list: [(name: String, level: ProjectStatus.Level, look: Bool, need: Bool)], pinned: Set<String>) -> Split {
+        let need = list.filter(\.need).map(\.name)
         let mine = list.filter { p in !need.contains(p.name) && pinned.contains(ProjectStatus.key(p.name)) }.map(\.name)
         let rest = list.filter { p in !need.contains(p.name) && !mine.contains(p.name) }
-        return Split(need: need, pinned: mine, rest: rest.map(\.name), allOnTrack: rest.allSatisfy { $0.level == .onTrack })
+        return Split(need: need, pinned: mine, rest: rest.map(\.name), allOnTrack: rest.allSatisfy { $0.level == .onTrack && !$0.look }, trouble: rest.filter { $0.look || $0.level == .atRisk || $0.level == .offTrack }.count)
     }
-    static func more(_ s: Split) -> String { s.need.isEmpty && s.pinned.isEmpty ? "\(s.rest.count) projects" : "\(s.rest.count) more" + (s.allOnTrack && s.rest.count > 0 ? ", all on track" : "") }
+    static func more(_ s: Split) -> String { s.need.isEmpty && s.pinned.isEmpty ? "\(s.rest.count) projects" : "\(s.rest.count) more" + (s.allOnTrack && s.rest.count > 0 ? ", all on track" : s.trouble > 0 ? ", \(s.trouble) in trouble" : "") }
 }

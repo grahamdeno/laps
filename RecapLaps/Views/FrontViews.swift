@@ -165,7 +165,8 @@ struct WorkFront: View {
                 }
             }
             FrontSection(title: "Yours next", link: yours.isEmpty ? nil : "All \(yours.count)", go: { part(.actions, true) }) {
-                if yours.isEmpty { none("Nothing of yours is open.") }
+                let today = store.onToday(yours.map(\.id), now: now)
+                if yours.isEmpty { none("Nothing of yours is open.") } else { none(today == 0 ? "None of them is on Today" : today == 1 ? "1 is on Today" : "\(today) of them are on Today") }
                 ForEach(yours.prefix(3)) { r in
                     let ready = store.hasDraft(r.id), started = store.sheet(r.id) != nil
                     FrontRow(title: r.item.text, under: "\(FrontLines.due(r.input.due, now: now)). " + (ready ? "A first draft is ready" : started ? "Talked through" : "Not started"),
@@ -177,11 +178,11 @@ struct WorkFront: View {
                 ForEach(theirs.prefix(3)) { r in
                     let late = FrontLines.daysLate(r.input.due, now: now) > 0, write = late && store.isKnown(r.item.owner ?? "")
                     FrontRow(title: "\(FrontLines.short(r.item.owner ?? "")): \(r.item.text)", under: FrontLines.due(r.input.due, now: now) + (write ? ". The nudge is written" : late || r.input.due == nil ? "" : ". Nothing to do"),
-                             step: write ? "Send" : nil, on: two && first?.id == r.id, open: { open(r, two) }, act: { UndoCenter.shared.telling = store.statusTell(r) })
+                             step: write ? "Write nudge" : nil, on: two && first?.id == r.id, open: { open(r, two) }, act: { UndoCenter.shared.telling = store.statusTell(r) })
                 }
             }
             if !nobody.isEmpty {
-                FrontSection(title: "Nobody has these", link: "All \(nobody.count)", go: { part(.actions, false) }) {
+                FrontSection(title: "No owner heard yet", link: "All \(nobody.count)", go: { part(.actions, false) }) {
                     ForEach(nobody.prefix(2)) { r in
                         let who = store.wouldTake(r.item, in: r.meeting)
                         FrontRow(title: r.item.text, under: who.map { "I\u{2019}d give it to \(MeetingBrief.first($0))" } ?? "I don\u{2019}t know who to give it to yet", step: who == nil ? nil : "Give it", on: two && first?.id == r.id,
@@ -253,7 +254,7 @@ struct PeopleFront: View {
                 if between.isEmpty, tell.isEmpty { Text("Nobody is waiting on you, and nobody is late.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
                 ForEach(between.prefix(all ? 40 : 3)) { b in
                     let write = !b.mine && b.late > 0
-                    FrontRow(title: b.who, under: b.under + (everyoneToday.first { $0.id == b.id }.map { ". You\u{2019}ll see them at \($0.times[0])" } ?? ""), step: b.mine ? "Open" : write ? "Send nudge" : nil, on: two && first.map(KnowHow.plain) == b.id, open: { open(b.who, two) },
+                    FrontRow(title: b.who, under: b.under + (everyoneToday.first { $0.id == b.id }.map { ". You\u{2019}ll see them at \($0.times[0])" } ?? ""), step: b.mine ? "Open" : write ? "Write nudge" : nil, on: two && first.map(KnowHow.plain) == b.id, open: { open(b.who, two) },
                              act: { if b.mine { push(.sheet(b.action)) } else if let r = store.followedRows.first(where: { $0.id == b.action }) { UndoCenter.shared.telling = store.statusTell(r) } })
                 }
                 ForEach(tell.prefix(2)) { t in FrontRow(title: t.who, under: "Hasn\u{2019}t heard: \(Tell.lower(t.why))", step: "Tell", open: { open(t.who, two) }, act: { push(.tellLater) }) }

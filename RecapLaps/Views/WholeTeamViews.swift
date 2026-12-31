@@ -102,7 +102,7 @@ struct TeamWorkCards: View {
             }
             ForEach(Array(lines.enumerated()), id: \.element.id) { i, l in
                 if i > 0 || !list.isEmpty { rule }
-                line(l.text, (l.kind == .risk ? "A risk, " : l.kind == .milestone ? "A date, " : "An ask, ") + (l.roamOwner.map(RiskTrail.hasIt) ?? "nobody has it"))
+                line(l.text, (l.kind == .risk ? "A risk, " : l.kind == .milestone ? "A date, " : "An ask, ") + (l.roamOwner.map(RiskTrail.hasIt) ?? "no owner heard yet"))
             }
             ForEach(Array(gaps.enumerated()), id: \.element) { i, g in
                 if i > 0 || !list.isEmpty || !lines.isEmpty { rule }

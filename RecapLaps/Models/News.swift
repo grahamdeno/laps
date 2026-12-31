@@ -14,7 +14,7 @@ enum News: Equatable {
         case .promise: return "You said you\u{2019}d do this"
         case .readyToSend: return "Ready to send"
         case .someoneToTell: return "Someone needs to know"
-        case .nobodyHas: return "Nobody has this"
+        case .nobodyHas: return "No owner heard yet"
         case .quiet: return "Gone quiet"
         case .decide: return "You need to decide"
         case .ask: return "Nobody has answered this"
@@ -142,7 +142,7 @@ enum DueLine {
 }
 
 /// Everything behind the one thing on top.
-enum UnderWay { static func link(_ n: Int, due: Int) -> String { n == 0 ? "Under way" : "Under way, \(n)" + (due > 0 ? ", \(due) due today" : "") } }
+enum UnderWay { static func link(_ n: Int, due: Int) -> String { n == 0 ? "Also needs you" : "Also needs you, \(n)" + (due > 0 ? ", \(due) due today" : "") } }
 
 /// Whether a matter's line can stand without its title: it names the thing.
 enum NewsLine {
