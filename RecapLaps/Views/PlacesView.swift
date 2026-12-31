@@ -264,7 +264,11 @@ struct PlacesView: View {
     private var split: some View {
         NavigationSplitView(columnVisibility: $columns) {
             sidebar.navigationSplitViewColumnWidth(min: 216, ideal: 216, max: 300)
-        } detail: { pages }
+        } detail: {
+            // In a view of its own that's made new for each place: handed straight to the split view, macOS 26 kept a page opened from another on the
+            // screen after its place had changed. The panel beside it has to be inside too (tried 9 ways, 2026-12-31).
+            ZStack { Color.clear; pages }.id(stackID)
+        }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
         .background { keys }
     }
