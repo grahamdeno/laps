@@ -69,6 +69,7 @@ struct FindPlace: View {
     @State private var query = ""
     @State private var hits: [Finder.Hit] = []
     @State private var adding = false
+    @State private var people = false
     @FocusState private var typing: Bool
 
     private var clean: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -139,8 +140,8 @@ struct FindPlace: View {
         func door(_ t: String, _ d: String, _ s: String, _ also: String, _ r: DeskRoute) -> Door { Door(title: t, detail: d, symbol: s, also: also, open: { push(r) }) }
         var out = [
             door("Jira", "What to fix, new tickets and the roadmap", "list.bullet.rectangle", "tickets triage export import backlog epics stories roadmap", .jira),
-            door("People", "Who covers what, and how to reach them", "person.2", "team teams names address email emails", .people),
-            door("Explain my work", "Your organization, teams and projects, drawn as you talk", "point.3.connected.trianglepath.dotted", "org organization chart map maps structure mermaid", .explain),
+            door("Everyone", "By team, and how to reach them", "person.2", "people team teams names address email emails", .everyone),
+            door("How we\u{2019}re organized", "Your organization, teams and projects, drawn as you talk", "point.3.connected.trianglepath.dotted", "explain my work org organization chart map maps structure mermaid hiring", .explain),
             door("Who is on what", "Everyone, by project and team", "person.3", "cover covers people assignments", .whoOnWhat),
             door("Across projects", "People two projects need at once", "arrow.triangle.branch", "shared capacity conflicts", .across),
             door("To check", "Everything your meetings produced that has no place yet", "tray.and.arrow.down", "inbox maybe", .inbox),
@@ -181,11 +182,15 @@ struct FindPlace: View {
             ForEach(recent.prefix(3)) { d in Button { push(.discussion(d.id)) } label: { PlaceRow(title: d.title, detail: d.scopeValue.words(store.keptMeetings)) }.buttonStyle(.plain) }
             if recent.count > 3 { go("Everything you asked", "\(recent.count) conversations", nil, .discussions) }
         }
+        Text("YOUR ORGANIZATION").sectionLabel().padding(.top, 8)
+        go("How we\u{2019}re organized", "The chart: who works for whom, drawn as you talk", "point.3.connected.trianglepath.dotted", .explain)
+        go("Everyone", store.everyone.count == 1 ? "1 person, by team" : "\(store.everyone.count) people, by team", "person.2", .everyone)
+        go("Who is on what", "Every team on every project", "person.3", .whoOnWhat)
+        Button { people = true } label: { PlaceRow(title: "Add or update people", detail: "Type, paste, or give me a chart", symbol: "person.badge.plus") }.buttonStyle(.plain)
+            .sheet(isPresented: $people) { OrgSetupView().environmentObject(store).sheetStyle() }
         Text("GO TO").sectionLabel().padding(.top, 8)
         go("Meetings", "By series, date or project", "waveform", .allMeetings)
         if wide { go("Today's calendar", "Prep for each meeting", "calendar", .prep) }
-        go("People", "Who covers what, and how to reach them", "person.2", .people)
-        go("Explain my work", "Your organization, teams and projects, drawn as you talk", "point.3.connected.trianglepath.dotted", .explain)
         go("To check", "Everything your meetings produced that has no place yet", "tray.and.arrow.down", .inbox)
         go("Reports", "Ask for any report, or morning, evening, weekly, 2 weeks", "doc.plaintext", .update(""))
         Button(action: follow) { PlaceRow(title: "Follow a meeting", detail: "One being recorded on another device", symbol: "ipad.and.iphone") }.buttonStyle(.plain)

@@ -65,6 +65,14 @@ struct PlacesView: View {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
     }
     private var here: String { phone ? tab : selection }
+    /// A tapped name (0.76): the next page on iPhone, beside the page on iPad and Mac.
+    private func openName(_ to: NameLinks.To) {
+        if phone {
+            switch to { case .person(let n): push(.person(n)); case .team(let n): push(.area(Subject.key(n))) }
+        } else {
+            beside.show(UUID(), AnyView(NamePanel(first: to) { BesidePage.shared.close() }.environmentObject(store))) {}
+        }
+    }
     private func push(_ r: DeskRoute) {
         #if os(iOS)
         // After a meeting there's nothing beside it, as drawn (0.31).
@@ -104,6 +112,7 @@ struct PlacesView: View {
             }
         }
             .modifier(GiveHost(drops: !phone))
+            .opensNames(openName)
             .environmentObject(jira)
             #if os(iOS)
             .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
@@ -412,7 +421,6 @@ struct PlacesView: View {
             .padding(.top, -14)
             #endif
             ForEach(Place.allCases) { p in side(p.title, p.rawValue, count: p == .today ? waiting : 0) { Pic(p.pic, 22) } }
-            side("People", Self.people) { Pic(.people, 22) }
             if !projects.isEmpty { sideProjects }
             Spacer(minLength: 12)
             Button(action: record) {

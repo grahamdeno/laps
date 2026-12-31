@@ -21,7 +21,7 @@ extension MeetingStore {
 
     var nameBook: [String: String] { once("nameBook") { NameLinks.book(dayPeople.filter { !isMe($0) }) } }
 
-    /// A sentence with people's names bold and white, never the colour of something to tap (0.75). `strong`: words that matter most, bold in ink.
+    /// A sentence with people's names in the colour of something to tap: each one opens the person (0.76). A name two people share is only bold. `strong`: words that matter most, bold in ink.
     func named(_ said: String, strong: String = "") -> AttributedString {
         let text = toYou(said)
         var a = AttributedString(text)
@@ -30,7 +30,10 @@ extension MeetingStore {
             let from = text.distance(from: text.startIndex, to: r.lowerBound), n = text.distance(from: r.lowerBound, to: r.upperBound)
             let s = a.index(a.startIndex, offsetByCharacters: from), e = a.index(s, offsetByCharacters: n)
             a[s..<e].inlinePresentationIntent = .stronglyEmphasized
-            a[s..<e].foregroundColor = Theme.ink
+            if let who = NameLinks.person(String(text[r]), nameBook), let u = NameLinks.url(.person(who)) {
+                a[s..<e].link = u
+                a[s..<e].foregroundColor = Theme.link
+            } else { a[s..<e].foregroundColor = Theme.ink }
         }
         return a
     }
