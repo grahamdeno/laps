@@ -48,4 +48,14 @@ final class ToYouTests: XCTestCase {
         XCTAssertEqual(WorkBook.merge(mine: a, theirs: b, base: nil).myName, "Alex Moore")
         XCTAssertEqual(try JSONDecoder().decode(WorkBook.self, from: JSONEncoder().encode(b)).myName, "Alex Moore")
     }
+
+    func testATextIsMeasuredOnceForEachWidth() {
+        let t = TextSizes()
+        var times = 0
+        func size(_ s: String, _ w: CGFloat) -> CGSize { t.of(s, w) { times += 1; return CGSize(width: w, height: CGFloat(s.count)) } }
+        _ = size("one", 300); _ = size("one", 300); _ = size("one", 200)
+        XCTAssertEqual(times, 2)
+        XCTAssertEqual(size("three", 300).height, 5, "new words are measured again")
+        XCTAssertEqual(size("one", 300).height, 3)
+    }
 }
