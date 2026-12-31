@@ -210,6 +210,10 @@ struct ProjectsPlace: View {
     @State private var naming = false
     @State private var ordering = Demo.isOn && Demo.screen == "p-ordering"
 
+    /// With the conversation open beside it there's less room (0.74): the words go under each other, as on iPhone, never a letter to a line.
+    @State private var width: CGFloat = 1000
+    private var roomy: Bool { wide && width >= 700 }
+
     var body: some View {
         if ordering { SetOrderPage(wide: wide, open: { push(.project($0)) }, push: push) { ordering = false } } else { page }
     }
@@ -234,6 +238,7 @@ struct ProjectsPlace: View {
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .screenBackground()
         .alert("New project", isPresented: $adding) {
             TextField("Name", text: $typed)
@@ -253,7 +258,7 @@ struct ProjectsPlace: View {
     /// Reports, and what's rarely needed.
     private func tools(_ pages: [ProjectStatus]) -> some View {
         HStack(spacing: 8) {
-            if wide, pages.count > 1 { Button("Change the order") { ordering = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize() }
+            if roomy, pages.count > 1 { Button("Change the order") { ordering = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize() }
             if !pages.isEmpty { Button("Reports") { push(.tellAll) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize() }
             Menu {
                 Button("New project", systemImage: "plus") { typed = ""; adding = true }
@@ -277,7 +282,7 @@ struct ProjectsPlace: View {
             }
         }
         if let m = p.matter {
-            PushBlock(matter: m, stuck: p.top, next: !p.waiting.isEmpty, wide: wide, push: push)
+            PushBlock(matter: m, stuck: p.top, next: !p.waiting.isEmpty, wide: roomy, push: push)
         } else if let q = store.maybeStuck() { maybe(q) }
         else if !store.productsInOrder.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
@@ -333,7 +338,7 @@ struct ProjectsPlace: View {
                     .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
                     .accessibilityLabel("\(place.map { "Number \($0), " } ?? "")\(p.name). \(n == nil ? s.mark.words + ". " : "")\(line)")
                 }
-                if !wide, pages.count > 1 { word("Change the order \u{203A}") { ordering = true }.padding(.top, 4) }
+                if !roomy, pages.count > 1 { word("Change the order \u{203A}") { ordering = true }.padding(.top, 4) }
             }
         }
     }
