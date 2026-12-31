@@ -38,6 +38,8 @@ struct PlacesView: View {
     /// What the one stack shows, and the place under it: a step behind the sidebar while it changes.
     @State private var live = NavigationPath()
     @State private var shownAt: String?
+    /// A new stack each time a place is gone back to the start of.
+    @State private var rounds = 0
     #endif
     @State private var columns: NavigationSplitViewVisibility = .automatic
     @State private var isWide = true
@@ -262,7 +264,11 @@ struct PlacesView: View {
     private var split: some View {
         NavigationSplitView(columnVisibility: $columns) {
             sidebar.navigationSplitViewColumnWidth(min: 216, ideal: 216, max: 300)
-        } detail: { pages }
+        } detail: {
+            // In a view of its own that's made new for each place: handed straight to the split view, macOS 26 kept a page opened from another on the
+            // screen after its place had changed. The panel beside it has to be inside too (tried 9 ways, 2026-12-31).
+            ZStack { Color.clear; pages }.id(stackID)
+        }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
         .background { keys }
     }
@@ -271,6 +277,7 @@ struct PlacesView: View {
     #if os(macOS)
     private var stackPath: Binding<NavigationPath> { Binding(get: { live }, set: { live = $0; if shownAt == nil || shownAt == selection { paths[selection] = $0 } }) }
     private var shownPage: String { shownAt ?? selection }
+    private var stackID: String { "\(shownPage)#\(rounds)" }
     /// On the Mac a page opened from another stays on the screen when the place under it is swapped, below a sidebar that says otherwise (2026-12-31).
     /// So it's gone back from first, as pressing Back does; then the place changes, with a stack of its own; then what was open there opens.
     private func arrive() {
@@ -292,6 +299,7 @@ struct PlacesView: View {
     #else
     private var stackPath: Binding<NavigationPath> { path(selection) }
     private var shownPage: String { selection }
+    private var stackID: String { selection }
     #endif
 
     private var pages: some View {
@@ -303,10 +311,15 @@ struct PlacesView: View {
                 .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: openSettings))
         }
         .environment(\.takesPages, true)
-        .id(shownPage)
+        .id(stackID)
         #if os(macOS)
         .onChange(of: selection, initial: true) { _, _ in arrive() }
-        .onChange(of: paths[selection] ?? NavigationPath()) { _, p in if shownAt == selection, p != live { live = p } }
+        .onChange(of: paths[selection] ?? NavigationPath()) { _, p in
+            guard shownAt == selection, p != live else { return }
+            live = p
+            // The place it's already on, pressed again: back to its first page, with a new stack for the same reason as above.
+            if p.isEmpty { let at = selection; Task { try? await Task.sleep(nanoseconds: 150_000_000); if at == selection, live.isEmpty { rounds += 1 } } }
+        }
         .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
             sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
         }
