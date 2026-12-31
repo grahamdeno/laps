@@ -22,6 +22,8 @@ struct VoiceFace: View {
 
     /// "Priya", or "Priya S." when that's all there is.
     static func short(_ l: String) -> String { l == VoiceLabel.you ? "You" : VoiceGuess.first(l) }
+    /// On a button that answers "Who is this?" (0.74, his words 2026-12-31). Everywhere else Jonas says "You".
+    static func answer(_ l: String, short: Bool = false) -> String { l == VoiceLabel.you ? "That\u{2019}s me" : short ? VoiceGuess.first(l) : l }
     static func words(_ l: String) -> String { VoiceLabel.isNamed(l) ? l : "New voice (\(l))" }
 }
 
@@ -42,7 +44,7 @@ struct VoiceChoices: View {
         ForEach(told, id: \.self) { n in
             Button { choose(n) } label: {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(n).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                    Text(VoiceFace.answer(n)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                     Text(reasons[n] ?? "").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
                 .multilineTextAlignment(.leading)
@@ -54,7 +56,7 @@ struct VoiceChoices: View {
             .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
         }
         FlowButtons {
-            ForEach(names.filter { n in !told.contains(n) }.prefix(told.isEmpty ? 6 : 3), id: \.self) { n in Button(n) { choose(n) }.buttonStyle(SmallButtonStyle(primary: false)) }
+            ForEach(names.filter { n in !told.contains(n) }.prefix(told.isEmpty ? 6 : 3), id: \.self) { n in Button(VoiceFace.answer(n)) { choose(n) }.buttonStyle(SmallButtonStyle(primary: false)) }
             Button("Someone else") { typed = ""; typing = true }.buttonStyle(SmallButtonStyle(primary: false))
             if let later { Button(laterTitle, action: later).buttonStyle(SmallButtonStyle(primary: false)) }
         }
@@ -490,8 +492,8 @@ struct UnnamedVoiceRow: View {
                 if let g = guess {
                     FlowButtons {
                         if let other = g.other {
-                            Button(VoiceFace.short(g.name)) { choose(g.name) }.buttonStyle(SmallButtonStyle(primary: false))
-                            Button(VoiceFace.short(other)) { choose(other) }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button(VoiceFace.answer(g.name, short: true)) { choose(g.name) }.buttonStyle(SmallButtonStyle(primary: false))
+                            Button(VoiceFace.answer(other, short: true)) { choose(other) }.buttonStyle(SmallButtonStyle(primary: false))
                             Button("Neither") { refuse(g) }.buttonStyle(SmallButtonStyle(primary: false))
                         } else {
                             Button("Yes") { choose(g.name) }.buttonStyle(SmallButtonStyle(primary: true)).accessibilityLabel("Yes, it\u{2019}s \(VoiceGuess.first(g.name))")
