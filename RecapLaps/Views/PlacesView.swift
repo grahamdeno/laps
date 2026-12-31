@@ -271,12 +271,16 @@ struct PlacesView: View {
     #if os(macOS)
     private var stackPath: Binding<NavigationPath> { Binding(get: { live }, set: { live = $0; if shownAt == nil || shownAt == selection { paths[selection] = $0 } }) }
     private var shownPage: String { shownAt ?? selection }
-    /// On the Mac a page opened from another stays on the screen when the place under it is swapped, below a sidebar that says otherwise, and a new stack
-    /// for each place can bring the app down (both seen on a Mac, 2026-12-31). So it's gone back from first, then the place changes, then what was open there opens.
+    /// On the Mac a page opened from another stays on the screen when the place under it is swapped, below a sidebar that says otherwise (2026-12-31).
+    /// So it's gone back from first, as pressing Back does; then the place changes, with a stack of its own; then what was open there opens.
     private func arrive() {
         let to = selection
         Task { @MainActor in
-            if !live.isEmpty { live = NavigationPath(); try? await Task.sleep(nanoseconds: 80_000_000) }
+            if !live.isEmpty {
+                var still = Transaction(); still.disablesAnimations = true
+                withTransaction(still) { live = NavigationPath() }
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
             guard to == selection else { return }
             shownAt = to
             let was = paths[to] ?? NavigationPath()
@@ -299,9 +303,8 @@ struct PlacesView: View {
                 .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: openSettings))
         }
         .environment(\.takesPages, true)
-        #if os(iOS)
-        .id(selection)
-        #else
+        .id(shownPage)
+        #if os(macOS)
         .onChange(of: selection, initial: true) { _, _ in arrive() }
         .onChange(of: paths[selection] ?? NavigationPath()) { _, p in if shownAt == selection, p != live { live = p } }
         .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {

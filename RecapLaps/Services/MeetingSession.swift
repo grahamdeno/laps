@@ -1160,7 +1160,7 @@ final class MeetingSession: ObservableObject {
     }
 
     private func guessed(_ label: String, _ lines: [VoiceLine]) -> VoiceGuess? {
-        VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName,
+        VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: store.myFullName,
                          voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
     }
 
@@ -1228,7 +1228,7 @@ final class MeetingSession: ObservableObject {
 
     /// Why the first one is first, when earlier meetings say so: "Kim spoke in 3 of the last 4 “Orion sync” meetings."
     func reason(for label: String) -> String? {
-        let r = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
+        let r = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: store.myFullName, voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
         guard let top = r.first, choices(for: label).first == top.name, let c = top.clues.first(where: { !$0.isHere }) else { return nil }
         return VoiceGuess.words(c)
     }
@@ -1236,7 +1236,7 @@ final class MeetingSession: ObservableObject {
     /// Likeliest first: names with a clue, then the invite, then the people list.
     func choices(for label: String) -> [String] {
         let no = VoiceNo.names(meeting.id, label), all = voiceChoices.filter { !no.contains($0) }
-        let likely = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: no, past: past).map(\.name)
+        let likely = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: store.myFullName, voices: meeting.voices ?? [], not: no, past: past).map(\.name)
         // Someone from earlier meetings can be neither invited nor in People (0.60).
         let firsts = likely
         // "You" only leads when something points to it.
