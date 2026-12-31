@@ -16,6 +16,24 @@ final class MeetingItemsTests: XCTestCase {
         XCTAssertEqual(AgendaText.fromInvite("CR-12 Move it\nCR-14 Page").count, 2)
     }
 
+    func testAForwardedInviteIsNotAnAgenda() {
+        let raw = """
+        -----Original Appointment-----
+        From: Dana Reyes
+        Sent: Thursday, March 4, 2027 9:30:02 AM (UTC-06:00) Central Time (US & Canada)
+        To: Ravi Shah; Priya Shah
+        Subject: Orion review
+        When: Thursday, March 4, 2027 1:00 PM-1:30 PM.
+        Where: Microsoft Teams Meeting
+
+        We go through the open points.
+        """
+        XCTAssertEqual(MeetingInvite.agenda(raw), "We go through the open points.")
+        XCTAssertTrue(AgendaText.fromInvite(raw).isEmpty, "A zone and a time aren't numbers on an agenda")
+        XCTAssertEqual(AgendaText.fromInvite("PM-12 Plan the move\nPM-14 Page").count, 2, "A real number that starts with PM still counts")
+        XCTAssertEqual(MeetingInvite.agenda("Where: the site plan\nThen the budget"), "Where: the site plan\nThen the budget", "One line alone stays")
+    }
+
     func testAChangedListKeepsNotes() {
         var had = a
         had.note = ItemNote(decision: "Approved")

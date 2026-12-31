@@ -223,11 +223,11 @@ struct SettleView: View {
 
     private func nobody(_ a: Settle.Act) -> Bool { a.item.mine != true && (a.item.owner ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
 
-    /// "Ravi has the rollback plan", "You owe the vendor list": who took what, in a few words.
+    /// "Ravi will write the rollback plan", "You'll send the vendor list": who took what. The verb stays: "Ravi has a review" doesn't say he's to set it up (0.74).
     private func said(_ a: Settle.Act) -> String {
-        let thing = Tell.thing(a.item.text)
-        guard thing != a.item.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")), !nobody(a) else { return a.item.text }
-        return "\(a.item.mine == true ? "You have" : "\(MeetingBrief.first(a.item.owner ?? "")) has") \(Tell.lower(thing))"
+        let text = a.item.text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+        guard Tell.thing(a.item.text) != text, !nobody(a) else { return a.item.text }
+        return (a.item.mine == true ? "You\u{2019}ll " : "\(MeetingBrief.first(a.item.owner ?? "")) will ") + Tell.lower(text)
     }
 
     private func when(_ a: Settle.Act) -> String {
