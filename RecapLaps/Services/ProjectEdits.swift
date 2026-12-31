@@ -103,6 +103,9 @@ extension MeetingStore {
 
     // MARK: Telling someone (0.31)
 
+    /// The user's name as the people list writes it: with only a first name set, they were offered by their full name beside "You" (0.73).
+    var myFullName: String { MeetingFocus.matchPerson(AppSettings.userName, people: people)?.name ?? AppSettings.userName }
+
     func isMe(_ name: String) -> Bool {
         let n = KnowHow.plain(name)
         return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && (SharedOwner.isSame(AppSettings.userName, name, people: people) || n == once("myListedName") { MeetingFocus.matchPerson(AppSettings.userName, people: people).map { KnowHow.plain($0.name) } ?? "" }))
