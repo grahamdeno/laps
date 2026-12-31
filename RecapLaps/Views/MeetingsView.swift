@@ -416,6 +416,7 @@ struct AllMeetingsView: View {
 /// A meeting under its day: its name, when, what about, who and what's the user's, then one line that says something.
 struct MeetingDayRow: View {
     let meeting: Meeting
+    @EnvironmentObject private var store: MeetingStore
     /// The sentence that was found, and the words looked for.
     var said: String? = nil
     var words: [String] = []
@@ -426,7 +427,7 @@ struct MeetingDayRow: View {
         let about = project ? MeetingLibrary.projects(of: meeting).prefix(2).joined(separator: " and ") : ""
         let rest = [meeting.startedAt.clock + (meeting.endedAt == nil ? ", not ended" : ""), about, MeetingLine.people(meeting, me: AppSettings.userName)].filter { !$0.isEmpty }.joined(separator: ", ")
         VStack(alignment: .leading, spacing: 2) {
-            Text(marked(meeting.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(marked(store.toYou(meeting.title))).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(2)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 if let g = meeting.given { Image(systemName: g.kind.symbol).font(Theme.caption).foregroundStyle(Theme.link).accessibilityLabel(g.kind.word) }
                 (Text(marked(rest)).foregroundColor(Theme.inkSecondary) + (yours == 0 ? Text("") : Text(", ").foregroundColor(Theme.inkSecondary) + Text("\(yours) yours").font(Theme.Pic.subStrong).foregroundColor(Theme.link))).font(Theme.Pic.sub)

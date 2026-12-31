@@ -212,7 +212,7 @@ struct MeetingDetailView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(MeetingRow.detailLine(m)).sectionLabel()
             Button { nameText = m.title; showRename = true } label: {
-                Text(m.title).font(Theme.title()).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Text(store.toYou(m.title)).font(Theme.title()).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Renames the meeting.")

@@ -132,6 +132,8 @@ struct SettingsView: View {
 
     private var troubles: [Trouble] {
         var out: [Trouble] = []
+        // Each device is told on its own; without it the user is one more name on the team (0.73).
+        if AppSettings.userName.isEmpty { out.append(.init(title: "Jonas doesn\u{2019}t know who you are here", detail: "Add your name on this \(Platform.deviceWord)", page: AnyView(NameSettings()))) }
         if Keychain.readAPIKey() == nil { out.append(.init(title: "No AI key yet", detail: "Briefs and answers need one", page: AnyView(KeySettings()))) }
         if GoogleDrive.isOn, let p = drive.problem { out.append(.init(title: drive.connected ? "Google Drive didn\u{2019}t save" : "Google Drive stopped saving", detail: drive.connected ? p : "Sign in again to go on", page: AnyView(DriveSettings().environmentObject(store)))) }
         if CloudSync.isOn, sync.status == .unavailable { out.append(.init(title: "iCloud isn\u{2019}t available", detail: "Meetings stay on this \(Platform.deviceWord) until it is", page: AnyView(SyncSettings().environmentObject(store)))) }

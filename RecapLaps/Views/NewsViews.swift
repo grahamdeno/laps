@@ -7,8 +7,21 @@ extension MeetingStore {
     /// In a list: `once` reads a kept nil as an answer, so a plain optional would never be worked out.
     var namePattern: NSRegularExpression? { once("namePattern") { [NameMarks.pattern(dayPeople)].compactMap { $0 } }.first }
 
+    /// Shown words with the user's own name said to them: "You have the plan" (0.73). Never for words they'll send.
+    func toYou(_ text: String) -> String { ToYou.say(text, names: myNames) }
+    private var myNames: [String] {
+        once("myNames|" + AppSettings.userName) {
+            let me = PersonName.clean(AppSettings.userName)
+            guard !me.isEmpty else { return [] }
+            let first = MeetingBrief.first(me)
+            let shared = dayPeople.contains { !isMe($0) && MeetingBrief.first($0).caseInsensitiveCompare(first) == .orderedSame }
+            return [me, TeamName.owner(me)] + (shared ? [] : [first])
+        }
+    }
+
     /// A sentence with people's names bold and in the app's colour. `strong`: words that matter most, bold in ink.
-    func named(_ text: String, strong: String = "") -> AttributedString {
+    func named(_ said: String, strong: String = "") -> AttributedString {
+        let text = toYou(said)
         var a = AttributedString(text)
         if !strong.isEmpty, let r = a.range(of: strong) { a[r].inlinePresentationIntent = .stronglyEmphasized }
         for r in NameMarks.ranges(text, namePattern) {

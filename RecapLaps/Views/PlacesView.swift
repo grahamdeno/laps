@@ -265,14 +265,16 @@ struct PlacesView: View {
 
     private var pages: some View {
         NavigationStack(path: path(selection)) {
-            detail.modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.today.rawValue || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+            detail.id(selection).modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.today.rawValue || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif
                 .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: openSettings))
         }
         .environment(\.takesPages, true)
-        .id(selection)
+        // On the Mac a stack swapped for another while a page is open on it stays on the screen, under a sidebar that says otherwise (0.73). There the one stack stays, and
+        // going somewhere empties it. On iPad a new stack each time, as before.
+        .modifier(NewStack(id: selection))
         #if os(macOS)
         .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
             sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
@@ -786,4 +788,15 @@ private struct PlaceRoutes: ViewModifier {
 private struct SettlePage: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View { SettleView(source: .all) { dismiss() }.deskPageTitle("What changed") }
+}
+
+private struct NewStack: ViewModifier {
+    let id: String
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+        #else
+        content.id(id)
+        #endif
+    }
 }
