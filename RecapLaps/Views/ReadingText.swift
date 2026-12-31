@@ -34,7 +34,7 @@ struct AskFromSheet: ViewModifier {
 }
 
 /// One paragraph of a text to read, with its own look (0.51).
-struct ReadingPart {
+struct ReadingPart: Equatable {
     var words: AttributedString
     var style: Theme.Reading = .callout
     var color: Color = Theme.ink
