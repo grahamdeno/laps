@@ -172,7 +172,7 @@ struct AllMeetingsView: View {
         if !wait.isEmpty {
             FrontSection(title: "Waiting for your yes", link: wait.count > 3 ? "All \(wait.count)" : nil, go: { push(.settle) }) {
                 ForEach(wait.prefix(3)) { w in
-                    FrontRow(title: w.meeting.title, under: w.count == 1 ? w.first : "\(w.count) changes. \(w.first)", step: "Approve", on: two && picked == w.id, open: { open(w.meeting) }, act: { Give.shared.checking = .init(id: w.id) }).contextMenu { menu(w.meeting) }
+                    FrontRow(title: w.meeting.title, under: w.count == 1 ? w.first : "\(w.count) changes. \(w.first)", step: "Check", on: two && picked == w.id, open: { open(w.meeting) }, act: { Give.shared.checking = .init(id: w.id) }).contextMenu { menu(w.meeting) }
                 }
             }
         }

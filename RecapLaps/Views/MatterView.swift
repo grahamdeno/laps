@@ -185,7 +185,7 @@ struct MatterPage: View {
                     if answering { Button("Save the answer") { store.answer(matter, q, answer); if matter.tell.isEmpty { done() } }.buttonStyle(SmallButtonStyle(primary: true)).disabled(answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
                     else { Button("I know it") { answering = true; typing = true }.buttonStyle(SmallButtonStyle(primary: left.isEmpty)) }
                     if !matter.askWho.isEmpty { Button("Ask \(MeetingBrief.first(matter.askWho))") { UndoCenter.shared.telling = .question(q.id, who: matter.askWho, project: q.project) }.buttonStyle(SmallButtonStyle(primary: false)) }
-                } else { Button("Dealt with") { store.finish(matter); done() }.buttonStyle(SmallButtonStyle(primary: left.isEmpty)) }
+                } else { Button("Mark handled") { store.finish(matter); done() }.buttonStyle(SmallButtonStyle(primary: left.isEmpty)) }
                 later
             }
         }

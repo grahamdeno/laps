@@ -203,7 +203,7 @@ struct EndedChanges: View {
             return lines(s).map { Row(id: $0.id, title: $0.main.text, under: under($0.main.action == .close ? "Done" : $0.main.action == .update ? was($0.main, s.project) : $0.main.action == .again ? "Said again" : "New"), project: head) }
                 + s.actions.map { a in
                     let mine = a.item.mine == true, who = MeetingBrief.first(a.item.owner ?? ""), due = a.item.due ?? ""
-                    return Row(id: a.id, title: a.item.text, under: under((mine ? "Yours" : who.isEmpty ? "Nobody has it" : "\(who) has it") + (due.isEmpty ? "" : ", due \(due)")), project: head)
+                    return Row(id: a.id, title: a.item.text, under: under((mine ? "Yours" : who.isEmpty ? "No owner heard yet" : "\(who) has it") + (due.isEmpty ? "" : ", due \(due)")), project: head)
                 }
         }
     }

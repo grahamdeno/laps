@@ -66,7 +66,7 @@ struct SheetPage: View {
 
     private func head(_ a: (item: ActionItem, meeting: Meeting)) -> some View {
         let due = ActionDue.date(from: a.item.due, meetingDate: a.meeting.startedAt)
-        let whose = a.item.mine == true ? "Yours" : (a.item.owner ?? "").isEmpty ? "Nobody has it" : "\(a.item.owner ?? "") has it"
+        let whose = a.item.mine == true ? "Yours" : (a.item.owner ?? "").isEmpty ? "No owner heard yet" : "\(a.item.owner ?? "") has it"
         let on = a.item.projects(in: a.meeting).first
         let line = (due.map { "\(whose), due \(TodayTalk.near($0, Date()))." } ?? "\(whose), no date.") + (on.map { " For \($0)." } ?? "")
         return VStack(alignment: .leading, spacing: 4) { BigTitle(a.item.text); small(line) }

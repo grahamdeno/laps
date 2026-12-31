@@ -148,7 +148,7 @@ struct ProjectHead: View {
         let on = runner.run.at == s.id, gone = s.left != nil, who = s.step?.who
         let date = s.step?.date.map { (s.late ? "Was due " : "") + ShelfView.day($0) } ?? "No date"
         let has = who.map { store.isMe($0) ? "you have it" : "\(MeetingBrief.first($0)) has it" }
-        let holder: String = has ?? "nobody has it"
+        let holder: String = has ?? "no owner heard yet"
         let detail: String = s.left ?? "\(date), \(holder)"
         let guess = who == nil && !gone ? StepRun.named(in: s.title, people: store.everyone.filter { !store.isMe($0) }) : nil
         return HStack(alignment: .top, spacing: 4) {
@@ -202,7 +202,7 @@ struct ProjectHead: View {
             PicLabel("IN THE WAY")
             if let r = risks.first {
                 let nobody = r.holder == nil
-                PicRow(r.text, nobody ? "Nobody has it" : "\(MeetingBrief.first(r.holder ?? "")) has it", warn: nobody)
+                PicRow(r.text, nobody ? "No owner heard yet" : "\(MeetingBrief.first(r.holder ?? "")) has it", warn: nobody)
                 Button { openRisk(r) } label: { Text(nobody ? "Give it to someone" : "Open it").frame(maxWidth: .infinity) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
             } else { Text("Nothing in the way.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(minHeight: 46) }
         }

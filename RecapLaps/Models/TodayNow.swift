@@ -91,7 +91,7 @@ enum NextMove: Equatable {
         case .done: return "It\u{2019}s done"
         case .help: return "Help me with it"
         case .answer: return "I know it"
-        case .finish: return "Dealt with"
+        case .finish: return "Mark handled"
         case .ask(let who, _, _), .nudge(let who, _, _, _): return "Ask \(MeetingBrief.first(who))"
         }
     }

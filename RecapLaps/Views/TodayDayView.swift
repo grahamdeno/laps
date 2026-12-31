@@ -179,7 +179,7 @@ extension TodayTalkView {
     @ViewBuilder private func ended_(_ now: Date) -> some View {
         ended(now, more: false).padding(.bottom, 14)
         Button("Show the day again") { dayDone = "" }.buttonStyle(SmallButtonStyle(primary: false)).padding(.bottom, 16)
-        links { tomorrowLink(now); settledLink(now); WordButton("Under way \u{203A}", quiet: true) { openPart(.more) } }
+        links { tomorrowLink(now); settledLink(now); WordButton("Also needs you \u{203A}", quiet: true) { openPart(.more) } }
     }
 
     /// The day, how many things need him and when it was worked out, the play button and his initial.
@@ -190,7 +190,8 @@ extension TodayTalkView {
                 if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : v.list.count, due: v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.madeAt, now: now)) }
             }
             listen(v, now)
-            InitialButton(go: settings)
+            // iPad and Mac have Settings beside the sidebar's button (0.74).
+            if !wide { InitialButton(go: settings) }
         }
         .padding(.bottom, 18)
     }
@@ -625,7 +626,7 @@ extension TodayTalkView {
             BigTitle("What you settled", wide: wide)
             VStack(spacing: 0) { ForEach(log.shown(now)) { handledRow($0) } }
         case .more:
-            BigTitle("Under way", wide: wide)
+            BigTitle("Also needs you", wide: wide)
             small(MoreLine.title(v.list.more, due: v.list.dueInMore))
             everythingElse(v, now)
         }
@@ -766,7 +767,8 @@ extension TodayTalkView {
     }
 
     private func meetingRow(_ m: UpcomingMeeting, _ now: Date) -> some View {
-        let b = briefs[MeetingBrief.id(m.title, m.start)], q = b.flatMap(question), more = b.map { $0.asks.count + $0.between.count - (q == nil ? 0 : 1) } ?? 0
+        let b = briefs[MeetingBrief.id(m.title, m.start)], q = b.flatMap(question), // The same count as Meetings (0.74); what's between them is said only when there's nothing to ask.
+            more = q == nil ? b?.between.count ?? 0 : toAsk(b) - 1
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .top, spacing: 10))
         return Button { open(m) } label: {
             HStack(spacing: 8) {
@@ -774,7 +776,7 @@ extension TodayTalkView {
                     Text(m.start <= now ? "Now" : m.start.clock).font(Theme.Pic.time).foregroundStyle(Theme.link).lineLimit(1).fixedSize().frame(minWidth: 50, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(m.title).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                        Text(q.map { $0 + (more > 0 ? " And \(more) more." : "") } ?? (more > 0 ? "\(more) \(more == 1 ? "thing" : "things") between you" : "Nothing to ask")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                        Text(q.map { $0 + (more > 0 ? " And \(more) more to ask." : "") } ?? (more > 0 ? "\(more) \(more == 1 ? "thing" : "things") between you" : "Nothing to ask")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
                 }

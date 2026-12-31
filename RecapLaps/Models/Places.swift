@@ -254,7 +254,7 @@ enum DailyUpdate {
 
     static let noTeam = "No team yet"
     private static func first(_ n: String) -> String { n.contains("(") ? n : n.split(separator: " ").first.map(String.init) ?? n }
-    private static func names(_ a: Action) -> String { a.who.isEmpty ? a.group ?? "nobody has it" : NextStep.list(a.who) }
+    private static func names(_ a: Action) -> String { a.who.isEmpty ? a.group ?? "no owner heard yet" : NextStep.list(a.who) }
     private static func join(_ s: [String?]) -> String { s.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ") }
 
     /// Some work, sorted by when. Now is only what's due in the next days; what has no date says so and isn't claimed to be under way.

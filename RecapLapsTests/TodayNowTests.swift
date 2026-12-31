@@ -17,7 +17,7 @@ final class TodayNowTests: XCTestCase {
 
     func testTheButtonIsTheRealNextStep() {
         var m = matter()
-        XCTAssertEqual(moves(m), ["Dealt with"])
+        XCTAssertEqual(moves(m), ["Mark handled"])
         m.tell = [.init(who: "Priya Shah", words: "Priya, when does it end?")]
         XCTAssertEqual(moves(m).first, "Write to Priya")
         XCTAssertEqual(moves(m, mine: true), ["Write to Priya", "It\u{2019}s done"])
@@ -34,7 +34,7 @@ final class TodayNowTests: XCTestCase {
         // Decided: the same spot offers the words.
         XCTAssertEqual(moves(m, settled: true), ["Read the message"])
         XCTAssertEqual(moves(m, settled: true, left: [.init(who: "Dana Reyes", words: "Hi")]), ["Write to Dana"])
-        XCTAssertEqual(moves(m, settled: true, left: []), ["Dealt with"])
+        XCTAssertEqual(moves(m, settled: true, left: []), ["Mark handled"])
     }
 
     func testTheEveningAsksOnlyWhatCanBeAnsweredTonight() {

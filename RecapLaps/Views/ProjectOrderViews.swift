@@ -24,6 +24,7 @@ struct SetOrderPage: View {
     var wide = false
     /// Opens a project from the two orders side by side.
     var open: (String) -> Void = { _ in }
+    var push: (DeskRoute) -> Void = { _ in }
     let done: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var names: [String] = []
@@ -52,6 +53,9 @@ struct SetOrderPage: View {
                 } else { Text("What matters most to you goes first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             }
             .listRowInsets(EdgeInsets(top: 4, leading: side, bottom: 6, trailing: edge)).plainRow()
+            // Projects that want the user at the same time (0.74: here, not on Projects): the answer is an order.
+            ForEach(AcrossProjects.pulls(store.wanted()).filter { !store.learned.isSettled(MeetingStore.pullKey($0)) }.prefix(2)) { PulledCard(pull: $0, push: push) }
+                .moveDisabled(true).listRowInsets(EdgeInsets(top: 4, leading: side, bottom: 10, trailing: side)).plainRow()
             ForEach(Array(names.enumerated()), id: \.element) { i, n in row(n, i + 1) }
                 .onMove { from, to in names.move(fromOffsets: from, toOffset: to); moved = true }
             Text("Drag, or tap a number to move it up or down. You can also say it to Jonas: \u{201C}Put \(names.last ?? "Orion") first.\u{201D}")

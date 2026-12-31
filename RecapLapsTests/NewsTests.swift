@@ -83,8 +83,8 @@ final class NewsTests: XCTestCase {
         XCTAssertEqual(NeedLine.words(0, at: nil, now: now), "")
         XCTAssertEqual(NeedLine.words(5, due: 2, at: nil, now: now), "5 need you, 2 of them due.")
         XCTAssertEqual(NeedLine.words(3, stopped: true, at: nil, now: now), "3 more can wait.")
-        XCTAssertEqual(UnderWay.link(6, due: 1), "Under way, 6, 1 due today")
-        XCTAssertEqual(UnderWay.link(0, due: 0), "Under way")
+        XCTAssertEqual(UnderWay.link(6, due: 1), "Also needs you, 6, 1 due today")
+        XCTAssertEqual(UnderWay.link(0, due: 0), "Also needs you")
         XCTAssertTrue(NewsLine.stands(Matter(id: "a", title: "Move the Orion cutover", line: "The copy test failed, so the cutover can\u{2019}t hold.")))
         XCTAssertFalse(NewsLine.stands(Matter(id: "a", title: "Send Priya the vendor list", line: "She\u{2019}s waiting for it.")))
     }

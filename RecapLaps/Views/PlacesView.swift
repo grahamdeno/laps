@@ -356,12 +356,20 @@ struct PlacesView: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 3) {
+            #if os(iOS)
+            // Settings beside the sidebar's own button (0.74, his idea). On the Mac both are in the window's bar.
+            HStack(spacing: 6) {
+                Spacer()
+                gear
+                Button { withAnimation { columns = .detailOnly } } label: { Image(systemName: "sidebar.leading").font(Theme.icon).foregroundStyle(Theme.ink).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).accessibilityLabel("Hide sidebar")
+            }
+            .padding(.top, -14)
+            #endif
             ForEach(Place.allCases) { p in side(p.title, p.rawValue, count: p == .today ? waiting : 0) { Pic(p.pic, 22) } }
             side("People", Self.people) { Pic(.people, 22) }
             if !projects.isEmpty { sideProjects }
             Spacer(minLength: 12)
-            // In sight, not only in the list under Ask or find (0.35).
-            side("Settings", Self.settingsPage) { Image(systemName: "gearshape").font(Theme.iconLarge).frame(width: 22, height: 22) }
             Button(action: record) {
                 HStack(spacing: 10) {
                     ZStack { Circle().strokeBorder(Theme.onAccent, lineWidth: 3); Circle().fill(Theme.onAccent).padding(5) }.frame(width: 20, height: 20)
@@ -386,8 +394,28 @@ struct PlacesView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         #if os(macOS)
         .background(Theme.surface.ignoresSafeArea())
+        .toolbar { ToolbarItem { gear } }
         #endif
         .contextMenu { if isWide { Button("Hide the sidebar") { withAnimation { columns = .detailOnly } } } }
+    }
+
+    private var gear: some View {
+        let on = selection == Self.settingsPage
+        return Button {
+            openSettings()
+            if !isWide { columns = .detailOnly }
+        } label: {
+            Image(systemName: on ? "gearshape.fill" : "gearshape").font(Theme.icon).foregroundStyle(on ? Theme.link : Theme.ink)
+                #if os(iOS)
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+                #endif
+        }
+        #if os(iOS)
+        .buttonStyle(.plain)
+        #else
+        .help("Settings")
+        #endif
+        .accessibilityLabel("Settings").accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var pinned: Set<String> { Set(pinnedRaw.split(separator: "\n").map(String.init)) }
@@ -400,10 +428,10 @@ struct PlacesView: View {
 
     /// The ones that need the user, the ones they pinned, and the rest in one line that stays open once it's opened (0.63).
     private var sideProjects: some View {
-        let s = SideProjects.split(projects.map { p in (p.name, p.level, store.stand(p).mark == .warn) }, pinned: pinned)
+        let need = store.needed(), s = SideProjects.split(projects.map { p in (p.name, p.level, store.stand(p).mark == .warn, need[p.name] != nil) }, pinned: pinned)
         return ScrollView {
             VStack(alignment: .leading, spacing: 3) {
-                if !s.need.isEmpty { sideLabel("NEED YOU"); ForEach(s.need, id: \.self) { sideProject($0) } }
+                if !s.need.isEmpty { sideLabel("NEED YOU, \(s.need.count)"); ForEach(s.need, id: \.self) { sideProject($0, why: need[$0]?.word) } }
                 if !s.pinned.isEmpty { sideLabel("YOU PINNED"); ForEach(s.pinned, id: \.self) { sideProject($0) } }
                 if !s.rest.isEmpty {
                     Button { withAnimation(.easeOut(duration: 0.2)) { restOpen.toggle() } } label: {
@@ -426,7 +454,7 @@ struct PlacesView: View {
 
     private func sideLabel(_ t: String) -> some View { PicLabel(t).padding(.horizontal, 13).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
 
-    private func sideProject(_ name: String) -> some View {
+    private func sideProject(_ name: String, why: String? = nil) -> some View {
         let to = Self.projectPrefix + name, level = store.project(named: name)?.level ?? .unknown, look = store.project(named: name).map { store.stand($0).mark == .warn } ?? false, on = pinned.contains(ProjectStatus.key(name))
         return Button {
             select(to)
@@ -434,7 +462,12 @@ struct PlacesView: View {
         } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
-                LevelShape(level: level, look: look)
+                if let why {
+                    HStack(spacing: 6) {
+                        Image(systemName: "triangle.fill").font(Theme.caption2).foregroundStyle(Theme.warning).accessibilityHidden(true)
+                        Text(why).font(Theme.Pic.sub).foregroundStyle(Theme.warning).lineLimit(1)
+                    }
+                } else { LevelShape(level: level, look: look) }
             }
             .padding(.horizontal, 13).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(selection == to ? Theme.selected : Color.clear))
@@ -443,7 +476,7 @@ struct PlacesView: View {
         .buttonStyle(.plain)
         .contextMenu { Button { withAnimation(.easeOut(duration: 0.2)) { pin(name) } } label: { Label(on ? "Unpin" : "Pin to the sidebar", systemImage: on ? "pin.slash" : "pin") } }
         .accessibilityAction(named: on ? "Unpin" : "Pin to the sidebar") { pin(name) }
-        .accessibilityLabel((store.place(of: name).map { "Number \($0), " } ?? "") + "\(name), \(LevelShape.words(level, look: look))").accessibilityAddTraits(selection == to ? .isSelected : [])
+        .accessibilityLabel((store.place(of: name).map { "Number \($0), " } ?? "") + "\(name), \(why ?? LevelShape.words(level, look: look))").accessibilityAddTraits(selection == to ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Text(name) }
     }
 

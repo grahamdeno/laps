@@ -90,7 +90,7 @@ struct ActionRow: View {
     private var under: (words: String, warn: Bool) {
         if showsDone { return ("Done", false) }
         if item.isDismissed { return (item.dismissed == GoneQuiet.mark ? "Set aside" : "Not an action", false) }
-        if nobody, !isMaybe { return ("Nobody has it", true) }
+        if nobody, !isMaybe { return ("No owner heard yet", true) }
         guard let due else {
             if let since { return ((isMaybe ? "An idea" : item.mine == true ? "You" : TeamName.owner(item.owner ?? "")) + ", since \(since.formatted(.dateTime.month(.abbreviated).day()))", false) }
             return (isMaybe ? "An idea" : "No date", false)
@@ -258,7 +258,7 @@ struct ActionPage: View {
 
     private func page(_ a: ActionItem, _ m: Meeting) -> some View {
         let due = ActionDue.date(from: a.due, meetingDate: m.startedAt)
-        let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "Nobody has it" : "\(a.owner ?? "") \(Tell.several(a.owner ?? "") ? "have" : "has") it"
+        let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "No owner heard yet" : "\(a.owner ?? "") \(Tell.several(a.owner ?? "") ? "have" : "has") it"
         return ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 BigTitle(a.text)

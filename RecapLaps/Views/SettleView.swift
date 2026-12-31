@@ -227,7 +227,7 @@ struct SettleView: View {
     }
 
     private func when(_ a: Settle.Act) -> String {
-        if nobody(a) { return "Nobody has it" }
+        if nobody(a) { return "No owner heard yet" }
         let due = store.meeting(a.meetingID).flatMap { ActionDue.date(from: a.item.due, meetingDate: $0.startedAt) }
         return due.map { "Due \(TodayTalk.near($0, Date()))" } ?? (a.item.mine == true ? "Yours. No date" : "No date")
     }
