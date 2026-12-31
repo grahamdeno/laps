@@ -235,6 +235,7 @@ struct ActionPage: View {
     @State private var telling: Tell?
     @State private var scheduling = false
     @State private var editing = false
+    @State private var hearing = false
     @State private var toJira = Demo.isOn && Demo.screen == "p-tojira"
 
     struct Chat: Identifiable { let id = UUID(); var start: String? }
@@ -267,11 +268,21 @@ struct ActionPage: View {
                     ActionLead(item: a, meeting: m, due: due, talk: { talkThrough(a) }, done: { TubeDrums.play(.done); store.setAction(meetingID: m.id, actionID: a.id, done: true); dismiss() }).padding(.bottom, 16)
                 }
                 HappenedList(id: a.id) { id in AskAnywhere.shared.go = .meeting(id); dismiss() }
-                VStack(alignment: .leading, spacing: 10) {
-                    PicLabel("FROM")
-                    PicRow("\(m.title), \(ShelfView.day(m.startedAt))", [reason, a.due.map { "Said: \u{201C}\($0)\u{201D}" }, a.project.map { "On \($0)" }].compactMap { $0 }.joined(separator: ". "))
+                // Where it came from, once: its date and project are at the top (0.75). Opens what was said.
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                Button { hearing = true } label: {
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("From \(m.title), \(ShelfView.day(m.startedAt))").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                            let more = ActionOrigin.words(reason: reason, due: a.due)
+                            if !more.isEmpty { Text(more).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                        }
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.link).accessibilityHidden(true)
+                    }
+                    .frame(minHeight: 48).contentShape(Rectangle())
                 }
-                .glassCard()
+                .buttonStyle(.plain).accessibilityHint("Opens what was said")
                 if let t = store.ticket(for: a.id) {
                     let words = t.key != nil && t.started.state == .done ? "In Jira as \(t.key ?? "")" : t.started.state == .done ? "Jira ticket written. \(t.started.outcome ?? "")" : "A Jira ticket is ready to look at"
                     Button { toJira = true } label: { Label(words, systemImage: "list.bullet.rectangle").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
@@ -307,9 +318,47 @@ struct ActionPage: View {
             ActionChatView(actionID: a.id, meetingID: m.id, existing: store.discussions.first { $0.actionID == a.id }, start: c.start).environmentObject(store).sheetStyle()
         }
         .sheet(item: $telling) { t in TellPanel(tell: t) { telling = nil }.environmentObject(store).presentationDetents([.height(430), .large]).presentationDragIndicator(.visible).sheetStyle() }
+        .sheet(isPresented: $hearing) { ActionSaidSheet(item: a, meeting: m) { hearing = false; AskAnywhere.shared.go = .meeting(m.id); dismiss() }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $toJira) { ToJiraSheet(actionID: a.id, meetingID: m.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $editing) { ActionEditSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
+    }
+}
+
+/// What was said when an action came up, with a little before and after it, and the way to the meeting (0.75).
+struct ActionSaidSheet: View {
+    let item: ActionItem
+    let meeting: Meeting
+    let open: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let w = HeardContext.window(meeting, heard: item.originalText ?? item.text, before: 4, after: 4)
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    ReadingText(item.text, .title)
+                    Text("\(meeting.title), \(meeting.startedAt.formatted(date: .abbreviated, time: .shortened))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                    if w.found {
+                        ForEach(w.lines) { l in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(l.at.formatted(date: .omitted, time: .shortened) + (l.speakers.isEmpty ? "" : ", " + l.speakers.joined(separator: ", "))).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.inkSecondary)
+                                ReadingText(l.text, .body, color: l.isHeard ? Theme.ink : Theme.inkSecondary)
+                            }
+                            .padding(l.isHeard ? 12 : 0).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(l.isHeard ? Theme.surfaceRaised : Color.clear))
+                        }
+                    } else { Text("I can\u{2019}t find the exact words. The meeting has everything that was said.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+                    Button("Open the meeting", action: open).buttonStyle(SmallButtonStyle(primary: false)).padding(.top, 6)
+                }
+                .padding(18).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .screenBackground().navigationTitle("What was said").inlineTitle()
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+        #if os(macOS)
+        .frame(width: 560, height: 560)
+        #endif
     }
 }
 

@@ -561,3 +561,14 @@ struct PairwiseSort: Equatable {
         position = index
     }
 }
+
+/// What's under "From Standup, December 22" (0.75): who it's for and the words about when, never the date or project again.
+enum ActionOrigin {
+    private static let said = ["overdue", "due today", "due tomorrow", "no date yet", "on your list"]
+    static func words(reason: String?, due: String?) -> String {
+        var out = (reason ?? "").components(separatedBy: " \u{00B7} ").filter { !$0.isEmpty && !said.contains($0.lowercased()) }.map { $0.prefix(1).uppercased() + $0.dropFirst() }
+        let d = (due ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !d.isEmpty, !["none", "no date", "unknown"].contains(d.lowercased()) { out.append("They said: \u{201C}\(d)\u{201D}") }
+        return out.joined(separator: ". ")
+    }
+}

@@ -35,4 +35,9 @@ final class OneTalkTests: XCTestCase {
         XCTAssertEqual(d.turns.count, 1)
         XCTAssertNil(d.turns[0].aboutKey)
     }
+
+    func testWhereAnActionCameFromSaysNothingTwice() {
+        XCTAssertEqual(ActionOrigin.words(reason: "For Dana \u{00B7} overdue", due: "by Monday"), "For Dana. They said: \u{201C}by Monday\u{201D}")
+        XCTAssertEqual(ActionOrigin.words(reason: "Overdue", due: nil), "")
+    }
 }
