@@ -20,6 +20,8 @@ struct VoiceSpeech: Codable, Equatable {
     var badNewsFirstSpeed: Double
     var slowest: Double
     var fastest: Double
+    /// Where the pace usually ends up: for a sentence of a conversation, which is said once and not measured (0.71).
+    var usualSpeed: Double
     /// Close enough to the pace asked for, and how many times it may say a brief to get there.
     var closeEnough: Double
     var mostTries: Int

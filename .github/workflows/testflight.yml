@@ -157,7 +157,7 @@ jobs:
   # The Mac app, to the same App Store record (macOS platform). Runs beside the iPhone and iPad upload;
   # if it fails, the iPhone and iPad build still uploads.
   upload-mac:
-    needs: privacy-guard
+    needs: [privacy-guard, voice-model]
     runs-on: macos-15-intel
     timeout-minutes: 110
     env:
@@ -166,6 +166,10 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Jonas's voice
+        uses: actions/download-artifact@v4
+        with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice }
 
       - name: Check secrets are set
         run: |
@@ -183,6 +187,8 @@ jobs:
       # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
       - name: Metal compiler
         run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; for i in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 15; done; exit 1; }
+      - name: Jonas's voice engine
+        run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
       - name: Install XcodeGen and generate project
         run: |
           # The ready-made program: Homebrew builds it from source on Intel, which took ten minutes.
@@ -226,6 +232,7 @@ jobs:
       - name: Add entitlements
         run: |
           APP="$RUNNER_TEMP/RecapLapsMac.xcarchive/Products/Applications/Jonas.app"
+          for f in "$APP"/Contents/Frameworks/*.dylib; do codesign --force --options runtime --sign - "$f"; done
           codesign --force --options runtime --sign - --entitlements RecapLapsMac/RecapLapsMac.entitlements "$APP"
           codesign -d --entitlements - "$APP" | grep -q "iCloud.com.grahamdeno.recaplaps"
 

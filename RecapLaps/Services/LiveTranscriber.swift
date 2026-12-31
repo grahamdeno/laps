@@ -192,14 +192,14 @@ final class LiveTranscriber: ObservableObject {
     }
 
     /// Stops listening and returns the phrases heard since the last lap.
-    func stop() async -> [String] {
+    @discardableResult func stop(throwAway: Bool = false) async -> [String] {
         guard isRunning else { return [] }
         var rest: [String] = []
         if #available(iOS 26.0, macOS 26.0, *), let engine = modern as? ModernEngine {
-            await engine.stop()
+            await engine.stop(throwAway: throwAway)
             rest = LapSlicer.pieces(engine.finals, from: lapMarkSeconds, to: nil)
             closedTimes = LapSlicer.timed(engine.finals, from: lapMarkSeconds, to: nil)
-            if let f = follower { heard = await f.finish() }
+            if let f = follower, !throwAway { heard = await f.finish() }
             follower = nil
         } else if let l = legacy {
             l.stop()

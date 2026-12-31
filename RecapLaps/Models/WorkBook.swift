@@ -280,7 +280,7 @@ enum Feature: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .roadmap: return "What needs you comes first, the roadmap can be changed, and the timeline shows what turned. Off, the page looks as it did before; milestones can still be marked done."
         case .riskcheck: return "Say what a risk really is, clean up the ones you have, and check new ones before they're added."
-        case .aloud: return "Two voices talk you through what changed, what's stuck and your meetings today. Made when you open it."
+        case .aloud: return "One voice tells you what changed, what's stuck and your meetings today. Made when you open it."
         case .triage: return "New and older Jira items, one at a time, each with a suggested priority. Your answers go on the change list; Jonas never changes Jira."
         case .piplan: return "What the teams committed to, from a picture or words. Off, triage uses its simpler rules."
         case .jirafix: return "Jonas finds what's missing or out of step in Jira and brings the fix, from your meetings and your plan. After a meeting it checks what changed. It never changes Jira."

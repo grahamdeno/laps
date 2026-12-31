@@ -106,10 +106,10 @@ struct JiraImportPage: View {
     private var moved: some View {
         section("Moved", store.movedByImport.count) {
             ForEach(Array(store.movedByImport.enumerated()), id: \.element.id) { n, m in
-                Button { push(.project(m.project)) } label: {
+                Button { push(.thing(m.thing.kind, m.thing.id)) } label: {
                     PicRow(title: m.title, detail: (m.from.map { ImportNews.day($0) + " \u{2192} " } ?? "") + ImportNews.day(m.to), first: n == 0) { EmptyView() } end: { Image(systemName: "chevron.right").font(Theme.icon).foregroundStyle(Theme.link) }.contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityHint("Opens \(m.project)")
+                .buttonStyle(.plain).accessibilityHint("Opens it, with everything that goes with it")
             }
         }
     }
@@ -119,7 +119,7 @@ struct JiraImportPage: View {
             ForEach(Array(store.waitsOnMoved.enumerated()), id: \.offset) { n, w in
                 if let t = store.thingName(w.thing) {
                     let mine = store.threads.date(of: w.thing)?.day
-                    PicRow(title: t.title, detail: [t.owner.map { MeetingBrief.first($0) + " has it" + (mine.map { " for " + ImportNews.day($0) } ?? "") }, "\(w.on.title) is now \(ImportNews.day(w.on.to))"].compactMap { $0 }.joined(separator: ". "), first: n == 0) { EmptyView() } end: { EmptyView() }
+                    Button { push(w.thing.isJira ? .jiraItem(w.thing.id) : .thing(w.thing.kind, w.thing.id)) } label: { PicRow(title: t.title, detail: [t.owner.map { MeetingBrief.first($0) + " has it" + (mine.map { " for " + ImportNews.day($0) } ?? "") }, "\(w.on.title) is now \(ImportNews.day(w.on.to))"].compactMap { $0 }.joined(separator: ". "), first: n == 0) { EmptyView() } end: { Image(systemName: "chevron.right").font(Theme.icon).foregroundStyle(Theme.link) }.contentShape(Rectangle()) }.buttonStyle(.plain)
                 }
             }
         }

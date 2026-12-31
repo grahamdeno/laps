@@ -1,8 +1,9 @@
 import Foundation
 
-/// The user's morning, out loud (0.24): a few short chapters two voices talk through. Kept on this device for the day it was made.
+/// The user's morning, out loud (0.24): a few short chapters, in one voice (0.71). Kept on this device for the day it was made.
 struct MorningShow: Codable, Equatable {
     struct Line: Codable, Equatable {
+        /// From when two voices took turns (until 0.71). Read so an older one is known and made again.
         var second = false
         var text: String
     }
@@ -72,8 +73,7 @@ struct MorningShow: Codable, Equatable {
 
     // MARK: Written on the device
 
-    /// Lines for two voices to take in turn.
-    static func turns(_ said: [String]) -> [Line] { said.enumerated().map { Line(second: $0 % 2 == 1, text: $1) } }
+    static func lines(_ said: [String]) -> [Line] { said.map { Line(text: $0) } }
 
     /// Today's meetings, always written on the device: the calendar isn't sent anywhere for this.
     static func meetings(_ briefs: [MeetingBrief]) -> Chapter? {
@@ -85,7 +85,7 @@ struct MorningShow: Codable, Equatable {
             else if let own = b.between.first { said.append("Open between you: " + sentence(own.text) + " " + sentence(own.detail)) }
         }
         if briefs.count > 5 { said.append("And \(briefs.count - 5) more after that.") }
-        return Chapter(title: "Your meetings today", lines: turns(said))
+        return Chapter(title: "Your meetings today", lines: lines(said))
     }
 
     static func sentence(_ s: String) -> String {

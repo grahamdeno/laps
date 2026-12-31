@@ -402,10 +402,9 @@ struct LiveMeetingView: View {
             let discard = session.inDiscardWindow(now: discardTick)
             Button {
                 if session.inDiscardWindow() {
-                    Task {
-                        await session.discard()
-                        dismiss()
-                    }
+                    // The screen goes at the tap (0.72): there's nothing to wait for in a recording that's thrown away.
+                    dismiss()
+                    Task { await session.discard() }
                 } else if session.isListening { confirmEnd = true } else { dismiss() }
             } label: {
                 Text(discard ? "Discard" : session.isListening ? "End" : "Close").lineLimit(1).fixedSize()

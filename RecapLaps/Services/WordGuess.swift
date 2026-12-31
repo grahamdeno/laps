@@ -1,12 +1,10 @@
 import Foundation
 
-/// The kit's guess for a word on no list: espeak-ng's sounds, turned into the voice's own signs the way misaki does (0.69). iPhone and iPad only, like the voice itself.
+/// The kit's guess for a word on no list: espeak-ng's sounds, turned into the voice's own signs the way misaki does (0.69).
 /// GPL: only for the product owner's own devices. Swap it here before the app goes to anyone else.
 enum WordGuess {
     static func make(_ folder: URL?) -> WordGuesser {
-        #if os(iOS)
         if let f = folder?.appendingPathComponent("guess"), let g = EspeakGuesser(f) { return g }
-        #endif
         return LetterGuesser()
     }
 
@@ -26,10 +24,8 @@ enum WordGuess {
     }
 }
 
-#if os(iOS)
 private final class EspeakGuesser: WordGuesser {
     private let inside: JonasGuess
     init?(_ folder: URL) { guard let g = JonasGuess(data: folder.path) else { return nil }; inside = g }
     func sounds(of word: String) -> String? { inside.sounds(of: word).map(WordGuess.british).flatMap { $0.isEmpty ? nil : $0 } }
 }
-#endif

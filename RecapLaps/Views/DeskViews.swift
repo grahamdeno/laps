@@ -32,6 +32,8 @@ enum DeskRoute: Hashable {
     case jiraReview
     /// What the last import moved, closed and couldn't settle (0.70).
     case jiraImport
+    /// One thing with everything that goes with it (0.71): a `ThingRef`'s kind and id.
+    case thing(String, String)
     case oldMeetings
     /// Finished meetings with voices nobody has named (0.60).
     case voices

@@ -4,15 +4,20 @@ import XCTest
 final class MorningTests: XCTestCase {
     private func show(_ sizes: [Int]) -> MorningShow {
         MorningShow(day: "2026-12-27", length: 5, chapters: sizes.enumerated().map { n, c in
-            .init(title: "Part \(n)", lines: (0..<c).map { .init(second: $0 % 2 == 1, text: "one two three four five six seven eight nine ten eleven twelve thirteen") }) })
+            .init(title: "Part \(n)", lines: (0..<c).map { _ in .init(text: "one two three four five six seven eight nine ten eleven twelve thirteen") }) })
     }
 
     func testReadsTheTalkAndDropsEverythingElse() {
-        let c = MorningPrompt.parse("Here it is:\n## Orion and the January 9th date\nA: Orion is at risk.\n**B:** What does it need?\nC: Nobody.\n\n## Empty\n## What went quiet\nB: The vendor demo.")
+        let c = MorningPrompt.parse("Here it is:\n## Orion and the January 9th date\nOrion is at risk.\n**It still needs a test.**\n\n## Empty\n## What went quiet\nA: The vendor demo.")
         XCTAssertEqual(c.map(\.title), ["Orion and the January 9th date", "What went quiet"])
-        XCTAssertEqual(c[0].lines, [.init(text: "Orion is at risk."), .init(second: true, text: "What does it need?")])
-        XCTAssertTrue(c[1].lines[0].second)
+        XCTAssertEqual(c[0].lines, [.init(text: "Orion is at risk."), .init(text: "It still needs a test.")])
+        XCTAssertEqual(c[1].lines, [.init(text: "The vendor demo.")])
         XCTAssertTrue(MorningPrompt.parse("I can't do that.").isEmpty)
+    }
+
+    func testOneVoiceAndNoQuestionsAreAskedFor() {
+        XCTAssertTrue(MorningPrompt.rules.contains("Never ask a question"))
+        XCTAssertFalse(MorningShow.lines(["One.", "Two."]).contains(where: \.second))
     }
 
     func testBackAndSkip() {

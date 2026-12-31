@@ -1,6 +1,5 @@
 #import "JonasGuess.h"
 
-#if TARGET_OS_IPHONE
 #import <espeak-ng/speak_lib.h>
 
 @implementation JonasGuess
@@ -28,4 +27,3 @@
 }
 
 @end
-#endif

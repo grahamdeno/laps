@@ -1,15 +1,12 @@
 import AVFoundation
 import SwiftUI
 
-/// Your morning, out loud (0.24): made when it's opened, once a day; two voices, chapters, and the words as they're said.
+/// Your morning, out loud (0.24): made when it's opened, once a day; one voice (0.71), chapters, and the words as they're said.
 struct MorningPage: View {
     var wide = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var player = MorningPlayer.shared
     @AppStorage("morningMinutes") private var minutes = MorningShow.Length.five.rawValue
-    @AppStorage("voiceID") private var firstVoice = ""
-    @AppStorage("secondVoiceID") private var secondVoice = ""
-    @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var making = false
     @State private var note: String?
     @State private var reading = false
@@ -17,7 +14,7 @@ struct MorningPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                deskTitle("Your morning, out loud", "Up to \(minutes) minutes, two voices. Made when you open it.")
+                deskTitle("Your morning, out loud", "Up to \(minutes) minutes. Made when you open it.")
                 if wide { DeskColumns(rightWidth: 400) { stage } right: { chapters; choices } } else { stage; chapters; choices }
             }
             .padding(wide ? 24 : 16).frame(maxWidth: .infinity, alignment: .leading)
@@ -25,10 +22,9 @@ struct MorningPage: View {
         .screenBackground().deskPageTitle("Your morning")
         .task {
             VoiceList.refresh()
-            voices = VoiceList.available()
             // Coming back to it while it plays leaves it playing.
             if show != nil, player.playing { return }
-            if let s = store.morningShow(), s.length == minutes { player.load(s) } else { await make() }
+            if let s = store.morningShow(), s.length == minutes { player.load(s); player.getReady() } else { await make() }
         }
     }
 
@@ -50,6 +46,7 @@ struct MorningPage: View {
                     .buttonStyle(.plain).accessibilityLabel("Skip to the next part")
             }
             .frame(maxWidth: .infinity)
+            if player.gettingReady { Text("Getting the next line ready").font(Theme.callout).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity) }
             if let line = player.now?.line.text, player.playing || player.index > 0 {
                 Text(line).font(Theme.body).foregroundStyle(Theme.ink).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, minHeight: 76, alignment: .top).accessibilityHidden(player.playing)
@@ -76,7 +73,7 @@ struct MorningPage: View {
                 DisclosureGroup("Read it instead", isExpanded: $reading) {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(Array(player.cues.enumerated()), id: \.offset) { _, c in
-                            ReadingText(c.line.text, color: c.line.second ? Theme.accentText : Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                            ReadingText(c.line.text, color: Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(.top, 8)
@@ -87,18 +84,11 @@ struct MorningPage: View {
     }
 
     @ViewBuilder private var choices: some View {
-        let pair = VoiceList.pair()
         DeskCard {
-            row("First voice") { menu(pair.first) { firstVoice = $0.identifier } }
-            row("Second voice") { menu(pair.second) { secondVoice = $0.identifier } }
             row("Length") {
                 Menu { ForEach(MorningShow.Length.allCases) { l in Button(l.words) { if minutes != l.rawValue { minutes = l.rawValue; Task { await make() } } } } } label: { value("\(minutes) minutes") }
                     .disabled(making)
             }
-        }
-        if voices.count < 2 || !voices.prefix(2).allSatisfy(VoiceList.isGood) {
-            Text("The most natural voices are free from Apple: in the \(Platform.deviceWord)'s Settings, open Accessibility, then Read & Speak, then Voices, and download two marked Premium or Enhanced.")
-                .font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
         }
         Button("Make it again") { Task { await make() } }.buttonStyle(SmallButtonStyle(primary: false)).disabled(making)
         Text("Your projects' status, what's new, what you owe and what went quiet go to the AI once to write it. Today's meetings are added on this \(Platform.deviceWord).")
@@ -112,24 +102,13 @@ struct MorningPage: View {
         HStack(spacing: 6) { Text(s).lineLimit(1); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
             .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
     }
-    private func menu(_ now: AVSpeechSynthesisVoice?, _ pick: @escaping (AVSpeechSynthesisVoice) -> Void) -> some View {
-        Menu {
-            ForEach(voices, id: \.identifier) { v in
-                Button(VoiceList.label(v)) {
-                    pick(v)
-                    if player.playing { player.play(at: player.index) }
-                }
-            }
-        } label: { value(now.map(VoiceList.label) ?? "Apple's voice") }
-    }
-
     private func make() async {
         guard !making else { return }
         making = true
         note = nil
         player.pause()
         let r = await store.makeMorning(minutes: minutes)
-        if let s = r.show { player.load(s) }
+        if let s = r.show { player.load(s); player.getReady() }
         note = r.note
         making = false
     }

@@ -119,11 +119,13 @@ final class VoiceTextTests: XCTestCase {
         XCTAssertEqual(VoiceWriting.plain("## Where it stands\n**Orion** waits\n- Ravi: scan\n\nIt\u{2019}s done."), "Where it stands.\nOrion waits.\n- Ravi: scan.\n\nIt\u{2019}s done.")
     }
 
-    func testAppleReadsBriefsUntilTheUserSaysSo() {
-        let was = UserDefaults.standard.object(forKey: "ownVoice")
-        defer { UserDefaults.standard.set(was, forKey: "ownVoice") }
-        UserDefaults.standard.removeObject(forKey: "ownVoice")
-        XCTAssertFalse(AppSettings.ownVoice)
+    func testJonasSpeaksUnlessOliverIsPicked() {
+        let was = UserDefaults.standard.object(forKey: "oliverSpeaks")
+        defer { UserDefaults.standard.set(was, forKey: "oliverSpeaks") }
+        UserDefaults.standard.removeObject(forKey: "oliverSpeaks")
+        XCTAssertFalse(AppSettings.oliver)
+        XCTAssertEqual(OwnVoiceMaker.isWanted, JonasOwnVoice.isHere)
+        AppSettings.oliver = true
         XCTAssertFalse(OwnVoiceMaker.isWanted)
     }
 
