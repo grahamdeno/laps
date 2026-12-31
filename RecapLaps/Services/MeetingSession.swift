@@ -1160,7 +1160,7 @@ final class MeetingSession: ObservableObject {
     }
 
     private func guessed(_ label: String, _ lines: [VoiceLine]) -> VoiceGuess? {
-        VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName,
+        VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: store.myFullName,
                          voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
     }
 

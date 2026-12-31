@@ -305,7 +305,7 @@ struct VoiceNamesView: View {
     private func found(_ m: Meeting, _ lines: [VoiceLine]) -> [VoiceGuess] {
         _ = no
         return (m.voices ?? []).filter { !$0.isNamed }.compactMap {
-            VoiceGuess.about($0.label, lines: lines, invited: m.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label), past: store.voicePast(m))
+            VoiceGuess.about($0.label, lines: lines, invited: m.attendees ?? [], people: store.people.map(\.name), me: store.myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label), past: store.voicePast(m))
         }
     }
 

@@ -91,7 +91,7 @@ private struct MeetingVoiceAsks: View {
     private func guesses(_ m: Meeting, _ lines: [VoiceLine], _ people: [String], _ past: VoiceHistory) -> [(voice: MeetingVoice, guess: VoiceGuess?)] {
         _ = no
         let all = UnnamedVoices.open(m).map { v in
-            (voice: v, guess: VoiceGuess.about(v.label, lines: lines, invited: m.attendees ?? [], people: people, me: AppSettings.userName, voices: m.voices ?? [], not: VoiceNo.names(m.id, v.label), past: past))
+            (voice: v, guess: VoiceGuess.about(v.label, lines: lines, invited: m.attendees ?? [], people: people, me: myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, v.label), past: past))
         }
         return all.filter { $0.guess != nil } + all.filter { $0.guess == nil }
     }
