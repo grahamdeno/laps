@@ -120,6 +120,11 @@ final class CalendarReminders {
     var hasCalendarAccess: Bool { EKEventStore.authorizationStatus(for: .event) == .fullAccess }
 
     /// Asks for calendar and notification access. Returns true when both are granted.
+    /// Said no, or the device doesn't allow it: only the system's own settings can change that.
+    var isRefused: Bool { [.denied, .restricted, .writeOnly].contains(EKEventStore.authorizationStatus(for: .event)) }
+    /// Only to see the meetings (0.73): reminders are asked for on their own.
+    func askCalendar() async { _ = try? await store.requestFullAccessToEvents() }
+
     func requestAccess() async -> Bool {
         let calendar = (try? await store.requestFullAccessToEvents()) ?? false
         let notify = (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false

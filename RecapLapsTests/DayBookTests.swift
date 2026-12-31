@@ -177,7 +177,9 @@ final class DayBookTests: XCTestCase {
         XCTAssertFalse(DayRules.isDue(last: nil, tried: at(9).addingTimeInterval(-60), fresh: true, today: 1, now: at(9)))
         XCTAssertFalse(DayRules.isDue(last: nil, tried: at(8), fresh: true, today: 4, now: at(10)))
         // Last evening's work opens the morning when nothing is new.
-        XCTAssertFalse(DayRules.isDue(last: at(18, -1), tried: at(18, -1), fresh: false, today: 0, now: at(8)))
+        XCTAssertTrue(DayRules.isDue(last: at(18, -1), tried: at(18, -1), fresh: false, today: 0, now: at(8)))
+        XCTAssertFalse(DayRules.isDue(last: at(6), tried: at(6), fresh: false, today: 1, now: at(10)))
+        XCTAssertFalse(DayRules.isDue(last: at(18, -1), tried: at(18, -1), fresh: false, today: 0, now: at(8), onlyNew: true))
         XCTAssertTrue(DayRules.isDue(last: at(18, -1), tried: at(18, -1), fresh: true, today: 0, now: at(8)))
         XCTAssertFalse(DayRules.isDue(last: at(8), tried: at(8), fresh: true, today: 1, now: at(14)))
         XCTAssertTrue(DayRules.isDue(last: at(8), tried: at(8), fresh: true, today: 1, now: at(17)))

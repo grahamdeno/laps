@@ -163,8 +163,9 @@ enum DayRules {
         let age = now.timeIntervalSince(last)
         guard age > 45 * 60 else { return false }
         switch calendar.component(.hour, from: now) {
-        case 4..<12: return fresh || age > 20 * 3600
-        case 12..<16: return age > 20 * 3600
+        // A new day is worked through once, new things or not: yesterday's page never stands under today's name (0.73, his ask).
+        case 4..<12: return fresh || !calendar.isDate(last, inSameDayAs: now)
+        case 12..<16: return !calendar.isDate(last, inSameDayAs: now)
         default: return fresh || age > 10 * 3600
         }
     }

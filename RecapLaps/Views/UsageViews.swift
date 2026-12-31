@@ -50,7 +50,7 @@ struct UsagePage: View {
                     Button { picked = g } label: { UsageLine(title: g.title, detail: Self.count(g, part), cost: part.cost, on: g == (picked ?? m.groups.first)) }.buttonStyle(.plain)
                         .accessibilityAddTraits(g == (picked ?? m.groups.first) ? .isSelected : [])
                 } else {
-                    NavigationLink { UsagePartPage(group: g).environmentObject(store) } label: { UsageLine(title: g.title, detail: Self.count(g, part), cost: part.cost) }.buttonStyle(.plain)
+                    PageLink { UsagePartPage(group: g).environmentObject(store) } label: { UsageLine(title: g.title, detail: Self.count(g, part), cost: part.cost) }.buttonStyle(.plain)
                 }
             }
             Text("Worked out from Claude\u{2019}s published prices. Your bill is in your Claude account.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true).padding(.top, 14)
@@ -151,7 +151,7 @@ struct UsagePart: View {
         if group == .briefs || group == .summaries, !list.isEmpty {
             UsageHead("By meeting")
             ForEach(Array(list)) { m in
-                NavigationLink { MeetingUsagePage(id: m.id).environmentObject(store) } label: { UsageLine(title: m.title, detail: m.startedAt.formatted(.dateTime.month(.abbreviated).day()), cost: log.book.of(meeting: m.id).cost) }.buttonStyle(.plain)
+                PageLink { MeetingUsagePage(id: m.id).environmentObject(store) } label: { UsageLine(title: m.title, detail: m.startedAt.formatted(.dateTime.month(.abbreviated).day()), cost: log.book.of(meeting: m.id).cost) }.buttonStyle(.plain)
             }
         }
     }

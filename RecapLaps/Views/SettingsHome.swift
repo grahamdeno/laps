@@ -135,16 +135,18 @@ struct SettingsView: View {
         if Keychain.readAPIKey() == nil { out.append(.init(title: "No AI key yet", detail: "Briefs and answers need one", page: AnyView(KeySettings()))) }
         if GoogleDrive.isOn, let p = drive.problem { out.append(.init(title: drive.connected ? "Google Drive didn\u{2019}t save" : "Google Drive stopped saving", detail: drive.connected ? p : "Sign in again to go on", page: AnyView(DriveSettings().environmentObject(store)))) }
         if CloudSync.isOn, sync.status == .unavailable { out.append(.init(title: "iCloud isn\u{2019}t available", detail: "Meetings stay on this \(Platform.deviceWord) until it is", page: AnyView(SyncSettings().environmentObject(store)))) }
-        if CalendarReminders.isOn, !CalendarReminders.shared.hasCalendarAccess { out.append(.init(title: "Jonas can\u{2019}t see your calendar", detail: "Reminders need Full Access", page: AnyView(RemindersSettings()))) }
+        if !CalendarReminders.shared.hasCalendarAccess { out.append(.init(title: "Jonas can\u{2019}t see your calendar", detail: "So it doesn\u{2019}t know your meetings", page: AnyView(RemindersSettings()))) }
         return Demo.isOn ? [] : out
     }
 
     private var status: some View {
         let bad = troubles
-        let names = ["AI key", "iCloud", "Google Drive", "calendar"].filter { n in !bad.contains { $0.title.lowercased().contains(n.lowercased()) } }
+        // Only what's really on is called working (0.73).
+        let off = [CloudSync.isOn ? nil : "iCloud", GoogleDrive.isOn && drive.connected ? nil : "Google Drive"].compactMap { $0 }.filter { _ in !Demo.isOn }
+        let names = ["AI key", "iCloud", "Google Drive", "calendar"].filter { n in !off.contains(n) && !bad.contains { $0.title.lowercased().contains(n.lowercased()) } }
         return card(spacing: 10) {
             ForEach(bad) { t in
-                NavigationLink { t.page } label: {
+                PageLink { t.page } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "exclamationmark.triangle.fill").font(Theme.iconLarge).foregroundStyle(Theme.warning).accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) { Text(t.title).font(Theme.Pic.text).foregroundStyle(Theme.ink); Text(t.detail).font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
@@ -158,10 +160,10 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.plain)
             }
-            NavigationLink { ConnectionsPage().environmentObject(store) } label: {
+            PageLink { ConnectionsPage().environmentObject(store) } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "checkmark.circle").font(Theme.iconLarge).foregroundStyle(Theme.live).frame(width: 40).accessibilityHidden(true)
-                    names2(bad.isEmpty ? "Everything is working" : "The rest is working", names.joined(separator: ", "))
+                    names2(bad.isEmpty ? "Everything is working" : "The rest is working", names.joined(separator: ", ") + (off.isEmpty ? "" : ". Off: " + off.joined(separator: ", ")))
                     chevron
                 }
                 .frame(minHeight: 44).contentShape(Rectangle())
@@ -179,17 +181,17 @@ struct SettingsView: View {
                 if wide {
                     Button { picked = g } label: { line(g.symbol, g.rawValue, detail(g), on: g == (picked ?? start)) }.buttonStyle(.plain).accessibilityAddTraits(g == (picked ?? start) ? .isSelected : [])
                 } else {
-                    NavigationLink { GroupPage(title: g.rawValue) { groupTitle(g); sections(g) } } label: { line(g.symbol, g.rawValue, detail(g)) }.buttonStyle(.plain)
+                    PageLink { GroupPage(title: g.rawValue) { groupTitle(g); sections(g) } } label: { line(g.symbol, g.rawValue, detail(g)) }.buttonStyle(.plain)
                 }
             }
         }
         card(spacing: 2) {
-            NavigationLink { RecentChangesView() } label: { line("arrow.uturn.backward", "Recent changes", undo.recent.isEmpty ? "None yet" : "\(undo.recent.count) to undo") }.buttonStyle(.plain)
-            NavigationLink { UsagePage(wide: wide).environmentObject(store) } label: { line("chart.bar", "What Jonas uses", usage.book.isEmpty ? "Counted from now on" : "About \(UsageWords.money(usage.book.month(UsageBook.month(Date())).cost)) this month") }.buttonStyle(.plain)
-            NavigationLink { CleanupView() } label: { line("wand.and.stars", "Clean up", "Export, sort, import") }.buttonStyle(.plain)
-            NavigationLink { LookSettings() } label: { line("circle.lefthalf.filled", "Look", appearance == "system" ? "Same as this \(Platform.deviceWord)" : appearance.capitalized) }.buttonStyle(.plain)
-            if !reports.notes.isEmpty { NavigationLink { ReportsPage() } label: { line("exclamationmark.bubble", "When Jonas closed by itself", reports.notes.count == 1 ? "1 report to send" : "\(reports.notes.count) reports to send") }.buttonStyle(.plain) }
-            NavigationLink { PrivacyNote() } label: { line("lock", "What leaves this \(Platform.deviceWord == "Mac" ? "Mac" : "device")", "") }.buttonStyle(.plain)
+            PageLink { RecentChangesView() } label: { line("arrow.uturn.backward", "Recent changes", undo.recent.isEmpty ? "None yet" : "\(undo.recent.count) to undo") }.buttonStyle(.plain)
+            PageLink { UsagePage(wide: wide).environmentObject(store) } label: { line("chart.bar", "What Jonas uses", usage.book.isEmpty ? "Counted from now on" : "About \(UsageWords.money(usage.book.month(UsageBook.month(Date())).cost)) this month") }.buttonStyle(.plain)
+            PageLink { CleanupView() } label: { line("wand.and.stars", "Clean up", "Export, sort, import") }.buttonStyle(.plain)
+            PageLink { LookSettings() } label: { line("circle.lefthalf.filled", "Look", appearance == "system" ? "Same as this \(Platform.deviceWord)" : appearance.capitalized) }.buttonStyle(.plain)
+            if !reports.notes.isEmpty { PageLink { ReportsPage() } label: { line("exclamationmark.bubble", "When Jonas closed by itself", reports.notes.count == 1 ? "1 report to send" : "\(reports.notes.count) reports to send") }.buttonStyle(.plain) }
+            PageLink { PrivacyNote() } label: { line("lock", "What leaves this \(Platform.deviceWord == "Mac" ? "Mac" : "device")", "") }.buttonStyle(.plain)
         }
         if wide { version }
     }
@@ -350,10 +352,10 @@ struct SettingsView: View {
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
         HStack(spacing: 12) {
             if let on = r.on {
-                if let page = r.page { NavigationLink { Later(make: page) } label: { said.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens its page") } else { said.accessibilityHidden(true) }
+                if let page = r.page { PageLink { Later(make: page) } label: { said.contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens its page") } else { said.accessibilityHidden(true) }
                 Toggle(r.title, isOn: on).labelsHidden()
             } else if let page = r.page {
-                NavigationLink { Later(make: page) } label: {
+                PageLink { Later(make: page) } label: {
                     HStack(spacing: 12) {
                         said
                         if let v = r.value { Text(v).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
@@ -394,10 +396,10 @@ private struct ConnectionsPage: View {
     var body: some View {
         DetailPage(title: "Connections") {
             Section {
-                NavigationLink { KeySettings() } label: { LabeledContent("AI key") { Text(Keychain.readAPIKey() != nil ? "Saved" : "Not set") } }
-                NavigationLink { SyncSettings().environmentObject(store) } label: { LabeledContent("iCloud") { Text(sync.status == .on ? "On" : CloudSync.isOn ? "Not available" : "Off") } }
-                NavigationLink { DriveSettings().environmentObject(store) } label: { LabeledContent("Google Drive") { Text(drive.connected && GoogleDrive.isOn ? "Saving" : "Off") } }
-                NavigationLink { RemindersSettings() } label: { LabeledContent("Calendar") { Text(CalendarReminders.shared.hasCalendarAccess ? "Connected" : "Not connected") } }
+                PageLink { KeySettings() } label: { LabeledContent("AI key") { Text(Keychain.readAPIKey() != nil ? "Saved" : "Not set") } }
+                PageLink { SyncSettings().environmentObject(store) } label: { LabeledContent("iCloud") { Text(sync.status == .on ? "On" : CloudSync.isOn ? "Not available" : "Off") } }
+                PageLink { DriveSettings().environmentObject(store) } label: { LabeledContent("Google Drive") { Text(drive.connected && GoogleDrive.isOn ? "Saving" : "Off") } }
+                PageLink { RemindersSettings() } label: { LabeledContent("Calendar") { Text(CalendarReminders.shared.hasCalendarAccess ? "Connected" : "Not connected") } }
             }
         }
     }

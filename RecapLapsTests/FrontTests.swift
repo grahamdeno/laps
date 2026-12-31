@@ -27,11 +27,11 @@ final class FrontTests: XCTestCase {
     }
 
     func testTheSidebarShowsWhatNeedsYouThenPinsThenTheRest() {
-        let s = SideProjects.split([("Orion", .atRisk), ("Lyra", .onTrack), ("Vega", .onTrack), ("Nova", .offTrack)], pinned: [ProjectStatus.key("Lyra"), ProjectStatus.key("Orion")])
+        let s = SideProjects.split([("Orion", .atRisk, false), ("Lyra", .onTrack, false), ("Vega", .onTrack, false), ("Nova", .offTrack, false)], pinned: [ProjectStatus.key("Lyra"), ProjectStatus.key("Orion")])
         XCTAssertEqual(s.need, ["Orion", "Nova"])
         XCTAssertEqual(s.pinned, ["Lyra"])
         XCTAssertEqual(SideProjects.more(s), "1 more, all on track")
-        let u = SideProjects.split([("Orion", .atRisk), ("Lyra", .unknown)], pinned: [])
+        let u = SideProjects.split([("Orion", .onTrack, true), ("Lyra", .unknown, false)], pinned: [])
         XCTAssertEqual(SideProjects.more(u), "1 more")
     }
 }

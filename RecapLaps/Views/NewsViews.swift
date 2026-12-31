@@ -130,16 +130,20 @@ struct WordButton: View {
 /// How a project stands: a shape and its word, never the colour or the shape alone (0.62).
 struct LevelShape: View {
     let level: ProjectStatus.Level
+    /// Something's stuck or late whatever its status says, so the sidebar never says "On track" beside a page that says it's stuck (0.73).
+    var look = false
     var words = true
+    static func words(_ level: ProjectStatus.Level, look: Bool) -> String { look && level != .atRisk && level != .offTrack ? ProjectStand.Mark.warn.words : level.words }
+    private var mild: Bool { look && level != .atRisk && level != .offTrack }
     @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 11
-    private var color: Color { level == .atRisk || level == .offTrack ? Theme.warning : Theme.inkSecondary }
+    private var color: Color { level == .atRisk || level == .offTrack || look ? Theme.warning : Theme.inkSecondary }
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: level == .atRisk ? "triangle.fill" : level == .offTrack ? "square.fill" : level == .onTrack ? "circle.fill" : "circle.dotted")
+            Image(systemName: level == .atRisk || mild ? "triangle.fill" : level == .offTrack ? "square.fill" : level == .onTrack ? "circle.fill" : "circle.dotted")
                 .resizable().scaledToFit().frame(width: side, height: side).foregroundStyle(color).accessibilityHidden(true)
-            if words { Text(level.words).font(Theme.Pic.sub).foregroundStyle(color).lineLimit(1) }
+            if words { Text(Self.words(level, look: look)).font(Theme.Pic.sub).foregroundStyle(color).lineLimit(1) }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(level.words)
+        .accessibilityElement(children: .ignore).accessibilityLabel(Self.words(level, look: look))
     }
 }
 

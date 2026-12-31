@@ -738,6 +738,9 @@ Merging anything else to `main` uploads and deploys nothing.
   car. Oliver, Apple's, is the only other choice, for now (`AppSettings.oliver`); the list of Apple's voices is gone. Apple's voice still steps in when Jonas's can't be made. The Mac has him too from 0.72 (his ask 2026-12-31).
 - **Notices and Discard (0.72, his report 2026-12-31):** no notice starts a recording by itself; a meeting's reminder opens the app and asks, Start recording or Not now (0.73, his ask) (`ReminderNotificationHandler.tapped`); "Due today" opens Today, any other just opens the app. A new notice needs its own case there.
   Discard closes the screen at the tap and doesn't wait for the last words (`stop(throwAway:)`).
+- **Found by walking the Mac app with him (0.73, 2026-12-31):** a settings page opened from a page goes on the path (`PageLink`, `ShownPage`), or the sidebar can't take it away on the Mac; use it, not `NavigationLink { }`, on any page beside
+  the sidebar. Forms are `.grouped` on the Mac. Jonas never says "No meetings today" when it can't see the calendar (`CalendarAsk`), and Settings calls working only what's on. The sidebar marks a project the way Today does (`ProjectStand`).
+  Today is worked through once each new day, new things or not (one AI call; "only when something's new" still turns it off). A day ahead carries its date (`Push.ahead`).
 - **It keeps going in another app (0.57, his ask 2026-12-30):** `Services/KeepGoing.swift` holds iOS to what the page says, for What can we close? and what's made in Work: iOS's own continued task from iOS 26 (shown with its
   progress, and the user can stop it), about half a minute before that. A plain notice says it's ready, never what's in it, only if notices are already allowed. Cut off anyway, What can we close? tries once more when Jonas is open.
   `JonasWave` (thinking) is for the AI working; `PicWave` is for the voices in a meeting. `Theme.voices` has its own light colours.

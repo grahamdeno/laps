@@ -162,7 +162,7 @@ struct AllMeetingsView: View {
         let wait = waiting, ids = Set(wait.prefix(3).map(\.id)), all = store.activeMeetings
         let rest = store.once("meetingsRest") { all.filter { !ids.contains($0.id) }.sorted { $0.startedAt > $1.startedAt }.prefix(4).map { $0 } }
         FrontSection(title: "Coming up", link: "Calendar", go: { withAnimation(.easeOut(duration: 0.2)) { everything = true; calendarOn = true } }) {
-            if coming.isEmpty { Text("Nothing more on your calendar today.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
+            if coming.isEmpty { CalendarAsk(otherwise: "Nothing more on your calendar today.") }
             ForEach(Array(coming.prefix(3).enumerated()), id: \.offset) { _, m in
                 let id = MeetingBrief.id(m.title, m.start), n = briefs[id] ?? 0
                 FrontRow(title: "\(m.start <= Date() ? "Now" : m.start.clock) \(m.title)", under: n == 0 ? "Nothing to ask" : n == 1 ? "1 thing to ask" : "\(n) things to ask", step: "Get ready", open: { push(.ready(id)) })

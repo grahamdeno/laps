@@ -271,6 +271,7 @@ struct PlacesView: View {
                 #endif
                 .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: openSettings))
         }
+        .environment(\.takesPages, true)
         .id(selection)
         #if os(macOS)
         .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
@@ -397,7 +398,7 @@ struct PlacesView: View {
 
     /// The ones that need the user, the ones they pinned, and the rest in one line that stays open once it's opened (0.63).
     private var sideProjects: some View {
-        let s = SideProjects.split(projects.map { ($0.name, $0.level) }, pinned: pinned)
+        let s = SideProjects.split(projects.map { p in (p.name, p.level, store.stand(p).mark == .warn) }, pinned: pinned)
         return ScrollView {
             VStack(alignment: .leading, spacing: 3) {
                 if !s.need.isEmpty { sideLabel("NEED YOU"); ForEach(s.need, id: \.self) { sideProject($0) } }
@@ -424,14 +425,14 @@ struct PlacesView: View {
     private func sideLabel(_ t: String) -> some View { PicLabel(t).padding(.horizontal, 13).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
 
     private func sideProject(_ name: String) -> some View {
-        let to = Self.projectPrefix + name, level = store.project(named: name)?.level ?? .unknown, on = pinned.contains(ProjectStatus.key(name))
+        let to = Self.projectPrefix + name, level = store.project(named: name)?.level ?? .unknown, look = store.project(named: name).map { store.stand($0).mark == .warn } ?? false, on = pinned.contains(ProjectStatus.key(name))
         return Button {
             select(to)
             if !isWide { columns = .detailOnly }
         } label: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(name).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(1)
-                LevelShape(level: level)
+                LevelShape(level: level, look: look)
             }
             .padding(.horizontal, 13).padding(.vertical, 6).frame(maxWidth: .infinity, minHeight: 45, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(selection == to ? Theme.selected : Color.clear))
@@ -440,7 +441,7 @@ struct PlacesView: View {
         .buttonStyle(.plain)
         .contextMenu { Button { withAnimation(.easeOut(duration: 0.2)) { pin(name) } } label: { Label(on ? "Unpin" : "Pin to the sidebar", systemImage: on ? "pin.slash" : "pin") } }
         .accessibilityAction(named: on ? "Unpin" : "Pin to the sidebar") { pin(name) }
-        .accessibilityLabel((store.place(of: name).map { "Number \($0), " } ?? "") + "\(name), \(level.words)").accessibilityAddTraits(selection == to ? .isSelected : [])
+        .accessibilityLabel((store.place(of: name).map { "Number \($0), " } ?? "") + "\(name), \(LevelShape.words(level, look: look))").accessibilityAddTraits(selection == to ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Text(name) }
     }
 
@@ -694,6 +695,7 @@ private struct PlaceRoutes: ViewModifier {
         content
             .environment(\.openPerson, person)
             .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
+            .navigationDestination(for: ShownPage.self) { $0.view.modifier(RoomForBar(on: phone)) }
             .navigationDestination(for: HomeView.Route.self) { route in
                 if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
             }

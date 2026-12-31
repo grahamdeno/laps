@@ -114,7 +114,8 @@ enum TodayTalk {
     // MARK: The card's words
 
     /// Words an action starts with, so "Book the room" can become "Did you book the room?".
-    private static let verbs: Set<String> = ["add", "agree", "approve", "arrange", "ask", "book", "bring", "build", "call", "check", "clean", "close", "collect", "compare", "confirm",
+    static func isVerb(_ w: String) -> Bool { verbs.contains(w.lowercased()) }
+    private static let verbs: Set<String> = ["expand", "identify", "investigate", "log", "mark", "post", "reach", "reset", "rework", "track", "upgrade", "add", "agree", "approve", "arrange", "ask", "book", "bring", "build", "call", "check", "clean", "close", "collect", "compare", "confirm",
         "create", "decide", "draft", "email", "find", "finish", "fix", "follow", "get", "give", "invite", "list", "look", "make", "meet", "message", "move", "open", "order", "plan",
         "prepare", "propose", "pull", "put", "read", "remind", "reply", "request", "rerun", "review", "run", "schedule", "send", "set", "share", "sort", "start", "submit", "talk", "tell",
         "test", "train", "tune", "turn", "update", "upload", "work", "write"]
