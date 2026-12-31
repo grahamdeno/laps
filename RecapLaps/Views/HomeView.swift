@@ -99,7 +99,13 @@ struct HomeView: View {
                 .frame(width: 480, height: 440)
                 #endif
         }
-        .coverOrSheet(isPresented: $showDesk) { CompanionView().environmentObject(store) }
+        .coverOrSheet(isPresented: $showDesk) {
+            CompanionView().environmentObject(store)
+                #if os(macOS)
+                // The meeting desk needs this width; at a sheet's usual size a Mac got the iPhone's layout (0.73).
+                .frame(minWidth: 980, minHeight: 720)
+                #endif
+        }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView(record: { finishSetup(); startAfterSetup = true }, look: finishSetup)
             .environmentObject(store).clockOnDark()

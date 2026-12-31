@@ -34,6 +34,11 @@ struct PlacesView: View {
     /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
+    #if os(macOS)
+    /// What the one stack shows, and the place under it: a step behind the sidebar while it changes.
+    @State private var live = NavigationPath()
+    @State private var shownAt: String?
+    #endif
     @State private var columns: NavigationSplitViewVisibility = .automatic
     @State private var isWide = true
     @State private var putAway = false
@@ -263,19 +268,42 @@ struct PlacesView: View {
     }
     #endif
 
+    #if os(macOS)
+    private var stackPath: Binding<NavigationPath> { Binding(get: { live }, set: { live = $0; if shownAt == nil || shownAt == selection { paths[selection] = $0 } }) }
+    private var shownPage: String { shownAt ?? selection }
+    /// On the Mac a page opened from another stays on the screen when the place under it is swapped, below a sidebar that says otherwise, and a new stack
+    /// for each place can bring the app down (both seen on a Mac, 2026-12-31). So it's gone back from first, then the place changes, then what was open there opens.
+    private func arrive() {
+        let to = selection
+        Task { @MainActor in
+            if !live.isEmpty { live = NavigationPath(); try? await Task.sleep(nanoseconds: 80_000_000) }
+            guard to == selection else { return }
+            shownAt = to
+            let was = paths[to] ?? NavigationPath()
+            guard !was.isEmpty else { return }
+            try? await Task.sleep(nanoseconds: 60_000_000)
+            if to == selection { live = paths[to] ?? NavigationPath() }
+        }
+    }
+    #else
+    private var stackPath: Binding<NavigationPath> { path(selection) }
+    private var shownPage: String { selection }
+    #endif
+
     private var pages: some View {
-        NavigationStack(path: path(selection)) {
-            detail.id(selection).modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.today.rawValue || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+        NavigationStack(path: stackPath) {
+            detail(shownPage).id(shownPage).modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.today.rawValue || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif
                 .modifier(PlaceRoutes(phone: false, push: push, record: record, follow: follow, settings: openSettings))
         }
         .environment(\.takesPages, true)
-        // On the Mac a stack swapped for another while a page is open on it stays on the screen, under a sidebar that says otherwise (0.73). There the one stack stays, and
-        // going somewhere empties it. On iPad a new stack each time, as before.
-        .modifier(NewStack(id: selection))
-        #if os(macOS)
+        #if os(iOS)
+        .id(selection)
+        #else
+        .onChange(of: selection, initial: true) { _, _ in arrive() }
+        .onChange(of: paths[selection] ?? NavigationPath()) { _, p in if shownAt == selection, p != live { live = p } }
         .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
             sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
         }
@@ -484,19 +512,19 @@ struct PlacesView: View {
         Group { if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true, gives: AskAbout()) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } say: { ask.start(store, about: AskAbout(), asking: $0, spoken: true) } } }.frame(maxWidth: 230)
     }
 
-    @ViewBuilder private var detail: some View {
-        if selection.hasPrefix(Self.projectPrefix) {
-            ProjectPlace(name: String(selection.dropFirst(Self.projectPrefix.count)), wide: true, push: push)
-        } else if selection == Self.across {
+    @ViewBuilder private func detail(_ at: String) -> some View {
+        if at.hasPrefix(Self.projectPrefix) {
+            ProjectPlace(name: String(at.dropFirst(Self.projectPrefix.count)), wide: true, push: push)
+        } else if at == Self.across {
             AcrossProjectsView(wide: true, push: push)
-        } else if selection == Self.find {
+        } else if at == Self.find {
             FindPlace(wide: true, push: push, follow: follow, settings: openSettings)
-        } else if selection == Self.settingsPage {
+        } else if at == Self.settingsPage {
             SettingsView(wide: true).onDisappear(perform: settled)
-        } else if selection == Self.people {
+        } else if at == Self.people {
             PeopleFront(wide: true, push: push)
         } else {
-            let p = Place(rawValue: selection) ?? .today
+            let p = Place(rawValue: at) ?? .today
             root(p).deskPageTitle(p.title)
         }
     }
@@ -790,13 +818,3 @@ private struct SettlePage: View {
     var body: some View { SettleView(source: .all) { dismiss() }.deskPageTitle("What changed") }
 }
 
-private struct NewStack: ViewModifier {
-    let id: String
-    func body(content: Content) -> some View {
-        #if os(macOS)
-        content
-        #else
-        content.id(id)
-        #endif
-    }
-}

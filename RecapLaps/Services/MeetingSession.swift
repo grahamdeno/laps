@@ -1297,13 +1297,13 @@ final class MeetingSession: ObservableObject {
     /// (Fable 0.9.2 #3): the key covers this meeting's project, title, briefs and saved lines, and the store's size.
     private var focusCache: (key: String, project: String?, open: [MeetingFocus.OpenItem])?
     private var focusKey: String {
-        "\(meeting.project ?? "")|\(meeting.title)|\(meeting.laps.count)|\(meeting.rebriefs.count)|"
+        "\(meeting.project ?? "")|\(aboutNone)|\(meeting.title)|\(meeting.laps.count)|\(meeting.rebriefs.count)|"
             + "\((meeting.savedForLater ?? []).count)|\(store.meetings.count)|\(store.projects.count)|\(store.projects.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)"
     }
     private func focusComputed() -> (project: String?, open: [MeetingFocus.OpenItem]) {
         let k = focusKey
         if let c = focusCache, c.key == k { return (c.project, c.open) }
-        let p = MeetingFocus.project(meeting, projects: store.projects, past: store.keptMeetings)
+        let p = aboutNone ? nil : MeetingFocus.project(meeting, projects: store.projects, past: store.keptMeetings)
         let open: [MeetingFocus.OpenItem]
         if let p {
             open = MeetingFocus.stillOpen(project: p, page: store.project(named: p), meetings: store.keptMeetings, excluding: meeting.id)
@@ -1378,10 +1378,15 @@ final class MeetingSession: ObservableObject {
         persist()
     }
 
+    /// "No project" was chosen: it isn't guessed again from the name, so a meeting about all of them isn't read as one (0.73). For this recording only; nothing new is saved.
+    private var aboutNone = false
+
     /// Names the meeting's project (and the meeting, if it has no name yet).
     func setProject(_ name: String?) {
         let t = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         meeting.project = (t?.isEmpty ?? true) ? nil : t
+        aboutNone = meeting.project == nil
+        if aboutNone { suggestionDismissed = true }
         if let t, !t.isEmpty, meeting.title == Meeting.defaultTitle(for: meeting.startedAt) { meeting.title = t }
         suggestedProject = nil
         persist()
