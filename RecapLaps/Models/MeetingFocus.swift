@@ -140,7 +140,7 @@ enum MeetingFocus {
         for a in attendees { add(matchPerson(a, people: people)?.name ?? a) }
         heard.forEach(add)
         people.map(\.name).forEach(add)
-        return Array(out.prefix(8))
+        return Array(out.prefix(120))
     }
 
     private static let lowered = Kept<String, (all: String, first: String?)>(most: 5_000)

@@ -42,7 +42,7 @@ struct TalkingPart: View {
         VStack(alignment: .leading, spacing: 10) {
             if (session.meeting.voices ?? []).isEmpty {
                 if session.speakerChoices.isEmpty { Text("Names show here when the meeting has an invite, or once you have people.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
-                SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers) { session.tagSpeaker($0) }
+                SpeakerRow(names: session.speakerChoices, selected: session.pendingSpeakers, all: true) { session.tagSpeaker($0) }
             } else { TalkingPanel(session: session, transcriber: transcriber, wide: true) }
         }
     }

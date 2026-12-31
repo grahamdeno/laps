@@ -105,11 +105,21 @@ final class MeetingSession: ObservableObject {
 
     // MARK: Speakers (0.9.2)
 
-    /// Faces for the live screen: the meeting's invitees (matched to the people list), then the people list, up to 8.
+    /// Faces for the live screen: the meeting's invitees (matched to the people list), who has been in earlier ones of the same name, then everyone on the people list.
+    /// Until 0.73 it stopped at 8, so in a big meeting whoever was talking often couldn't be picked.
     var speakerChoices: [String] {
-        MeetingFocus.speakerChoices(attendees: meeting.attendees ?? [], people: store.people,
-                                    heard: meeting.laps.flatMap { $0.speakers ?? [] } + pendingSpeakers)
+        let heard = meeting.laps.flatMap { $0.speakers ?? [] } + pendingSpeakers
+        let k = "\(meeting.title)|\((meeting.attendees ?? []).count)|\(heard.count)|\(store.people.count)|\(store.meetings.count)"
+        if let c = speakerCache, c.key == k { return c.names }
+        let name = MeetingLibrary.key(meeting.title)
+        let before = store.keptMeetings.filter { $0.id != meeting.id && MeetingLibrary.key($0.title) == name }.sorted { $0.startedAt > $1.startedAt }.prefix(6)
+        let usual = before.flatMap { m in m.laps.flatMap { $0.speakers ?? [] } + (m.attendees ?? []) }
+        let me = AppSettings.userName
+        let names = MeetingFocus.speakerChoices(attendees: meeting.attendees ?? [], people: store.people, heard: heard + usual).filter { me.isEmpty || $0 != me }
+        speakerCache = (k, names)
+        return names
     }
+    private var speakerCache: (key: String, names: [String])?
 
     /// Who's talking now: goes with the next brief so commitments get the right owner.
     func tagSpeaker(_ name: String) {
