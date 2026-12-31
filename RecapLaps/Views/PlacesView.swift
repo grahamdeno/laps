@@ -107,6 +107,7 @@ struct PlacesView: View {
                 openDemo()
             }
             .onDisappear { jira.decide(false) }
+            .task { await navTest() }
             // One conversation beside the page at a time.
             .onChange(of: jira.visible) { _, on in if on { beside.close(); if ask.open { ask.putDown(store) } } }
             .onChange(of: ask.open) { _, on in if on { jira.visible = false; beside.close() } }
@@ -511,6 +512,28 @@ struct PlacesView: View {
         }
     }
 
+    private func navTest() async {
+        guard ProcessInfo.processInfo.environment["NAV_TEST"] != nil else { return }
+        func at(_ n: String) async { try? await Task.sleep(nanoseconds: 1_500_000_000); print("NAV|\(n)"); fflush(stdout); try? await Task.sleep(nanoseconds: 3_000_000_000) }
+        #if os(macOS)
+        NSApp.activate(ignoringOtherApps: true); NSApp.windows.first?.setContentSize(NSSize(width: 1000, height: 680)); NSApp.windows.first?.center()
+        #endif
+        await at("01-start")
+        select("projects"); await at("02-projects")
+        push(.update("")); await at("03-reports-on-projects")
+        select("work"); await at("04-work")
+        select(Self.settingsPage); await at("05-settings")
+        paths[selection, default: NavigationPath()].append(ShownPage(view: AnyView(RemindersSettings()))); await at("06-reminders")
+        select("today"); await at("07-today")
+        select("projects"); push(.update("")); await at("08-reports")
+        select("projects"); await at("09-projects-again")
+        select(Self.people); await at("10-people")
+        select(Self.projectPrefix + "Orion"); await at("11-orion")
+        select(Self.projectPrefix + "Vega"); await at("12-vega")
+        select("meetings"); await at("13-meetings")
+        await at("over")
+    }
+
     // MARK: Sample screens for pictures
 
     private func openDemo() {
@@ -794,7 +817,7 @@ private struct NewStack: ViewModifier {
     let id: String
     func body(content: Content) -> some View {
         #if os(macOS)
-        content
+        if ProcessInfo.processInfo.environment["NAV_OLD"] == "1" { content.id(id) } else { content }
         #else
         content.id(id)
         #endif

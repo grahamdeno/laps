@@ -1,0 +1,37 @@
+name: Walk
+on:
+  push:
+    branches: [walk-mac-nav]
+permissions:
+  contents: write
+jobs:
+  nav:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp
+          bash scripts/voice/get_engine.sh >/dev/null && bash scripts/voice/get_guess.sh >/dev/null
+          /tmp/xcodegen/bin/xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project RecapLaps.xcodeproj -scheme RecapLapsMac -configuration Debug -destination 'platform=macOS,arch=x86_64' ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath dd 2>&1 | tee b.log | grep -E --line-buffered "(error:|BUILD)"
+      - name: Walk
+        run: |
+          APP="$(find dd/Build/Products -name Jonas.app -maxdepth 3 | head -1)"; mkdir shots
+          APP="$PWD/$APP"; codesign --force --deep --sign - "$APP" || true
+          for old in 1 0; do
+            L="$PWD/nav$old.log"; : > "$L"
+            open -n "$APP" --env NAV_OLD=$old --env NAV_TEST=1 --stdout "$L" --stderr "$L.err" --args -demo -demoScreen home -setupDone YES -todayAsList NO -userName Alex -appearance dark
+            for i in $(seq 1 100); do sleep 1; for n in $(grep -o "NAV|[a-z0-9-]*" "$L" | cut -d'|' -f2); do f="shots/old$old-$n.png"; [ -f "$f" ] || { sleep 0.4; screencapture -x "$f"; }; done; if grep -q "NAV|over" "$L"; then break; fi; done
+            screencapture -x "shots/old$old-zz-end.png"; pkill -x Jonas || true; sleep 2; grep "NAV|" "$L" || tail -20 "$L.err"
+          done
+      - name: Keep
+        if: always()
+        run: |
+          cd shots && for f in *.png; do sips -Z 1400 "$f" >/dev/null; done; git init -q -b s . && git config user.email a@b.c && git config user.name w && git add -A && git commit -qm s && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/walk-mac-shots
