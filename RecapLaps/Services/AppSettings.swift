@@ -87,6 +87,12 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: "voiceID") }
     }
 
+    /// Briefs are read in Jonas's own voice, made on this device, instead of Apple's (0.69). Off until the user picks it; this device only.
+    static var ownVoice: Bool {
+        get { UserDefaults.standard.bool(forKey: "ownVoice") }
+        set { UserDefaults.standard.set(newValue, forKey: "ownVoice") }
+    }
+
     /// The voice that answers it in the morning out loud (0.24). Nil: the best one that sounds different.
     static var secondVoiceID: String? {
         get { UserDefaults.standard.string(forKey: "secondVoiceID") }

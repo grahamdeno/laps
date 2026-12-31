@@ -167,3 +167,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | "What it's hearing" and "Read the full thread" | Every word, in the ••• page; the moving lines still open what it's hearing |
 | What's late or due, on Today in the evening: Done, New date, Ask them, Open it (0.68) | The page itself, over the quick checks |
 | Project in the ••• page: the projects and what goes with briefs, as plain buttons (0.68) | The same place; nothing left out |
+| Who reads your briefs: Apple's voice or Jonas's own; say my latest brief; words it guessed (0.69) | Settings, Voice and haptics, Jonas's voice | The same place; needs the voice in the build, iPhone and iPad |

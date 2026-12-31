@@ -254,7 +254,7 @@ struct SettingsView: View {
                 Setting(title: "AI key", detail: "And how many past meetings it reads", value: Keychain.readAPIKey() != nil ? "Saved" : "Not set", page: AnyView(KeySettings()), also: "claude anthropic past meetings"),
             ])]
         case .voice:
-            var rows = [Setting(title: "Jonas\u{2019}s voice", detail: "And how fast it talks", value: voice.isEmpty ? "Apple\u{2019}s" : voice, page: AnyView(VoicePage()), also: "speech pace siri")]
+            var rows = [Setting(title: "Jonas\u{2019}s voice", detail: "And how fast it talks", value: voice.isEmpty ? "Apple\u{2019}s" : voice, page: AnyView(VoicePage().environmentObject(store)), also: "speech pace siri")]
             #if os(iOS)
             rows.append(Setting(title: "Read briefs aloud", detail: "Headphones only", on: flag({ AppSettings.speakBriefs }, { AppSettings.speakBriefs = $0 }), page: AnyView(ReadAloudSettings()), also: "voice listen"))
             #endif
@@ -406,7 +406,13 @@ private struct ConnectionsPage: View {
     }
 }
 
-private struct VoicePage: View { var body: some View { DetailPage(title: "Jonas\u{2019}s voice") { VoicePicker(); OwnVoiceTest() } } }
+private struct VoicePage: View {
+    @EnvironmentObject private var store: MeetingStore
+    private var latest: String? {
+        store.keptMeetings.sorted { $0.startedAt > $1.startedAt }.lazy.compactMap { m in m.laps.last { !($0.briefData?.what ?? "").isEmpty }?.briefData?.what }.first
+    }
+    var body: some View { DetailPage(title: "Jonas\u{2019}s voice") { BriefVoiceChoice(); VoicePicker(); OwnVoiceTest(latest: latest) } }
+}
 
 private struct OnePressPage: View {
     var body: some View {

@@ -45,6 +45,9 @@ final class VoiceTalk: NSObject, ObservableObject {
     private var open = false
     private var stream = SpokenStream()
     private var waiting: [AVSpeechUtterance] = []
+    /// A brief in Jonas's own voice (0.69): being made, then playing.
+    private var making: Task<Void, Never>?
+    private var player: AVAudioPlayer?
 
     override init() {
         super.init()
@@ -289,9 +292,36 @@ final class VoiceTalk: NSObject, ObservableObject {
         finish(id)
     }
 
+    /// A brief, in Jonas's own voice when the user picked it. While it's being made the phase is `thinking`; if it can't be made, Apple's voice reads it.
+    func sayBrief(_ text: String) {
+        guard OwnVoiceMaker.isWanted else { say(text); return }
+        guard !Self.meetingIsRecording else { problem = Self.duringMeeting; return }
+        guard !isHearing, phase != .finishing else { return }
+        problem = nil
+        let id = startReply()
+        making = Task { [weak self] in
+            let made = try? await OwnVoiceMaker.shared.make(text)
+            guard let self, !Task.isCancelled, self.reply == id, self.open else { return }
+            guard !Self.meetingIsRecording, !LiveTranscriber.micOpen else { self.stopSpeaking(); return }
+            self.takeSound()
+            if let made, let p = try? AVAudioPlayer(data: made.sound) {
+                p.delegate = self
+                self.player = p
+                if p.play() { self.open = false; self.phase = .speaking; return }
+                self.player = nil
+            }
+            self.hear(id, text)
+            self.finish(id)
+        }
+    }
+
     func stopSpeaking() {
         reply += 1
         open = false
+        making?.cancel()
+        making = nil
+        player?.stop()
+        player = nil
         let talking = !waiting.isEmpty
         waiting = []
         if talking { synth.stopSpeaking(at: .immediate) }
@@ -300,19 +330,21 @@ final class VoiceTalk: NSObject, ObservableObject {
 
     private func speak(_ text: String) {
         guard !Self.meetingIsRecording else { stopSpeaking(); return }
-        if waiting.isEmpty, phase != .speaking {
-            #if os(iOS)
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .spokenAudio, options: [])
-            try? session.setActive(true)
-            #endif
-        }
+        if waiting.isEmpty, phase != .speaking { takeSound() }
         let u = AVSpeechUtterance(string: text)
         u.voice = VoiceList.chosen()
         u.rate = AppSettings.voiceRate
         waiting.append(u)
         phase = .speaking
         synth.speak(u)
+    }
+
+    private func takeSound() {
+        #if os(iOS)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .spokenAudio, options: [])
+        try? session.setActive(true)
+        #endif
     }
 
     private func beat() { lastBeat = Date() }
@@ -339,6 +371,16 @@ final class VoiceTalk: NSObject, ObservableObject {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
         #endif
+    }
+}
+
+extension VoiceTalk: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully ok: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self, p === self.player else { return }
+            self.player = nil
+            if self.phase == .speaking { self.quiet() }
+        }
     }
 }
 

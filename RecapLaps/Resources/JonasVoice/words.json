@@ -1,0 +1,192 @@
+{
+ "twelve": "noon",
+ "midnight": "midnight",
+ "sayAmPm": false,
+ "monthFirst": true,
+ "questionAsStatement": true,
+ "openingPhrases": [
+  "After that",
+  "Then",
+  "Before noon",
+  "After lunch",
+  "First",
+  "Next",
+  "Finally",
+  "Today",
+  "This morning",
+  "This afternoon",
+  "Until then",
+  "By then"
+ ],
+ "greetings": [
+  "good morning",
+  "good afternoon",
+  "good evening",
+  "morning",
+  "afternoon",
+  "evening",
+  "hello",
+  "hi"
+ ],
+ "badNews": [
+  "isn't good",
+  "not good",
+  "bad news",
+  "failed",
+  "went wrong",
+  "was lost",
+  "is down",
+  "missed the",
+  "was rejected",
+  "was denied"
+ ],
+ "abbreviations": [
+  [
+   "e.g.",
+   "for example"
+  ],
+  [
+   "i.e.",
+   "that is"
+  ],
+  [
+   "etc.",
+   "and so on"
+  ],
+  [
+   "vs.",
+   "versus"
+  ],
+  [
+   "vs",
+   "versus"
+  ],
+  [
+   "approx.",
+   "about"
+  ],
+  [
+   "approx",
+   "about"
+  ],
+  [
+   "w/",
+   "with"
+  ],
+  [
+   "mins",
+   "minutes"
+  ],
+  [
+   "min",
+   "minutes"
+  ],
+  [
+   "hrs",
+   "hours"
+  ],
+  [
+   "hr",
+   "hour"
+  ],
+  [
+   "asap",
+   "as soon as possible"
+  ],
+  [
+   "ASAP",
+   "as soon as possible"
+  ],
+  [
+   "EOD",
+   "the end of the day"
+  ],
+  [
+   "COB",
+   "close of business"
+  ],
+  [
+   "TBD",
+   "not decided yet"
+  ],
+  [
+   "mtg",
+   "meeting"
+  ],
+  [
+   "dept",
+   "department"
+  ],
+  [
+   "TB",
+   "terabytes"
+  ],
+  [
+   "GB",
+   "gigabytes"
+  ],
+  [
+   "MB",
+   "megabytes"
+  ]
+ ],
+ "symbols": [
+  [
+   "&",
+   "and"
+  ],
+  [
+   "+",
+   "plus"
+  ],
+  [
+   "=",
+   "equals"
+  ],
+  [
+   "@",
+   "at"
+  ],
+  [
+   "~",
+   "about"
+  ],
+  [
+   "#",
+   "number"
+  ],
+  [
+   "→",
+   "to"
+  ]
+ ],
+ "words": {
+  "tomorrow": "/təmˈɒɹQ/",
+  "tomorrow's": "/təmˈɒɹQz/",
+  "ask": "/ˈɑːsk/",
+  "asked": "/ˈɑːskt/",
+  "asks": "/ˈɑːsks/",
+  "asking": "/ˈɑːskɪŋ/",
+  "after": "/ˈɑːftə/",
+  "afternoon": "/ˌɑːftənˈuːn/",
+  "afterwards": "/ˈɑːftəwədz/",
+  "last": "/lˈɑːst/",
+  "passed": "/pˈɑːst/",
+  "past": "/pˈɑːst/",
+  "pass": "/pˈɑːs/",
+  "can't": "/kˈɑːnt/",
+  "answer": "/ˈɑːnsə/",
+  "answers": "/ˈɑːnsəz/",
+  "answered": "/ˈɑːnsəd/",
+  "schedule": "/ʃˈɛdjuːl/",
+  "schedules": "/ʃˈɛdjuːlz/",
+  "scheduled": "/ʃˈɛdjuːld/",
+  "either": "/ˈIðə/",
+  "neither": "/nˈIðə/"
+ },
+ "names": {
+  "Graham": "/ɡɹˈAəm/",
+  "Jira": "/ʤˈɪəɹə/",
+  "Grafana": "/ɡɹəfˈɑːnə/"
+ }
+}

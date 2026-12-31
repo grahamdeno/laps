@@ -285,8 +285,8 @@ struct MeetingBriefView: View {
                 Text(b.room.prefix(8).map(MeetingBrief.first).joined(separator: ", ") + (b.room.count > 8 ? " and \(b.room.count - 8) more" : "")).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
             }
         }
-        Button { if voice.phase == .speaking { voice.stopSpeaking() } else { voice.say(b.spoken(lead)) } } label: {
-            Label(voice.phase == .speaking ? "Stop" : "Listen, about a minute", systemImage: voice.phase == .speaking ? "stop.fill" : "speaker.wave.2")
+        Button { if voice.phase == .speaking || voice.phase == .thinking { voice.stopSpeaking() } else { voice.sayBrief(b.spoken(lead)) } } label: {
+            Label(voice.phase == .speaking ? "Stop" : voice.phase == .thinking ? "Getting ready. Tap to stop" : "Listen, about a minute", systemImage: voice.phase == .speaking || voice.phase == .thinking ? "stop.fill" : "speaker.wave.2")
         }
         .buttonStyle(SmallButtonStyle(primary: false))
         Text("From your meetings, project pages, Jira import and calendar. The AI writes only the first line, once.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)

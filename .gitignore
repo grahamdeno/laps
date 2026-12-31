@@ -9,3 +9,4 @@ RecapLaps/RecapLaps.entitlements
 RecapLapsMac/
 RecapLaps/Resources/JonasVoice/*.onnx
 Vendor/
+RecapLaps/Resources/JonasVoice/guess/
