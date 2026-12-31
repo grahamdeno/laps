@@ -35,4 +35,12 @@ extension MeetingStore {
         case .give(let n): u.set(n, forKey: Self.lastKey); changeWork { $0.setMyName(n) }
         }
     }
+
+    /// Undo put the earlier name back, or none: what's shared goes back with it, or it would only be taken again.
+    func unshareName() {
+        guard AppSettings.userName.isEmpty else { return shareName() }
+        UserDefaults.standard.removeObject(forKey: Self.lastKey)
+        guard !Demo.isOn, workReady else { return }
+        changeWork { $0.setMyName("") }
+    }
 }
