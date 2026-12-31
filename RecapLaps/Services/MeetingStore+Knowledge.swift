@@ -284,6 +284,59 @@ extension MeetingStore {
         writeTriage()
     }
 
+    // MARK: Threads (0.70)
+
+    func loadThreads() {
+        let there = FileManager.default.fileExists(atPath: threadsURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".threads.json.icloud").path)
+        guard let data = try? Data(contentsOf: threadsURL), let k = try? Self.decoder.decode(ThreadBook.self, from: data) else {
+            threadsReadable = !there
+            return
+        }
+        var now = k
+        if unsaved.contains("threads") {
+            now = ThreadBook.merge(mine: SyncMerge.asStored(threads), theirs: k,
+                                base: seen["threads"].flatMap { try? Self.decoder.decode(ThreadBook.self, from: $0) })
+        }
+        threadsReadable = true
+        seen["threads"] = data
+        let (merged, read) = SyncConflicts.fold(SyncConflicts.waiting(threadsURL), into: now,
+                                                decode: { try? Self.decoder.decode(ThreadBook.self, from: $0) },
+                                                merge: { ThreadBook.merge(mine: $0, theirs: $1, base: nil) })
+        threads = merged
+        if merged == k { unsaved.remove("threads"); SyncConflicts.settle(read) }
+        else if writeThreads() { SyncConflicts.settle(read) }
+    }
+
+    @discardableResult
+    func writeThreads() -> Bool {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".threads.json.icloud").path)
+        guard threadsReadable, !placeholder else { return notSaved("threads", threadsURL) }
+        switch onDisk("threads", threadsURL) {
+        case .same, .missing: break
+        case .unreadable:
+            threadsReadable = false
+            return notSaved("threads", threadsURL)
+        case .changed(let disk):
+            guard let theirs = try? Self.decoder.decode(ThreadBook.self, from: disk) else {
+                threadsReadable = false
+                return notSaved("threads", threadsURL)
+            }
+            threads = ThreadBook.merge(mine: SyncMerge.asStored(threads), theirs: theirs,
+                                    base: seen["threads"].flatMap { try? Self.decoder.decode(ThreadBook.self, from: $0) })
+        }
+        return writeShared(threads, "threads", threadsURL)
+    }
+
+    func changeThreads(_ change: (inout ThreadBook) -> Void) {
+        var b = threads
+        change(&b)
+        guard b != threads else { return }
+        b.updatedAt = Date()
+        threads = b
+        writeThreads()
+    }
+
     // MARK: Jobs and new features (0.22)
 
     func loadWork() {
