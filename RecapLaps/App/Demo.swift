@@ -278,6 +278,19 @@ enum Demo {
         }
     }
 
+    /// The evening's made-up story.
+    @MainActor private static func story(_ meeting: UUID, _ now: Date) -> DayStory {
+        func l(_ t: String, _ said: String, _ from: String = "Orion sync") -> DayStory.Line { .init(text: t, sources: [.init(said: said, from: from, meeting: from == "Orion sync" ? meeting : nil)]) }
+        var s = DayStory(id: MeetingStore.storyDay(now), meetings: [meeting])
+        s.parts = [
+            .init(project: "Orion", lead: l("Orion can\u{2019}t move over until a copy test passes, and today was about finding out why the first one failed.", "The copy test failed. Ravi Shah is looking at why."),
+                  paragraphs: [[l("Ravi Shah found the step that takes too long and is changing it.", "Ravi: the copy step is slow, I\u{2019}m changing it."), l("You wrote the note to leaders about the new date.", "Drafted: Orion\u{2019}s cutover moves.", "I wrote this for you, 2:10 PM"), l("Priya Shah runs the second test tomorrow.", "Priya: second test tomorrow morning.")]],
+                  watch: l("leaders still have the old cutover date.", "Not answered: who tells leaders the date moved?")),
+            .init(project: "Vega", lead: l("Vega\u{2019}s test still stands, but nobody has asked for access.", "The test needs access that nobody has asked for.", "Vega\u{2019}s page"), paragraphs: [[l("Marcus Lee approves it once someone asks.", "Marcus approves Vega\u{2019}s data.", "Vega\u{2019}s page")]], watch: nil),
+        ]
+        return s
+    }
+
     @MainActor private static func seedDay(_ store: MeetingStore, _ now: Date) {
         func d(_ n: Int) -> Date { BackPlan.workday(now, n, .current) }
         func word(_ x: Date) -> String { x.formatted(.dateTime.month(.wide).day()) }
@@ -320,6 +333,7 @@ enum Demo {
         run.plan = "Orion\u{2019}s cutover now falls in the next sprint."
         run.changed = ["Ravi said the copy test failed."]
         run.matters = [a, b, c].map { x in var y = x; y.id = Matter.id(x.refs); for i in y.choices.indices { y.choices[i].ref = y.refs[0] }; return y }
+        if evening { store.changeWork { $0.stories = [Self.story(m.id, now)] } }
         store.changeWork { w in
             w.days = [run]
             guard moment == .between else { return }

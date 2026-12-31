@@ -806,6 +806,10 @@ Merging anything else to `main` uploads and deploys nothing.
   checks. One count (`DayList.count`, `dueCount`). "Tell" lines say the news, from the first sentence of the words already written (`TellNews`); a matter to find out says "You need an answer". Titles are whole. No stored data changed.
 - **Never a message to the user (0.68, product owner, 2026-12-30):** `isMe` knows every way their name is written (`SharedOwner.isSame`). What's theirs says "you" and is done, never told or asked; two
   projects that want the user put the picked one at the top of their own list (`putFirst`). `TellPanel` refuses the user as a last check. A new "Ask" or "Tell" button checks `isMe` first.
+- **The day as a story (0.75, drawing 86, approved 2026-12-31):** the evening says "You can stop", or "except for these 2": two at most, chosen once (`EveningTwo`), the rest keeps until morning. Under it each project is a short
+  story (`Models/DayStory.swift`, `Services/StoryWriter.swift`, `Views/StoryView.swift`): what it's trying to reach, what moved and who moved it, what it waits on, then Watch. One AI call in the evening, and again after a later meeting.
+  A sentence without a source, or with a number that wasn't given, is dropped; a first line needs two sources. Tap a sentence: where it came from, and Not quite. Tap a name: that person's day, and Copy it. Data: optional `WorkBook.stories`
+  in jobs.json (two weeks; older files load; tested). An older version that saves the file drops them.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

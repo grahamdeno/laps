@@ -52,9 +52,13 @@ extension MeetingStore {
         d.answers = Array(openAnswers(now).prefix(4))
         d.unrecorded = unrecorded(now)
         if d.isEvening {
-            d.checks = eveningChecks(now).list
-            let asked = Set(d.checks.compactMap { $0.lead?.id })
-            d.onPage = ownDue(now).filter { !asked.contains($0.id.uuidString) }.sorted { $0.on < $1.on }
+            // Two at most, chosen once: finishing one doesn't bring another, and the rest keep until morning (0.75).
+            let asks = eveningChecks(now).list, asked = Set(asks.compactMap { $0.lead?.id })
+            let owed = ownDue(now).filter { !asked.contains($0.id.uuidString) }.sorted { $0.on < $1.on }
+            let ids = owed.map { "due-" + $0.id.uuidString } + asks.map { "ask-" + $0.id }
+            let two = Demo.isOn ? Array(ids.prefix(EveningTwo.most)) : EveningTwo.chosen(MeetingStore.storyDay(now), from: ids)
+            d.onPage = owed.filter { two.contains("due-" + $0.id.uuidString) }
+            d.checks = asks.filter { two.contains("ask-" + $0.id) }
             let shown = Set(d.onPage.map { "a-" + $0.id.uuidString })
             d.due.removeAll { shown.contains($0.id) }
         }
@@ -64,7 +68,9 @@ extension MeetingStore {
     /// What the tab and the sidebar count: the same as the page.
     func todayCount(now: Date, hasKey: Bool) -> Int {
         if UserDefaults.standard.string(forKey: "dayDone") == TodayLog.day(now), dayMoment(now) == .evening { return 0 }
-        return dayList(todayStack(now: now, hasKey: hasKey, triage: 0), now: now).count
+        let d = dayList(todayStack(now: now, hasKey: hasKey, triage: 0), now: now)
+        // Nothing left tonight is nothing: the rest keeps until morning, a tap away (0.75).
+        return d.isStopped ? 0 : d.isEvening ? d.onPage.count + d.checks.count : d.count
     }
 }
 
@@ -429,25 +435,34 @@ extension TodayTalkView {
 
     @ViewBuilder private func evening(_ v: Shown, _ now: Date) -> some View {
         let checks = store.eveningChecks(now).list, next = v.coming.first { $0.start > now }, first = nextDay(now)
-        let due = v.list.onPage, late = due.filter { $0.on < Calendar.current.startOfDay(for: now) }.count
+        let due = v.list.onPage
         // What's due is on the page itself, so the line speaks only of the rest.
         let stop = StopLine.words(due: [], reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
                                   first: first.map { "\($0.start.clock) \(TodayTalk.near($0.start, now))" })
+        let n = due.count + checks.count, clear = stop.title == "You can stop", story = store.story(now)
         VStack(alignment: .leading, spacing: 12) {
-            NewsLabel(checks.isEmpty && due.isEmpty ? stop.title : "Before you stop", checks.isEmpty && due.isEmpty && stop.title == "You can stop" ? .ready : due.isEmpty ? .open : .clock)
-            if !due.isEmpty {
-                sentence(DueLine.words(late: late, today: due.count - late), heading: true)
-                VStack(spacing: 0) { ForEach(due, id: \.id) { d in hair; dueRow(d, now).padding(.vertical, 12) } }
+            HStack(alignment: .firstTextBaseline, spacing: 11) {
+                if n == 0, clear { NewsMark(mark: .ready) }
+                Text(clear ? EveningTwo.title(n) : stop.title).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
             }
-            if !checks.isEmpty { sentence((due.isEmpty ? "" : "And ") + (due.isEmpty ? ["One thing", "Two things", "Three things"] : ["one thing", "two things", "three things"])[min(checks.count, 3) - 1] + " I can\u{2019}t tell from here:") }
-            VStack(spacing: 0) { ForEach(checks) { m in hair; check(m, now).padding(.vertical, 12) } }
-            if checks.isEmpty, due.isEmpty, v.live.isEmpty, let c = v.list.first.first { item(c, nil, openID != Self.folded, now) }
-            if due.isEmpty, checks.isEmpty { ForEach(log.shown(now).suffix(3)) { handledRow($0) } }
-            if !due.isEmpty, stop.title == "You can stop" { if let first { sentence("\(TodayTalk.near(first.start, now).prefix(1).uppercased() + TodayTalk.near(first.start, now).dropFirst()) starts with \(first.title) at \(first.start.clock).") } }
-            else { sentence(stop.line + (stop.title == "You can stop" || first == nil ? "" : " \(TodayTalk.near(first!.start, now).prefix(1).uppercased() + TodayTalk.near(first!.start, now).dropFirst()) starts with \(first!.title) at \(first!.start.clock)."), heading: true) }
-            WideButton("Done for today") { withAnimation { dayDone = TodayLog.day(now) }; store.countedOnce(.evening) }
+            if n == 0 || !clear { sentence(stop.line) }
+            VStack(spacing: 0) {
+                ForEach(due, id: \.id) { d in hair; dueRow(d, now).padding(.vertical, 12) }
+                ForEach(checks) { m in hair; check(m, now).padding(.vertical, 12) }
+            }
+            if story == nil, n == 0 { ForEach(log.shown(now).suffix(3)) { handledRow($0) } }
         }
         .frame(maxWidth: 760, alignment: .leading).padding(.bottom, 14)
+        if let story {
+            StoryView(story: story, wide: wide)
+            FlowButtons {
+                Button(voice.phase == .speaking || voice.phase == .thinking ? "Stop" : "Listen") { if voice.phase == .speaking || voice.phase == .thinking { voice.stopSpeaking() } else { voice.sayBrief(store.toYou(story.words)) } }.buttonStyle(SmallButtonStyle(primary: false))
+                Button("Copy it") { Platform.pasteboardString = story.words; Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false))
+            }
+            .padding(.bottom, 14)
+        }
+        storyState(now)
+        WordButton("Done for today", quiet: true) { withAnimation { dayDone = TodayLog.day(now) }; store.countedOnce(.evening) }
         if wide, !log.shown(now).isEmpty || !movedLines(now).isEmpty { links { settledLink(now); if !movedLines(now).isEmpty { WordButton("What changed today, \(movedLines(now).count) \u{203A}", quiet: true) { openPart(.moved) } } } }
         // iPad and Mac have the rest beside the page.
         if !wide { links {
@@ -457,6 +472,11 @@ extension TodayTalkView {
             if !movedLines(now).isEmpty { WordButton("What changed today, \(movedLines(now).count) \u{203A}", quiet: true) { openPart(.moved) } }
             WordButton(UnderWay.link(v.list.more, due: v.list.dueInMore) + " \u{203A}", quiet: true) { openPart(.more) }
         } }
+    }
+
+    /// The story being written, or a way to write it.
+    @ViewBuilder private func storyState(_ now: Date) -> some View {
+        StoryState(now: now)
     }
 
     /// Late or due today: done, another day, or the person it waits on (0.68, drawing 81, approved 2026-12-30).
@@ -481,15 +501,17 @@ extension TodayTalkView {
                     if let who, let next = store.nextWith(who) { small("You see \(MeetingBrief.first(who)) \(TodayTalk.near(next.start, now)) at \(next.start.clock).") }
                     DatePicker("Another day", selection: Binding(get: { BackPlan.workday(now, 1, .current) }, set: { move(a, m, to: $0, now) }), in: now.addingTimeInterval(86_400)..., displayedComponents: .date).font(Theme.Pic.plain).tint(Theme.accentText)
                 } else {
+                    let next = BackPlan.workday(now, 1, .current), t = TodayTalk.near(next, now)
                     FlowButtons {
+                        Button("Move it to \(t)") { move(a, m, to: next, now) }.buttonStyle(SmallButtonStyle(primary: true))
+                        Button("Another day") { withAnimation(.easeOut(duration: 0.2)) { laterFor = key } }.buttonStyle(SmallButtonStyle(primary: false))
                         Button("Done") {
                             TubeDrums.play(.done)
                             withAnimation(.easeOut(duration: 0.2)) { log.did("Done: \(a.text)", back: .done(meeting: m.id, action: a.id)) { store.setAction(meetingID: m.id, actionID: a.id, done: true) } }
                         }
-                        .buttonStyle(SmallButtonStyle(primary: true))
-                        Button("New date") { withAnimation(.easeOut(duration: 0.2)) { laterFor = key } }.buttonStyle(SmallButtonStyle(primary: false))
-                        if let ask { Button("Ask \(MeetingBrief.first(ask.who))") { UndoCenter.shared.telling = ask }.buttonStyle(SmallButtonStyle(primary: false)) }
-                        else { Button("Open it") { push(.sheet(a.id)) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                        .buttonStyle(SmallButtonStyle(primary: false))
+                        if let ask { WordButton("Ask \(MeetingBrief.first(ask.who))", tall: true) { UndoCenter.shared.telling = ask } }
+                        WordButton("Open it", tall: true) { push(.sheet(a.id)) }
                     }
                 }
             }
@@ -543,7 +565,9 @@ extension TodayTalkView {
 
     /// The next meeting, until Why or a row puts something else here.
     @ViewBuilder private func beside(_ v: Shown, _ now: Date) -> some View {
-        if let p = picked.flatMap(DayPart.init(rawValue:)) {
+        if v.moment == .evening, let i = storyOpen.item, let story = store.story(now) {
+            StoryBeside(item: i, story: story)
+        } else if let p = picked.flatMap(DayPart.init(rawValue:)) {
             HStack { Spacer(); Button("Close") { withAnimation(.easeOut(duration: 0.2)) { picked = nil } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
             partView(p, v, now)
         } else if let n = v.live.firstIndex(where: { $0.id == picked }) {

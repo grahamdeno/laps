@@ -170,6 +170,7 @@ struct TodayTalkView: View {
     var large: Bool { typeSize.isAccessibilitySize }
     @EnvironmentObject var store: MeetingStore
     @ObservedObject var log = TodayLog.shared
+    @ObservedObject var storyOpen = StoryOpen.shared
     @ObservedObject var usage = UsageLog.shared
     @ObservedObject var follow = FollowUps.shared
     @ObservedObject var askedHere = AskedHere.shared

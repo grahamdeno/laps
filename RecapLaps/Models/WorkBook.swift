@@ -153,8 +153,10 @@ struct WorkBook: Codable, Equatable {
     var answers: [HeardAnswer] = []
     /// Actions talked through (0.50).
     var sheets: [TalkSheet] = []
+    /// Each evening's story, two weeks of them (0.75): the next one goes on from the last.
+    var stories: [DayStory] = []
     var updatedAt: Date = .distantPast
-    var isEmpty: Bool { sheets.isEmpty && days.isEmpty && matters.isEmpty && told.isEmpty && answers.isEmpty && sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
+    var isEmpty: Bool { stories.isEmpty && sheets.isEmpty && days.isEmpty && matters.isEmpty && told.isEmpty && answers.isEmpty && sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -172,6 +174,7 @@ struct WorkBook: Codable, Equatable {
         told = ((try? c.decodeIfPresent([Lossy<Told>].self, forKey: .told)) ?? []).compactMap(\.value)
         answers = ((try? c.decodeIfPresent([Lossy<HeardAnswer>].self, forKey: .answers)) ?? []).compactMap(\.value)
         sheets = ((try? c.decodeIfPresent([Lossy<TalkSheet>].self, forKey: .sheets)) ?? []).compactMap(\.value)
+        stories = ((try? c.decodeIfPresent([Lossy<DayStory>].self, forKey: .stories)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -200,6 +203,7 @@ struct WorkBook: Codable, Equatable {
         out.told = SyncMerge.list(mine.told, theirs.told, base?.told, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
         out.answers = SyncMerge.list(mine.answers, theirs.answers, base?.answers, preferMine: p, key: { $0.id }, both: { m, t, b in m.state == t.state ? m : b.map { $0.state == m.state ? t : m } ?? (m.state.isEmpty ? t : m) })
         out.sheets = SyncMerge.list(mine.sheets, theirs.sheets, base?.sheets, preferMine: p, key: { $0.id }, both: { m, t, b in m == t ? m : TalkSheet.both(m, t, base: b) })
+        out.stories = SyncMerge.list(mine.stories, theirs.stories, base?.stories, preferMine: p, key: { $0.id }, both: { m, t, _ in DayStory.both(m, t) })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()
     }
@@ -215,6 +219,7 @@ struct WorkBook: Codable, Equatable {
         b.matters = Array(b.matters.sorted { $0.at < $1.at }.suffix(300))
         b.told = Array(b.told.sorted { $0.at < $1.at }.suffix(60))
         b.answers = Array(b.answers.sorted { $0.at < $1.at }.suffix(80))
+        b.stories = Array(b.stories.sorted { $0.id < $1.id }.suffix(14))
         b.started = Array(b.started.sorted { $0.madeAt < $1.madeAt }.suffix(200))
         return b
     }
@@ -224,6 +229,7 @@ struct WorkBook: Codable, Equatable {
         for i in runs.indices { for j in runs[i].parts.indices { runs[i].parts[j].meetings.removeAll { $0 == meeting } } }
         started.removeAll { $0.meetingID == meeting }
         days.removeAll { $0.meetings.contains(meeting) || ($0.covered ?? []).contains(meeting) }
+        stories.removeAll { $0.meetings.contains(meeting) || $0.parts.contains { $0.lines.contains { $0.sources.contains { $0.meeting == meeting } } } }
         sheets.removeAll { $0.meetingID == meeting || $0.meetings.contains(meeting) }
         answers.removeAll { $0.meetingID == meeting }
         matters.removeAll { $0.meetings.contains(meeting) }

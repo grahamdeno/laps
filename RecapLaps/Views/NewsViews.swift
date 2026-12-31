@@ -19,6 +19,8 @@ extension MeetingStore {
         }
     }
 
+    var nameBook: [String: String] { once("nameBook") { NameLinks.book(dayPeople.filter { !isMe($0) }) } }
+
     /// A sentence with people's names bold and white, never the colour of something to tap (0.75). `strong`: words that matter most, bold in ink.
     func named(_ said: String, strong: String = "") -> AttributedString {
         let text = toYou(said)
