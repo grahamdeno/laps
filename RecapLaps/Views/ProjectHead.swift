@@ -82,7 +82,9 @@ struct ProjectHead: View {
 
     private func buttons(_ work: ProductWork) -> some View {
         let next = StepRun.order(work.whole), step = next.first
-        let owner = next.compactMap(\.who).first { !store.isMe($0) }
+        // Whoever has what's late, or what's next: never someone from further down the list, who has nothing to do with it (0.74).
+        let late = next.filter { $0.state == .late }
+        let owner = (late.isEmpty ? Array(next.prefix(1)) : late).compactMap(\.who).first { !store.isMe($0) }
         return FlowButtons {
             if !wide, page.level == .onTrack, step?.state == .late { Button("Change status") { status = true }.buttonStyle(SmallButtonStyle(primary: false)) }
             if let step, let id = step.itemID {
@@ -93,7 +95,7 @@ struct ProjectHead: View {
             }
             .buttonStyle(SmallButtonStyle(primary: step == nil))
             if let owner {
-                Button("Tell \(Tell.first(owner))") {
+                Button("Tell \(TeamName.owner(owner))") {
                     let words = StatusReport.say(page, signals: store.statusSignals(page))
                     UndoCenter.shared.telling = Tell(who: owner, project: page.name, words: "\(Tell.first(owner)), \(page.name) is \(page.level.words.lowercased()). \(words.isEmpty ? "" : MeetingBrief.ended(words) + " ")How is your part going?", subject: page.name)
                 }
