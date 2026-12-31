@@ -286,6 +286,13 @@ enum Demo {
               let mine = m.actions?.first(where: { $0.mine == true }), let his = m.actions?.first(where: { $0.mine != true }) else { return }
         if var v = store.project(named: "Vega") { v.gaps = ["Can testing start without real data?"]; v.gapAreas = [MeetingLibrary.key(v.gaps[0]): Subject.key("Database")]; v.level = .atRisk; v.note = "The test needs access that nobody has asked for."; store.saveProject(v) }
         let evening = moment == .evening
+        // What's due, said on Today itself in the evening (0.68).
+        if screen == "p-matter-due-evening", var x = store.keptMeetings.first(where: { $0.id == m.id }) {
+            let f = Date.FormatStyle.dateTime.month(.abbreviated).day()
+            x.actions = (x.actions ?? []) + [ActionItem(id: UUID(), text: "Ask Marcus Lee whether the test access is approved", done: false, due: now.formatted(f), mine: true, project: "Vega"),
+                                             ActionItem(id: UUID(), text: "Write the agenda for the planning day", done: false, due: BackPlan.workday(now, -1, .current).formatted(f), mine: true, project: "Orion")]
+            store.save(x)
+        }
         var a = Matter(id: "", project: "Orion", title: "Pick a new cutover date for Orion", line: "The copy test failed, so the date can\u{2019}t hold.")
         a.check = "Leaders still have the old Orion date"
         a.refs = [.init(kind: "date", id: cut.id.uuidString, project: "Orion", was: cut.text), .init(kind: "ticket", id: "ORION-31", project: "Orion", was: "Copy test")]

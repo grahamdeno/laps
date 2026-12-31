@@ -87,11 +87,25 @@ final class TodayNowTests: XCTestCase {
         var d = DayList(moment: .morning, live: [m("a"), m("b"), m("c")])
         d.dueMatters = ["b"]
         XCTAssertEqual([d.count, d.more, d.dueInMore], [3, 2, 1])
-        // Evening: the checks, and what's due besides them. The rest waits until morning.
+        // Evening: the checks, and everything under way beside them.
         d.moment = .evening; d.checks = [m("a")]
-        XCTAssertEqual([d.count, d.more, d.dueInMore], [2, 1, 1])
+        XCTAssertEqual([d.count, d.more, d.dueInMore, d.dueCount], [3, 2, 1, 1])
+        // What's due is on the page itself: counted once, and not again under way (0.68).
+        let id = UUID()
+        d.live[1].refs = [.init(kind: "action", id: id.uuidString)]
+        d.onPage = [.init(id: id, text: "Send the list")]
+        XCTAssertEqual([d.count, d.more, d.dueInMore, d.dueCount], [3, 1, 0, 1])
+        XCTAssertFalse(d.isStopped)
+        d.onPage = []; d.live[1].refs = []
         XCTAssertEqual(d.otherMatters.map(\.id), ["b", "c"])
         XCTAssertEqual(DayList(moment: .morning).count, 0)
+    }
+
+    func testTheLikelyDaysAreWorkDays() {
+        let c = Calendar.current, wed = c.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 17))!
+        let days = NewDays.list(wed).map { c.component(.day, from: $0) }
+        XCTAssertEqual(days.prefix(2).map { $0 }, [31, 4])
+        XCTAssertFalse(NewDays.list(wed).contains { [1, 7].contains(c.component(.weekday, from: $0)) })
     }
 
     func testNotYetMovesTheDateAndOneUndoPutsItBack() throws {

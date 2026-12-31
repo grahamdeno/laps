@@ -165,3 +165,5 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | What Jonas uses: the month in dollars and tokens, each part, what one meeting used, "Tell me at $25" (0.67) | Settings; a meeting's menu, What it used; Today says when the amount is passed |
 | The ••• in a meeting: photo, file, who's talking, other device, name, project, agenda, go back further, earlier briefs, topics, every word, still open, my questions, save for later, when to tap me (0.67) | A page: over the meeting on iPhone, in place of the briefs so far on iPad and Mac |
 | "What it's hearing" and "Read the full thread" | Every word, in the ••• page; the moving lines still open what it's hearing |
+| What's late or due, on Today in the evening: Done, New date, Ask them, Open it (0.68) | The page itself, over the quick checks |
+| Project in the ••• page: the projects and what goes with briefs, as plain buttons (0.68) | The same place; nothing left out |

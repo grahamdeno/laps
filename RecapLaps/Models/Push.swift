@@ -94,8 +94,8 @@ enum Push {
 
     /// "Orion is stuck on test access". An ask reads as what's needed.
     static func headline(_ s: Stuck) -> String {
-        var t = s.title
-        if t.count > 90 { t = String(t.prefix(90)); if let sp = t.lastIndex(of: " ") { t = String(t[..<sp]) }; t += "\u{2026}" }
+        // Whole: cut off, it left out what mattered (0.68).
+        let t = s.title
         return s.kind == "ask" ? "\(s.project) needs \(Tell.lower(t))" : "\(s.project) is stuck on \(Tell.lower(t))"
     }
 

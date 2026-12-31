@@ -21,7 +21,24 @@ final class NewsTests: XCTestCase {
         XCTAssertEqual(of("risk") { $0.held = false }, .nobodyHas)
         XCTAssertEqual(of("question"), .ask)
         XCTAssertEqual(of("ticket") { $0.choices = true }, .disagree)
-        XCTAssertEqual(of("date") { $0.settled = true; $0.words = true }, .someoneToTell)
+        XCTAssertEqual(of("date") { $0.settled = true; $0.words = true }, .readyToSend)
+        XCTAssertEqual(of("action") { $0.words = true; $0.asks = true }, .answer)
+    }
+
+    func testTellingSaysTheNews() {
+        XCTAssertEqual(TellNews.line("Hi Dana, the firewall request is approved. Thanks for waiting.", who: "Dana Reyes", short: "Dana R."), "Tell Dana R.: the firewall request is approved")
+        XCTAssertEqual(TellNews.line("Dana, Lyra moves to 2.4.1 on March 9. Anything in the way?", who: "Dana Reyes", short: "Dana R."), "Tell Dana R.: Lyra moves to 2.4.1 on March 9")
+        XCTAssertEqual(TellNews.line("Dana, can you approve it?", who: "Dana Reyes", short: "Dana R."), "Ask Dana R.: Can you approve it?")
+        XCTAssertEqual(TellNews.line("Orion's cutover is now January 26.", who: "Leaders", short: "leaders"), "Tell leaders: Orion's cutover is now January 26")
+        XCTAssertTrue(TellNews.isQuestion("Find out when the extension ends"))
+        XCTAssertFalse(TellNews.isQuestion("Send the plan"))
+    }
+
+    func testWhatIsDueInWords() {
+        XCTAssertEqual(DueLine.words(late: 1, today: 1), "One thing is late and one is due today.")
+        XCTAssertEqual(DueLine.words(late: 0, today: 2), "Two things are due today.")
+        XCTAssertEqual(DueLine.words(late: 1, today: 0), "One thing is late.")
+        XCTAssertEqual(DueLine.words(late: 2, today: 3), "Two things are late and 3 are due today.")
     }
 
     func testNamesAreWholeAndNeverMonthsOrWords() {
@@ -54,6 +71,8 @@ final class NewsTests: XCTestCase {
         XCTAssertEqual(FinishLine.line(settled: 0, waiting: []), "I\u{2019}ll bring up anything that changes.")
         XCTAssertEqual(NeedLine.words(1, at: now, now: now), "1 needs you. Worked out \(now.clock)")
         XCTAssertEqual(NeedLine.words(0, at: nil, now: now), "")
+        XCTAssertEqual(NeedLine.words(5, due: 2, at: nil, now: now), "5 need you, 2 of them due.")
+        XCTAssertEqual(NeedLine.words(3, stopped: true, at: nil, now: now), "3 more can wait.")
         XCTAssertEqual(UnderWay.link(6, due: 1), "Under way, 6, 1 due today")
         XCTAssertEqual(UnderWay.link(0, due: 0), "Under way")
         XCTAssertTrue(NewsLine.stands(Matter(id: "a", title: "Move the Orion cutover", line: "The copy test failed, so the cutover can\u{2019}t hold.")))

@@ -2,7 +2,7 @@ import Foundation
 
 /// How Jonas speaks up (0.62, approved 2026-12-30): what kind of news it is, in the same few words everywhere. Worked out on the device from what's already kept; nothing new is stored.
 enum News: Equatable {
-    case datePassed, comingUp, promise, readyToSend, someoneToTell, nobodyHas, quiet, decide, ask, disagree, look
+    case datePassed, comingUp, promise, readyToSend, someoneToTell, nobodyHas, quiet, decide, ask, answer, disagree, look
 
     /// Where Jonas's work on it stands: a clock while it waits on time or a person, a question when the user has to say, a tick when it's ready, an empty ring when nothing is started.
     enum Mark: Equatable { case clock, question, ready, open }
@@ -18,6 +18,7 @@ enum News: Equatable {
         case .quiet: return "Gone quiet"
         case .decide: return "You need to decide"
         case .ask: return "Nobody has answered this"
+        case .answer: return "You need an answer"
         case .disagree: return "Your Jira list disagrees"
         case .look: return "This needs a look"
         }
@@ -44,10 +45,13 @@ enum News: Equatable {
         var settled = false
         var words = false
         var choices = false
+        /// It's something to find out, not to do or say.
+        var asks = false
     }
 
     static func of(_ f: Facts, now: Date, calendar: Calendar = .current) -> News {
-        if f.settled { return f.words ? .someoneToTell : .look }
+        if f.settled { return f.words ? .readyToSend : .look }
+        if f.asks { return .answer }
         let today = calendar.startOfDay(for: now), day = f.due.map { calendar.startOfDay(for: $0) }
         let late = day.map { $0 < today } ?? false, soon = day.map { $0 >= today && $0 <= today.addingTimeInterval(3 * 86_400) } ?? false
         switch f.kind {
@@ -92,10 +96,48 @@ enum NameMarks {
 
 /// The line under the day's name.
 enum NeedLine {
-    static func words(_ n: Int, at: Date?, now: Date) -> String {
-        let need = n == 0 ? "" : n == 1 ? "1 needs you. " : "\(n) need you. "
+    /// `due`: how many of them are due today or late. `stopped`: nothing is left to do tonight, and the rest keep until morning.
+    static func words(_ n: Int, due: Int = 0, stopped: Bool = false, at: Date?, now: Date) -> String {
+        let need = n == 0 ? "" : stopped ? "\(n) more can wait. " : (n == 1 ? "1 needs you" : "\(n) need you") + (due == 0 ? "" : due == n ? ", due now" : ", \(due) of them due") + ". "
         guard let at else { return need.trimmingCharacters(in: .whitespaces) }
         return need + "Worked out \(Calendar.current.isDate(at, inSameDayAs: now) ? "" : TodayTalk.near(at, now) + " ")\(at.clock)"
+    }
+}
+
+/// "Tell Dana the firewall request is approved": the news itself, from the words already written, not only who and which project (0.68).
+enum TellNews {
+    static let asks = ["find out", "learn when", "learn whether", "work out when", "work out whether"]
+    private static let openers: Set<String> = ["the", "a", "an", "we", "we're", "we've", "we'll", "you", "you're", "your", "our", "it", "it's", "this", "that", "that's", "these", "those", "there", "there's", "here", "here's", "they", "they're", "he", "he's", "she", "she's", "both", "all", "no", "nobody", "nothing", "please"]
+    /// A matter that's a question to somebody.
+    static func isQuestion(_ title: String) -> Bool { let t = title.lowercased(); return t.hasSuffix("?") || asks.contains { t.hasPrefix($0) } }
+
+    static func line(_ words: String, who: String, short: String) -> String {
+        var t = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        // "Hi Dana," and "Dana," in front of what's said.
+        let first = NSRegularExpression.escapedPattern(for: MeetingBrief.first(who))
+        t = t.replacingOccurrences(of: #"^(hi|hello|hey|good (morning|afternoon))?[\s,]*("# + first + #")?\s*[,:.!-]+\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
+        // The first sentence; "March 9. The rest" ends there, "2.4.1" doesn't.
+        var said = t
+        if let r = t.range(of: #"[.!?](\s|$)"#, options: .regularExpression) { said = String(t[..<t.index(after: r.lowerBound)]) }
+        guard !said.isEmpty else { return "Tell \(short)" }
+        if said.hasSuffix("?") { return "Ask \(short): \(said.prefix(1).uppercased() + said.dropFirst())" }
+        said = said.trimmingCharacters(in: CharacterSet(charactersIn: ".! "))
+        // The first word stays as written unless it's an everyday one: it's often a project's or a person's name.
+        let first = said.split(separator: " ").first.map { $0.lowercased().replacingOccurrences(of: "\u{2019}", with: "'") } ?? ""
+        return "Tell \(short): \(openers.contains(first) ? Tell.lower(said) : said)"
+    }
+}
+
+/// What's due, before the user stops.
+enum DueLine {
+    static func words(late: Int, today: Int) -> String {
+        func n(_ k: Int) -> String { k == 1 ? "One thing" : k == 2 ? "Two things" : k == 3 ? "Three things" : "\(k) things" }
+        switch (late, today) {
+        case (0, 0): return ""
+        case (0, _): return "\(n(today)) \(today == 1 ? "is" : "are") due today."
+        case (_, 0): return "\(n(late)) \(late == 1 ? "is" : "are") late."
+        default: return "\(n(late)) \(late == 1 ? "is" : "are") late and \(today == 1 ? "one is" : "\(today) are") due today."
+        }
     }
 }
 
