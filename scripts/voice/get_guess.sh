@@ -19,10 +19,13 @@ mkdir "$work/cfg"
 printf '#define PACKAGE_VERSION "1.52.0"\n#define HAVE_MKSTEMP 1\n#define USE_KLATT 0\n#define USE_SPEECHPLAYER 0\n#define USE_MBROLA 0\n#define USE_ASYNC 0\n#define USE_LIBSONIC 0\n#define USE_LIBPCAUDIO 0\n' > "$work/cfg/config.h"
 # Apple has these under other names.
 printf '#include <libkern/OSByteOrder.h>\n#ifndef le16toh\n#define le16toh(x) OSSwapLittleToHostInt16(x)\n#define le32toh(x) OSSwapLittleToHostInt32(x)\n#define htole16(x) OSSwapHostToLittleInt16(x)\n#define htole32(x) OSSwapHostToLittleInt32(x)\n#endif\n' >> "$work/cfg/config.h"
+# The Mac's tools have no endian.h of their own; the iPhone's do.
+mkdir "$work/maconly"; printf '#include <machine/endian.h>\n' > "$work/maconly/endian.h"
 main="common mnemonics error ieee80 compiledata compiledict dictionary encoding intonation langopts numbers phoneme phonemelist readclause setlengths soundicon spect ssml synthdata synthesize tr_languages translate translateword voices wavegen speech espeak_api"
 build() { # sdk arch target out
   local d="$work/$1-$2"; mkdir -p "$d"
   local cc=(xcrun --sdk "$1" clang -arch "$2" -target "$3" -O2 -fwrapv -w -c)
+  if [ "$1" = macosx ]; then cc+=(-I"$work/maconly"); fi
   # The app's own folder has a long name, so there's room for it (N_PATH_HOME).
   for f in $main; do "${cc[@]}" -I"$work/cfg" -I"$src/include" -I"$src/ucd-tools/src/include" -I"$src/libespeak-ng" -DLIBESPEAK_NG_EXPORT=1 -DN_PATH_HOME=1024 -DPATH_ESPEAK_DATA='""' "$src/libespeak-ng/$f.c" -o "$d/$f.o"; done
   for f in case categories ctype proplist scripts tostring; do "${cc[@]}" -I"$src/ucd-tools/src/include" "$src/ucd-tools/src/$f.c" -o "$d/ucd_$f.o"; done
