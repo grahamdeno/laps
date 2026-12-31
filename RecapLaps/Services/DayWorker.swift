@@ -488,7 +488,7 @@ extension MeetingStore {
         UndoCenter.shared.together("Answered: \(q.id)") { setGap(q.id, .answered, answer: text, in: q.project); mark(m, "Answered") { $0.state = m.tell.isEmpty ? "done" : "settled" } }
     }
     func drop(_ m: Matter) { mark(m, "Dropped: \(m.title)") { $0.state = "dropped" } }
-    func finish(_ m: Matter) { tookTop(m, .acted); mark(m, "Dealt with: \(m.title)") { $0.state = "done" } }
+    func finish(_ m: Matter) { tookTop(m, .acted); mark(m, "Handled: \(m.title)") { $0.state = "done" } }
 
     /// The user's own action in it, or someone else's, is done.
     func finishAction(_ m: Matter) {

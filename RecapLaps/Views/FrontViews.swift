@@ -168,9 +168,9 @@ struct WorkFront: View {
                 let today = store.onToday(yours.map(\.id), now: now)
                 if yours.isEmpty { none("Nothing of yours is open.") } else { none(today == 0 ? "None of them is on Today" : today == 1 ? "1 is on Today" : "\(today) of them are on Today") }
                 ForEach(yours.prefix(3)) { r in
-                    let ready = store.hasDraft(r.id), started = store.sheet(r.id) != nil
-                    FrontRow(title: r.item.text, under: "\(FrontLines.due(r.input.due, now: now)). " + (ready ? "A first draft is ready" : started ? "Talked through" : "Not started"),
-                             step: ready || started ? "Open" : "Start", on: two && first?.id == r.id, open: { open(r, two) }, act: { if ready { open(r, two) } else { push(.sheet(r.id)) } })
+                    let ready = store.hasDraft(r.id), started = store.sheet(r.id) != nil, sent = store.handoffs.contains { $0.id == r.id }
+                    FrontRow(title: r.item.text, under: "\(FrontLines.due(r.input.due, now: now)). " + (sent ? "Under way" : ready ? "A first draft is ready" : started ? "Talked through" : "Not started"),
+                             step: sent || ready || started ? "Open" : "Start", on: two && first?.id == r.id, open: { open(r, two) }, act: { if ready { open(r, two) } else { push(.sheet(r.id)) } })
                 }
             }
             FrontSection(title: "Waiting on others", link: theirs.isEmpty ? nil : "All \(theirs.count)", go: { part(.actions, false) }) {

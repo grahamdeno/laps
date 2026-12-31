@@ -18,6 +18,8 @@ struct DiscussionView: View {
     @State private var parts: [OneTalk.Part] = []
     @State private var only: String?
     @State private var most = 10
+    /// Today: what was said earlier is folded to its last part, so the page starts with what needs doing (0.75).
+    @State private var unfolded = false
     /// Opened from the button on every page (0.27): what the page is about.
     private var anywhere: AskAbout? = nil
     /// Today itself is the conversation (0.65).
@@ -278,7 +280,10 @@ struct DiscussionView: View {
         return VStack(alignment: .leading, spacing: 0) {
             t.header
             if !discussion.turns.isEmpty { t.links.padding(.bottom, 20) }
-            ForEach(past) { g in
+            if past.count > 1, !unfolded {
+                WordButton("Earlier today: \(past.dropLast().flatMap(\.turns).count) more \u{203A}", quiet: true) { unfolded = true }.padding(.bottom, 12)
+            }
+            ForEach(unfolded ? past : Array(past.suffix(1))) { g in
                 VStack(alignment: .leading, spacing: 14) {
                     if !g.title.isEmpty {
                         Text(store.named((store.liveMatters().contains { $0.id == g.key } ? "" : "\u{2713} ") + g.title)).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
