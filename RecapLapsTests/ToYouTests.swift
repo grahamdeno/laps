@@ -25,4 +25,27 @@ final class ToYouTests: XCTestCase {
         XCTAssertEqual(ToYou.say("Alex has it", names: []), "Alex has it")
         XCTAssertEqual(say("Nothing about them"), "Nothing about them")
     }
+
+    // MARK: One name on every device
+
+    func testTheNameGoesToTheOtherDevices() {
+        var b = WorkBook()
+        XCTAssertNil(b.myName)
+        b.setMyName("Alex Moore")
+        XCTAssertEqual(b.myName, "Alex Moore")
+        XCTAssertEqual(SharedName.step(here: "Alex", last: nil, there: nil), .give("Alex"))
+        XCTAssertEqual(SharedName.step(here: "", last: nil, there: "Alex Moore"), .take("Alex Moore"))
+        XCTAssertEqual(SharedName.step(here: "Alex", last: nil, there: "Alex Moore"), .take("Alex Moore"))
+        XCTAssertEqual(SharedName.step(here: "Alex M", last: "Alex Moore", there: "Alex Moore"), .give("Alex M"))
+        XCTAssertEqual(SharedName.step(here: "Alex Moore", last: "Alex Moore", there: "Alex M"), .take("Alex M"))
+        XCTAssertEqual(SharedName.step(here: "", last: nil, there: nil), .nothing)
+    }
+
+    func testTwoDevicesEndOnTheLaterName() throws {
+        let t = Date(timeIntervalSince1970: 1_798_300_000)
+        var a = WorkBook(), b = WorkBook()
+        a.setMyName("Alex", now: t); b.setMyName("Alex Moore", now: t.addingTimeInterval(60))
+        XCTAssertEqual(WorkBook.merge(mine: a, theirs: b, base: nil).myName, "Alex Moore")
+        XCTAssertEqual(try JSONDecoder().decode(WorkBook.self, from: JSONEncoder().encode(b)).myName, "Alex Moore")
+    }
 }

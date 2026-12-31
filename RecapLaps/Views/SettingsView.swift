@@ -149,6 +149,7 @@ struct ModelSettings: View {
 }
 
 struct NameSettings: View {
+    @EnvironmentObject private var store: MeetingStore
     @State private var userName = AppSettings.userName
     var body: some View {
         DetailPage(title: "Your name") {
@@ -157,9 +158,11 @@ struct NameSettings: View {
                     .nameContent()
                     .onChange(of: userName) { _, v in AppSettings.userName = v }
             } footer: {
-                Text("So a brief can tell you when something is asked of you. Sent to the AI with each brief.")
+                Text("So a brief can tell you when something is asked of you. Sent to the AI with each brief, and kept on your other devices through your own iCloud.")
             }
         }
+        // When it's all typed, not a letter at a time.
+        .onDisappear { store.shareName() }
     }
 }
 

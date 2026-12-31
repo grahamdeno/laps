@@ -373,6 +373,7 @@ extension MeetingStore {
         work = merged
         if merged == k { unsaved.remove("jobs"); SyncConflicts.settle(read) }
         else if writeWork() { SyncConflicts.settle(read) }
+        shareName()
     }
 
     @discardableResult
