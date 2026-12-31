@@ -95,7 +95,12 @@ extension MeetingStore {
     @discardableResult
     func importJira(_ items: [JiraItem], source: String) -> JiraDiff {
         var diff = JiraDiff()
-        changeJira("Imported \(source)") { diff = $0.take(items, source: source) }
+        // The dates that follow their tickets move with it, so one Undo takes all of it back (0.70).
+        UndoCenter.shared.together("Imported \(source)") {
+            let proposed = jira.items.filter(\.proposed)
+            changeJira("Imported \(source)") { diff = $0.take(items, source: source) }
+            followJira(items, landed: diff.landed, proposed: proposed)
+        }
         return diff
     }
 

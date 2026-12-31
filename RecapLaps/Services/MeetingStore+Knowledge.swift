@@ -337,6 +337,20 @@ extension MeetingStore {
         writeThreads()
     }
 
+    /// The same, as something the user can undo.
+    func changeThreads(_ label: String, _ change: (inout ThreadBook) -> Void) {
+        let before = threads
+        changeThreads(change)
+        let after = threads
+        guard after != before else { return }
+        UndoCenter.shared.record(label) { [weak self] in
+            guard let self else { return }
+            // A reload rounds dates to whole seconds, so everything is compared as it's stored.
+            let now = SyncMerge.asStored(self.threads)
+            self.changeThreads { $0 = now.takingOut(from: SyncMerge.asStored(before), to: SyncMerge.asStored(after)) }
+        }
+    }
+
     // MARK: Jobs and new features (0.22)
 
     func loadWork() {

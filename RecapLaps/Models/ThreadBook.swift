@@ -368,6 +368,29 @@ struct ThreadBook: Codable, Equatable {
         return out.tidied(at: out.updatedAt)
     }
 
+    /// Undoes one change: whatever it touched goes back, unless something later touched it again.
+    func takingOut(from before: ThreadBook, to after: ThreadBook) -> ThreadBook {
+        func back<E: Equatable, K: Hashable>(_ now: [E], _ was: [E], _ then: [E], _ key: (E) -> K) -> [E] {
+            let w = Dictionary(was.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a }), t = Dictionary(then.map { (key($0), $0) }, uniquingKeysWith: { a, _ in a })
+            let here = Set(now.map(key))
+            var out = now.compactMap { e -> E? in
+                let k = key(e)
+                guard t[k] == e, w[k] != e else { return e }
+                return w[k]
+            }
+            out += was.filter { t[key($0)] == nil && !here.contains(key($0)) }
+            return out
+        }
+        var b = self
+        b.threads = back(threads, before.threads, after.threads) { $0.id }
+        b.links = back(links, before.links, after.links) { $0.id }
+        b.dates = back(dates, before.dates, after.dates) { $0.id }
+        b.owed = back(owed, before.owed, after.owed) { $0.id }
+        b.apart = back(apart, before.apart, after.apart) { $0 }
+        // A code stays: it may already be in Jira.
+        return b
+    }
+
     /// A thing is on one thread: two threads that came to share one are joined, and a thread of one is gone.
     func tidied(at now: Date) -> ThreadBook {
         var b = self

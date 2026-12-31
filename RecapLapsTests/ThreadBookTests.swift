@@ -124,6 +124,22 @@ final class ThreadBookTests: XCTestCase {
         XCTAssertNil(z.thread(of: m))
     }
 
+    func testUndoTakesOutOnlyItsOwnChange() {
+        var before = ThreadBook()
+        before.join(a, j, at: at(0)); before.setDate(m, at(48), how: .jira, follows: "ORN-12", at: at(0))
+        var after = before
+        after.setDate(m, at(96), how: .setByUser, at: at(1)); after.join(m, a, at: at(1)); after.link(a, r, .blocks, state: .confirmed, at: at(1))
+        XCTAssertEqual(after.takingOut(from: before, to: after), { var x = before; x.updatedAt = after.updatedAt; return x }())
+        // Something else done since stays.
+        var later = after
+        later.join(q, r, at: at(2))
+        let back = later.takingOut(from: before, to: after)
+        XCTAssertEqual(back.date(of: m)?.day, at(48))
+        XCTAssertEqual(back.together(with: q), [r])
+        XCTAssertEqual(back.together(with: a), [j])
+        XCTAssertEqual(back.links, [])
+    }
+
     func testAFileFromALaterVersionStillReads() throws {
         let json = #"{"threads":[{"id":"\#(UUID().uuidString)","things":[{"kind":"document","id":"x"},{"kind":"jira","id":"ORN-1"}],"updatedAt":1},{"broken":true}],"links":[{"kind":"somethingNew"}],"codes":{"ORN-1":"J-0007"},"more":[1]}"#
         let b = try JSONDecoder().decode(ThreadBook.self, from: Data(json.utf8))
