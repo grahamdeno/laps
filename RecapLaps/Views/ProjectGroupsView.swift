@@ -206,9 +206,9 @@ struct GroupBody: View {
         switch t {
         case .item(let i, let d):
             let who = i.holder.map { store.isMe($0) ? "You have it" : TeamName.owner($0) }
-            if i.kind == .milestone { return [who, day(d), i.isFirm ? nil : "not confirmed"].compactMap { $0 }.joined(separator: ". ") + ((i.jiraKey ?? "").isEmpty ? "" : ". \(i.jiraKey ?? "")") }
+            if i.kind == .milestone { return [who, Tell.lower(day(d)), i.isFirm ? nil : "not confirmed", (i.jiraKey ?? "").isEmpty ? nil : i.jiraKey].compactMap { $0 }.joined(separator: ", ") }
             return i.kind == .decision ? i.updatedAt.formatted(.dateTime.month(.wide).day()) : who ?? "Nobody has it"
-        case .action(let r): return (r.item.mine == true ? "You" : MeetingStore.isNobodys(r.item) ? "Nobody has it" : TeamName.owner(r.item.owner ?? "")) + ". " + day(r.input.due)
+        case .action(let r): return (r.item.mine == true ? "You" : MeetingStore.isNobodys(r.item) ? "Nobody has it" : TeamName.owner(r.item.owner ?? "")) + ", " + Tell.lower(day(r.input.due))
         case .gap: return "Not known yet"
         case .ticket(let j): return "\(j.key). \(j.status)"
         }

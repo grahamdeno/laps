@@ -249,8 +249,8 @@ extension TodayTalkView {
             let left = Int(next.start.timeIntervalSince(now) / 60)
             if let n = DayOrder.fits(v.live, minutesLeft: left, minutes: { $0.minutes }) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("\(next.title) is in \(left) minutes. This takes about \(v.live[0].minutes ?? 0).").font(Theme.Pic.answer).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
-                    WordButton("Do \u{201C}\(v.live[n].title)\u{201D} first, about \(v.live[n].minutes ?? 0) minutes") { bringUp(v.live[n].id, v, now) }
+                    Text("\(next.title) is in \(left) \(left == 1 ? "minute" : "minutes"). This takes about \(v.live[0].minutes ?? 0) minutes.").font(Theme.Pic.answer).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true)
+                    WordButton("Do \u{201C}\(v.live[n].title)\u{201D} first, about \(v.live[n].minutes ?? 0) \(v.live[n].minutes == 1 ? "minute" : "minutes")") { bringUp(v.live[n].id, v, now) }
                 }
             }
         }
@@ -278,7 +278,7 @@ extension TodayTalkView {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide)
-                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : v.list.count, due: v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
+                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : v.list.isEvening ? v.list.onPage.count + v.list.checks.count : v.list.count, due: v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
             }
             listen(v, now)
             // iPad and Mac have Settings beside the sidebar's button (0.74).
@@ -718,7 +718,8 @@ extension TodayTalkView {
     }
 
     private func underWay(_ v: Shown, _ now: Date) -> some View {
-        let others = v.list.otherMatters.prefix(3)
+        // Already in the day's order, on the page or above.
+        let others = v.moment != .evening && v.live.count > 1 ? [] : v.list.otherMatters.prefix(3)
         return VStack(alignment: .leading, spacing: 0) {
             PicLabel(UnderWay.link(v.list.more, due: v.list.dueInMore).uppercased()).padding(.bottom, 6)
             ForEach(others) { m in hair; matterRow(m, due: v.list.dueMatters.contains(m.id), acts: false) }
