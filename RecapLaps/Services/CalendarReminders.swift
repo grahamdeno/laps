@@ -160,7 +160,7 @@ final class CalendarReminders {
         for plan in Self.plan(items, lead: Self.leadMinutes, now: now) {
             let content = UNMutableNotificationContent()
             content.title = plan.title
-            content.body = "Starts in \(Self.leadMinutes) min. Tap to record."
+            content.body = "Starts in \(Self.leadMinutes) min. Record it?"
             content.sound = .default
             content.userInfo = ["title": plan.title]
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: plan.fireAt)
@@ -422,6 +422,8 @@ final class CalendarReminders {
 final class StartRequest: ObservableObject {
     static let shared = StartRequest()
     @Published var title: String?
+    /// A tapped meeting reminder: ask whether to record, never start by itself (0.73).
+    @Published var ask: String?
     /// Open Today, from a tapped brief notice.
     @Published var today = false
     /// Open Today itself, from a "Due today" notice (0.72).
@@ -443,7 +445,7 @@ final class ReminderNotificationHandler: NSObject, UNUserNotificationCenterDeleg
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let r = response.notification.request
         switch Self.tapped(id: r.identifier, kind: r.content.userInfo["kind"] as? String, title: r.content.userInfo["title"] as? String) {
-        case .record(let title): Task { @MainActor in StartRequest.shared.title = title }
+        case .ask(let title): Task { @MainActor in StartRequest.shared.ask = title }
         case .brief: Task { @MainActor in StartRequest.shared.today = true }
         case .today: Task { @MainActor in StartRequest.shared.due = true }
         case .open: break
@@ -451,10 +453,10 @@ final class ReminderNotificationHandler: NSObject, UNUserNotificationCenterDeleg
         completionHandler()
     }
 
-    enum Tap: Equatable { case record(String), brief, today, open }
-    /// Only the notice that says "Tap to record" records (0.72). Until then every notice this didn't know, like "Due today", started a meeting.
+    enum Tap: Equatable { case ask(String), brief, today, open }
+    /// No notice records by itself (0.73, his ask): a meeting's reminder opens the app and asks. Until 0.72 every notice this didn't know, like "Due today", started a meeting.
     static func tapped(id: String, kind: String?, title: String?) -> Tap {
-        if kind == nil, let title, id.hasPrefix(CalendarReminders.idPrefix) { return .record(title) }
+        if kind == nil, let title, id.hasPrefix(CalendarReminders.idPrefix) { return .ask(title) }
         if kind == CalendarReminders.briefKind { return .brief }
         if id.hasPrefix(DueReminders.prefix) { return .today }
         return .open
