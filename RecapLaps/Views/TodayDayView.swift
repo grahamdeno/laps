@@ -311,11 +311,14 @@ extension TodayTalkView {
                 }
                 WordButton(UnderWay.link(v.list.more, due: v.list.dueInMore) + " \u{203A}", quiet: true) { openPart(.more) }
                 if canSay(v) { WordButton("If someone asks \u{203A}", quiet: true) { openPart(.say) } }
+                wrapLink(now)
             }
             if v.coming.isEmpty { CalendarAsk(otherwise: v.todays.isEmpty ? "No meetings today." : "No more meetings today.") }
         }
     }
 
+    /// The evening's page, from the afternoon on.
+    @ViewBuilder private func wrapLink(_ now: Date) -> some View { if Calendar.current.component(.hour, from: now) >= 13 { WordButton("Wrap up my day \u{203A}", quiet: true) { withAnimation { WrapUpDay.set(true, now); store.objectWillChange.send() } } } }
     private func canSay(_ v: Shown) -> Bool { !v.lines.isEmpty || !store.sayable().isEmpty }
     @ViewBuilder private func settledLink(_ now: Date) -> some View { if !log.shown(now).isEmpty { WordButton("What you settled \u{203A}", quiet: true) { openPart(.settled) } } }
     @ViewBuilder private func tomorrowLink(_ now: Date) -> some View { if let m = nextDay(now) { WordButton("\(TodayTalk.near(m.start, now).prefix(1).uppercased() + TodayTalk.near(m.start, now).dropFirst()): \(m.title), \(m.start.clock) \u{203A}", quiet: true) { open(m) } } }
@@ -555,6 +558,7 @@ extension TodayTalkView {
             .padding(.bottom, 14)
         }
         storyState(now)
+        if WrapUpDay.isOn(now), Calendar.current.component(.hour, from: now) < 18 { WordButton("Not done yet, back to my day", quiet: true) { withAnimation { WrapUpDay.set(false, now); store.objectWillChange.send() } } }
         WordButton("Done for today", quiet: true) { withAnimation { dayDone = TodayLog.day(now) }; store.countedOnce(.evening) }
         if wide, !log.shown(now).isEmpty || !movedLines(now).isEmpty { links { settledLink(now); if !movedLines(now).isEmpty { WordButton("What changed today, \(movedLines(now).count) \u{203A}", quiet: true) { openPart(.moved) } } } }
         // iPad and Mac have the rest beside the page.
@@ -721,6 +725,7 @@ extension TodayTalkView {
             WrapRow(gap: 6, between: 0) {
                 WordButton(v.list.more == 0 ? "Everything else" : "All \(v.list.more)") { openPart(.more) }
                 if canSay(v) { WordButton("If someone asks") { openPart(.say) } }
+                if v.moment != .evening { wrapLink(now) }
             }
             .padding(.top, 4)
         }
@@ -870,16 +875,20 @@ extension TodayTalkView {
                 else if let next { small("\(next.title) is the next chance, \(TodayTalk.near(next.start, now)) at \(next.start.clock).") }
             }
             .fixedSize(horizontal: false, vertical: true)
-            FlowButtons {
+            // Heard wrong: what was really said is kept, not only thrown away (0.75).
+            if noting == "a" + a.id.uuidString {
+                SayBox(prompt: "What was really said?", button: "Keep that") { t in noting = nil; var right = a; right.answer = t; store.keepAnswer(right) }
+                WordButton("It wasn\u{2019}t answered") { noting = nil; store.dropAnswer(a) }
+            } else { FlowButtons {
                 if a.answered {
                     reply("That\u{2019}s right") { store.keepAnswer(a) }
                     reply("What was said") { push(.meeting(a.meetingID)) }
-                    reply("Not that") { store.dropAnswer(a) }
+                    reply("Not quite") { noting = "a" + a.id.uuidString }
                 } else {
                     if let next { reply("Ask then") { store.askLater(a, at: next) } }
                     reply("Drop it") { store.dropAnswer(a) }
                 }
-            }
+            } }
         }
     }
 

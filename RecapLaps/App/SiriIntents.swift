@@ -33,6 +33,21 @@ struct NeedsMeIntent: AppIntent {
     }
 }
 
+/// Opens Today as it is in the evening: what's left, then the day as a story (0.75).
+struct WrapUpDayIntent: AppIntent {
+    static let title: LocalizedStringResource = "Wrap up my day"
+    static let description = IntentDescription("Opens what still needs you today, then your day as a story.")
+    static let openAppWhenRun = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        WrapUpDay.set(true)
+        UserDefaults.standard.set(Place.today.rawValue, forKey: "place")
+        AppStart.store.objectWillChange.send()
+        return .result()
+    }
+}
+
 struct NextMeetingIntent: AppIntent {
     static let title: LocalizedStringResource = "Get ready for my next meeting"
     static let description = IntentDescription("Says what to leave your next meeting with, what to ask, and what's owed. Worked out on the device.")

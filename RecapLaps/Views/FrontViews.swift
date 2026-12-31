@@ -168,7 +168,7 @@ struct WorkFront: View {
             }
             FrontSection(title: "Yours next", link: yours.isEmpty ? nil : "All \(yours.count)", go: { part(.actions, true) }) {
                 let count = store.onToday(yours.map(\.id), now: now)
-                if yours.isEmpty { none("Nothing of yours is open.") } else { none(count == 0 ? "None of them is on Today" : count == 1 ? "1 is on Today" : "\(count) of them are on Today") }
+                if yours.isEmpty { none("Nothing of yours is open.") } else { none(count == 0 ? "None of them is on Today" : count == 1 ? "The first is on Today" : "\(count) are on Today, in the same order") }
                 ForEach(yours.prefix(3)) { r in
                     let ready = store.hasDraft(r.id), started = store.sheet(r.id) != nil, sent = store.handoffs.contains { $0.id == r.id }
                     FrontRow(title: r.item.text, under: part(r) + "\(FrontLines.due(r.input.due, now: now)). " + (sent ? "Under way" : ready ? "A first draft is ready" : started ? "Talked through" : "Not started"),
