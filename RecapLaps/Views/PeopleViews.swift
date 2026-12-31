@@ -279,7 +279,7 @@ struct OrgView: View {
                     if store.knowHow.areas.isEmpty { intro } else {
                         let left = store.peopleWithNoTeam.count
                         if left > 1 {
-                            NavigationLink { TeamSortPage(wide: beside).roomForBar() } label: {
+                            PageLink { TeamSortPage(wide: beside).roomForBar() } label: {
                                 PicRow(title: "Sort \(left) people into teams", detail: "Pick a team, then tap everyone on it") {
                                     Image(systemName: "person.2.badge.plus").font(Theme.callout).foregroundStyle(Theme.link).frame(width: 26)
                                 } end: { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }

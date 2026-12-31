@@ -202,7 +202,7 @@ struct CompanionDesk: View {
     @ViewBuilder private func morePageView(_ p: MorePage) -> some View {
         switch p {
         case .add: ScrollView { addPart }.scrollBounceBehavior(.basedOnSize)
-        case .talking: ScrollView { SpeakerRow(names: state.speakers ?? [], selected: state.talking ?? []) { link.speaker($0) } }.scrollBounceBehavior(.basedOnSize)
+        case .talking: ScrollView { SpeakerRow(names: state.speakers ?? [], selected: state.talking ?? [], all: true) { link.speaker($0) } }.scrollBounceBehavior(.basedOnSize)
         case .project: ScrollView { aboutPart }.scrollBounceBehavior(.basedOnSize)
         case .back: MoreList(intro: "Brief me on everything since:", lines: stops.map { s in .init(id: "\(s.id)", title: s.title) { closeMore(); brief(from: s) } })
         case .earlier:
@@ -412,6 +412,7 @@ struct CompanionDesk: View {
                     Text("Your \(other) answers without stopping the recording. The answer shows here.")
                 }
             }
+            .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .screenBackground()
             .navigationTitle("Ask")
@@ -424,5 +425,8 @@ struct CompanionDesk: View {
                 }
             }
         }
+        #if os(macOS)
+        .frame(width: 560, height: 320)
+        #endif
     }
 }

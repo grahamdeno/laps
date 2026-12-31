@@ -48,10 +48,10 @@ enum NextMove: Equatable {
     var started: String {
         switch self {
         case .askAt(let who, let title, let start, _): return "\(MeetingBrief.first(who)) will be in \(title) at \(start.clock), so I\u{2019}d ask then."
-        case .write(let s): return "I\u{2019}ve written to \(MeetingBrief.first(s.who))."
+        case .write(let s): return "I\u{2019}ve drafted a note to \(MeetingBrief.first(s.who))."
         case .read: return "I\u{2019}ve written the words."
         case .ask(let who, _, _): return "I\u{2019}ve written the question to \(MeetingBrief.first(who))."
-        case .nudge(let who, _, _, _): return "I\u{2019}ve written to \(MeetingBrief.first(who)) to ask."
+        case .nudge(let who, _, _, _): return "I\u{2019}ve drafted a note to \(MeetingBrief.first(who)) to ask."
         case .choose(let c, _), .jira(let c): return "I\u{2019}d pick \(c.label). \(c.why)".trimmingCharacters(in: .whitespaces)
         case .done, .help: return "I haven\u{2019}t started this one. I can help."
         case .answer: return "Nobody I\u{2019}ve heard knows, so I haven\u{2019}t started."

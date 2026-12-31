@@ -97,8 +97,10 @@ struct LiveTitle<Under: View>: View {
                 }
                 under
             }
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+            .frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Changes the name, from your calendar or your own words")
+        // Only the words and their arrow are the button, not the empty room beside them (0.73).
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

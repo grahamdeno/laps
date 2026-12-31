@@ -30,11 +30,15 @@ struct AskFromSheet: ViewModifier {
                 Task { try? await Task.sleep(nanoseconds: 450_000_000); go(words) }
             }
         })
+        #if os(macOS)
+        // Esc leaves every sheet (0.74).
+        .background { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+        #endif
     }
 }
 
 /// One paragraph of a text to read, with its own look (0.51).
-struct ReadingPart {
+struct ReadingPart: Equatable {
     var words: AttributedString
     var style: Theme.Reading = .callout
     var color: Color = Theme.ink
@@ -120,6 +124,20 @@ struct ReadingDoc: View {
             if i > 0, parts[i - 1].bar, let last = bars.last { bars[bars.count - 1] = NSRange(location: last.location, length: end - last.location) } else { bars.append(NSRange(location: from, length: end - from)) }
         }
         return (out, bars)
+    }
+}
+
+/// How big one text is at each width it's asked about. SwiftUI asks many times for one layout, and measuring every text on the page again each time a
+/// word was added kept the Mac too busy to scroll while Jonas wrote (2026-12-31).
+final class TextSizes {
+    private var key = ""
+    private var known: [CGFloat: CGSize] = [:]
+    func of(_ text: String, _ width: CGFloat, _ measure: () -> CGSize) -> CGSize {
+        if text != key || known.count > 24 { key = text; known = [:] }
+        if let s = known[width] { return s }
+        let s = measure()
+        known[width] = s
+        return s
     }
 }
 
@@ -258,13 +276,16 @@ private struct TextBox: UIViewRepresentable {
         var width = proposal.width ?? most
         if !width.isFinite { width = most }
         guard width > 1 else { return CGSize(width: 0, height: 20) }
-        let s = v.sizeThatFits(CGSize(width: width, height: most))
-        return CGSize(width: min(ceil(s.width), width), height: ceil(s.height))
+        return context.coordinator.sizes.of(key, width) {
+            let s = v.sizeThatFits(CGSize(width: width, height: most))
+            return CGSize(width: min(ceil(s.width), width), height: ceil(s.height))
+        }
     }
 
     final class Helper: NSObject, UITextViewDelegate {
         var ask: (@MainActor (String) -> Void)?
         var key = ""
+        let sizes = TextSizes()
         /// Kept here: the view alone doesn't hold on to it.
         let storage = NSTextStorage()
 
@@ -327,14 +348,17 @@ private struct TextBox: NSViewRepresentable {
         var width = proposal.width ?? 100_000
         if !width.isFinite { width = 100_000 }
         guard width > 1 else { return CGSize(width: 0, height: 20) }
-        let s = words.boundingRect(with: CGSize(width: width, height: 1_000_000), options: [.usesLineFragmentOrigin, .usesFontLeading])
-        // A little over, so a line that just fits doesn't wrap.
-        return CGSize(width: min(ceil(s.width) + 2, width), height: ceil(s.height))
+        return context.coordinator.sizes.of(key, width) {
+            let s = words.boundingRect(with: CGSize(width: width, height: 1_000_000), options: [.usesLineFragmentOrigin, .usesFontLeading])
+            // A little over, so a line that just fits doesn't wrap.
+            return CGSize(width: min(ceil(s.width) + 2, width), height: ceil(s.height))
+        }
     }
 
     final class Helper: NSObject, NSTextViewDelegate {
         var ask: (@MainActor (String) -> Void)?
         var key = ""
+        let sizes = TextSizes()
         private var picked = ""
 
         func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {

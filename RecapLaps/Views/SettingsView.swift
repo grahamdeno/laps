@@ -12,6 +12,8 @@ struct DetailPage<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         Form { content }
+            // The Mac's own form is bare words in the middle of the page (0.73).
+            .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .screenBackground()
             .font(Theme.body)
@@ -147,6 +149,7 @@ struct ModelSettings: View {
 }
 
 struct NameSettings: View {
+    @EnvironmentObject private var store: MeetingStore
     @State private var userName = AppSettings.userName
     var body: some View {
         DetailPage(title: "Your name") {
@@ -155,9 +158,11 @@ struct NameSettings: View {
                     .nameContent()
                     .onChange(of: userName) { _, v in AppSettings.userName = v }
             } footer: {
-                Text("So a brief can tell you when something is asked of you. Sent to the AI with each brief.")
+                Text("So a brief can tell you when something is asked of you. Sent to the AI with each brief, and kept on your other devices through your own iCloud.")
             }
         }
+        // When it's all typed, not a letter at a time.
+        .onDisappear { store.shareName() }
     }
 }
 
@@ -265,6 +270,7 @@ struct RemindersSettings: View {
     @State private var remindersBlocked = false
     var body: some View {
         DetailPage(title: "Reminders") {
+            if CalendarAsk.now != .fine { Section { CalendarAsk(otherwise: "") } }
             Section {
                 Toggle("Remind me to record", isOn: $remindersOn)
                     .onChange(of: remindersOn) { _, on in
@@ -292,12 +298,12 @@ struct RemindersSettings: View {
                             CalendarReminders.briefsOn = on
                             Task { await CalendarReminders.shared.reschedule() }
                         }
-                    NavigationLink("Calendars") { CalendarPickerView() }
+                    PageLink { CalendarPickerView() } label: { Text("Calendars") }
                 }
             } footer: {
                 Text(remindersBlocked
                      ? "Jonas needs Full Access to calendars and permission to notify. Turn them on in the Settings app, under Jonas."
-                     : "A notification before each meeting on this \(Platform.deviceWord)'s calendars. Tap it to start recording. Meetings started by hand take the name of the calendar event happening now. Who's invited and the agenda go with briefs only if you leave them on in Settings, Meetings, Use the invite.")
+                     : "A notification before each meeting on this \(Platform.deviceWord)'s calendars. Tap it and Jonas asks whether to record. Meetings started by hand take the name of the calendar event happening now. Who's invited and the agenda go with briefs only if you leave them on in Settings, Meetings, Use the invite.")
             }
         }
     }
@@ -476,7 +482,7 @@ struct GlossaryView: View {
                         .foregroundStyle(Theme.inkSecondary)
                 }
                 ForEach(shown) { t in
-                    NavigationLink { TermEditView(original: t).environmentObject(store) } label: {
+                    PageLink { TermEditView(original: t).environmentObject(store) } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 8) {
                                 Text(t.term).font(Theme.body.weight(.semibold))
@@ -508,7 +514,7 @@ struct GlossaryView: View {
         .navigationTitle("Team glossary")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                NavigationLink { TermEditView(original: nil).environmentObject(store) } label: { Image(systemName: "plus") }
+                PageLink { TermEditView(original: nil).environmentObject(store) } label: { Image(systemName: "plus") }
                     .accessibilityLabel("Add a term")
             }
         }

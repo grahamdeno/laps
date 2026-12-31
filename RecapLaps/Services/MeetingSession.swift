@@ -105,11 +105,21 @@ final class MeetingSession: ObservableObject {
 
     // MARK: Speakers (0.9.2)
 
-    /// Faces for the live screen: the meeting's invitees (matched to the people list), then the people list, up to 8.
+    /// Faces for the live screen: the meeting's invitees (matched to the people list), who has been in earlier ones of the same name, then everyone on the people list.
+    /// Until 0.73 it stopped at 8, so in a big meeting whoever was talking often couldn't be picked.
     var speakerChoices: [String] {
-        MeetingFocus.speakerChoices(attendees: meeting.attendees ?? [], people: store.people,
-                                    heard: meeting.laps.flatMap { $0.speakers ?? [] } + pendingSpeakers)
+        let heard = meeting.laps.flatMap { $0.speakers ?? [] } + pendingSpeakers
+        let k = "\(meeting.title)|\((meeting.attendees ?? []).count)|\(heard.count)|\(store.people.count)|\(store.meetings.count)"
+        if let c = speakerCache, c.key == k { return c.names }
+        let name = MeetingLibrary.key(meeting.title)
+        let before = store.keptMeetings.filter { $0.id != meeting.id && MeetingLibrary.key($0.title) == name }.sorted { $0.startedAt > $1.startedAt }.prefix(6)
+        let usual = before.flatMap { m in m.laps.flatMap { $0.speakers ?? [] } + (m.attendees ?? []) }
+        let me = AppSettings.userName
+        let names = MeetingFocus.speakerChoices(attendees: meeting.attendees ?? [], people: store.people, heard: heard + usual).filter { me.isEmpty || $0 != me }
+        speakerCache = (k, names)
+        return names
     }
+    private var speakerCache: (key: String, names: [String])?
 
     /// Who's talking now: goes with the next brief so commitments get the right owner.
     func tagSpeaker(_ name: String) {
@@ -1150,7 +1160,7 @@ final class MeetingSession: ObservableObject {
     }
 
     private func guessed(_ label: String, _ lines: [VoiceLine]) -> VoiceGuess? {
-        VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName,
+        VoiceGuess.about(label, lines: lines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: store.myFullName,
                          voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
     }
 
@@ -1218,7 +1228,7 @@ final class MeetingSession: ObservableObject {
 
     /// Why the first one is first, when earlier meetings say so: "Kim spoke in 3 of the last 4 “Orion sync” meetings."
     func reason(for label: String) -> String? {
-        let r = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
+        let r = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: store.myFullName, voices: meeting.voices ?? [], not: VoiceNo.names(meeting.id, label), past: past)
         guard let top = r.first, choices(for: label).first == top.name, let c = top.clues.first(where: { !$0.isHere }) else { return nil }
         return VoiceGuess.words(c)
     }
@@ -1226,7 +1236,7 @@ final class MeetingSession: ObservableObject {
     /// Likeliest first: names with a clue, then the invite, then the people list.
     func choices(for label: String) -> [String] {
         let no = VoiceNo.names(meeting.id, label), all = voiceChoices.filter { !no.contains($0) }
-        let likely = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: meeting.voices ?? [], not: no, past: past).map(\.name)
+        let likely = VoiceGuess.ranked(label, lines: voiceLines, invited: meeting.attendees ?? [], people: store.people.map(\.name), me: store.myFullName, voices: meeting.voices ?? [], not: no, past: past).map(\.name)
         // Someone from earlier meetings can be neither invited nor in People (0.60).
         let firsts = likely
         // "You" only leads when something points to it.
@@ -1297,13 +1307,13 @@ final class MeetingSession: ObservableObject {
     /// (Fable 0.9.2 #3): the key covers this meeting's project, title, briefs and saved lines, and the store's size.
     private var focusCache: (key: String, project: String?, open: [MeetingFocus.OpenItem])?
     private var focusKey: String {
-        "\(meeting.project ?? "")|\(meeting.title)|\(meeting.laps.count)|\(meeting.rebriefs.count)|"
+        "\(meeting.project ?? "")|\(aboutNone)|\(meeting.title)|\(meeting.laps.count)|\(meeting.rebriefs.count)|"
             + "\((meeting.savedForLater ?? []).count)|\(store.meetings.count)|\(store.projects.count)|\(store.projects.map(\.updatedAt).max()?.timeIntervalSince1970 ?? 0)"
     }
     private func focusComputed() -> (project: String?, open: [MeetingFocus.OpenItem]) {
         let k = focusKey
         if let c = focusCache, c.key == k { return (c.project, c.open) }
-        let p = MeetingFocus.project(meeting, projects: store.projects, past: store.keptMeetings)
+        let p = aboutNone ? nil : MeetingFocus.project(meeting, projects: store.projects, past: store.keptMeetings)
         let open: [MeetingFocus.OpenItem]
         if let p {
             open = MeetingFocus.stillOpen(project: p, page: store.project(named: p), meetings: store.keptMeetings, excluding: meeting.id)
@@ -1378,10 +1388,15 @@ final class MeetingSession: ObservableObject {
         persist()
     }
 
+    /// "No project" was chosen: it isn't guessed again from the name, so a meeting about all of them isn't read as one (0.73). For this recording only; nothing new is saved.
+    private var aboutNone = false
+
     /// Names the meeting's project (and the meeting, if it has no name yet).
     func setProject(_ name: String?) {
         let t = name?.trimmingCharacters(in: .whitespacesAndNewlines)
         meeting.project = (t?.isEmpty ?? true) ? nil : t
+        aboutNone = meeting.project == nil
+        if aboutNone { suggestionDismissed = true }
         if let t, !t.isEmpty, meeting.title == Meeting.defaultTitle(for: meeting.startedAt) { meeting.title = t }
         suggestedProject = nil
         persist()

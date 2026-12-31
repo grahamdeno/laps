@@ -40,6 +40,19 @@ final class PushTests: XCTestCase {
         XCTAssertTrue(m.line.contains("You have it."), m.line)
     }
 
+    func testTheWordsCanBeSentAsTheyAre() {
+        XCTAssertEqual(Push.bare("Initial Orion access in place", "Orion"), "Initial access in place")
+        XCTAssertEqual(Push.bare("Orion", "Orion"), "Orion")
+        XCTAssertEqual(Push.bare("Orion's launch plan", "Orion"), "Orion's launch plan")
+        let s = stuck(page([item("Test access", -1, who: nil), item("Copy test", 3, who: "Ravi Shah")], waits: [(0, 1)]))[0]
+        let w = Push.matter(s, could: "Dana Reyes", now: now).tell.first?.words ?? ""
+        XCTAssertTrue(w.hasPrefix("Dana, nobody has the test access on Orion yet. Can you take it, or tell me who should? Copy test waits on it, due "), w)
+        XCTAssertTrue(Push.ahead(day(3), now).hasSuffix(TodayTalk.day(day(3))))
+        XCTAssertEqual(Tell.about("Find other tools for the checks."), "this: \u{201C}Find other tools for the checks\u{201D}")
+        XCTAssertEqual(Tell.about("Write the rollback plan"), "the rollback plan")
+        XCTAssertEqual(Tell.about("Cutover"), "cutover")
+    }
+
     func testItNeverShoutsWhenItIsntSure() {
         let items = [item("Test access", -1, who: "Marcus Lee"), item("Copy test", 3, who: nil)]
         // Late, but nothing is known to wait on it; or only suggested.

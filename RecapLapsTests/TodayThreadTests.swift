@@ -11,6 +11,9 @@ final class TodayThreadTests: XCTestCase {
         let a = TodayThread.id(now, d)
         XCTAssertEqual(TodayThread.id(now.addingTimeInterval(60), d), a)
         XCTAssertNotEqual(TodayThread.id(now.addingTimeInterval(86_400), d), a)
+        // Another device, the same day: the same conversation.
+        let other = UserDefaults(suiteName: "thread-other-\(UUID().uuidString)")!
+        XCTAssertEqual(TodayThread.id(now, other), a)
     }
 
     func testWhatsSaidStaysWithWhatItWasAbout() {

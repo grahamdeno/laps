@@ -9,6 +9,8 @@ struct HomeView: View {
     @State private var hasKey = Keychain.readAPIKey() != nil
     @AppStorage("setupDone") private var setupDone = false
     @State private var showSetup = false
+    @State private var asking = ""
+    @State private var askRecord = false
     @State private var startAfterSetup = false
     @State private var showJoin = false
     @State private var joined = false
@@ -62,6 +64,24 @@ struct HomeView: View {
             guard session == nil else { return }
             session = MeetingSession(store: store, title: title)
         }
+        .onChange(of: startRequest.ask, initial: true) { _, title in
+            guard let title else { return }
+            startRequest.ask = nil
+            guard session == nil, !showSetup else { return }
+            // A question can't show over another sheet, so that goes first.
+            let covered = showSettings || showJoin
+            showSettings = false
+            showJoin = false
+            Task {
+                if covered { try? await Task.sleep(nanoseconds: 700_000_000) }
+                if session == nil { asking = title; askRecord = true }
+            }
+        }
+        // From a meeting's reminder (0.73, his ask): start it, or not.
+        .alert("Record \(asking)?", isPresented: $askRecord) {
+            Button("Start recording") { session = MeetingSession(store: store, title: asking) }.keyboardShortcut(.defaultAction)
+            Button("Not now", role: .cancel) {}
+        } message: { Text("Nothing is being recorded yet.") }
         .onChange(of: showSetup) { _, on in
             // Once the first screen has gone, so one cover doesn't fight the other.
             guard !on, startAfterSetup else { return }
@@ -79,7 +99,13 @@ struct HomeView: View {
                 .frame(width: 480, height: 440)
                 #endif
         }
-        .coverOrSheet(isPresented: $showDesk) { CompanionView().environmentObject(store) }
+        .coverOrSheet(isPresented: $showDesk) {
+            CompanionView().environmentObject(store)
+                #if os(macOS)
+                // The meeting desk needs this width; at a sheet's usual size a Mac got the iPhone's layout (0.73).
+                .frame(minWidth: 980, minHeight: 720)
+                #endif
+        }
         .coverOrSheet(isPresented: $showSetup) {
             SetupView(record: { finishSetup(); startAfterSetup = true }, look: finishSetup)
             .environmentObject(store).clockOnDark()
@@ -100,6 +126,7 @@ struct HomeView: View {
                         DeviceLink.shared.pretend(s, left: Demo.screen == "p-left")
                         showDesk = true
                     }
+                case "p-askrecord": startRequest.ask = "Orion sync"
                 case "schedule", "peoplebook", "addpeople": sample = true
                 case let s where Self.overHome.contains(s): session = MeetingSession(store: store)
                 default: break

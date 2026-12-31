@@ -220,7 +220,7 @@ extension TodayTalkView {
                 WordButton(UnderWay.link(v.list.more, due: v.list.dueInMore) + " \u{203A}", quiet: true) { openPart(.more) }
                 if canSay(v) { WordButton("If someone asks \u{203A}", quiet: true) { openPart(.say) } }
             }
-            if v.coming.isEmpty, Demo.isOn || CalendarReminders.shared.hasCalendarAccess { small(v.todays.isEmpty ? "No meetings today." : "No more meetings today.") }
+            if v.coming.isEmpty { CalendarAsk(otherwise: v.todays.isEmpty ? "No meetings today." : "No more meetings today.") }
         }
     }
 
@@ -584,7 +584,7 @@ extension TodayTalkView {
             ForEach(v.coming.prefix(3), id: \.self) { m in hair; meetingRow(m, now) }
             if v.coming.count > 3 { hair; WordButton("\(v.coming.count - 3) more today") { openPart(.meetings) } }
             if v.coming.isEmpty {
-                small(v.todays.isEmpty ? "No meetings today." : "No more meetings today.").padding(.vertical, 8)
+                CalendarAsk(otherwise: v.todays.isEmpty ? "No meetings today." : "No more meetings today.")
                 if let m = nextDay(now) { hair; WordButton("\(TodayTalk.near(m.start, now).prefix(1).uppercased() + TodayTalk.near(m.start, now).dropFirst()): \(m.title), \(m.start.clock)") { open(m) } }
             }
         }

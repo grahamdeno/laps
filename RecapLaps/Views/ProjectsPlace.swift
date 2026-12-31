@@ -79,7 +79,7 @@ struct PushProof: View {
                     PicLabel("HOW I KNOW")
                     Text("\u{201C}\(s.said)\u{201D}").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                     if let id = s.meeting {
-                        Button { push(.meeting(id)) } label: { Text(s.from).font(Theme.Pic.sub).foregroundStyle(Theme.link).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle()) }.buttonStyle(.plain).padding(.vertical, -11).accessibilityHint("Opens the meeting")
+                        Button { push(.meeting(id)) } label: { Text(s.from).font(Theme.Pic.sub).foregroundStyle(Theme.link).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).padding(.vertical, 11).contentShape(Rectangle()) }.buttonStyle(.plain).padding(.vertical, -9).accessibilityHint("Opens the meeting")
                     } else { Text(s.from).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
             }

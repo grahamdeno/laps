@@ -110,7 +110,7 @@ struct MeetingDetailView: View {
             fold("more", "Everything else", "Topics, what you asked, Jira, photos, files and who came") {
                 if let items = m.items, !items.isEmpty, !m.isDeleted {
                     // The note for each item it went through (0.53).
-                    NavigationLink { ItemNotesView(meetingID: m.id).screenBackground().inlineTitle().roomForBar() } label: {
+                    PageLink { ItemNotesView(meetingID: m.id).screenBackground().inlineTitle().roomForBar() } label: {
                         PicRow(title: items.count == 1 ? "Notes for 1 item" : "Notes for \(items.count) items", detail: { let n = items.filter { $0.note == nil && $0.talked != nil }.count; return n == 0 ? "Ready to paste or email" : "\(n) still to write" }()) { Pic(.check, 22) } end: {
                             Image(systemName: "chevron.right").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
@@ -212,7 +212,7 @@ struct MeetingDetailView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(MeetingRow.detailLine(m)).sectionLabel()
             Button { nameText = m.title; showRename = true } label: {
-                Text(m.title).font(Theme.title()).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
+                Text(store.toYou(m.title)).font(Theme.title()).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
             .accessibilityHint("Renames the meeting.")

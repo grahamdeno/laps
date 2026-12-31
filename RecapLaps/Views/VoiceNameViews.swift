@@ -45,8 +45,10 @@ struct VoiceChoices: View {
                     Text(n).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                     Text(reasons[n] ?? "").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 }
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                .multilineTextAlignment(.leading)
                 .padding(.horizontal, 14).padding(.vertical, 9).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                // The box as tall as its words, however many lines: fixed inside it, the words ran over its edges (0.73).
+                .fixedSize(horizontal: false, vertical: true)
                 .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1)).contentShape(Rectangle())
             }
             .buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
@@ -303,7 +305,7 @@ struct VoiceNamesView: View {
     private func found(_ m: Meeting, _ lines: [VoiceLine]) -> [VoiceGuess] {
         _ = no
         return (m.voices ?? []).filter { !$0.isNamed }.compactMap {
-            VoiceGuess.about($0.label, lines: lines, invited: m.attendees ?? [], people: store.people.map(\.name), me: AppSettings.userName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label), past: store.voicePast(m))
+            VoiceGuess.about($0.label, lines: lines, invited: m.attendees ?? [], people: store.people.map(\.name), me: store.myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label), past: store.voicePast(m))
         }
     }
 
@@ -441,13 +443,13 @@ extension MeetingStore {
 
     /// Why each name could be this voice, and the names, likeliest first.
     func voiceRanked(_ m: Meeting, _ label: String, with more: [Meeting] = []) -> ([String: String], [String]) {
-        let r = VoiceGuess.ranked(label, lines: m.voiceLines, invited: m.attendees ?? [], people: people.map(\.name), me: AppSettings.userName, voices: m.voices ?? [], not: VoiceNo.names(m.id, label), past: voicePast(m, with: more))
+        let r = VoiceGuess.ranked(label, lines: m.voiceLines, invited: m.attendees ?? [], people: people.map(\.name), me: myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, label), past: voicePast(m, with: more))
         return (VoiceGuess.reasons(r), r.map(\.name))
     }
 
     /// Likeliest first, without the ones the user said no to (0.58).
     func voiceChoices(_ m: Meeting, for label: String, with more: [Meeting] = []) -> [String] {
-        let taken = Set((m.voices ?? []).map { KnowHow.plain($0.label) }), me = KnowHow.plain(AppSettings.userName)
+        let taken = Set((m.voices ?? []).map { KnowHow.plain($0.label) }), me = KnowHow.plain(myFullName)
         let list = MeetingFocus.speakerChoices(attendees: m.attendees ?? [], people: people, heard: []).filter { !taken.contains(KnowHow.plain($0)) && KnowHow.plain($0) != me }
         let no = VoiceNo.names(m.id, label), all = ((taken.contains("you") ? [] : [VoiceLabel.you]) + list).filter { !no.contains($0) }
         guard !VoiceLabel.isNamed(label) else { return all }

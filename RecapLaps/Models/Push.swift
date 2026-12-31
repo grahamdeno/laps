@@ -93,19 +93,30 @@ enum Push {
     // MARK: Words
 
     static func near(_ d: Date, _ now: Date) -> String { TodayTalk.near(d, now) }
+    /// A day ahead with its date: "Wednesday, January 6" can't be read as yesterday (0.73).
+    static func ahead(_ d: Date, _ now: Date) -> String {
+        let n = TodayTalk.near(d, now), day = TodayTalk.day(d)
+        return d < now || ["today", "tomorrow", day].contains(n) ? n : "\(n), \(day)"
+    }
+    /// The title without the project's own name in it: "Orion is stuck on Orion access" says it twice (0.73).
+    static func bare(_ title: String, _ project: String) -> String {
+        let p = NSRegularExpression.escapedPattern(for: project)
+        let t = title.replacingOccurrences(of: "(?i)\\b\(p)\\b(?!['\u{2019}-]) ", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        return t.count < 4 ? title : t.prefix(1).uppercased() + t.dropFirst()
+    }
 
     /// "Orion is stuck on test access". An ask reads as what's needed.
     static func headline(_ s: Stuck) -> String {
         // Whole: cut off, it left out what mattered (0.68).
-        let t = s.title
+        let t = bare(s.title, s.project)
         return s.kind == "ask" ? "\(s.project) needs \(Tell.lower(t))" : "\(s.project) is stuck on \(Tell.lower(t))"
     }
 
     static func why(_ s: Stuck, now: Date) -> String {
         var out: [String] = []
-        if let d = s.due { out.append(s.isLate(now) ? "It was due \(near(d, now))." : "It\u{2019}s due \(near(d, now)).") }
+        if let d = s.due { out.append(s.isLate(now) ? "It was due \(near(d, now))." : "It\u{2019}s due \(ahead(d, now)).") }
         if let f = s.held.first {
-            let when = f.date.map { " \($0 < now ? "It was" : "It\u{2019}s") due \(near($0, now))." } ?? ""
+            let when = f.date.map { " \($0 < now ? "It was" : "It\u{2019}s") due \(ahead($0, now))." } ?? ""
             out.append(s.held.count == 1 ? "\(f.title) waits on it.\(when)" : "\(s.held.count) things wait on it. The first is \(Tell.the(f.title))\(f.date.map { ", \($0 < now ? "was due" : "due") \(near($0, now))" } ?? "").")
         }
         if s.kind == "ask" { out.append("It last came up \(near(s.heard, now)), and nobody has said it\u{2019}s sorted.") }
@@ -127,12 +138,12 @@ enum Push {
             m.askWho = h
             m.unknown = "When will \(it) be done?"
         } else if let c = could {
-            m.tell = [.init(who: c, words: "\(MeetingBrief.first(c)), can you take this one on \(s.project)? \(MeetingBrief.ended(s.title))\(s.held.first.map { " \($0.title) waits on it." } ?? "")")]
+            m.tell = [.init(who: c, words: "\(MeetingBrief.first(c)), nobody has \(Tell.the(bare(s.title, s.project))) on \(s.project) yet. Can you take it, or tell me who should?\(s.held.first.map { " \($0.title) waits on it\($0.date.map { ", \($0 < now ? "and was due" : "due") \(ahead($0, now))" } ?? "")." } ?? "")")]
             m.askWho = c
             m.unknown = "Who can take \(it)?"
         }
         if !s.said.isEmpty { m.how.append(.init(label: "HEARD", text: "\u{201C}\(s.said)\u{201D}", from: s.from, meeting: s.meeting)) }
-        for h in s.held.prefix(4) { m.how.append(.init(label: "WAITS ON IT", text: h.title, from: h.date.map { "\($0 < now ? "Was due" : "Due") \(near($0, now))" } ?? "No date yet")) }
+        for h in s.held.prefix(4) { m.how.append(.init(label: "WAITS ON IT", text: h.title, from: h.date.map { "\($0 < now ? "Was due" : "Due") \(ahead($0, now))" } ?? "No date yet")) }
         return m
     }
 }

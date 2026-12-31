@@ -119,7 +119,7 @@ enum BriefPrompt {
     so name the systems, topics, decisions and open questions clearly.
 
     Use exactly this format. Each list line starts with "- "; write "- none" for an empty list.
-    TITLE: a plain title of at most eight words
+    TITLE: a plain title of at most eight words, without the reader's own name (a chat is named for the other person)
     SUMMARY:
     three to six short lines covering topics, decisions and open questions
     DECISIONS:
@@ -173,7 +173,7 @@ enum BriefPrompt {
         let name = readerName.trimmingCharacters(in: .whitespacesAndNewlines)
         out += name.isEmpty
             ? "THE READER: a non-technical program manager on this team.\n\n"
-            : "THE READER: \(name), a non-technical program manager on this team. \"Asked of you\" means asked of \(name).\n\n"
+            : "THE READER: \(name), a non-technical program manager on this team. \"Asked of you\" means asked of \(name). Write to them as \"you\", never by name as if they were someone else on the team.\n\n"
         out += "PAST MEETINGS (most recent first; when two disagree the newer one is right, and a project's own status below beats both):\n"
         if past.isEmpty {
             out += "none\n"

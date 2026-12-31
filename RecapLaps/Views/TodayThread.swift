@@ -28,10 +28,21 @@ enum TodayThread {
     static func id(_ now: Date = Date(), _ d: UserDefaults = .standard) -> UUID {
         let day = TodayLog.day(now), kept = (d.string(forKey: dayKey) ?? "").split(separator: "|").map(String.init)
         if kept.count == 2, kept[0] == day, let id = UUID(uuidString: kept[1]) { return id }
-        let id = UUID()
+        let id = shared(day)
         d.set("\(day)|\(id.uuidString)", forKey: dayKey)
         d.removeObject(forKey: aboutKey)
         return id
+    }
+
+    /// The day's own, the same on every device (0.73): each made one for itself before, so what was said on the iPhone's Today never showed on the Mac's.
+    static func shared(_ day: String) -> UUID {
+        func mix(_ seed: UInt64) -> [UInt8] {
+            var h = seed
+            for b in Array("jonas.today.\(day)".utf8) { h = (h ^ UInt64(b)) &* 1_099_511_628_211 }
+            return (0..<8).map { UInt8(truncatingIfNeeded: h >> (UInt64($0) * 8)) }
+        }
+        let b = mix(14_695_981_039_346_656_037) + mix(7_809_847_782_465_536_322)
+        return UUID(uuid: (b[0], b[1], b[2], b[3], b[4], b[5], (b[6] & 0x0F) | 0x80, b[7], (b[8] & 0x3F) | 0x80, b[9], b[10], b[11], b[12], b[13], b[14], b[15]))
     }
 
     static func tag(_ turn: UUID, key: String, title: String, _ d: UserDefaults = .standard) {

@@ -15,7 +15,7 @@ struct Tell: Equatable, Identifiable {
     /// "Ravi, where are we on the rollback plan? It's due Thursday."
     static func status(_ text: String, who: String, project: String, due: Date?, now: Date = Date()) -> Tell {
         let when = due.map { d in d < Calendar.current.startOfDay(for: now) ? " It was due \(TodayTalk.near(d, now))." : " It's due \(TodayTalk.near(d, now))." } ?? ""
-        return Tell(who: who, project: project, words: "\(first(who)), where are we on \(lower(thing(text)))?\(when)", subject: String(text.prefix(80)))
+        return Tell(who: who, project: project, words: "\(first(who)), where are we on \(about(text))?\(when)", subject: String(text.prefix(80)))
     }
 
     /// The user's own "Ask Marcus Lee whether the access is approved", said to Marcus: "Marcus, can you tell me whether the access is approved?" Nil when the action isn't
@@ -81,6 +81,13 @@ struct Tell: Equatable, Identifiable {
         guard let w = s.split(separator: " ").first else { return s }
         let tail = String(w.dropFirst())
         return tail == tail.lowercased() ? s.prefix(1).lowercased() + s.dropFirst() : s
+    }
+
+    /// "the rollback plan". An action with no thing to name is quoted: "where are we on find other tools?" isn't a sentence (0.73).
+    static func about(_ text: String) -> String {
+        let t = text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")), it = thing(text)
+        guard it == t, let w = t.split(separator: " ").first, t.contains(" "), TodayTalk.isVerb(String(w)) else { return lower(it) }
+        return "this: \u{201C}\(t)\u{201D}"
     }
 
     /// What an action is about, without its verb: "Write the rollback plan" is "The rollback plan".

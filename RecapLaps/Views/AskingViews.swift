@@ -37,7 +37,7 @@ final class AskProgress: ObservableObject {
     func hear(_ more: String) {
         raw += more
         // Many times a second is more than anyone can read, and each one draws the screen again.
-        guard Date().timeIntervalSince(shownAt) > 0.06 else { return }
+        guard Date().timeIntervalSince(shownAt) > 0.15 else { return }
         shownAt = Date()
         if now != "Writing the draft", LiveAnswer.isDrafting(raw) { now = "Writing the draft" }
         let t = LiveAnswer.shown(raw)
@@ -76,7 +76,7 @@ struct AskWorking: View {
                 }
                 .accessibilityElement(children: .combine)
             } else {
-                AnswerText(progress.text).accessibilityHidden(true)   // read out once it's finished
+                LiveAnswerText(progress.text).accessibilityHidden(true)   // read out once it's finished
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small).tint(Theme.accentText)
                     Text(progress.now == "Writing the draft" ? "Writing the draft…" : "Still writing…").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -135,6 +135,27 @@ struct AnswerText: View {
             }
         }
         return out
+    }
+}
+
+/// An answer while it's being written (0.74). Each finished paragraph stands by itself and isn't drawn again: laying out the whole answer
+/// several times a second kept a Mac so busy with a long one that the page couldn't be scrolled until it was done.
+struct LiveAnswerText: View {
+    private let parts: [ReadingPart]
+    init(_ answer: String) { parts = AnswerText.parts(AnswerLines.read(answer)) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(parts.enumerated()), id: \.offset) { n, p in
+                Settled(part: p).equatable().padding(.top, n == 0 ? 0 : p.before)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private struct Settled: View, Equatable {
+        let part: ReadingPart
+        var body: some View { ReadingDoc([part]) }
     }
 }
 

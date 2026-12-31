@@ -7,8 +7,21 @@ extension MeetingStore {
     /// In a list: `once` reads a kept nil as an answer, so a plain optional would never be worked out.
     var namePattern: NSRegularExpression? { once("namePattern") { [NameMarks.pattern(dayPeople)].compactMap { $0 } }.first }
 
+    /// Shown words with the user's own name said to them: "You have the plan" (0.73). Never for words they'll send.
+    func toYou(_ text: String) -> String { ToYou.say(text, names: myNames) }
+    private var myNames: [String] {
+        once("myNames|" + AppSettings.userName) {
+            let me = PersonName.clean(AppSettings.userName)
+            guard !me.isEmpty else { return [] }
+            let first = MeetingBrief.first(me)
+            let shared = dayPeople.contains { !isMe($0) && MeetingBrief.first($0).caseInsensitiveCompare(first) == .orderedSame }
+            return [me, TeamName.owner(me)] + (shared ? [] : [first])
+        }
+    }
+
     /// A sentence with people's names bold and in the app's colour. `strong`: words that matter most, bold in ink.
-    func named(_ text: String, strong: String = "") -> AttributedString {
+    func named(_ said: String, strong: String = "") -> AttributedString {
+        let text = toYou(said)
         var a = AttributedString(text)
         if !strong.isEmpty, let r = a.range(of: strong) { a[r].inlinePresentationIntent = .stronglyEmphasized }
         for r in NameMarks.ranges(text, namePattern) {
@@ -130,16 +143,20 @@ struct WordButton: View {
 /// How a project stands: a shape and its word, never the colour or the shape alone (0.62).
 struct LevelShape: View {
     let level: ProjectStatus.Level
+    /// Something's stuck or late whatever its status says, so the sidebar never says "On track" beside a page that says it's stuck (0.73).
+    var look = false
     var words = true
+    static func words(_ level: ProjectStatus.Level, look: Bool) -> String { look && level != .atRisk && level != .offTrack ? ProjectStand.Mark.warn.words : level.words }
+    private var mild: Bool { look && level != .atRisk && level != .offTrack }
     @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 11
-    private var color: Color { level == .atRisk || level == .offTrack ? Theme.warning : Theme.inkSecondary }
+    private var color: Color { level == .atRisk || level == .offTrack || look ? Theme.warning : Theme.inkSecondary }
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: level == .atRisk ? "triangle.fill" : level == .offTrack ? "square.fill" : level == .onTrack ? "circle.fill" : "circle.dotted")
+            Image(systemName: level == .atRisk || mild ? "triangle.fill" : level == .offTrack ? "square.fill" : level == .onTrack ? "circle.fill" : "circle.dotted")
                 .resizable().scaledToFit().frame(width: side, height: side).foregroundStyle(color).accessibilityHidden(true)
-            if words { Text(level.words).font(Theme.Pic.sub).foregroundStyle(color).lineLimit(1) }
+            if words { Text(Self.words(level, look: look)).font(Theme.Pic.sub).foregroundStyle(color).lineLimit(1) }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(level.words)
+        .accessibilityElement(children: .ignore).accessibilityLabel(Self.words(level, look: look))
     }
 }
 

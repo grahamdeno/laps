@@ -162,7 +162,7 @@ struct AllMeetingsView: View {
         let wait = waiting, ids = Set(wait.prefix(3).map(\.id)), all = store.activeMeetings
         let rest = store.once("meetingsRest") { all.filter { !ids.contains($0.id) }.sorted { $0.startedAt > $1.startedAt }.prefix(4).map { $0 } }
         FrontSection(title: "Coming up", link: "Calendar", go: { withAnimation(.easeOut(duration: 0.2)) { everything = true; calendarOn = true } }) {
-            if coming.isEmpty { Text("Nothing more on your calendar today.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
+            if coming.isEmpty { CalendarAsk(otherwise: "Nothing more on your calendar today.") }
             ForEach(Array(coming.prefix(3).enumerated()), id: \.offset) { _, m in
                 let id = MeetingBrief.id(m.title, m.start), n = briefs[id] ?? 0
                 FrontRow(title: "\(m.start <= Date() ? "Now" : m.start.clock) \(m.title)", under: n == 0 ? "Nothing to ask" : n == 1 ? "1 thing to ask" : "\(n) things to ask", step: "Get ready", open: { push(.ready(id)) })
@@ -416,6 +416,7 @@ struct AllMeetingsView: View {
 /// A meeting under its day: its name, when, what about, who and what's the user's, then one line that says something.
 struct MeetingDayRow: View {
     let meeting: Meeting
+    @EnvironmentObject private var store: MeetingStore
     /// The sentence that was found, and the words looked for.
     var said: String? = nil
     var words: [String] = []
@@ -426,7 +427,7 @@ struct MeetingDayRow: View {
         let about = project ? MeetingLibrary.projects(of: meeting).prefix(2).joined(separator: " and ") : ""
         let rest = [meeting.startedAt.clock + (meeting.endedAt == nil ? ", not ended" : ""), about, MeetingLine.people(meeting, me: AppSettings.userName)].filter { !$0.isEmpty }.joined(separator: ", ")
         VStack(alignment: .leading, spacing: 2) {
-            Text(marked(meeting.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(2)
+            Text(marked(store.toYou(meeting.title))).font(Theme.Pic.text).foregroundStyle(Theme.ink).lineLimit(2)
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 if let g = meeting.given { Image(systemName: g.kind.symbol).font(Theme.caption).foregroundStyle(Theme.link).accessibilityLabel(g.kind.word) }
                 (Text(marked(rest)).foregroundColor(Theme.inkSecondary) + (yours == 0 ? Text("") : Text(", ").foregroundColor(Theme.inkSecondary) + Text("\(yours) yours").font(Theme.Pic.subStrong).foregroundColor(Theme.link))).font(Theme.Pic.sub)
