@@ -305,7 +305,7 @@ struct VoiceNamesView: View {
     private func found(_ m: Meeting, _ lines: [VoiceLine]) -> [VoiceGuess] {
         _ = no
         return (m.voices ?? []).filter { !$0.isNamed }.compactMap {
-            VoiceGuess.about($0.label, lines: lines, invited: m.attendees ?? [], people: store.people.map(\.name), me: store.myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label), past: store.voicePast(m))
+            VoiceGuess.about($0.label, lines: lines, invited: MeetingFocus.invited(m.attendees ?? [], people: store.people), people: store.people.map(\.name), me: store.myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, $0.label), past: store.voicePast(m))
         }
     }
 
@@ -443,7 +443,7 @@ extension MeetingStore {
 
     /// Why each name could be this voice, and the names, likeliest first.
     func voiceRanked(_ m: Meeting, _ label: String, with more: [Meeting] = []) -> ([String: String], [String]) {
-        let r = VoiceGuess.ranked(label, lines: m.voiceLines, invited: m.attendees ?? [], people: people.map(\.name), me: myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, label), past: voicePast(m, with: more))
+        let r = VoiceGuess.ranked(label, lines: m.voiceLines, invited: MeetingFocus.invited(m.attendees ?? [], people: people), people: people.map(\.name), me: myFullName, voices: m.voices ?? [], not: VoiceNo.names(m.id, label), past: voicePast(m, with: more))
         return (VoiceGuess.reasons(r), r.map(\.name))
     }
 
