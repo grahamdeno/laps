@@ -113,7 +113,20 @@ struct ProjectPlace: View {
     @State private var nameTaken = false
     @Environment(\.dismiss) private var dismiss
 
+    @ObservedObject private var writer = GroupWriter.shared
+    /// The conversation is beside the page from the start on iPad and Mac (0.75). Closed by the user, it stays closed on this page; the bar at the top opens it again.
+    @ObservedObject private var talk = AskAnywhere.shared
+    @ObservedObject private var panel = BesidePage.shared
+    @State private var room: CGFloat = 0
+    @State private var openedTalk = false
     private var page: ProjectStatus? { store.project(named: name) }
+    private var map: ProjectMap? { store.projectMap(name).flatMap { $0.groups.isEmpty ? nil : $0 } }
+    private func head(_ p: ProjectStatus) -> some View { ProjectHead(page: p, wide: wide, push: push, openStep: openStep, openRisk: { said = $0 }, runner: runner) }
+    private func besideMe() {
+        guard wide, page != nil, room >= 760, !openedTalk, !talk.open, panel.page == nil, UndoCenter.shared.telling == nil else { return }
+        openedTalk = true
+        Task { talk.openedItself = true; talk.start(store, about: AskAbout.page(.project(title), store)) }
+    }
     private var title: String { page?.name ?? name }
     private func openStep(_ s: WorkStep) { runner.open(s, of: store.work(for: title).whole); step = s }
 
@@ -128,7 +141,11 @@ struct ProjectPlace: View {
                             .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
                     }
                 }
-                if let p = page { ProjectHead(page: p, wide: wide, push: push, openStep: openStep, openRisk: { said = $0 }, runner: runner) }
+                // In groups once it's sorted (0.75); the lists it had are under "Everything", as they were.
+                if let p = page, let m = map { ProjectGroups(page: p, map: m, wide: wide, push: push) } else if let p = page {
+                    head(p)
+                    if writer.writing == p.id { HStack(spacing: 9) { ProgressView().tint(Theme.accentText); Text("Sorting this page into groups").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.accessibilityElement(children: .combine) }
+                }
                 if let o = store.oldStatus, o.project == page?.name {
                     VStack(alignment: .leading, spacing: 8) {
                         PicLabel("UPDATE WHY?")
@@ -149,8 +166,9 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ProjectDocuments(name: title, push: push)
+                if map == nil || everything { ProjectDocuments(name: title, push: push) }
                 if page == nil || everything { Group {
+                if map != nil, let p = page { head(p) }
                 if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
                     if let p = page { StatusCard(status: p) } else {
                         Text("No status yet. It builds after each meeting about \(name).").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -170,7 +188,7 @@ struct ProjectPlace: View {
                 if page != nil {
                     Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: {
                         HStack(spacing: 10) {
-                            Text(everything ? "Show less" : "Show roadmap, decisions and meetings").font(Theme.Pic.button).multilineTextAlignment(.leading)
+                            Text(everything ? "Show less" : map != nil ? "Everything on \(title)" : "Show roadmap, decisions and meetings").font(Theme.Pic.button).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
                             Image(systemName: everything ? "chevron.up" : "chevron.down").font(Theme.callout).accessibilityHidden(true)
                         }
@@ -183,6 +201,8 @@ struct ProjectPlace: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground()
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0; besideMe() }
+        .task(id: title) { await writer.writeIfDue(title, store) }
         .deskPageTitle(title)
         .sheet(isPresented: $checking) { NavigationStack { SettleView(source: .project(title)) { checking = false } }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showBoard) { RiskBoardView(name: title).environmentObject(store).sheetStyle() }

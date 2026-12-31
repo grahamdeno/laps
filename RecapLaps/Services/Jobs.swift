@@ -147,7 +147,7 @@ extension MeetingStore {
         }
     }
     func isOn(_ k: JobKind) -> Bool { isOn(.jobs) && work.isOn(k.key) }
-    func isOn(_ r: Did.Rule) -> Bool { !work.paused && (r == .calendar || isOn(.alone)) && work.isOn(r.key, usually: r.usually) }
+    func isOn(_ r: Did.Rule) -> Bool { !work.paused && (r == .calendar || r == .repeats || isOn(.alone)) && work.isOn(r.key, usually: r.usually) }
 
     func setFeature(_ f: Feature, _ on: Bool) {
         guard isOn(f) != on else { return }
@@ -260,14 +260,14 @@ extension MeetingStore {
 
     /// Does what the user allowed, after a meeting and when Today opens. One Undo for all of it, and a list that keeps.
     func doAlone() {
-        guard !Demo.isOn, projectsReady, workReady, !work.paused, isOn(.alone) else { return }
+        guard !Demo.isOn, projectsReady, workReady, !work.paused else { return }
         let found = Alone.find(projects, meetings: keptMeetings, isOn: { self.isOn($0) }, already: work.did)
         guard !found.isEmpty else { return }
         UndoCenter.shared.together(found.count == 1 ? "Done without asking: \(found[0].did.title)" : "Did \(found.count) things without asking") {
             for f in found {
                 let d = f.did
                 if let name = d.project, d.itemID != nil, let p = project(named: name) { changeProject("Confirmed", from: p, to: Alone.confirm(d, on: p)) }
-                else if let m = d.meetingID, let a = d.actionID { updateAction(meetingID: m, actionID: a, label: "Dropped a repeat") { $0.dismissed = "duplicate" } }
+                else if let m = d.meetingID, let a = d.actionID { updateAction(meetingID: m, actionID: a, label: "Joined with a newer one") { $0.dismissed = "duplicate" } }
                 logDid(d)
             }
         }

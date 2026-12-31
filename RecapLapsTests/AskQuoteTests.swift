@@ -31,14 +31,14 @@ final class AskQuoteTests: XCTestCase {
         let s = MeetingStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true))
         s.saveProject(ProjectStatus(name: "ORION", updatedAt: Date()))
         let ask = AskAnywhere.shared
-        ask.end()
+        ask.putDown(s)
         let about = AskAbout(scope: .project("ORION"), title: "ORION")
         ask.ask("The copy test failed", about: about, s)
         XCTAssertTrue(ask.open)
         XCTAssertEqual(ask.quote, AskQuote("The copy test failed", from: "ORION"))
         XCTAssertEqual(ask.talk?.about, about)
         ask.quote = nil
-        ask.end()
+        ask.putDown(s)
     }
 
     /// One text, so a selection runs across lines; a bar covers neighbors in someone's words (0.51).

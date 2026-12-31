@@ -12,6 +12,12 @@ struct AskAbout: Equatable {
     var viewing: String?
 
     var isEverything: Bool { title.isEmpty }
+    /// What a question asked here is kept as being about (0.75). Nil on Today and the lists, which aren't about one thing.
+    var subject: OneTalk.Subject? {
+        if case .project(let p) = scope { return .init(key: "project:" + MeetingLibrary.key(p), title: p) }
+        return isEverything || screen != nil || tells || explains ? nil : .init(key: scope == .all ? "title:" + title.lowercased() : scope.raw, title: title)
+    }
+    @MainActor static func scoped(_ s: DiscussionScope, _ store: MeetingStore) -> AskAbout { s == .all ? AskAbout() : AskAbout(scope: s, title: s.words(store.keptMeetings)) }
     /// What the bar says on this page.
     /// A person goes by their first name in the field.
     var short: String? = nil
@@ -38,6 +44,7 @@ struct AskAbout: Equatable {
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
         case .project(let n), .status(let n), .jiraProject(let n): return project(n)
+        case .projectGroup(let n, let g): return project(n, store.projectMap(n)?.groups.first { $0.id == g }.map { "the part of it called \u{201C}\($0.name)\u{201D}: \($0.line)" })
         case .productArea(let p, let a):
             let team = store.knowHow.areas.first { $0.id == a }?.name
             return project(p, team.map { "the \($0) team's part of it" })
@@ -118,8 +125,6 @@ final class AskAnywhere: ObservableObject {
     struct Talk: Equatable {
         var about: AskAbout
         var discussion: Discussion
-        /// A project's one conversation (0.22).
-        var thread: String?
         static func == (a: Talk, b: Talk) -> Bool { a.discussion.id == b.discussion.id && a.about == b.about }
     }
 
@@ -127,6 +132,9 @@ final class AskAnywhere: ObservableObject {
     @Published var go: DeskRoute?
     @Published private(set) var talk: Talk?
     @Published var open = false
+    /// A project's page opened it (0.75): it goes away with the projects, not left beside another place.
+    var openedItself = false
+    func leftProjects(_ store: MeetingStore) { if openedItself, open { putDown(store) }; openedItself = false }
     /// Looking for a meeting, on the Meetings page (0.55).
     @Published var finding = false
     /// The page on screen. Nil: it has no button.
@@ -165,11 +173,15 @@ final class AskAnywhere: ObservableObject {
     @Published private(set) var full = false
 
     func arrived(_ about: AskAbout?, full: Bool = false) {
-        if here != about { here = about }
+        if here != about {
+            here = about
+            // The conversation beside the page goes along to the next one.
+            if let about, open, let t = talk, t.about != about { talk = Talk(about: about, discussion: t.discussion) }
+        }
         if self.full != full { self.full = full }
     }
 
-    /// Picks up the conversation that was put down, else starts one about the page.
+    /// Opens the conversation where it was left, about the page.
     func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil, spoken: Bool = false) {
         if inline, about == nil || about == here {
             if let asking { readySpoken = spoken; readyHere = true; ready = asking } else { want = listen ? .listen : .type }
@@ -179,7 +191,7 @@ final class AskAnywhere: ObservableObject {
         listening = listen
         readySpoken = spoken
         ready = asking
-        if about != nil || talk == nil { begin(about ?? here ?? AskAbout(), store) }
+        begin(about ?? here ?? AskAbout(), store)
         open = true
     }
 
@@ -194,33 +206,16 @@ final class AskAnywhere: ObservableObject {
 
     func tookListening() -> Bool { defer { listening = false }; return listening }
 
-    /// The \u{2715} on the chip: ask about everything. A new conversation, so the earlier one keeps its own subject.
+    /// The \u{2715} on the chip: about everything, in the same conversation.
     func everything(_ store: MeetingStore) { begin(AskAbout(), store) }
 
-    func end() { open = false; talk = nil }
+    /// Closed. It's always there to go on with, so nothing is left waiting in the bar.
+    func putDown(_ store: MeetingStore) { open = false; talk = nil }
 
-    /// Closed without a question: there's nothing to come back to.
-    func putDown(_ store: MeetingStore) {
-        open = false
-        if let t = talk, answers(store) == 0, !(store.discussions.contains { $0.id == t.discussion.id }) { talk = nil }
-    }
-
-    func answers(_ store: MeetingStore) -> Int {
-        guard let id = talk?.discussion.id else { return 0 }
-        return store.discussions.first { $0.id == id }?.turns.filter { $0.answer != nil }.count ?? 0
-    }
-
+    /// The one conversation (0.75), about the page it's opened on.
     private func begin(_ about: AskAbout, _ store: MeetingStore) {
-        var thread: String?
-        var found: Discussion?
-        if case .project(let p) = about.scope, about.viewing == nil, store.isOn(.thread) {
-            thread = p
-            found = store.askDiscussions.filter { d in
-                guard case .project(let n) = d.scopeValue else { return false }
-                return MeetingLibrary.key(n) == MeetingLibrary.key(p)
-            }.max { $0.updatedAt < $1.updatedAt }
-        }
-        talk = Talk(about: about, discussion: found ?? Discussion(scope: about.scope), thread: thread)
+        let id = TodayThread.id()
+        talk = Talk(about: about, discussion: store.discussions.first { $0.id == id } ?? Discussion(id: id))
     }
 }
 
@@ -268,9 +263,7 @@ extension AskSpot {
 
     private func bar(_ about: AskAbout) -> some View {
         Group {
-            if let t = ask.talk { AskPutDown(talk: t) } else {
-                AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, !about.meetings, about.says == nil, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
-            }
+            AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, !about.meetings, about.says == nil, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
         }
         .frame(width: 290)
     }
@@ -293,36 +286,6 @@ private struct AskInBar: ViewModifier {
     }
 }
 
-/// The conversation that was put down, where the bar would be: tap to go on, or end it.
-struct AskPutDown: View {
-    let talk: AskAnywhere.Talk
-    @EnvironmentObject private var store: MeetingStore
-    @ObservedObject private var ask = AskAnywhere.shared
-
-    var body: some View {
-        let n = ask.answers(store)
-        HStack(spacing: 0) {
-            Button { ask.start(store) } label: {
-                HStack(spacing: 10) {
-                    Pic(.find, 20, color: Theme.link)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(talk.about.isEverything ? "Your conversation" : "About \(talk.about.title)").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text(n == 0 ? "Tap to go on" : "\(n) \(n == 1 ? "answer" : "answers"). Tap to go on").font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 18).frame(maxHeight: .infinity).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Button("End") { ask.end() }.font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(width: 56).frame(maxHeight: .infinity)
-                .accessibilityHint("It stays in Discussions")
-        }
-        .frame(height: 54)
-        .floating(Capsule())
-        .overlay(Capsule().strokeBorder(Theme.link, lineWidth: 1.5))
-    }
-}
-
 /// The conversation itself, in the sheet or beside the page.
 struct AskPanel: View {
     @EnvironmentObject private var store: MeetingStore
@@ -332,7 +295,7 @@ struct AskPanel: View {
         NavigationStack {
             if let t = ask.talk {
                 // The newest copy: it may have been answered after it was put down.
-                DiscussionView(anywhere: t.about, thread: t.thread, discussion: store.discussions.first { $0.id == t.discussion.id } ?? t.discussion)
+                DiscussionView(anywhere: t.about, discussion: store.discussions.first { $0.id == t.discussion.id } ?? t.discussion)
                     .id(t.discussion.id)
             } else { Color.clear.screenBackground() }
         }

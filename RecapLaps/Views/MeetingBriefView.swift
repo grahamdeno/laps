@@ -51,7 +51,7 @@ extension MeetingStore {
                                   jira: { self.jiraItems(forPage: $0.name) },
                                   answers: { q, page in
                                       guard let area = self.knowHow.area(for: q, tagged: page?.gapAreas[MeetingLibrary.key(q)]) else { return [] }
-                                      return self.knowHow.whoToAsk(area, projects: prep.projects).map(\.name)
+                                      return self.whoCanAnswer(q, in: area, on: prep.projects).map(\.name)
                                   },
                                   asked: AskAt.questions(MeetingBrief.id(u.title, u.start)), missing: inviteGaps(u, projects: prep.projects), now: now)
     }

@@ -5,6 +5,8 @@ extension MeetingStore {
     /// What Today is about now: the same for the page and for its count.
     func dayMoment(_ now: Date) -> DayMoment {
         if Demo.isOn, let m = Demo.moment { return m }
+        // The user said to wrap up, whatever the hour (0.75).
+        if WrapUpDay.isOn(now) { return .evening }
         let todays = CalendarReminders.shared.todaysMeetings(now: now), next = TodayTalk.coming(todays, now: now).first { $0.start > now }
         let had = todays.contains { $0.start <= now } || keptMeetings.contains { !$0.isOwn && Calendar.current.isDate($0.startedAt, inSameDayAs: now) }
         return .now(now, had: had, next: next?.start)
@@ -157,6 +159,12 @@ extension MeetingStore {
     func tookTop(_ m: Matter, _ u: TodayUse) { if TodayTop.id == m.id { counted(u); TodayTop.id = nil } }
     /// A meeting's questions were shown.
     func offered(_ b: MeetingBrief) { if !b.asks.isEmpty { countedOnce(.offered, min(3, b.asks.count), key: b.id) } }
+}
+
+/// "Wrap up my day" (0.75, drawing 86): the evening's page before the evening, for this day on this device.
+enum WrapUpDay {
+    static func isOn(_ now: Date = Date()) -> Bool { UserDefaults.standard.string(forKey: "wrapUpDay") == TodayLog.day(now) }
+    static func set(_ on: Bool, _ now: Date = Date()) { UserDefaults.standard.set(on ? TodayLog.day(now) : "", forKey: "wrapUpDay") }
 }
 
 /// The first thing on Today right now, for counting what became of it.

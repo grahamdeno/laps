@@ -54,7 +54,22 @@ extension MeetingStore {
     func whoCanAnswer(_ q: OpenQuestion) -> [KnowHow.Ask] {
         guard let area = knowHow.area(for: q.text, tagged: q.area) else { return [] }
         let on = q.projects.isEmpty ? answerPage(q).map { [$0] } ?? [] : q.projects
-        return knowHow.whoToAsk(area, projects: on)
+        return whoCanAnswer(q.text, in: area, on: on)
+    }
+
+    func whoCanAnswer(_ text: String, in area: FunctionalArea, on projects: [String]) -> [KnowHow.Ask] {
+        let all = knowHow.whoToAsk(area, projects: projects)
+        guard all.count > 1 else { return all }
+        return KnowHow.canAnswer(all, text, lead: area.lead, work: workWords)
+    }
+
+    /// The words of each person's actions, done or not.
+    private var workWords: [String: Set<String>] {
+        once("workWords") {
+            var out: [String: Set<String>] = [:]
+            for m in keptMeetings { for a in m.actions ?? [] { if let o = a.owner, !o.isEmpty { out[KnowHow.plain(o), default: []].formUnion(GapMatch.words(a.text)) } } }
+            return out
+        }
     }
 
     /// Asked, and nobody has answered yet.

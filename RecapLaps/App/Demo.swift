@@ -278,6 +278,19 @@ enum Demo {
         }
     }
 
+    /// The evening's made-up story.
+    @MainActor private static func story(_ meeting: UUID, _ now: Date) -> DayStory {
+        func l(_ t: String, _ said: String, _ from: String = "Orion sync") -> DayStory.Line { .init(text: t, sources: [.init(said: said, from: from, meeting: from == "Orion sync" ? meeting : nil)]) }
+        var s = DayStory(id: MeetingStore.storyDay(now), meetings: [meeting])
+        s.parts = [
+            .init(project: "Orion", lead: l("Orion can\u{2019}t move over until a copy test passes, and today was about finding out why the first one failed.", "The copy test failed. Ravi Shah is looking at why."),
+                  paragraphs: [[l("Ravi Shah found the step that takes too long and is changing it.", "Ravi: the copy step is slow, I\u{2019}m changing it."), l("You wrote the note to leaders about the new date.", "Drafted: Orion\u{2019}s cutover moves.", "I wrote this for you, 2:10 PM"), l("Priya Shah runs the second test tomorrow.", "Priya: second test tomorrow morning.")]],
+                  watch: l("leaders still have the old cutover date.", "Not answered: who tells leaders the date moved?")),
+            .init(project: "Vega", lead: l("Vega\u{2019}s test still stands, but nobody has asked for access.", "The test needs access that nobody has asked for.", "Vega\u{2019}s page"), paragraphs: [[l("Marcus Lee approves it once someone asks.", "Marcus approves Vega\u{2019}s data.", "Vega\u{2019}s page")]], watch: nil),
+        ]
+        return s
+    }
+
     @MainActor private static func seedDay(_ store: MeetingStore, _ now: Date) {
         func d(_ n: Int) -> Date { BackPlan.workday(now, n, .current) }
         func word(_ x: Date) -> String { x.formatted(.dateTime.month(.wide).day()) }
@@ -320,12 +333,33 @@ enum Demo {
         run.plan = "Orion\u{2019}s cutover now falls in the next sprint."
         run.changed = ["Ravi said the copy test failed."]
         run.matters = [a, b, c].map { x in var y = x; y.id = Matter.id(x.refs); for i in y.choices.indices { y.choices[i].ref = y.refs[0] }; return y }
+        if evening { store.changeWork { $0.stories = [Self.story(m.id, now)] } }
+        // The order first, only in its own picture; the others are after the user said they're ready.
+        UserDefaults.standard.set(screen == "p-matter-order" ? "" : TodayLog.day(now), forKey: "dayStarted")
+        DayOrder.set([], TodayLog.day(now))
+        run.opening = "Orion\u{2019}s date can\u{2019}t hold, so today is about telling people before they plan around it."
+        run.matters[0].place = "Everyone plans around the old date"
+        run.matters[1].place = "Priya is waiting, and it takes a minute"
+        run.matters[2].place = "Ravi can\u{2019}t do both this week"
+        run.matters[0].minutes = 90
         store.changeWork { w in
             w.days = [run]
             guard moment == .between else { return }
             w.answers = [HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Did the second copy test pass?", project: "Orion", answered: true, answer: "Priya: the second copy test passed", quote: "it passed this morning"),
                          HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Who can undo the cutover?", project: "Orion", answered: false)]
         }
+        seedGroups(store, m.id, his.id, cut.id)
+    }
+
+    /// Orion's page in groups (0.75). All made up.
+    @MainActor private static func seedGroups(_ store: MeetingStore, _ meeting: UUID, _ his: UUID, _ cut: UUID) {
+        guard let p = store.project(named: "Orion") else { return }
+        let first = "action:" + his.uuidString, then = "item:" + cut.uuidString, rest = store.groupThings(p).keys.filter { $0 != first && $0 != then }.sorted(), half = rest.count / 2
+        let map = ProjectMap(id: p.id, lead: "Orion can\u{2019}t move over until a copy test passes, and the date can\u{2019}t hold.", groups: [
+            .init(name: "Everyone on the new system", line: "Waits on a copy test that works. Ravi Shah has it. The date isn\u{2019}t confirmed.", waits: [first], then: [then], others: Array(rest.prefix(half))),
+            .init(name: "A way back if it goes wrong", line: "Nobody has written the plan yet.", others: Array(rest.dropFirst(half))),
+        ], meetings: [meeting])
+        store.changeWork { $0.maps = [map] }
     }
 
     /// One thing stuck with things waiting on it, help nobody gave, and a project gone quiet (0.56). All made up.

@@ -56,12 +56,14 @@ extension MeetingStore {
         let new = name.trimmingCharacters(in: .whitespacesAndNewlines), addresses = emails.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !new.isEmpty else { return }
         UndoCenter.shared.together("Changed \(e.name)") {
+            // Named as somebody already here: they keep the job and teams they have, and gain any set here (0.75).
+            let there = PersonName.key(new) == e.id ? nil : peopleBook().person(new)
             if new != e.name { sameName(e.name, new) }
             var list = people
-            if let i = list.firstIndex(where: { PersonName.key($0.name) == PersonName.key(new) }) { list[i].role = role } else { list.append(Person(name: new, role: role)) }
+            if let i = list.firstIndex(where: { PersonName.key($0.name) == PersonName.key(new) }) { if there == nil || list[i].role.isEmpty || !role.isEmpty && role != e.detail { list[i].role = role } } else { list.append(Person(name: new, role: role)) }
             if list != people { changePeople("Changed \(new)", list) }
             if !addresses.isEmpty, addresses != knowHow.addresses(for: new) { setAddresses(addresses, for: new) }
-            if let teams { setTeams(teams, for: new) }
+            if let teams { setTeams(teams + (there?.teams ?? []).filter { !teams.contains($0) }, for: new) }
         }
     }
 

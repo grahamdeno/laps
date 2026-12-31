@@ -170,6 +170,7 @@ struct TodayTalkView: View {
     var large: Bool { typeSize.isAccessibilitySize }
     @EnvironmentObject var store: MeetingStore
     @ObservedObject var log = TodayLog.shared
+    @ObservedObject var storyOpen = StoryOpen.shared
     @ObservedObject var usage = UsageLog.shared
     @ObservedObject var follow = FollowUps.shared
     @ObservedObject var askedHere = AskedHere.shared
@@ -182,6 +183,14 @@ struct TodayTalkView: View {
     @State var copiedSay = false
     /// The day the user said they were done.
     @AppStorage("dayDone") var dayDone = ""
+    /// The day the user said they were ready to start (0.75), and the order while it's being changed.
+    @AppStorage("dayStarted") var dayStarted = ""
+    @State var ordering: [String]?
+    @State var notYet = false
+    /// The one being explained on the page.
+    @State var explaining: String?
+    /// Counts changes of the order, so the page is drawn again.
+    @State var orders = 0
     @State var answering: String?
     /// Words being typed, kept for each item, so opening another doesn't lose them.
     @State var texts: [String: String] = [:]
@@ -444,7 +453,7 @@ struct TodayTalkView: View {
         case .quiet(let n): return ("\(n == 1 ? "1 thing" : "\(n) things") went quiet", "Nobody has mentioned \(n == 1 ? "it" : "them") for a while")
         case .rest(let n): return ("\(n) to look over", "Ideas, other people's actions and dates")
         case .started(let n): return (StartedPage.title(n), "Written and waiting for you. Nothing has been sent")
-        case .jiraFixes(let t, let m): return (t.count == 1 ? t[0] : "\(t.count) things in Jira are out of step", "\(m) changed \(t.count == 1 ? "it" : "them"). The fix is written")
+        case .jiraFixes(let t, let m): return (t.count == 1 ? t[0] : "\(t.count) things in Jira are out of step", "\(m) changed \(t.count == 1 ? "it" : "them"). The fix is written" + (store.jira.importedAt.map { ". Jira is from \(TodayTalk.near($0, Date()))" } ?? ""))
         case .sprintStart(let n, let count, let projects): return ("Keep the starting list for \(n)?", "\(count) tickets in Jira, across \(projects) \(projects == 1 ? "project" : "projects"). I need it to say later what was planned")
         case .sprintEnd(let n, let old): return ("\(n) is ending. Draft its reports?", old > 1 ? "Bring in a fresh export first. Mine is \(old) days old" : "One for each project")
         case .report(_, let t): return (t, "Your report is due. It\u{2019}s written when you open it")

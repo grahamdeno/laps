@@ -38,6 +38,8 @@ enum DeskRoute: Hashable {
     /// Finished meetings with voices nobody has named (0.60).
     case voices
     case project(String)
+    /// One group of a project's page (0.75).
+    case projectGroup(String, UUID)
     /// One functional area's part of a product (0.13): the product's name and the area's id. And who is on what.
     case productArea(String, String)
     case whoOnWhat

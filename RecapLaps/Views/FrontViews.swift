@@ -151,7 +151,9 @@ struct WorkFront: View {
 
     var body: some View {
         let now = Date(), all = store.followedRows
-        let yours = FrontLines.latestFirst(all.filter { $0.item.mine == true }) { r in r.input.due.flatMap { $0 <= now ? $0 : nil } }
+        // The same order as Today, so the two never say different things (0.75); then late, then what's due.
+        let today = store.todayList(now).live.flatMap(\.refs).filter { $0.kind == "action" }.map(\.id)
+        let yours = DayOrder.sorted(FrontLines.latestFirst(all.filter { $0.item.mine == true }) { r in r.input.due.flatMap { $0 <= now ? $0 : nil } }, by: today) { $0.id.uuidString }
         let theirs = FrontLines.latestFirst(all.filter { $0.item.mine != true && !MeetingStore.isNobodys($0.item) }) { $0.input.due }
         let nobody = all.filter { MeetingStore.isNobodys($0.item) }
         let first = picked.flatMap { id in all.first { $0.id == id } } ?? yours.first ?? theirs.first ?? nobody.first
@@ -165,19 +167,19 @@ struct WorkFront: View {
                 }
             }
             FrontSection(title: "Yours next", link: yours.isEmpty ? nil : "All \(yours.count)", go: { part(.actions, true) }) {
-                let today = store.onToday(yours.map(\.id), now: now)
-                if yours.isEmpty { none("Nothing of yours is open.") } else { none(today == 0 ? "None of them is on Today" : today == 1 ? "1 is on Today" : "\(today) of them are on Today") }
+                let count = store.onToday(yours.map(\.id), now: now)
+                if yours.isEmpty { none("Nothing of yours is open.") } else { none(count == 0 ? "None of them is on Today" : count == 1 ? "The first is on Today" : "\(count) are on Today, in the same order") }
                 ForEach(yours.prefix(3)) { r in
-                    let ready = store.hasDraft(r.id), started = store.sheet(r.id) != nil
-                    FrontRow(title: r.item.text, under: "\(FrontLines.due(r.input.due, now: now)). " + (ready ? "A first draft is ready" : started ? "Talked through" : "Not started"),
-                             step: ready || started ? "Open" : "Start", on: two && first?.id == r.id, open: { open(r, two) }, act: { if ready { open(r, two) } else { push(.sheet(r.id)) } })
+                    let ready = store.hasDraft(r.id), started = store.sheet(r.id) != nil, sent = store.handoffs.contains { $0.id == r.id }
+                    FrontRow(title: r.item.text, under: part(r) + "\(FrontLines.due(r.input.due, now: now)). " + (sent ? "Under way" : ready ? "A first draft is ready" : started ? "Talked through" : "Not started"),
+                             step: sent || ready || started ? "Open" : "Start", on: two && first?.id == r.id, open: { open(r, two) }, act: { if ready { open(r, two) } else { push(.sheet(r.id)) } })
                 }
             }
             FrontSection(title: "Waiting on others", link: theirs.isEmpty ? nil : "All \(theirs.count)", go: { part(.actions, false) }) {
                 if theirs.isEmpty { none("Nobody owes you anything I\u{2019}ve heard of.") }
                 ForEach(theirs.prefix(3)) { r in
                     let late = FrontLines.daysLate(r.input.due, now: now) > 0, write = late && store.isKnown(r.item.owner ?? "")
-                    FrontRow(title: "\(FrontLines.short(r.item.owner ?? "")): \(r.item.text)", under: FrontLines.due(r.input.due, now: now) + (write ? ". The nudge is written" : late || r.input.due == nil ? "" : ". Nothing to do"),
+                    FrontRow(title: "\(FrontLines.short(r.item.owner ?? "")): \(r.item.text)", under: part(r) + FrontLines.due(r.input.due, now: now) + (write ? ". The nudge is written" : late || r.input.due == nil ? "" : ". Nothing to do"),
                              step: write ? "Write nudge" : nil, on: two && first?.id == r.id, open: { open(r, two) }, act: { UndoCenter.shared.telling = store.statusTell(r) })
                 }
             }
@@ -209,6 +211,11 @@ struct WorkFront: View {
     }
 
     private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
+    /// Which part of its project it belongs to: "VEGA, The first test. ".
+    private func part(_ r: RankedActions.Row) -> String {
+        guard let p = r.item.projects(in: r.meeting).first else { return "" }
+        return p + (store.group(ofRef: "action:" + r.id.uuidString, on: p).map { ", \($0.name)" } ?? "") + ". "
+    }
     private func none(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
 }
 

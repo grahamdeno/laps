@@ -25,41 +25,35 @@ final class AskAnywhereTests: XCTestCase {
         XCTAssertNil(AskAbout.page(.find, s))
     }
 
-    func testItIsPickedUpWhereItWasLeft() {
+    func testTheOneConversationOpensAboutThePage() {
         let s = store(), ask = AskAnywhere()
         ask.arrived(AskAbout.page(.project("ORION"), s))
         ask.start(s)
         XCTAssertTrue(ask.open)
-        XCTAssertEqual(ask.talk?.discussion.scopeValue, .project("ORION"))
-        // Nothing asked: nothing to come back to.
+        XCTAssertEqual(ask.talk?.about.scope, .project("ORION"))
+        let one = ask.talk!.discussion.id
+        // Another page beside it: the conversation goes along.
+        ask.arrived(AskAbout())
+        XCTAssertEqual(ask.talk?.discussion.id, one)
+        XCTAssertEqual(ask.talk?.about, AskAbout())
         ask.putDown(s)
+        XCTAssertFalse(ask.open)
         XCTAssertNil(ask.talk)
 
+        // It opens again where it was left, about a milestone, a project or everything.
         ask.start(s)
         var d = ask.talk!.discussion
+        XCTAssertEqual(d.id, one)
         d.turns = [Discussion.Turn(id: UUID(), askedAt: Date(), question: "Why?", answer: "Because.")]
         d.updatedAt = Date()
         s.saveDiscussion(d)
         ask.putDown(s)
-        XCTAssertFalse(ask.open)
-        XCTAssertEqual(ask.answers(s), 1)
-        // On another page it's still the same one.
-        ask.arrived(AskAbout())
-        ask.start(s)
-        XCTAssertEqual(ask.talk?.discussion.id, d.id)
-        // Everything: a new one; the first keeps its subject.
-        ask.everything(s)
-        XCTAssertNotEqual(ask.talk?.discussion.id, d.id)
-        XCTAssertEqual(ask.talk?.discussion.scopeValue, .all)
-        ask.end()
-        XCTAssertNil(ask.talk)
-        // Back on the project, its one conversation goes on.
-        ask.start(s, about: AskAbout.page(.project("ORION"), s))
-        XCTAssertEqual(ask.talk?.discussion.id, d.id)
-        XCTAssertEqual(ask.talk?.thread, "ORION")
-        // A milestone gets one of its own.
         ask.start(s, about: .milestone("Cutover", on: "ORION"))
-        XCTAssertNotEqual(ask.talk?.discussion.id, d.id)
+        XCTAssertEqual(ask.talk?.discussion.id, one)
+        XCTAssertEqual(ask.talk?.discussion.turns.count, 1)
+        ask.everything(s)
+        XCTAssertEqual(ask.talk?.discussion.id, one)
+        XCTAssertEqual(ask.talk?.about.isEverything, true)
     }
 
     func testHoldingListensOnce() {

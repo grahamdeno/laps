@@ -38,11 +38,14 @@ enum DayPrompt {
         - A thing is not done because nobody mentioned it: say it hasn't been heard.
         - At most 5 matters, the ones that cost most if left alone first: a promise that stopped being true, a date that can't hold, work that holds up others, something the reader owes today. Fewer is better. None is fine.
         - An item a matter already holds is not in another matter.
+        - Matters come in the order the reader should work today: first what has to be ready for the next meeting or day that needs it, then what holds up other people, then what is only due. A short one goes before a long one when both fit before the next meeting.
 
         Reply with one JSON object and nothing else:
-        {"changed": [""], "known": [""], "plan": "", "say": [{"project": "", "line": ""}], "matters": [{"refs": ["M1"], "title": "", "line": "", "check": "", "choices": [{"label": "", "why": "", "date": "", "who": "", "for": "M1", "edits": [], \
+        {"opening": "", "changed": [""], "known": [""], "plan": "", "say": [{"project": "", "line": ""}], "matters": [{"refs": ["M1"], "title": "", "line": "", "place": "", "check": "", "choices": [{"label": "", "why": "", "date": "", "who": "", "for": "M1", "edits": [], \
         "best": true}], "unknown": "", "ask_who": "", "minutes": 5, "how": [{"label": "", "text": "", "from": "", "meeting": "N1"}], "tell": [{"who": "", "words": ""}], "same": {"ref": "", "why": ""}, "team": [""]}]}
 
+        "opening": one sentence, at most 18 words, on what today is about and so why this order, only from the records and MEETINGS AHEAD ("Tomorrow has two big reviews, so today is about being ready for them."). Nothing joins them: "". \
+        "place": why this matter comes where it does, at most 12 words, no title again ("The review is tomorrow, and it can't start without this").
         "changed": at most 3 sentences, what moved since last time. "known": at most 2, something that was open and now has an answer, each saying who said it. "plan": one sentence, only when a date or a sprint moved. \
         "say": one line for each project that is late, at risk or waiting on the reader, in words the reader can say out loud when someone asks how it's going, at most 22 words.
         "refs": every handle the matter is about, at least one. "title": what needs doing, starting with a verb, at most 8 words. "line": what was found and what it holds up, in one or two short sentences, at most 30 words. It names the thing it's about, so it makes sense without the title. In words someone who isn't technical would say out loud: what people can't do, not the names of tools. "check": the question to ask the \
@@ -59,6 +62,29 @@ enum DayPrompt {
         Target end, or {"link": "KEY-1", "relation": "", "to": "KEY-2", "why": ""}. Only for keys listed here.
         """
 
+    /// After a meeting (0.75): the same way of working, for only what it changed.
+    static let updateRules = rules + """
+
+
+        THIS TIME IT'S ONLY AN UPDATE. The day was already worked through. One or more meetings just ended and you are given only them and the projects they touched, as the reader confirmed them. TODAY NOW lists what the reader sees, each \
+        with a handle like T1. Say only what these meetings changed. Add one key to the JSON: "gone": the T handles whose matter these meetings settled, only when the records say so. In "matters": at most 3, only new ones that can't \
+        wait for tonight, and ones already in TODAY NOW that changed, written whole again with their own refs. Leave out everything that's the same. "say" and "plan" stay empty. "changed": at most 2 sentences. Nothing changed: every \
+        list empty.
+        """
+
+    private struct Gone: Decodable { let gone: [Lossy<String>]? }
+    /// `now`: what each T handle stands for.
+    static func readUpdate(_ reply: String, now shown: [String: String], facts: DayFacts, book: JiraBook, known: [String], at: Date = Date(), full: (String) -> String = { $0 }) -> DayUpdate? {
+        guard let a = reply.firstIndex(of: "{"), let b = reply.lastIndex(of: "}"), a < b, let g = try? JSONDecoder().decode(Gone.self, from: Data(reply[a...b].utf8)) else { return nil }
+        let r = read(reply, facts: facts, book: book, known: known, now: at, full: full)
+        var out = DayUpdate(gone: (g.gone ?? []).compactMap(\.value).compactMap { shown[$0.trimmingCharacters(in: .whitespaces).uppercased()] })
+        out.matters = Array((r?.matters ?? []).prefix(3))
+        out.changed = Array((r?.changed ?? []).prefix(2)); out.known = r?.known ?? []
+        // Never both: one that's written again isn't gone.
+        out.gone.removeAll { id in out.matters.contains { $0.id == id } }
+        return r == nil && g.gone == nil ? nil : out
+    }
+
     private struct Wire: Decodable {
         struct C: Decodable { let label: String?, why: String?, date: String?, who: String?, `for`: String?; let edits: [Lossy<JiraFixPrompt.Wire.E>]?; let best: Bool? }
         struct H: Decodable { let label: String?, text: String?, from: String?, meeting: String? }
@@ -66,12 +92,12 @@ enum DayPrompt {
         struct S: Decodable { let ref: String?, why: String? }
         struct L: Decodable { let project: String?, line: String? }
         struct M: Decodable {
-            let refs: [String]?, title: String?, line: String?, check: String?, unknown: String?, ask_who: String?
+            let refs: [String]?, title: String?, line: String?, place: String?, check: String?, unknown: String?, ask_who: String?
             let minutes: Lossy<Int>?
             let choices: [Lossy<C>]?, how: [Lossy<H>]?, tell: [Lossy<T>]?, team: [Lossy<String>]?
             let same: Lossy<S>?
         }
-        let changed: [Lossy<String>]?, known: [Lossy<String>]?, plan: String?
+        let opening: String?, changed: [Lossy<String>]?, known: [Lossy<String>]?, plan: String?
         let say: [Lossy<L>]?, matters: [Lossy<M>]?
     }
 
@@ -92,6 +118,10 @@ enum DayPrompt {
         run.changed = lines(w.changed, 3)
         run.known = lines(w.known, 2)
         run.plan = clean(w.plan)
+        let numbers = StoryPrompt.numbers(facts.text)
+        // A number that isn't in the records isn't said.
+        func sure(_ s: String?) -> String? { let t = clean(s); return t.isEmpty || !StoryPrompt.numbers(t).isSubset(of: numbers) ? nil : t }
+        run.opening = sure(w.opening)
         run.meetings = facts.read
         run.jiraAt = book.importedAt
         var said = Set<String>()
@@ -110,6 +140,7 @@ enum DayPrompt {
             guard !run.matters.contains(where: { $0.id == x.id }) else { continue }
             x.refs = refs
             x.project = refs.first { !$0.project.isEmpty }?.project ?? ""
+            x.place = sure(m.place)
             x.line = clean(m.line); x.check = clean(m.check); x.unknown = clean(m.unknown); x.minutes = m.minutes?.value.map { min(max($0, 1), 240) }
             x.askWho = person(clean(m.ask_who)) ?? ""
             for c in (m.choices ?? []).compactMap(\.value).prefix(3) {

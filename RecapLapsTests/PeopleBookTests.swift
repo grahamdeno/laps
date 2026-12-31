@@ -127,4 +127,22 @@ final class PeopleBookTests: XCTestCase {
         XCTAssertEqual(OwnerNames.read("Dana Reyes (contractor)").people.count, 1)
         XCTAssertEqual(OwnerNames.read("dana").people, ["dana"])
     }
+
+    /// 0.75: one person, listed or invited under more than one name.
+    func testSomeoneListedUnderAnotherOfTheirNamesShowsOnce() {
+        let people = [Person(name: "Marc Reyes", role: "Leads Data", also: ["Marcus Reyes", "D Marcus Reyes"]), Person(name: "Marcus Reyes", role: "Data"),
+                      Person(name: "Dana Reyes", role: "", also: ["D Reyes"]), Person(name: "Kim Park", role: "")]
+        let book = PeopleBook(people: people, met: ["D Reyes", "Marcus Reyes"])
+        XCTAssertEqual(book.list().map(\.name), ["Dana Reyes", "Kim Park", "Marc Reyes"])
+        XCTAssertEqual(book.person("Marcus Reyes")?.detail, "Leads Data")
+        XCTAssertEqual(book.person("D Reyes")?.name, "Marc Reyes", "how the invite for D Marcus used to read")
+        XCTAssertEqual(PersonName.clean("Reyes, D Marcus (Marc) CIV ORG HQ (USA)"), "Marcus Reyes")
+        XCTAssertEqual(PersonName.clean("Reyes, D CTR ORG"), "D Reyes")
+        XCTAssertEqual(PersonName.clean("Reyes, Dana M CTR ORG"), "Dana Reyes")
+    }
+
+    func testANameTwoPeopleShareIsNobodys() {
+        let people = [Person(name: "Sam Ortiz", role: "", also: ["S Ortiz"]), Person(name: "Sara Ortiz", role: "", also: ["S Ortiz"])]
+        XCTAssertNil(PeopleBook(people: people).person("S Ortiz"))
+    }
 }

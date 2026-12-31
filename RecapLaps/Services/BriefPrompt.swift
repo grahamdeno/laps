@@ -131,6 +131,9 @@ enum BriefPrompt {
     took it on, or "unknown"; due is the meeting's words, or "none";
     when two people on the list share a first name, give the last initial too, and if it isn't clear which one it is, only the first name;
     size is your estimate of the work: "quick" for under an hour, "half day", or "days")
+    Give each to the person who took it. It's the reader's ("you") only when the reader said they'd do it, or someone gave it to the reader
+    by name. When another voice says "I'll", it's that person's, even if the reader asked for it; when it isn't clear whose, write "unknown",
+    never "you". Write one job once, however often it comes up.
     Reader's notes that say what the reader will do ("I need to…", "I will…") are the reader's own actions: owner "you".
     MAYBE:
     one line per idea, suggestion or "we should…" that nobody took on, in the same format. List everything that

@@ -262,7 +262,7 @@ final class DeviceLink: NSObject, ObservableObject {
         old?.delegate = nil
         stop()
         // What was just sent needs a moment to leave.
-        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); old?.disconnect() }
+        Task { try? await Task.sleep(nanoseconds: 1_500_000_000); retire(old) }
     }
 
     /// Sends the desk at the next tick (after the companion changed something).
@@ -378,7 +378,7 @@ final class DeviceLink: NSObject, ObservableObject {
         guard role == .joining, !rejoinTried, let target = rejoinPeer, peer == target, let code = rejoinCode,
               let browser else { return }
         rejoinTried = true
-        mc?.disconnect()
+        retire(mc)
         let s = makeSession()
         mc = s
         pendingHost = peer
@@ -512,7 +512,7 @@ final class DeviceLink: NSObject, ObservableObject {
         advertiser = nil
         browser?.stopBrowsingForPeers()
         browser = nil
-        mc?.disconnect()
+        retire(mc)
         mc = nil
         hostSession = nil
         hostPeer = nil
@@ -535,6 +535,21 @@ final class DeviceLink: NSObject, ObservableObject {
         wrongCodes = 0
         problem = nil
         role = .idle
+    }
+
+    fileprivate func isCurrent(_ which: ObjectIdentifier) -> Bool { mc.map(ObjectIdentifier.init) == which }
+
+    /// Closes a connection that's no longer used. It stops reporting here first, and is kept for a few seconds:
+    /// it can still be calling back from its own thread, and letting it go in the middle of that closed the app
+    /// (a crash report from 0.72 on the Mac; fixed in 0.75).
+    private func retire(_ old: MCSession?) {
+        guard let old else { return }
+        old.delegate = nil
+        old.disconnect()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            withExtendedLifetime(old) {}
+        }
     }
 
     private func makeSession() -> MCSession {
@@ -692,18 +707,21 @@ final class DeviceLink: NSObject, ObservableObject {
 
 extension DeviceLink: MCSessionDelegate {
     nonisolated func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        // Only which connection it was, never the connection itself: it may be closing right now (see retire).
+        let which = ObjectIdentifier(session)
         Task { @MainActor in
-            guard session === DeviceLink.shared.mc else { return }
+            guard DeviceLink.shared.isCurrent(which) else { return }
             DeviceLink.shared.peersChanged(peerID, state)
         }
     }
 
     nonisolated func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
         guard let m = LinkMessage.decode(data) else { return }
+        let which = ObjectIdentifier(session)
         Task { @MainActor in
             let link = DeviceLink.shared
             // An older connection's last words aren't this one's, and only the recording device is followed.
-            guard session === link.mc, link.role == .hosting || peerID == link.hostPeer else { return }
+            guard link.isCurrent(which), link.role == .hosting || peerID == link.hostPeer else { return }
             link.handle(m)
         }
     }

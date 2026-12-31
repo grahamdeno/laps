@@ -94,12 +94,12 @@ struct Did: Codable, Equatable, Identifiable {
             case .date: return "Confirm a date heard in 2 meetings"
             case .line: return "Confirm a risk, decision or ask heard in 2 meetings"
             case .calendar: return "Mark a meeting action done when it's on my calendar"
-            case .repeats: return "Drop an action that's word for word the same as a newer one"
+            case .repeats: return "Join an action that's the same job as a newer one"
             }
         }
         var key: String { "alone:" + rawValue }
-        /// The calendar one was there before 0.22. Dropping repeats waits for the user.
-        var usually: Bool { self != .repeats }
+        /// The calendar one was there before 0.22. Joining repeats is on for everyone since 0.75 (approved 2026-12-31).
+        var usually: Bool { true }
     }
     var id = UUID()
     var rule: Rule
@@ -153,8 +153,12 @@ struct WorkBook: Codable, Equatable {
     var answers: [HeardAnswer] = []
     /// Actions talked through (0.50).
     var sheets: [TalkSheet] = []
+    /// Each evening's story, two weeks of them (0.75): the next one goes on from the last.
+    var stories: [DayStory] = []
+    /// Each project's page in groups (0.75).
+    var maps: [ProjectMap] = []
     var updatedAt: Date = .distantPast
-    var isEmpty: Bool { sheets.isEmpty && days.isEmpty && matters.isEmpty && told.isEmpty && answers.isEmpty && sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
+    var isEmpty: Bool { maps.isEmpty && stories.isEmpty && sheets.isEmpty && days.isEmpty && matters.isEmpty && told.isEmpty && answers.isEmpty && sprints.isEmpty && sprintSetup == nil && runs.isEmpty && did.isEmpty && uses.isEmpty && marks.isEmpty && started.isEmpty && reports.isEmpty }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -172,6 +176,8 @@ struct WorkBook: Codable, Equatable {
         told = ((try? c.decodeIfPresent([Lossy<Told>].self, forKey: .told)) ?? []).compactMap(\.value)
         answers = ((try? c.decodeIfPresent([Lossy<HeardAnswer>].self, forKey: .answers)) ?? []).compactMap(\.value)
         sheets = ((try? c.decodeIfPresent([Lossy<TalkSheet>].self, forKey: .sheets)) ?? []).compactMap(\.value)
+        stories = ((try? c.decodeIfPresent([Lossy<DayStory>].self, forKey: .stories)) ?? []).compactMap(\.value)
+        maps = ((try? c.decodeIfPresent([Lossy<ProjectMap>].self, forKey: .maps)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -195,11 +201,13 @@ struct WorkBook: Codable, Equatable {
         out.started = SyncMerge.list(mine.started, theirs.started, base?.started, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.sprints = SyncMerge.list(mine.sprints, theirs.sprints, base?.sprints, preferMine: p, key: { $0.id }, both: { m, t, _ in SprintList.both(m, t) })
         out.sprintSetup = [mine.sprintSetup, theirs.sprintSetup].compactMap { $0 }.max { $0.changedAt < $1.changedAt }
-        out.days = SyncMerge.list(mine.days, theirs.days, base?.days, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
+        out.days = SyncMerge.list(mine.days, theirs.days, base?.days, preferMine: p, key: { $0.id }, both: { m, t, _ in DayRun.both(m, t) })
         out.matters = SyncMerge.list(mine.matters, theirs.matters, base?.matters, preferMine: p, key: { $0.id }, both: { m, t, _ in m == t ? m : MatterMark.both(m, t) })
         out.told = SyncMerge.list(mine.told, theirs.told, base?.told, preferMine: p, key: { $0.id }, both: { m, _, _ in m })
         out.answers = SyncMerge.list(mine.answers, theirs.answers, base?.answers, preferMine: p, key: { $0.id }, both: { m, t, b in m.state == t.state ? m : b.map { $0.state == m.state ? t : m } ?? (m.state.isEmpty ? t : m) })
         out.sheets = SyncMerge.list(mine.sheets, theirs.sheets, base?.sheets, preferMine: p, key: { $0.id }, both: { m, t, b in m == t ? m : TalkSheet.both(m, t, base: b) })
+        out.stories = SyncMerge.list(mine.stories, theirs.stories, base?.stories, preferMine: p, key: { $0.id }, both: { m, t, _ in DayStory.both(m, t) })
+        out.maps = SyncMerge.list(mine.maps, theirs.maps, base?.maps, preferMine: p, key: { $0.id }, both: { m, t, _ in ProjectMap.both(m, t) })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out.trimmed()
     }
@@ -215,6 +223,7 @@ struct WorkBook: Codable, Equatable {
         b.matters = Array(b.matters.sorted { $0.at < $1.at }.suffix(300))
         b.told = Array(b.told.sorted { $0.at < $1.at }.suffix(60))
         b.answers = Array(b.answers.sorted { $0.at < $1.at }.suffix(80))
+        b.stories = Array(b.stories.sorted { $0.id < $1.id }.suffix(14))
         b.started = Array(b.started.sorted { $0.madeAt < $1.madeAt }.suffix(200))
         return b
     }
@@ -223,7 +232,9 @@ struct WorkBook: Codable, Equatable {
     mutating func forget(_ meeting: UUID) {
         for i in runs.indices { for j in runs[i].parts.indices { runs[i].parts[j].meetings.removeAll { $0 == meeting } } }
         started.removeAll { $0.meetingID == meeting }
-        days.removeAll { $0.meetings.contains(meeting) }
+        days.removeAll { $0.meetings.contains(meeting) || ($0.covered ?? []).contains(meeting) }
+        stories.removeAll { $0.meetings.contains(meeting) || $0.parts.contains { $0.lines.contains { $0.sources.contains { $0.meeting == meeting } } } }
+        for i in maps.indices { maps[i].forget(meeting) }
         sheets.removeAll { $0.meetingID == meeting || $0.meetings.contains(meeting) }
         answers.removeAll { $0.meetingID == meeting }
         matters.removeAll { $0.meetings.contains(meeting) }
@@ -331,13 +342,12 @@ enum Alone {
             }
         }
         if isOn(.repeats) {
-            // The same words, the same person, still open in two meetings: the newer one stays.
-            var newest: [String: UUID] = [:]
+            // The same job, the same person, still open in two meetings: the newer one stays.
+            var newest: [ActionItem] = []
             for m in meetings.filter({ !$0.isDeleted }).sorted(by: { $0.startedAt > $1.startedAt }) {
                 for a in m.actions ?? [] where !a.done && !a.isDismissed {
-                    let key = KnowHow.plain(a.text) + "|" + KnowHow.plain(a.owner ?? "") + "|" + KnowHow.plain(a.project ?? "")
-                    if newest[key] == nil { newest[key] = a.id }
-                    else if !no.contains(a.id) { out.append(Found(did: Did(rule: .repeats, title: a.text, detail: "The same as a newer one. From \(m.title)", project: a.projects(in: m).first, meetingID: m.id, actionID: a.id), pageID: nil)) }
+                    guard newest.contains(where: { b in SameJob.owner(a) == SameJob.owner(b) && KnowHow.plain(a.project ?? "") == KnowHow.plain(b.project ?? "") && ((a.due ?? "").isEmpty || !(b.due ?? "").isEmpty) && SameJob.same(a.text, b.text) }) else { newest.append(a); continue }
+                    if !no.contains(a.id) { out.append(Found(did: Did(rule: .repeats, title: a.text, detail: "The same as a newer one. From \(m.title)", project: a.projects(in: m).first, meetingID: m.id, actionID: a.id), pageID: nil)) }
                 }
             }
         }

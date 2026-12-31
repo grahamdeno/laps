@@ -47,6 +47,10 @@ struct RecapLapsShortcuts: AppShortcutsProvider {
                     phrases: ["Get me ready with \(.applicationName)", "My next meeting in \(.applicationName)", "What's next in \(.applicationName)"],
                     shortTitle: "Next meeting",
                     systemImageName: "calendar")
+        AppShortcut(intent: WrapUpDayIntent(),
+                    phrases: ["Wrap up my day in \(.applicationName)", "Wrap up my day with \(.applicationName)", "Close my day in \(.applicationName)"],
+                    shortTitle: "Wrap up my day",
+                    systemImageName: "moon")
         AppShortcut(intent: AddActionIntent(),
                     phrases: ["Add an action to \(.applicationName)", "Add an action in \(.applicationName)", "Tell \(.applicationName) to remember something"],
                     shortTitle: "Add an action",

@@ -94,6 +94,11 @@ extension MeetingStore {
             let role = people.first { OwnerNames.key($0.name) == k }?.role ?? ""
             if let i = list.firstIndex(where: { OwnerNames.key($0.name) == OwnerNames.key(to) }) { if list[i].role.isEmpty { list[i].role = role } }
             else { list.append(Person(name: to, role: role)) }
+            // The old name stays as another way they're written, so an invite with it isn't somebody new (0.75).
+            if from.contains(" "), let i = list.firstIndex(where: { OwnerNames.key($0.name) == OwnerNames.key(to) }) {
+                let more = [from] + (people.first { OwnerNames.key($0.name) == k }?.also ?? [])
+                list[i].also = (list[i].also ?? []) + more.filter { n in n != list[i].name && !(list[i].also ?? []).contains(n) }
+            }
             if list != people { changePeople("\(from) is \(to)", list) }
             for a in knowHow.areas where a.everyone.contains(where: { OwnerNames.key($0) == k }) {
                 changeArea(a.id, label: "\(from) is \(to)") { area in
