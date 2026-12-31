@@ -13,10 +13,12 @@ struct SettleView: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var spoken
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    private var wide: Bool { sizeClass == .regular }
+    private var wide: Bool { sizeClass == .regular && (width == 0 || width >= 700) }
     #else
-    private let wide = true
+    private var wide: Bool { width == 0 || width >= 700 }
     #endif
+    /// Columns only where they have room: a narrow window on the Mac gets one (0.74).
+    @State private var width: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
     @State private var settled = false
     /// Steps answered or left for later here, so one that comes back with folded changes isn't asked twice.
@@ -61,6 +63,7 @@ struct SettleView: View {
                 else { ready }
             } else if case .meeting = source, meeting?.summary == nil { writing } else { ready }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .screenBackground()
         // Dark, like the meeting it follows (0.31).
         .environment(\.colorScheme, meeting?.given == nil ? .dark : scheme)

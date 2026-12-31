@@ -479,9 +479,9 @@ struct ItemNotesView: View {
     @ObservedObject private var writer = NoteWriter.shared
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
-    private var wide: Bool { sizeClass == .regular && width >= 760 }
+    private var wide: Bool { sizeClass == .regular && (width == 0 || width >= 700) }
     #else
-    private var wide: Bool { width >= 760 }
+    private var wide: Bool { width == 0 || width >= 700 }
     #endif
     /// Two columns only where both have room: right after a meeting it's in a narrow window on the Mac (0.74).
     @State private var width: CGFloat = 0
