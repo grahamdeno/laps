@@ -25,6 +25,7 @@
     "badNewsSyllablesASecond": 4.1,
     "firstSpeed": 0.85,
     "badNewsFirstSpeed": 0.78,
+    "usualSpeed": 0.815,
     "slowest": 0.65,
     "fastest": 1.15,
     "closeEnough": 0.02,

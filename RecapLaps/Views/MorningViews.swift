@@ -7,10 +7,6 @@ struct MorningPage: View {
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var player = MorningPlayer.shared
     @AppStorage("morningMinutes") private var minutes = MorningShow.Length.five.rawValue
-    @AppStorage("voiceID") private var firstVoice = ""
-    /// The same choice as in Settings, Jonas's voice.
-    @AppStorage("ownVoice") private var ownVoice = false
-    @State private var voices: [AVSpeechSynthesisVoice] = []
     @State private var making = false
     @State private var note: String?
     @State private var reading = false
@@ -26,7 +22,6 @@ struct MorningPage: View {
         .screenBackground().deskPageTitle("Your morning")
         .task {
             VoiceList.refresh()
-            voices = VoiceList.available()
             // Coming back to it while it plays leaves it playing.
             if show != nil, player.playing { return }
             if let s = store.morningShow(), s.length == minutes { player.load(s); player.getReady() } else { await make() }
@@ -90,15 +85,10 @@ struct MorningPage: View {
 
     @ViewBuilder private var choices: some View {
         DeskCard {
-            row("Voice") { menu(VoiceList.chosen(), own: true) { firstVoice = $0.identifier; if ownVoice { ownVoice = false; player.voiceChanged() } } }
             row("Length") {
                 Menu { ForEach(MorningShow.Length.allCases) { l in Button(l.words) { if minutes != l.rawValue { minutes = l.rawValue; Task { await make() } } } } } label: { value("\(minutes) minutes") }
                     .disabled(making)
             }
-        }
-        if !ownVoice, !(voices.first.map(VoiceList.isGood) ?? false) {
-            Text("The most natural voices are free from Apple: in the \(Platform.deviceWord)'s Settings, open Accessibility, then Read & Speak, then Voices, and download one marked Premium or Enhanced.")
-                .font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
         }
         Button("Make it again") { Task { await make() } }.buttonStyle(SmallButtonStyle(primary: false)).disabled(making)
         Text("Your projects' status, what's new, what you owe and what went quiet go to the AI once to write it. Today's meetings are added on this \(Platform.deviceWord).")
@@ -112,19 +102,6 @@ struct MorningPage: View {
         HStack(spacing: 6) { Text(s).lineLimit(1); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
             .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
     }
-    private func menu(_ now: AVSpeechSynthesisVoice?, own: Bool = false, _ pick: @escaping (AVSpeechSynthesisVoice) -> Void) -> some View {
-        let has = own && (JonasOwnVoice.isHere || Demo.isOn && !Platform.isMac)
-        return Menu {
-            if has { Button("Jonas\u{2019}s own voice") { ownVoice = true; player.voiceChanged() } }
-            ForEach(voices, id: \.identifier) { v in
-                Button(VoiceList.label(v)) {
-                    pick(v)
-                    if player.playing { player.play(at: player.index) }
-                }
-            }
-        } label: { value(has && ownVoice ? "Jonas\u{2019}s own voice" : now.map(VoiceList.label) ?? "Apple's voice") }
-    }
-
     private func make() async {
         guard !making else { return }
         making = true

@@ -81,16 +81,10 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: "knowVoices") }
     }
 
-    /// The voice Jonas speaks with (0.9.7). Nil: the best of Apple's voices on this device.
-    static var voiceID: String? {
-        get { UserDefaults.standard.string(forKey: "voiceID") }
-        set { UserDefaults.standard.set(newValue, forKey: "voiceID") }
-    }
-
-    /// Briefs are read in Jonas's own voice, made on this device, instead of Apple's (0.69). Off until the user picks it; this device only.
-    static var ownVoice: Bool {
-        get { UserDefaults.standard.bool(forKey: "ownVoice") }
-        set { UserDefaults.standard.set(newValue, forKey: "ownVoice") }
+    /// Oliver, Apple's voice, speaks instead of Jonas's own (0.71, his ask 2026-12-31: Jonas's voice is the only one, with Oliver as an option for now). This device only.
+    static var oliver: Bool {
+        get { UserDefaults.standard.bool(forKey: "oliverSpeaks") }
+        set { UserDefaults.standard.set(newValue, forKey: "oliverSpeaks") }
     }
 
     enum VoicePace: String, CaseIterable, Identifiable {
@@ -99,6 +93,8 @@ enum AppSettings {
         var label: String { rawValue.capitalized }
         /// Apple's normal rate is 0.5.
         var rate: Float { self == .slower ? 0.45 : self == .faster ? 0.56 : 0.5 }
+        /// How much faster or slower than its own pace Jonas's voice speaks.
+        var times: Double { Double(rate) / 0.5 }
     }
 
     static var voicePace: VoicePace {

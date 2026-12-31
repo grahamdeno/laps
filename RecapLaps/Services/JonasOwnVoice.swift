@@ -60,12 +60,16 @@ final class JonasOwnVoice {
     }
 
     /// Any brief, from its words. It's said, measured, and said again until it's at the kit's pace. Stops between two tries when its task is cancelled.
-    func say(_ brief: String) throws -> Made {
+    /// `quick`: a sentence in a conversation, said once at the pace that usually comes out right. `times`: the user's own pace, 1 for the voice's.
+    func say(_ brief: String, quick: Bool = false, times: Double = 1) throws -> Made {
         let w = try writer ?? Self.writer(rules)
         writer = w
         guard let script = w.write(VoiceWriting.plain(brief)) else { throw Problem.wrong }
         var t = Date(), tries = 0
-        let best = try VoicePace.find(rules.speech, syllables: script.syllables, pace: script.pace, first: script.firstSpeed) { speed -> (made: [Double], talking: Double) in
+        var speech = rules.speech
+        if quick { speech.mostTries = 1 }
+        let first = quick ? min(speech.fastest, max(speech.slowest, speech.usualSpeed * times)) : times == 1 ? script.firstSpeed : min(speech.fastest, script.firstSpeed * times)
+        let best = try VoicePace.find(speech, syllables: script.syllables, pace: script.pace * times, first: first) { speed -> (made: [Double], talking: Double) in
             tries += 1
             let said = try script.pieces.map { p -> (raw: [Float], lasts: [Float], piece: VoicePiece) in
                 try Task.checkCancellation()
@@ -95,7 +99,7 @@ final class JonasOwnVoice {
     /// The Mac's engine comes later.
     init() throws { throw Problem.missing }
     func say(_ p: VoicePiece) throws -> Made { throw Problem.missing }
-    func say(_ brief: String) throws -> Made { throw Problem.missing }
+    func say(_ brief: String, quick: Bool = false, times: Double = 1) throws -> Made { throw Problem.missing }
     #endif
 
     private static func floats(_ d: Data) -> [Float] {
@@ -118,10 +122,10 @@ actor OwnVoiceMaker {
     private var voice: JonasOwnVoice?
     private var closing: Task<Void, Never>?
 
-    /// Briefs are to be read in Jonas's own voice, and it's in this build.
-    static var isWanted: Bool { AppSettings.ownVoice && JonasOwnVoice.isHere }
+    /// Everything is said in Jonas's own voice, unless the user picked Oliver or it isn't in this build (0.71).
+    static var isWanted: Bool { !AppSettings.oliver && JonasOwnVoice.isHere }
 
-    func make(_ brief: String) throws -> JonasOwnVoice.Made {
+    func make(_ brief: String, quick: Bool = false) throws -> JonasOwnVoice.Made {
         try Task.checkCancellation()
         closing?.cancel()
         // It needs about 1.2 GB while it speaks. With less to spare it doesn't start, so it never costs a recording; Apple's voice reads instead.
@@ -134,7 +138,7 @@ actor OwnVoiceMaker {
         }
         let v = try voice ?? JonasOwnVoice()
         voice = v
-        let m = try v.say(brief)
+        let m = try v.say(brief, quick: quick, times: AppSettings.voicePace.times)
         let words = m.guessed
         Task { @MainActor in GuessedWords.shared.add(words) }
         return m

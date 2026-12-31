@@ -1,4 +1,3 @@
-import AVFoundation
 import SwiftUI
 #if os(iOS)
 import UIKit
@@ -55,8 +54,8 @@ struct SettingsView: View {
     @State private var picked: SettingsGroup?
     // Most settings live in UserDefaults: lines are read again after a tap and on coming back.
     @State private var tick = 0
-    /// Found away from the main thread and remembered: asking Apple for its voices took seconds the first time, and so did reading every meeting for its terms (0.62.1).
-    @AppStorage("voiceName") private var voice = ""
+    /// Who speaks: Jonas's own voice, Oliver, or Apple's best where neither is here.
+    private var voice: String { OwnVoiceMaker.isWanted || Demo.isOn && !AppSettings.oliver ? "Jonas" : AppSettings.oliver ? "Oliver" : "Apple\u{2019}s" }
     @State private var look = 0
     @ObservedObject private var reports = CrashNotes.shared
 
@@ -65,9 +64,7 @@ struct SettingsView: View {
     }
 
     private func find() async {
-        let id = AppSettings.voiceID, terms = store.glossary, kept = store.keptMeetings
-        let name = await Task.detached(priority: .userInitiated) { (id.flatMap { AVSpeechSynthesisVoice(identifier: $0) } ?? VoiceList.available().first)?.name ?? "" }.value
-        if !Task.isCancelled, voice != name { voice = name }
+        let terms = store.glossary, kept = store.keptMeetings
         let n = await Task.detached(priority: .utility) { GlossaryFocus.worthALook(terms, meetings: kept).count }.value
         if !Task.isCancelled { look = n }
     }
@@ -201,7 +198,7 @@ struct SettingsView: View {
         switch g {
         case .meetings: return "Reminders, who is talking, invites"
         case .writes: return "Actions, follow-ups, AI model"
-        case .voice: return [voice.isEmpty ? "Apple\u{2019}s voice" : voice, AppSettings.speakBriefs ? "headphones only" : nil].compactMap { $0 }.joined(separator: ", ")
+        case .voice: return [voice, AppSettings.speakBriefs ? "headphones only" : nil].compactMap { $0 }.joined(separator: ", ")
         case .knows: return "People, glossary, projects, your rules"
         case .alone:
             if store.work.paused { return "Paused" }
@@ -254,7 +251,7 @@ struct SettingsView: View {
                 Setting(title: "AI key", detail: "And how many past meetings it reads", value: Keychain.readAPIKey() != nil ? "Saved" : "Not set", page: AnyView(KeySettings()), also: "claude anthropic past meetings"),
             ])]
         case .voice:
-            var rows = [Setting(title: "Jonas\u{2019}s voice", detail: "And how fast it talks", value: voice.isEmpty ? "Apple\u{2019}s" : voice, page: AnyView(VoicePage().environmentObject(store)), also: "speech pace siri")]
+            var rows = [Setting(title: "Jonas\u{2019}s voice", detail: "And how fast it talks", value: voice, page: AnyView(VoicePage().environmentObject(store)), also: "speech pace siri")]
             #if os(iOS)
             rows.append(Setting(title: "Read briefs aloud", detail: "Headphones only", on: flag({ AppSettings.speakBriefs }, { AppSettings.speakBriefs = $0 }), page: AnyView(ReadAloudSettings()), also: "voice listen"))
             #endif
@@ -411,7 +408,7 @@ private struct VoicePage: View {
     private var latest: String? {
         store.keptMeetings.sorted { $0.startedAt > $1.startedAt }.lazy.compactMap { m in m.laps.last { !($0.briefData?.what ?? "").isEmpty }?.briefData?.what }.first
     }
-    var body: some View { DetailPage(title: "Jonas\u{2019}s voice") { BriefVoiceChoice(); VoicePicker(); OwnVoiceTest(latest: latest) } }
+    var body: some View { DetailPage(title: "Jonas\u{2019}s voice") { WhoSpeaks(); OwnVoiceTest(latest: latest) } }
 }
 
 private struct OnePressPage: View {

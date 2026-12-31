@@ -95,6 +95,9 @@ final class MorningPlayer: NSObject, ObservableObject {
 
     func pause() {
         turn += 1
+        // Whoever speaks next needs the voice.
+        making?.cancel()
+        making = nil
         guard playing else { return }
         playing = false
         halt()
@@ -134,12 +137,6 @@ final class MorningPlayer: NSObject, ObservableObject {
 
     /// Opening the page starts on the first lines, so they're ready when Play is pressed.
     func getReady() { if OwnVoiceMaker.isWanted, !cues.isEmpty { makeAhead() } }
-
-    /// Another voice was picked: what was made is only for Jonas's own.
-    func voiceChanged() {
-        if !OwnVoiceMaker.isWanted { making?.cancel(); making = nil; made = [:] }
-        if playing { play(at: index) } else { getReady() }
-    }
 
     private func makeAhead() {
         guard making == nil else { return }

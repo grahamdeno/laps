@@ -48,6 +48,15 @@ final class VoiceTalk: NSObject, ObservableObject {
     /// A brief in Jonas's own voice (0.69): being made, then playing.
     private var making: Task<Void, Never>?
     private var player: AVAudioPlayer?
+    /// What's being said in Jonas's own voice, a sentence at a time (0.71): made in order, and played as soon as it's ready.
+    private final class Sentence {
+        let text: String
+        /// Nil while it's being made; an empty one couldn't be made, so Apple's voice says it.
+        var sound: Data?
+        init(_ t: String) { text = t }
+    }
+    private var sentences: [Sentence] = []
+    private var maker: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -101,6 +110,7 @@ final class VoiceTalk: NSObject, ObservableObject {
             if let level = transcriber?.levelNow { return min(1, Double(max(level, 0)).squareRoot() * 3) }
             return Date().timeIntervalSince(lastWordsAt) < 0.6 ? 0.7 : 0.2
         case .speaking:
+            if let player, player.isMeteringEnabled { player.updateMeters(); return min(1, 0.2 + pow(10, Double(player.averagePower(forChannel: 0)) / 20) * 3) }
             return 0.25 + 0.65 * exp(-4 * max(0, Date().timeIntervalSince(lastBeat)))
         default:
             return 0
@@ -280,7 +290,7 @@ final class VoiceTalk: NSObject, ObservableObject {
         for s in stream.end() { speak(s) }
         if let extra { speak(extra) }
         open = false
-        if waiting.isEmpty { quiet() }
+        if waiting.isEmpty, sentences.isEmpty { quiet() }
     }
 
     func say(_ text: String) {
@@ -306,6 +316,7 @@ final class VoiceTalk: NSObject, ObservableObject {
             self.takeSound()
             if let made, let p = try? AVAudioPlayer(data: made.sound) {
                 p.delegate = self
+                p.isMeteringEnabled = true
                 self.player = p
                 if p.play() { self.open = false; self.phase = .speaking; return }
                 self.player = nil
@@ -322,6 +333,9 @@ final class VoiceTalk: NSObject, ObservableObject {
         making = nil
         player?.stop()
         player = nil
+        maker?.cancel()
+        maker = nil
+        sentences = []
         let talking = !waiting.isEmpty
         waiting = []
         if talking { synth.stopSpeaking(at: .immediate) }
@@ -330,6 +344,47 @@ final class VoiceTalk: NSObject, ObservableObject {
 
     private func speak(_ text: String) {
         guard !Self.meetingIsRecording else { stopSpeaking(); return }
+        guard OwnVoiceMaker.isWanted else { apple(text); return }
+        sentences.append(Sentence(text))
+        makeSentences()
+    }
+
+    private func makeSentences() {
+        guard maker == nil else { return }
+        maker = Task { [weak self] in
+            while let self, !Task.isCancelled, let next = self.sentences.first(where: { $0.sound == nil }) {
+                let made = try? await OwnVoiceMaker.shared.make(next.text, quick: true)
+                guard !Task.isCancelled else { return }
+                next.sound = made?.sound ?? Data()
+                self.sayNext()
+            }
+            if !Task.isCancelled { self?.maker = nil }
+        }
+    }
+
+    /// The next sentence, once the one before is over and it's ready.
+    private func sayNext() {
+        guard player == nil, waiting.isEmpty, let next = sentences.first else { return }
+        guard let sound = next.sound else { if phase == .speaking { phase = .thinking }; return }
+        guard !Self.meetingIsRecording, !LiveTranscriber.micOpen else { stopSpeaking(); return }
+        if phase != .speaking { takeSound() }
+        if !sound.isEmpty, let p = try? AVAudioPlayer(data: sound) {
+            p.delegate = self
+            p.isMeteringEnabled = true
+            player = p
+            if p.play() { phase = .speaking; return }
+            player = nil
+        }
+        apple(next.text)
+    }
+
+    /// A sentence is over. When nothing more is coming, it's quiet.
+    private func sentenceOver() {
+        if !sentences.isEmpty { sentences.removeFirst() }
+        if !sentences.isEmpty { sayNext() } else if !open { quiet() } else { phase = .thinking }
+    }
+
+    private func apple(_ text: String) {
         if waiting.isEmpty, phase != .speaking { takeSound() }
         let u = AVSpeechUtterance(string: text)
         u.voice = VoiceList.chosen()
@@ -352,6 +407,7 @@ final class VoiceTalk: NSObject, ObservableObject {
     private func said(_ id: ObjectIdentifier) {
         guard let i = waiting.firstIndex(where: { ObjectIdentifier($0) == id }) else { return }
         waiting.remove(at: i)
+        if waiting.isEmpty, !sentences.isEmpty { sentenceOver(); return }
         guard waiting.isEmpty, phase == .speaking else { return }
         guard open else { quiet(); return }
         // Between two sentences it's still speaking; after a longer gap (a lookup) it's thinking again.
@@ -379,7 +435,7 @@ extension VoiceTalk: AVAudioPlayerDelegate {
         Task { @MainActor [weak self] in
             guard let self, p === self.player else { return }
             self.player = nil
-            if self.phase == .speaking { self.quiet() }
+            if !self.sentences.isEmpty { self.sentenceOver() } else if self.phase == .speaking { self.quiet() }
         }
     }
 }
@@ -511,10 +567,14 @@ enum VoiceList {
     static func isGood(_ v: AVSpeechSynthesisVoice) -> Bool { isPersonal(v) || v.quality == .premium || v.quality == .enhanced }
     static func isNovelty(_ id: String) -> Bool { id.contains("speech.synthesis.voice.") || id.contains(".eloquence.") }
 
-    /// The user's choice, or the best there is.
+    /// Oliver, Apple's British voice, in the best version on this device. Nil until it's downloaded.
+    static func oliver() -> AVSpeechSynthesisVoice? {
+        AVSpeechSynthesisVoice.speechVoices().filter { $0.name == "Oliver" || $0.name.hasPrefix("Oliver ") }.max { $0.quality.rawValue < $1.quality.rawValue }
+    }
+
+    /// Apple's voice when one is needed: Oliver, or the best there is.
     @MainActor static func chosen() -> AVSpeechSynthesisVoice? {
-        if let id = AppSettings.voiceID, let v = AVSpeechSynthesisVoice(identifier: id) { return v }
-        if best == nil { best = available().first }
+        if best == nil { best = oliver() ?? available().first }
         return best
     }
 
