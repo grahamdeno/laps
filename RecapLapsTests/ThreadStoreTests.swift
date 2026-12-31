@@ -42,6 +42,17 @@ final class ThreadStoreTests: XCTestCase {
         guard case .differs = store.importNews.first?.what else { return XCTFail("both dates are asked about") }
     }
 
+    func testATicketLeftOutOfTheExportIsAskedAbout() {
+        let (store, _) = make()
+        var other = JiraItem(key: "ORN-13", summary: "Load test", type: "Epic", status: "In Progress")
+        other.targetEnd = day(30)
+        store.importJira([ticket(10), other], source: "one.csv")
+        XCTAssertEqual(store.importNews, [])
+        store.importJira([other], source: "two.csv")
+        XCTAssertEqual(store.importNews.map(\.what), [.missing])
+        XCTAssertEqual(store.project(named: "Orion")?.items.first?.closed, false)
+    }
+
     func testThreadsAreReadBack() {
         let (store, id) = make()
         store.importJira([ticket(10)], source: "one.csv")

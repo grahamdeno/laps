@@ -132,7 +132,7 @@ struct JiraImportPage: View {
             let on = ticks.filter { !off.contains($0.id) }
             Button { store.approveImport(on) } label: { Text(on.count == 1 ? "Approve this one" : "Approve these \(on.count)").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }
                 .buttonStyle(PrimaryButtonStyle()).disabled(on.isEmpty)
-            Text("One Undo for all of them. Untick anything that isn\u{2019}t so.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            Text(ticks.count == 1 ? "Untick it if it isn\u{2019}t so." : "One Undo for all of them. Untick anything that isn\u{2019}t so.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
         }
     }
 

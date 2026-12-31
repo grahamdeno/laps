@@ -73,7 +73,9 @@ extension MeetingStore {
     /// What the last import says that needs the user: two dates that disagree, something finished on one side only, a ticket that's missing.
     var importNews: [ImportNews] {
         guard let at = jira.importedAt, !threads.isEmpty else { return [] }
-        return once("importNews") { ThreadImport.news(threads, items: jira.items, exportedAt: at, isDone: { self.isFinished($0) }).filter { !isLeft($0) && thingName($0.thing) != nil } }
+        // Jira's copy here keeps a ticket the newest export didn't have; for this it counts as not there.
+        let gone = Set(jira.lastDiff?.gone ?? [])
+        return once("importNews") { ThreadImport.news(threads, items: jira.items.filter { !gone.contains($0.key) }, exportedAt: at, isDone: { self.isFinished($0) }).filter { !isLeft($0) && thingName($0.thing) != nil } }
     }
 }
 
