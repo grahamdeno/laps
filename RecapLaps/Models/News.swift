@@ -123,8 +123,8 @@ enum TellNews {
         if said.hasSuffix("?") { return "Ask \(short): \(said.prefix(1).uppercased() + said.dropFirst())" }
         said = said.trimmingCharacters(in: CharacterSet(charactersIn: ".! "))
         // The first word stays as written unless it's an everyday one: it's often a project's or a person's name.
-        let first = said.split(separator: " ").first.map { $0.lowercased().replacingOccurrences(of: "\u{2019}", with: "'") } ?? ""
-        return "Tell \(short): \(openers.contains(first) ? Tell.lower(said) : said)"
+        let opener = said.split(separator: " ").first.map { $0.lowercased().replacingOccurrences(of: "\u{2019}", with: "'") } ?? ""
+        return "Tell \(short): \(openers.contains(opener) ? Tell.lower(said) : said)"
     }
 }
 

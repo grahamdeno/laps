@@ -103,7 +103,9 @@ struct FocusPage: View {
     @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
-        let now = session.focusProject, all = MeetingFocus.choices(projects: store.projects, meetings: store.keptMeetings)
+        let now = session.focusProject, any = MeetingFocus.choices(projects: store.projects, meetings: store.keptMeetings)
+        // Only projects with a page, not the names of regular meetings, once there are any.
+        let pages = Set(store.projects.map { MeetingLibrary.key($0.name) }), named = any.filter { pages.contains(MeetingLibrary.key($0)) }, all = named.isEmpty ? any : named
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 PicLabel("PROJECT").padding(.bottom, 8).accessibilityAddTraits(.isHeader)

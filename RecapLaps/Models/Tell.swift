@@ -18,6 +18,26 @@ struct Tell: Equatable, Identifiable {
         return Tell(who: who, project: project, words: "\(first(who)), where are we on \(lower(thing(text)))?\(when)", subject: String(text.prefix(80)))
     }
 
+    /// The user's own "Ask Marcus Lee whether the access is approved", said to Marcus: "Marcus, can you tell me whether the access is approved?" Nil when the action isn't
+    /// something to ask that person (0.68): "Send Priya the list" is the user's to do, so Priya isn't asked where it is.
+    static func asking(_ text: String, who: String, project: String, due: Date?, now: Date = Date()) -> Tell? {
+        let t = text.trimmingCharacters(in: CharacterSet(charactersIn: ". \n")), name = NSRegularExpression.escapedPattern(for: first(who)), whole = NSRegularExpression.escapedPattern(for: who)
+        let verbs = "(ask|remind|check with|confirm with|follow up with|find out from|talk to|talk with|get with|hear from)"
+        guard let r = t.range(of: "^\(verbs) (\(whole)|\(name))(?= )", options: [.regularExpression, .caseInsensitive]) else { return nil }
+        let rest = t[r.upperBound...].trimmingCharacters(in: .whitespaces), w = rest.split(separator: " ", maxSplits: 1).map(String.init)
+        guard w.count == 2 else { return nil }
+        let words: String
+        switch w[0].lowercased() {
+        case "whether", "if", "when", "how", "what", "why", "who", "where", "which": words = "can you tell me \(rest)?"
+        case "to": words = "can you \(w[1])?"
+        case "for": words = "can you send me \(w[1])?"
+        case "about", "on": words = "where are we on \(w[1])?"
+        default: return nil
+        }
+        let when = due.map { d in d < Calendar.current.startOfDay(for: now) ? " I needed it by \(TodayTalk.near(d, now))." : " I need it \(TodayTalk.near(d, now))." } ?? ""
+        return Tell(who: who, project: project, words: "\(first(who)), \(words)\(when)", subject: String(t.prefix(80)))
+    }
+
     static func question(_ text: String, who: String, project: String?) -> Tell {
         Tell(who: who, project: project ?? "", words: "\(first(who)), \(lower(text))\(project.map { " I need it for \($0)." } ?? "")", subject: project.map { "Question on \($0)" } ?? "A question")
     }

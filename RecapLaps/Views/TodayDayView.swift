@@ -438,7 +438,7 @@ extension TodayTalkView {
                 sentence(DueLine.words(late: late, today: due.count - late), heading: true)
                 VStack(spacing: 0) { ForEach(due, id: \.id) { d in hair; dueRow(d, now).padding(.vertical, 12) } }
             }
-            if !checks.isEmpty { sentence(checks.count == 1 ? due.isEmpty ? "One thing I can\u{2019}t tell from here:" : "And one thing I can\u{2019}t tell from here:" : "\(checks.count == 2 ? "Two" : "Three") things I can\u{2019}t tell from here:") }
+            if !checks.isEmpty { sentence((due.isEmpty ? "" : "And ") + (due.isEmpty ? ["One thing", "Two things", "Three things"] : ["one thing", "two things", "three things"])[min(checks.count, 3) - 1] + " I can\u{2019}t tell from here:") }
             VStack(spacing: 0) { ForEach(checks) { m in hair; check(m, now).padding(.vertical, 12) } }
             if checks.isEmpty, due.isEmpty, v.live.isEmpty, let c = v.list.first.first { item(c, nil, openID != Self.folded, now) }
             if due.isEmpty, checks.isEmpty { ForEach(log.shown(now).suffix(3)) { handledRow($0) } }
@@ -462,6 +462,7 @@ extension TodayTalkView {
     @ViewBuilder private func dueRow(_ d: MeetingStore.Due, _ now: Date) -> some View {
         if let (a, m) = store.openAction(d.id) {
             let isLate = d.on < Calendar.current.startOfDay(for: now), key = "due-" + d.id.uuidString, who = store.personIn(a.text)
+            let ask = who.flatMap { Tell.asking(a.text, who: $0, project: a.project ?? MeetingLibrary.projects(of: m).first ?? m.title, due: d.on, now: now) }
             VStack(alignment: .leading, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(store.named(a.text)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
@@ -486,7 +487,7 @@ extension TodayTalkView {
                         }
                         .buttonStyle(SmallButtonStyle(primary: true))
                         Button("New date") { withAnimation(.easeOut(duration: 0.2)) { laterFor = key } }.buttonStyle(SmallButtonStyle(primary: false))
-                        if let who { Button("Ask \(MeetingBrief.first(who))") { UndoCenter.shared.telling = .status(a.text, who: who, project: a.project ?? MeetingLibrary.projects(of: m).first ?? m.title, due: d.on) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                        if let ask { Button("Ask \(MeetingBrief.first(ask.who))") { UndoCenter.shared.telling = ask }.buttonStyle(SmallButtonStyle(primary: false)) }
                         else { Button("Open it") { push(.sheet(a.id)) }.buttonStyle(SmallButtonStyle(primary: false)) }
                     }
                 }

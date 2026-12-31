@@ -34,6 +34,16 @@ final class NewsTests: XCTestCase {
         XCTAssertFalse(TellNews.isQuestion("Send the plan"))
     }
 
+    func testAskingSaysItToThem() {
+        func ask(_ t: String, _ days: Int = 0) -> String? { Tell.asking(t, who: "Marcus Lee", project: "Vega", due: Calendar.current.date(byAdding: .day, value: days, to: now), now: now)?.words }
+        XCTAssertEqual(ask("Ask Marcus Lee whether the test access is approved"), "Marcus, can you tell me whether the test access is approved? I need it today.")
+        XCTAssertEqual(ask("Check with Marcus about the test access."), "Marcus, where are we on the test access? I need it today.")
+        XCTAssertEqual(ask("Ask Marcus to rerun the copy test"), "Marcus, can you rerun the copy test? I need it today.")
+        // The user's to do, not something to ask them.
+        XCTAssertNil(ask("Send Marcus the vendor list"))
+        XCTAssertNil(ask("Ask Marcus"))
+    }
+
     func testWhatIsDueInWords() {
         XCTAssertEqual(DueLine.words(late: 1, today: 1), "One thing is late and one is due today.")
         XCTAssertEqual(DueLine.words(late: 0, today: 2), "Two things are due today.")
