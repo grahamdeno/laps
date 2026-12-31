@@ -104,6 +104,15 @@ struct PlacesView: View {
             }
         }
             .modifier(GiveHost(drops: !phone))
+            #if os(macOS)
+            .modifier(MacPics { g in
+                switch g {
+                case "ask": ask.start(store)
+                case "putdown": ask.putDown(store)
+                default: select(g)
+                }
+            })
+            #endif
             .environmentObject(jira)
             #if os(iOS)
             .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }

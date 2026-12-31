@@ -634,7 +634,7 @@ enum Demo {
                                             a("Ask legal for a date", "Dana Reyes", nil), a("Check the login rule", nil, nil)]
     }
 
-    @MainActor private static var settledID: UUID?
+    @MainActor static var settledID: UUID?
     @MainActor static func settling(_ store: MeetingStore) -> Settle.Source { settledID.map { .meeting($0) } ?? .all }
     static func giveEmail(_ now: Date) -> String {
         "Hi all,\n\nThe vendor can\u{2019}t staff that day, so the cutover moves one week.\n\nCan you send the site leads a new notice? Kim will rerun the copy test once the new date is set.\n\nNote the old license ends at the end of the month.\n\nRavi"
