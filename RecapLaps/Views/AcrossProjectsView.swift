@@ -36,7 +36,7 @@ struct AcrossProjectsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 deskTitle("Across projects")
-                Text(AcrossProjects.words(pulls)).font(Theme.body).foregroundStyle(Theme.ink)
+                Text(AcrossProjects.words(pulls, isMe: { store.isMe($0) })).font(Theme.body).foregroundStyle(Theme.ink)
                 if wide, !pulls.isEmpty, !loose.isEmpty {
                     HStack(alignment: .top, spacing: 14) { pulled(pulls); unplaced(loose) }
                 } else {
@@ -76,7 +76,7 @@ struct AcrossProjectsView: View {
                     HStack(alignment: .top, spacing: 12) {
                         Face(worker: .init(name: p.name, helping: false))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("\(p.name), \(days(p))").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text("\(store.isMe(p.name) ? "You" : p.name), \(days(p))").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                             ForEach(p.items, id: \.project) { i in Text("\(i.project): \(i.what)").font(Theme.caption).foregroundStyle(Theme.warning).lineLimit(2) }
                         }
                         .multilineTextAlignment(.leading)

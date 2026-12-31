@@ -291,7 +291,7 @@ struct ActionPage: View {
                     }
                     .buttonStyle(SmallButtonStyle(primary: a.done)) }
                     Button("Schedule it") { scheduling = true }.buttonStyle(SmallButtonStyle(primary: false))
-                    if a.mine != true, let who = a.owner, !who.isEmpty, a.done || a.isDismissed || !store.isKnown(who) {
+                    if a.mine != true, let who = a.owner, !who.isEmpty, !store.isMe(who), a.done || a.isDismissed || !store.isKnown(who) {
                         Button("Ask \(MeetingBrief.first(who))") { telling = .status(a.text, who: who, project: a.project ?? m.title, due: due) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Asks how it's going, in Teams or Mail")
                     }
                     Button("Email") { chat = Chat(start: a.mine == true ? "Draft the email for this." : "Draft a short, friendly email about this to whoever has it.") }.buttonStyle(SmallButtonStyle(primary: false))

@@ -303,7 +303,7 @@ struct QuestionPage: View {
         let meeting = q.meetingID.flatMap { store.meeting($0) }
         let page = store.answerPage(q)
         let area = store.knowHow.area(for: q.text, tagged: q.area)
-        let who = store.whoCanAnswer(q)
+        let who = store.whoCanAnswer(q).filter { !store.isMe($0.name) }
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text((q.projects.isEmpty ? meeting?.title ?? "A meeting" : q.projects.joined(separator: " and ")).uppercased()).sectionLabel()

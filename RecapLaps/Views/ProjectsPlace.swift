@@ -34,7 +34,7 @@ struct StuckChain: View {
     }
 
     private func under(_ now: Date) -> String {
-        let who = stuck.holder.map { "With \(MeetingBrief.first($0))" } ?? "Nobody has it"
+        let who = stuck.yours ? "With you" : stuck.holder.map { "With \(MeetingBrief.first($0))" } ?? "Nobody has it"
         return who + (stuck.due.map { ", \($0 < now ? "was due" : "due") \(Push.near($0, now))" } ?? "")
     }
 

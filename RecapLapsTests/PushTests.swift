@@ -31,6 +31,15 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(m.lead?.kind, "date")
     }
 
+    /// Held by the user: nobody is asked where it is, least of all the user (0.68).
+    func testYourOwnHasNobodyToAsk() {
+        var s = stuck(page([item("Test access", -1, who: "Lena Ortiz"), item("Copy test", 3, who: "Ravi Shah")], waits: [(0, 1)]))[0]
+        s.yours = true
+        let m = Push.matter(s, could: "Ravi Shah", now: now)
+        XCTAssertTrue(m.tell.isEmpty); XCTAssertEqual(m.askWho, "")
+        XCTAssertTrue(m.line.contains("You have it."), m.line)
+    }
+
     func testItNeverShoutsWhenItIsntSure() {
         let items = [item("Test access", -1, who: "Marcus Lee"), item("Copy test", 3, who: nil)]
         // Late, but nothing is known to wait on it; or only suggested.

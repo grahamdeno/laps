@@ -117,7 +117,7 @@ extension MeetingStore {
     }
 
     /// Someone the app knows, so words can be written to them.
-    func isKnown(_ who: String) -> Bool { !Tell.several(who) && everyone.contains { KnowHow.plain($0) == KnowHow.plain(who) } }
+    func isKnown(_ who: String) -> Bool { !isMe(who) && !Tell.several(who) && everyone.contains { KnowHow.plain($0) == KnowHow.plain(who) } }
 
     func statusTell(_ r: RankedActions.Row) -> Tell {
         .status(r.item.text, who: r.item.owner ?? "", project: r.item.projects(in: r.meeting).first ?? r.meeting.title, due: r.input.due)

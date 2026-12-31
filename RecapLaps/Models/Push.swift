@@ -16,6 +16,8 @@ struct Stuck: Equatable, Identifiable {
     var was: String
     var due: Date?
     var holder: String?
+    /// The user has it themself (0.68).
+    var yours = false
     /// What waits on it, nearest first. Only links the user confirmed.
     var held: [Held] = []
     /// The last time a meeting said it, and the words.
@@ -107,7 +109,7 @@ enum Push {
             out.append(s.held.count == 1 ? "\(f.title) waits on it.\(when)" : "\(s.held.count) things wait on it. The first is \(Tell.the(f.title))\(f.date.map { ", \($0 < now ? "was due" : "due") \(near($0, now))" } ?? "").")
         }
         if s.kind == "ask" { out.append("It last came up \(near(s.heard, now)), and nobody has said it\u{2019}s sorted.") }
-        out.append(s.holder.map { "\(MeetingBrief.first($0)) has it." } ?? "Nobody has it.")
+        out.append(s.yours ? "You have it." : s.holder.map { "\(MeetingBrief.first($0)) has it." } ?? "Nobody has it.")
         return out.joined(separator: " ")
     }
 
@@ -116,7 +118,9 @@ enum Push {
         var m = Matter(id: s.id, project: s.project, title: headline(s), line: why(s, now: now))
         m.refs = [s.ref]
         let it = Tell.the(s.title)
-        if let h = s.holder {
+        if s.yours {
+            // Nobody to ask or tell: it's the user's own.
+        } else if let h = s.holder {
             let due = s.due.map { d in s.isLate(now) ? " It was due \(near(d, now))" : " It\u{2019}s due \(near(d, now))" } ?? ""
             let waits = s.held.first.map { "\(due.isEmpty ? " " : ", and ")\(due.isEmpty ? Tell.the($0.title).prefix(1).uppercased() + Tell.the($0.title).dropFirst() : Tell.the($0.title)) waits on it" } ?? ""
             m.tell = [.init(who: h, words: "\(MeetingBrief.first(h)), where are we on \(it) for \(s.project)?\(due)\(waits)\(due.isEmpty && waits.isEmpty ? "" : ".") What would help you finish it?")]

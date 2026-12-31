@@ -105,7 +105,7 @@ struct ShelfView: View {
     }
 
     private func ask(_ q: MeetingLibrary.Dated, _ all: [Meeting], _ next: UpcomingMeeting?) -> some View {
-        let id = "q" + MeetingLibrary.key(q.text), who = store.whoCanAnswer(OpenQuestion(text: q.text, projects: store.answerProject(for: q.text, in: all).map { [$0] } ?? [])).first?.name
+        let id = "q" + MeetingLibrary.key(q.text), who = store.whoCanAnswer(OpenQuestion(text: q.text, projects: store.answerProject(for: q.text, in: all).map { [$0] } ?? [])).map(\.name).first { !store.isMe($0) }
         return row(id, q.text, (who.map { "\(MeetingBrief.first($0)) can answer. " } ?? "") + "Since \(Self.day(q.since))", "questionmark.circle") {
             Button("Answered") { about = q.text; typed = ""; answering = true }.buttonStyle(SmallButtonStyle(primary: true))
             if let next {

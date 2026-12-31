@@ -778,6 +778,8 @@ Merging anything else to `main` uploads and deploys nothing.
   wants to do; empty things aren't shown. On iPad and Mac the notes always stay in sight, whatever else is open (product owner, 2026-12-30).
 - **What's due on Today (0.68, drawing 81, approved 2026-12-30):** in the evening the user's own late and due actions are on the page with Done, New date (`NewDays`) and Ask them (`Tell.asking`, only when the action is to ask that person) or Open it, over the quick
   checks. One count (`DayList.count`, `dueCount`). "Tell" lines say the news, from the first sentence of the words already written (`TellNews`); a matter to find out says "You need an answer". Titles are whole. No stored data changed.
+- **Never a message to the user (0.68, product owner, 2026-12-30):** `isMe` knows every way their name is written (`SharedOwner.isSame`). What's theirs says "you" and is done, never told or asked; two
+  projects that want the user put the picked one at the top of their own list (`putFirst`). `TellPanel` refuses the user as a last check. A new "Ask" or "Tell" button checks `isMe` first.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

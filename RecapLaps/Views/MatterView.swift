@@ -180,7 +180,7 @@ struct MatterPage: View {
                     Button("It\u{2019}s done") { store.finishAction(matter); TubeDrums.play(.done); if matter.tell.isEmpty { done() } }.buttonStyle(SmallButtonStyle(primary: left.isEmpty))
                     Button("Talk it through") { push(.sheet(item.id)) }.buttonStyle(SmallButtonStyle(primary: false))
                     if item.mine == true { Button("Help me with it") { chatting = .init(item: item, meetingID: mid, start: "Help me get this done. If it needs an email, draft it.") }.buttonStyle(SmallButtonStyle(primary: false)) }
-                    else if let o = item.owner, !o.isEmpty { Button("Ask \(MeetingBrief.first(o))") { UndoCenter.shared.telling = .status(item.text, who: o, project: matter.project, due: ActionDue.date(from: item.due, meetingDate: store.meeting(mid)?.startedAt ?? Date())) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                    else if let o = item.owner, !o.isEmpty, !store.isMe(o) { Button("Ask \(MeetingBrief.first(o))") { UndoCenter.shared.telling = .status(item.text, who: o, project: matter.project, due: ActionDue.date(from: item.due, meetingDate: store.meeting(mid)?.startedAt ?? Date())) }.buttonStyle(SmallButtonStyle(primary: false)) }
                 } else if let q = matter.ref("question") {
                     if answering { Button("Save the answer") { store.answer(matter, q, answer); if matter.tell.isEmpty { done() } }.buttonStyle(SmallButtonStyle(primary: true)).disabled(answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
                     else { Button("I know it") { answering = true; typing = true }.buttonStyle(SmallButtonStyle(primary: left.isEmpty)) }

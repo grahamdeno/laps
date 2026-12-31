@@ -105,10 +105,10 @@ struct AcrossProjects {
         return out
     }
 
-    static func words(_ pulls: [Pull]) -> String {
+    static func words(_ pulls: [Pull], isMe: (String) -> Bool = { _ in false }) -> String {
         guard !pulls.isEmpty else { return "Nobody is wanted in two places at once in the next two weeks." }
-        let names = pulls.prefix(3).map { $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
+        let names = pulls.prefix(3).map { isMe($0.name) ? "You" : $0.name.split(separator: " ").first.map(String.init) ?? $0.name }
         let day = (pulls.map(\.from).min() ?? Date()).formatted(.dateTime.month(.abbreviated).day())
-        return "\(NextStep.list(Array(names))) \(pulls.count == 1 ? "is" : "are") wanted in two places at once, from \(day)."
+        return "\(NextStep.list(Array(names))) \(pulls.count == 1 && !isMe(pulls[0].name) ? "is" : "are") wanted in two places at once, from \(day)."
     }
 }

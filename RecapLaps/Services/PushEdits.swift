@@ -17,7 +17,8 @@ extension MeetingStore {
         func about(_ s: Stuck, _ m: Matter) -> Bool { m.id == s.id || m.refs.contains { $0.id == s.itemID.uuidString } }
         var out = Pushing(), open: [Stuck] = []
         for p in followedPages {
-            for s in Push.stuck(p, work(for: p.name), place: place(of: p.name), now: now) {
+            for var s in Push.stuck(p, work(for: p.name), place: place(of: p.name), now: now) {
+                s.yours = s.holder.map { self.isMe($0) } ?? false
                 let ids = Set([s.id] + run.filter { about(s, $0) }.map(\.id))
                 guard let k = work.matters.filter({ ids.contains($0.id) }).max(by: { $0.at < $1.at }) else { open.append(s); continue }
                 let again = s.heard > k.at
@@ -37,7 +38,7 @@ extension MeetingStore {
         guard let top = list.first else { return out }
         out.top = top
         out.beat = Array(list.dropFirst())
-        out.matter = mine.first { about(top, $0) } ?? Push.matter(top, could: whoCanAnswer(OpenQuestion(text: top.title, projects: [top.project], meetingID: nil, area: project(named: top.project)?.items.first { $0.id == top.itemID }?.area)).first?.name, now: now)
+        out.matter = mine.first { about(top, $0) } ?? Push.matter(top, could: whoCanAnswer(OpenQuestion(text: top.title, projects: [top.project], meetingID: nil, area: project(named: top.project)?.items.first { $0.id == top.itemID }?.area)).map(\.name).first { !self.isMe($0) }, now: now)
         return out
     }
 
@@ -53,7 +54,7 @@ extension MeetingStore {
             let w = work(for: p.name)
             for x in w.toCheck {
                 guard let a = w.step(x.from), let b = w.step(x.to), a.state == .late || a.who == nil else { continue }
-                return MaybeStuck(project: p.name, from: x.from, to: x.to, title: a.title, waits: b.title, who: a.who ?? whoCanAnswer(OpenQuestion(text: a.title, projects: [p.name], meetingID: nil, area: a.area)).first?.name)
+                return MaybeStuck(project: p.name, from: x.from, to: x.to, title: a.title, waits: b.title, who: ([a.who].compactMap { $0 } + whoCanAnswer(OpenQuestion(text: a.title, projects: [p.name], meetingID: nil, area: a.area)).map(\.name)).first { !self.isMe($0) })
             }
         }
         return nil
