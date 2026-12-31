@@ -457,11 +457,7 @@ struct ActionChatView: View {
         record(turnID, outcome: "Opened in Mail")
         composing = Compose(turnID: turnID, to: to, subject: d.mailSubject, body: body, files: event.files)
         #else
-        let service = NSSharingService(named: .composeEmail)
-        service?.recipients = to
-        service?.subject = d.mailSubject
-        if service?.canPerform(withItems: ([body] as [Any]) + event.files) == true {
-            service?.perform(withItems: ([body] as [Any]) + event.files)
+        if MacMail.open(to: to, subject: d.mailSubject, body: body, files: event.files) {
             record(turnID, outcome: "Opened in Mail")
         } else {
             Platform.pasteboardString = d.mailSubject + "\n\n" + mailBody(d)
@@ -531,11 +527,7 @@ private struct MailOut: ViewModifier {
         #if os(iOS)
         if MFMailComposeViewController.canSendMail() { showing = m; return }
         #else
-        let service = NSSharingService(named: .composeEmail)
-        service?.recipients = m.to
-        service?.subject = m.subject
-        if service?.canPerform(withItems: ([m.body] as [Any]) + m.files) == true {
-            service?.perform(withItems: ([m.body] as [Any]) + m.files)
+        if MacMail.open(to: m.to, subject: m.subject, body: m.body, files: m.files) {
             outcome("Opened in Mail")
             return
         }
@@ -544,6 +536,43 @@ private struct MailOut: ViewModifier {
         notice("Mail isn't set up on this \(Platform.deviceWord), so the details were copied instead. Paste them into a new email." + (m.files.isEmpty ? "" : " Share the files from here, and attach them."))
     }
 }
+
+/// An email's words as a link a mail app opens (0.74).
+enum MailLink {
+    static func url(to: [String], subject: String, body: String) -> URL? {
+        // Only letters, digits and these: "+", "&" and "?" would be read as part of the link.
+        var plain = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789")
+        plain.insert(charactersIn: "-._~")
+        func safe(_ s: String, _ more: String = "") -> String { s.addingPercentEncoding(withAllowedCharacters: plain.union(CharacterSet(charactersIn: more))) ?? "" }
+        let lines = body.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+        return URL(string: "mailto:" + to.map { safe($0, "@") }.joined(separator: ",") + "?subject=" + safe(subject) + "&body=" + safe(lines))
+    }
+}
+
+#if os(macOS)
+/// A new email in a mail app (0.74). A Mac whose email app was set to its browser opened Safari instead, with nothing to send from:
+/// then it's Mail, else Outlook. The web address only asks which app is the browser; nothing is opened there.
+@MainActor
+enum MacMail {
+    static func open(to: [String], subject: String, body: String, files: [URL]) -> Bool {
+        let w = NSWorkspace.shared
+        func app(_ link: String) -> URL? { URL(string: link).flatMap { w.urlForApplication(toOpen: $0) } }
+        let usual = app("mailto:someone")
+        if files.isEmpty, usual == nil || usual == app("https://console.anthropic.com"),
+           let mail = ["com.apple.mail", "com.microsoft.Outlook"].lazy.compactMap({ w.urlForApplication(withBundleIdentifier: $0) }).first,
+           let link = MailLink.url(to: to, subject: subject, body: body) {
+            w.open([link], withApplicationAt: mail, configuration: NSWorkspace.OpenConfiguration())
+            return true
+        }
+        let service = NSSharingService(named: .composeEmail), items = ([body] as [Any]) + files
+        service?.recipients = to
+        service?.subject = subject
+        guard service?.canPerform(withItems: items) == true else { return false }
+        service?.perform(withItems: items)
+        return true
+    }
+}
+#endif
 
 #if os(iOS)
 /// Apple's mail sheet, filled in. The user edits, sends or cancels; the app is told only which.
