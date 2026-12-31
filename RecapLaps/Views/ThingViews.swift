@@ -104,10 +104,14 @@ struct ThingPage: View {
     /// What's on its thread, then what waits on it.
     private var goes: [(thing: ThingRef, line: String)] {
         store.threads.together(with: thing).filter { store.thingName($0) != nil }.map { ($0, words($0)) }
-            + store.waiting(for: thing).map { w in (w, "Waits on this." + (store.thingName(w)?.owner.map { " " + MeetingBrief.first($0) } ?? "")) }
+            + store.waiting(for: thing).map { w in (w, (store.isOpen(thing) ? "Waits on this." : "Can start now.") + (store.thingName(w)?.owner.map { " " + MeetingBrief.first($0) } ?? "")) }
     }
     private func words(_ r: ThingRef) -> String {
-        if r.isJira { return store.jira.item(r.id).map { "\($0.status) in Jira" } ?? "" }
+        if r.isJira {
+            // Only the user's copy changed: Jira itself has its old status until the list goes in.
+            if let c = store.jira.changes.last(where: { $0.kind == .update && $0.key == r.id && $0.field == "Status" }) { return "\(c.to) on your Jira list. \(c.from) in Jira" }
+            return store.jira.item(r.id).map { "\($0.status) in Jira" } ?? ""
+        }
         if let q = store.question(r) { return q.project.openGaps.contains(q.text) ? "Nobody has answered" : "Answered" }
         if !store.isOpen(r) { return "Done" }
         if store.line(r)?.item.kind == .risk { return "A risk, until this is done" }
