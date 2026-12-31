@@ -274,4 +274,16 @@ final class MapAndPlanTests: XCTestCase {
         XCTAssertEqual(Set(store.meeting(m.id)?.actions?.compactMap(\.owner) ?? []), ["Rich and Ana Diaz", "Rich"])
         XCTAssertTrue(store.people.isEmpty)
     }
+
+    /// 0.75: once two names are one person, an invite with the old name isn't somebody new.
+    @MainActor func testTheOldNameStaysAsAnotherWayTheyreWritten() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MeetingStore(directory: dir)
+        store.setPeople([Person(name: "Rich Bell", role: "Leads Database"), Person(name: "Richard Bell", role: "", also: ["R Alan Bell"])])
+        store.sameName("Richard Bell", "Rich Bell")
+        XCTAssertEqual(store.people.map(\.name), ["Rich Bell"])
+        XCTAssertEqual(store.people.first?.also, ["Richard Bell", "R Alan Bell"])
+        XCTAssertEqual(PeopleBook(people: store.people, met: ["Richard Bell"]).list().map(\.name), ["Rich Bell"])
+    }
 }
