@@ -1,11 +1,23 @@
 import Combine
 import Foundation
+#if os(iOS)
+import os
+#endif
 
 /// Jonas's own voice, made on this device (voice kit R6b): Kokoro through ONNX Runtime. Nothing is sent anywhere. Which model and mix is said only in Resources/JonasVoice/voice.json.
 /// 0.54.1: one ready-made brief, to hear whether this device makes the same sound, and how fast. 0.69: any brief, from its words, the way the kit does it.
 final class JonasOwnVoice {
     struct Made { var sound: Data; var seconds: Double; var opening: Double; var speaking: Double; var shaping: Double; var memory: Double; var tries = 1; var speed = 0.0; var guessed: [String] = [] }
-    enum Problem: Error { case missing, wrong }
+    enum Problem: LocalizedError {
+        case missing, wrong, room
+        var errorDescription: String? {
+            switch self {
+            case .missing: return "the voice isn\u{2019}t in this build."
+            case .wrong: return "the brief couldn\u{2019}t be turned into speech."
+            case .room: return "there isn\u{2019}t enough free memory right now. Closing other apps helps."
+            }
+        }
+    }
 
     static var folder: URL? { Bundle.main.url(forResource: "JonasVoice", withExtension: nil) }
     static func file(_ name: String) -> URL? { folder.map { $0.appendingPathComponent(name) }.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
@@ -112,6 +124,8 @@ actor OwnVoiceMaker {
     func make(_ brief: String) throws -> JonasOwnVoice.Made {
         try Task.checkCancellation()
         closing?.cancel()
+        // It needs about 1.2 GB while it speaks. With less to spare it doesn't start, so it never costs a recording; Apple's voice reads instead.
+        guard Self.hasRoom(opened: voice != nil) else { voice = nil; throw JonasOwnVoice.Problem.room }
         defer {
             closing = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
@@ -127,6 +141,16 @@ actor OwnVoiceMaker {
     }
 
     private func close() { voice = nil }
+
+    /// `free` in megabytes. Nothing known (the simulator says 0): it goes ahead.
+    static func hasRoom(opened: Bool, free: Double = OwnVoiceMaker.free) -> Bool { free <= 0 || free > (opened ? 1100 : 1600) }
+    static var free: Double {
+        #if os(iOS)
+        return Double(os_proc_available_memory()) / 1_048_576
+        #else
+        return 0
+        #endif
+    }
 }
 
 /// The words that were on no list, like the kit's "guessed" line. Kept only while the app is open; shown in Settings, Jonas's voice.
