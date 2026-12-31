@@ -275,10 +275,12 @@ extension TodayTalkView {
 
     /// The day, how many things need him and when it was worked out, the play button and his initial.
     private func topBar(_ v: Shown, _ now: Date) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+        // In the evening, only what's asked for tonight.
+        let two = v.list.isEvening && !v.list.isStopped
+        return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide)
-                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : v.list.isEvening ? v.list.onPage.count + v.list.checks.count : v.list.count, due: v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
+                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : two ? v.list.onPage.count + v.list.checks.count : v.list.count, due: two ? v.list.onPage.count + v.list.checks.filter { v.list.dueMatters.contains($0.id) }.count : v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
             }
             listen(v, now)
             // iPad and Mac have Settings beside the sidebar's button (0.74).
