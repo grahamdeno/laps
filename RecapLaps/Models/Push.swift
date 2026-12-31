@@ -131,6 +131,14 @@ enum Push {
         let it = Tell.the(s.title)
         if s.yours {
             // Nobody to ask or tell: it's the user's own.
+        } else if s.kind == "ask" {
+            // Help the project needs is said as a need (0.75): "take the approvers to clear the requests" made no sense.
+            if let w = s.holder ?? could {
+                let need = Tell.lower(bare(s.title, s.project)).trimmingCharacters(in: CharacterSet(charactersIn: ". "))
+                m.tell = [.init(who: w, words: "\(MeetingBrief.first(w)), \(s.project) needs \(need). \(s.holder == nil ? "Can you help, or tell me who can?" : "Where does that stand?")")]
+                m.askWho = w
+            }
+            m.unknown = s.holder == nil ? "Who can help with this?" : "Is this sorted?"
         } else if let h = s.holder {
             let due = s.due.map { d in s.isLate(now) ? " It was due \(near(d, now))" : " It\u{2019}s due \(near(d, now))" } ?? ""
             let waits = s.held.first.map { "\(due.isEmpty ? " " : ", and ")\(due.isEmpty ? Tell.the($0.title).prefix(1).uppercased() + Tell.the($0.title).dropFirst() : Tell.the($0.title)) waits on it" } ?? ""
