@@ -94,7 +94,8 @@ final class VoiceTextTests: XCTestCase {
     func testTheSoundMatchesTheKit() throws {
         guard JonasOwnVoice.isHere else { throw XCTSkip("The voice model isn't in this build") }
         let sounds = try JSONDecoder().decode([String: Sound].self, from: data("briefs-sound")), voice = try JonasOwnVoice()
-        for (name, k) in try kit().sorted(by: { $0.key < $1.key }) where k.names == nil {
+        let only = ProcessInfo.processInfo.environment["VOICE_ONLY"]?.split(separator: ",").map(String.init)
+        for (name, k) in try kit().sorted(by: { $0.key < $1.key }) where k.names == nil && only?.contains(name) != false {
             let m = try voice.say(k.brief), want = try XCTUnwrap(sounds[name])
             let y = stride(from: 44, to: m.sound.count - 1, by: 2).map { Double(Int16(bitPattern: UInt16(m.sound[$0]) | UInt16(m.sound[$0 + 1]) << 8)) / 32_767 }
             let same = alike(y, want.loud)
