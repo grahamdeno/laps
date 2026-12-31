@@ -1,0 +1,19 @@
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:79: error: -[RecapLapsTests.VoiceTextTests testPiecesAreJoinedLikeTheKit] : XCTAssertEqual failed: ("[15, 22, 19, 26]") is not equal to ("[15, 22, 44]")
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:86: error: -[RecapLapsTests.VoiceTextTests testPiecesAreJoinedLikeTheKit] : XCTAssertEqual failed: ("173040") is not equal to ("180240")
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:87: error: -[RecapLapsTests.VoiceTextTests testPiecesAreJoinedLikeTheKit] : XCTAssertEqualWithAccuracy failed: ("5.72") is not equal to ("5.67") +/- ("0.006")
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:89: error: -[RecapLapsTests.VoiceTextTests testPiecesAreJoinedLikeTheKit] : XCTAssertEqual failed: ("173040") is not equal to ("180240")
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:90: error: -[RecapLapsTests.VoiceTextTests testPiecesAreJoinedLikeTheKit] : XCTAssertGreaterThan failed: ("0.8989600541532781") is not greater than ("0.999")
+WALK|voice|guessed|speed 0.85 kit 0.85|tries 1|347640 samples, kit 347640|alike 0.9973168142903024|speaking 26.53232192993164 s|994 MB
+WALK|voice|long|speed 0.8 kit 0.803|tries 4|1615560 samples, kit 1578720|alike 0.5805870019507987|speaking 487.90100395679474 s|1591 MB
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:104: error: -[RecapLapsTests.VoiceTextTests testTheSoundMatchesTheKit] : XCTAssertEqualWithAccuracy failed: ("1615560.0") is not equal to ("1578720.0") +/- ("15787.2") - long
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:105: error: -[RecapLapsTests.VoiceTextTests testTheSoundMatchesTheKit] : XCTAssertGreaterThan failed: ("0.5805870019507987") is not greater than ("0.97") - long
+WALK|voice|test-0|speed 0.813 kit 0.812|tries 2|441120 samples, kit 440280|alike 0.9025406459460049|speaking 41.92432403564453 s|1575 MB
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:105: error: -[RecapLapsTests.VoiceTextTests testTheSoundMatchesTheKit] : XCTAssertGreaterThan failed: ("0.9025406459460049") is not greater than ("0.97") - test-0
+WALK|voice|test-1|speed 0.813 kit 0.813|tries 2|465840 samples, kit 466080|alike 0.9842828669426561|speaking 60.53146207332611 s|1579 MB
+WALK|voice|test-2|speed 0.803 kit 0.803|tries 5|786000 samples, kit 785280|alike 0.9568103840137747|speaking 334.35527205467224 s|1607 MB
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:105: error: -[RecapLapsTests.VoiceTextTests testTheSoundMatchesTheKit] : XCTAssertGreaterThan failed: ("0.9568103840137747") is not greater than ("0.97") - test-2
+WALK|voice|test-3|speed 0.813 kit 0.814|tries 2|631080 samples, kit 631080|alike 0.9912656247524428|speaking 89.41450703144073 s|1610 MB
+WALK|voice|test-4|speed 0.822 kit 0.821|tries 2|901680 samples, kit 901200|alike 0.9515271468952398|speaking 156.23371696472168 s|1622 MB
+/Users/runner/work/laps/laps/RecapLapsTests/VoiceTextTests.swift:105: error: -[RecapLapsTests.VoiceTextTests testTheSoundMatchesTheKit] : XCTAssertGreaterThan failed: ("0.9515271468952398") is not greater than ("0.97") - test-4
+WALK|voice|test-5|speed 0.799 kit 0.799|tries 4|675120 samples, kit 675120|alike 0.9996957362774233|speaking 145.34561002254486 s|1630 MB
+** TEST FAILED **
