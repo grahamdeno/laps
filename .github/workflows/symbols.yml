@@ -1,28 +1,16 @@
-# Test branch only, never merged: rebuilds an uploaded Mac build to turn a crash report's addresses into lines of code. Uploads nothing.
+# Test branch only, never merged: looks a crash report's addresses up in the debug file an earlier run saved. Uploads nothing.
 name: symbols
 on: { push: { branches: [symbols-mac] } }
 permissions: { contents: read, actions: read }
 jobs:
-  symbols:
-    runs-on: macos-15-intel
-    timeout-minutes: 100
+  lookup:
+    runs-on: macos-15
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice, run-id: 52976994659, github-token: "${{ github.token }}" }
-      - run: sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer" && xcodebuild -version
-      - run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; for i in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 15; done; exit 1; }
-      - run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
+        with: { name: symbols-0.72-mac, path: dsym, run-id: 53042677601, github-token: "${{ github.token }}" }
       - run: |
-          curl -fsSL --retry 5 --retry-all-errors -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp
-          /tmp/xcodegen/bin/xcodegen generate
-      - run: |
-          xcodebuild archive -project RecapLaps.xcodeproj -scheme RecapLapsMac -configuration Release -destination 'generic/platform=macOS' -archivePath "$RUNNER_TEMP/m.xcarchive" ARCHS=arm64 CURRENT_PROJECT_VERSION=20571 CODE_SIGNING_ALLOWED=NO > archive.log 2>&1 || { grep -E "error:" archive.log; tail -20 archive.log; exit 1; }
-      - run: |
-          D=$(ls -d "$RUNNER_TEMP"/m.xcarchive/dSYMs/Jonas.app.dSYM)
-          echo "WANT E46870BB-E40A-3C36-8F4A-2F878D3907C0"; echo "HAVE $(dwarfdump --uuid "$D")"
-          for o in 3913408 1864480; do for d in 0 4; do
-            echo "FRAME $o -$d"; atos -i -arch arm64 -o "$D/Contents/Resources/DWARF/Jonas" -l 0x100000000 $(printf '0x%x' $((0x100000000 + o - d))); done; done
-          for o in 3913408 1864480; do echo "CODE $o"; xcrun llvm-objdump -d --arch=arm64 --start-address=$((0x100000000 + o - 200)) --stop-address=$((0x100000000 + o + 24)) "$RUNNER_TEMP/m.xcarchive/Products/Applications/Jonas.app/Contents/MacOS/Jonas"; done
-      - uses: actions/upload-artifact@v4
-        with: { name: symbols-0.72-mac, path: "${{ runner.temp }}/m.xcarchive/dSYMs/Jonas.app.dSYM", retention-days: 14 }
+          F=$(find dsym -path '*DWARF/*' -type f | head -1); ls -la "$F"
+          python3 scripts/near.py "$F" 3913408 1864480 | xcrun swift-demangle --simplified | sed 's/^/NEAR /'
+          for a in 0x1003bb6bc 0x1003bb6b4 0x1001c731c; do echo "LOOK $a"; xcrun dwarfdump --lookup $a "$F" | grep -E "DW_AT_(name|linkage_name|decl_file|decl_line|call_line|call_file)|Line info" | xcrun swift-demangle --simplified | sed 's/^/LOOK /'; done
