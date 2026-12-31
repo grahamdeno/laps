@@ -1,6 +1,5 @@
 #import "JonasEngine.h"
 
-#if TARGET_OS_IPHONE
 #import <onnxruntime/onnxruntime_c_api.h>
 
 @implementation JonasEngine {
@@ -80,4 +79,3 @@
     return bad ? nil : result;
 }
 @end
-#endif

@@ -1,7 +1,5 @@
 #import <Foundation/Foundation.h>
-#import <TargetConditionals.h>
 
-#if TARGET_OS_IPHONE
 NS_ASSUME_NONNULL_BEGIN
 
 /// Runs Jonas's voice model on this device with ONNX Runtime (0.54.1). It reaches nothing.
@@ -12,4 +10,3 @@ NS_ASSUME_NONNULL_BEGIN
 @end
 
 NS_ASSUME_NONNULL_END
-#endif

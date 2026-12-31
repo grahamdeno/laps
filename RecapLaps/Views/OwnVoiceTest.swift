@@ -66,14 +66,14 @@ struct WhoSpeaks: View {
     @StateObject private var voice = VoiceTalk()
 
     var body: some View {
-        let own = JonasOwnVoice.isHere || (Demo.isOn && !Platform.isMac)
+        let own = JonasOwnVoice.isHere || Demo.isOn
         Section {
             if own { row("Jonas", "His own voice, made on this \(Platform.deviceWord). Nothing is sent.", picked: !oliver) { pick(false) } }
             row("Oliver", hasOliver ? "From Apple" : "From Apple. Download it first", picked: !own || oliver) { pick(true) }.disabled(!hasOliver)
         } header: { Text("WHO SPEAKS").sectionLabel() } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if own { Text("For everything said out loud. Now and then Jonas\u{2019}s voice can\u{2019}t be made, like when memory is short. Then Apple\u{2019}s voice says it.") }
-                else { Text("Jonas\u{2019}s own voice is on iPhone and iPad. This \(Platform.deviceWord) uses Oliver, or Apple\u{2019}s best voice until Oliver is here.") }
+                else { Text("Jonas\u{2019}s own voice isn\u{2019}t in this build. This \(Platform.deviceWord) uses Oliver, or Apple\u{2019}s best voice until Oliver is here.") }
                 if !hasOliver { Text("To get Oliver: in the \(Platform.deviceWord)\u{2019}s Settings, open Accessibility, then Read & Speak, then Voices, then English, and download Oliver.") }
                 if let p = voice.problem { Text(p).foregroundStyle(Theme.warning) }
             }

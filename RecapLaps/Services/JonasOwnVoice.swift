@@ -23,7 +23,7 @@ final class JonasOwnVoice {
     static func file(_ name: String) -> URL? { folder.map { $0.appendingPathComponent(name) }.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil } }
     static var rules: VoiceRules? { file("voice.json").flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(VoiceRules.self, from: $0) } }
     /// The model is added when a build is made, so a build without it says so by not offering the voice.
-    static var isHere: Bool { Platform.isMac ? false : rules.map { file($0.model) != nil && file($0.style) != nil } ?? false }
+    static var isHere: Bool { rules.map { file($0.model) != nil && file($0.style) != nil } ?? false }
 
     /// What turns a brief's words into sounds, pauses and a pace. Reads its lists from the voice's own folder; needs no model.
     static func writer(_ r: VoiceRules) throws -> VoiceScriptWriter {
@@ -33,7 +33,6 @@ final class JonasOwnVoice {
         return VoiceScriptWriter(speech: s, words: words, sounds: sounds, numbers: try JSONDecoder().decode([String: Int64].self, from: read(s.sounds)))
     }
 
-    #if os(iOS)
     private let rules: VoiceRules
     private let engine: JonasEngine
     private let style: Data
@@ -95,12 +94,6 @@ final class JonasOwnVoice {
         guard out.count == 2 else { throw Problem.wrong }
         return (Self.floats(out[0]), Self.floats(out[1]))
     }
-    #else
-    /// The Mac's engine comes later.
-    init() throws { throw Problem.missing }
-    func say(_ p: VoicePiece) throws -> Made { throw Problem.missing }
-    func say(_ brief: String, quick: Bool = false, times: Double = 1) throws -> Made { throw Problem.missing }
-    #endif
 
     private static func floats(_ d: Data) -> [Float] {
         var out = [Float](repeating: 0, count: d.count / 4)

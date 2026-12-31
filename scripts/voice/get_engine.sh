@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches ONNX Runtime for iPhone and iPad (MIT) from Microsoft's own NuGet package, checks it, and puts it in Vendor/. Run on a Mac from the repo's root, before xcodegen.
+# Fetches ONNX Runtime for iPhone, iPad and Mac (MIT) from Microsoft's own NuGet package, checks it, and puts it in Vendor/. Run on a Mac from the repo's root, before xcodegen.
 # Microsoft took down its Swift package in 2026; copies hosted by others are not used.
 set -euo pipefail
 version=1.20.0
@@ -21,3 +21,13 @@ frame="$(find "$work" -type d -name 'onnxruntime.xcframework' | head -1)"
 [ -n "$frame" ] || { echo "No iPhone engine in the package"; exit 1; }
 rm -rf Vendor/onnxruntime.xcframework; mkdir -p Vendor; mv "$frame" Vendor/
 find Vendor/onnxruntime.xcframework -maxdepth 3 | sed 's/^/ENGINE|/'
+
+# The Mac's (0.72): one library for Apple and Intel chips, named so the app finds it in its own Frameworks folder.
+mkdir -p "$work/mac/inc/onnxruntime"
+cp "$work"/pkg/build/native/include/*.h "$work/mac/inc/onnxruntime/"
+lipo -create "$work/pkg/runtimes/osx-arm64/native/libonnxruntime.dylib" "$work/pkg/runtimes/osx-x64/native/libonnxruntime.dylib" -output "$work/mac/libonnxruntime.dylib"
+install_name_tool -id @rpath/libonnxruntime.dylib "$work/mac/libonnxruntime.dylib" 2>/dev/null
+codesign --force --sign - "$work/mac/libonnxruntime.dylib"
+rm -rf Vendor/onnxruntime-mac.xcframework
+xcodebuild -create-xcframework -library "$work/mac/libonnxruntime.dylib" -headers "$work/mac/inc" -output Vendor/onnxruntime-mac.xcframework
+lipo -info "$work/mac/libonnxruntime.dylib" | sed 's/^/ENGINE|/'
