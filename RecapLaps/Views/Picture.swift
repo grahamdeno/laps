@@ -95,7 +95,9 @@ struct BigTitle: View {
     init(_ text: String, wide: Bool = false) { self.text = text; self.wide = wide }
     var body: some View {
         Text(text).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(wide ? -0.54 : -0.47).tight(1.12)
-            .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+            .foregroundStyle(Theme.ink)
+            // One word ("Thursday") gets smaller rather than breaking in two (0.68).
+            .lineLimit(text.contains(" ") ? nil : 1).minimumScaleFactor(text.contains(" ") ? 1 : 0.6).fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
     }
 }

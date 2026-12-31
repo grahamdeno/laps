@@ -18,8 +18,20 @@ struct TellPanel: View {
     @State private var said: String?
 
     var body: some View {
+        // Never a message to the user themself, whatever led here (0.68).
+        if store.isMe(tell.who) {
+            VStack(alignment: .leading, spacing: 14) {
+                if !inPage { HStack { Spacer(); Button("Close", action: close).font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) } }
+                Text("This one is yours, so there\u{2019}s nobody to write to.").font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                if !inPage { Spacer(minLength: 0) }
+            }
+            .padding(20).frame(maxWidth: .infinity, alignment: .leading).background((beside ? Theme.surface : Theme.ground).ignoresSafeArea(edges: inPage ? [] : .all))
+        } else { message }
+    }
+
+    private var message: some View {
         let address = store.knowHow.address(for: tell.who)
-        VStack(alignment: .leading, spacing: 14) {
+        return VStack(alignment: .leading, spacing: 14) {
             if beside {
                 HStack {
                     PicLabel("TELL \(Tell.first(tell.who).uppercased())")

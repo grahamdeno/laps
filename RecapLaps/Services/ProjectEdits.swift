@@ -104,7 +104,28 @@ extension MeetingStore {
 
     func isMe(_ name: String) -> Bool {
         let n = KnowHow.plain(name)
-        return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && (n == KnowHow.plain(AppSettings.userName) || n == once("myListedName") { MeetingFocus.matchPerson(AppSettings.userName, people: people).map { KnowHow.plain($0.name) } ?? "" }))
+        return ["", "you", "me"].contains(n) || (!AppSettings.userName.isEmpty && (SharedOwner.isSame(AppSettings.userName, name, people: people) || n == once("myListedName") { MeetingFocus.matchPerson(AppSettings.userName, people: people).map { KnowHow.plain($0.name) } ?? "" }))
+    }
+
+    /// Nothing to say to, or ask of, the user themself (0.68).
+    func notToMe(_ m: Matter) -> Matter {
+        guard m.tell.contains(where: { isMe($0.who) }) || (!m.askWho.isEmpty && isMe(m.askWho)) else { return m }
+        var out = m
+        out.tell.removeAll { isMe($0.who) }
+        if isMe(out.askWho) { out.askWho = "" }
+        return out
+    }
+
+    /// Two projects want the user: the one they pick goes to the top of their own list, and the card is settled, as one Undo. Nobody is written to.
+    func putFirst(_ w: AcrossProjects.Wanted, settling key: String) {
+        UndoCenter.shared.together("\(w.project) first") {
+            let r = RankedActions(store: self, mineOnly: true)
+            if let id = r.list.first(where: { r.rows[$0]?.item.text == w.what }) {
+                let full = ActionRank.reorderSubset(full: r.fullList, newOrder: ActionRank.move(id, to: 0, in: r.list))
+                changeRanking("\(w.project) first") { $0.list = full }
+            }
+            settleOrder(key, label: "\(w.project) first")
+        }
     }
 
     /// The owner of a date that moved hears about it from the user, when it isn't their own.

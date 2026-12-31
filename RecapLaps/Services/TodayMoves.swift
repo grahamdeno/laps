@@ -21,6 +21,16 @@ extension MeetingStore {
         return Calendar.current.startOfDay(for: d) <= Calendar.current.startOfDay(for: now)
     }
 
+    /// The one person on the list an action names, by first name or whole. Two, or the user: nobody.
+    func personIn(_ text: String) -> String? {
+        // With its capital, and never the first word: "Mark it done" and "it will be" aren't Mark or Will.
+        let words = Set(text.split { !$0.isLetter }.dropFirst().map(String.init))
+        let hits = people.map(\.name).filter { n in let first = MeetingBrief.first(n); return first.count > 2 && words.contains(first) && !isMe(n) }
+        if hits.count == 1 { return hits[0] }
+        let whole = hits.filter { text.localizedCaseInsensitiveContains($0) }
+        return whole.count == 1 ? whole[0] : nil
+    }
+
     struct Due: Equatable { var id: UUID; var text: String; var on = Date.distantPast }
     /// The user's own open actions due today or before, that nobody put off.
     func ownDue(_ now: Date) -> [Due] {

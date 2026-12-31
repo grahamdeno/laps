@@ -644,7 +644,7 @@ struct PersonView: View {
         if let p = AcrossProjects.pulls(store.wanted()).first(where: { $0.id == KnowHow.plain(name) }) {
             let first = MeetingBrief.first(name)
             Button { sort?() } label: {
-                PicRow(title: "\(p.items.count == 2 ? "Two" : "\(p.items.count)") projects want \(first) \(TodayTalk.near(p.from, Date()))", detail: NextStep.list(p.items.map(\.project))) { Pic(.warn, 24, color: Theme.warning) } end: {
+                PicRow(title: "\(p.items.count == 2 ? "Two" : "\(p.items.count)") projects want \(store.isMe(name) ? "you" : first) \(TodayTalk.near(p.from, Date()))", detail: NextStep.list(p.items.map(\.project))) { Pic(.warn, 24, color: Theme.warning) } end: {
                     Text("Sort it").font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).padding(.horizontal, 14).frame(minHeight: 41)
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
                 }

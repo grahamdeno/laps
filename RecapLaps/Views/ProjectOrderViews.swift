@@ -206,7 +206,7 @@ struct PulledCard: View {
     /// Plain on the page (0.56): it comes right after the one thing to push.
     var body: some View {
         let items = pull.items.sorted { (store.place(of: $0.project) ?? 999) < (store.place(of: $1.project) ?? 999) }
-        let who = MeetingBrief.first(pull.name), near = TodayTalk.near(pull.from, Date()), same = Calendar.current.isDate(pull.from, inSameDayAs: pull.to)
+        let me = store.isMe(pull.name), who = me ? "You" : MeetingBrief.first(pull.name), near = TodayTalk.near(pull.from, Date()), same = Calendar.current.isDate(pull.from, inSameDayAs: pull.to)
         VStack(alignment: .leading, spacing: 8) {
             Button { push(.person(pull.name)) } label: {
                 VStack(alignment: .leading, spacing: 3) {
@@ -215,12 +215,13 @@ struct PulledCard: View {
                 }
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).accessibilityHint("Opens \(who)")
+            .buttonStyle(.plain).accessibilityHint(me ? "Opens your page" : "Opens \(who)")
             ForEach(items, id: \.project) { w in Text("\(w.project): \(w.what)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
             if let top = items.first, store.place(of: top.project) != nil { Text("\(top.project) comes first in your order.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             FlowButtons {
                 ForEach(items.prefix(3), id: \.project) { w in
-                    Button("\(w.project) first") { tell(who, w, items.filter { $0.project != w.project }) }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("Writes \(who) a message you can change and send")
+                    Button("\(w.project) first") { if me { withAnimation(.easeOut(duration: 0.2)) { store.putFirst(w, settling: MeetingStore.pullKey(pull)) } } else { tell(who, w, items.filter { $0.project != w.project }) } }
+                        .buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint(me ? "Puts it at the top of your list" : "Writes \(who) a message you can change and send")
                 }
             }
         }

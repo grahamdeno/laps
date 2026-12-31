@@ -359,7 +359,7 @@ struct LiveMeetingView: View {
                 .init(id: "file", title: "Choose a file", detail: "A PDF, picture or plain text") { then { adding = .file } },
             ])
         case .talking: ScrollView { TalkingPart(session: session, transcriber: transcriber) }.scrollBounceBehavior(.basedOnSize)
-        case .project: ScrollView { FocusBar(session: session, showsStillOpen: false) }.scrollBounceBehavior(.basedOnSize)
+        case .project: FocusPage(session: session)
         case .back: MoreList(intro: "Brief me on everything since:", lines: session.stops.map { stop in .init(id: "\(stop.id)", title: stopTitle(stop)) { closeMore(); briefMe(from: stop) } })
         case .earlier:
             MoreList(lines: finished.reversed().map { e in .init(id: e.id.uuidString, title: e.question ?? e.data?.headline ?? "Brief", detail: Self.clock(e.date) + (e.question == nil ? "" : ", you asked"), on: e.id == shown?.id) { select(e.id); if !wide { closeMore() } } })

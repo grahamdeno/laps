@@ -575,10 +575,10 @@ struct TodayTalkView: View {
         case .theirs(let mid, let aid, let owner):
             if let item = store.meeting(mid)?.actions?.first(where: { $0.id == aid }) {
                 reply(t.yes, first: true) { done(t, mid, aid) }
-                reply("Ask \(MeetingBrief.first(owner))") {
+                if !store.isMe(owner) { reply("Ask \(MeetingBrief.first(owner))") {
                     let m = store.meeting(mid)
                     UndoCenter.shared.telling = .status(item.text, who: owner, project: item.project ?? m?.title ?? "", due: m.flatMap { ActionDue.date(from: item.due, meetingDate: $0.startedAt) })
-                }
+                } }
                 reply("Tomorrow") { log.leave(t.id, "For tomorrow: \(t.subject)") }
             }
         case .question(_, _, let meeting):

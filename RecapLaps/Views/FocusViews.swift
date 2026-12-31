@@ -41,7 +41,7 @@ struct FocusBar: View {
                         Section(session.focusProject.map { "About \($0)" } ?? "No project") { choices }
                         Section("Goes with briefs") {
                             ForEach(MeetingFocus.Part.allCases) { p in
-                                Toggle(label(p), isOn: Binding(
+                                Toggle(Self.label(p), isOn: Binding(
                                     get: { !session.contextOff.contains(p) },
                                     set: { on in if on { session.contextOff.remove(p) } else { session.contextOff.insert(p) } }))
                             }
@@ -87,13 +87,57 @@ struct FocusBar: View {
         if session.meeting.project != nil { Button("No project") { session.setProject(nil) } }
     }
 
-    private func label(_ p: MeetingFocus.Part) -> String {
+    static func label(_ p: MeetingFocus.Part) -> String {
         switch p {
         case .series: return "Earlier meetings like this"
         case .status: return "The project's status page"
         case .actions: return "Open actions"
         case .jira: return "Jira items"
         }
+    }
+}
+
+/// What the meeting is about and what goes with its briefs, as plain choices (0.68): the page behind Project in the •••.
+struct FocusPage: View {
+    @ObservedObject var session: MeetingSession
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let now = session.focusProject, any = MeetingFocus.choices(projects: store.projects, meetings: store.keptMeetings)
+        // Only projects with a page, not the names of regular meetings, once there are any.
+        let pages = Set(store.projects.map { MeetingLibrary.key($0.name) }), named = any.filter { pages.contains(MeetingLibrary.key($0)) }, all = named.isEmpty ? any : named
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                PicLabel("PROJECT").padding(.bottom, 8).accessibilityAddTraits(.isHeader)
+                FlowButtons {
+                    ForEach((now.map { n in all.contains(n) ? [] : [n] } ?? []) + all, id: \.self) { c in
+                        Button { session.setProject(c) } label: { HStack(spacing: 6) { if c == now { Image(systemName: "checkmark").accessibilityHidden(true) }; Text(c) } }
+                            .buttonStyle(SmallButtonStyle(primary: c == now)).accessibilityAddTraits(c == now ? .isSelected : [])
+                    }
+                    if session.meeting.project != nil { Button("No project") { session.setProject(nil) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                }
+                PicLabel("GOES WITH YOUR BRIEFS").padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
+                ForEach(MeetingFocus.Part.allCases) { p in part(p) }
+                if !session.contextLine.isEmpty { Text(session.contextLine).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true).padding(.top, 10) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 12)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func part(_ p: MeetingFocus.Part) -> some View {
+        let on = !session.contextOff.contains(p)
+        return HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(FocusBar.label(p)).font(Theme.Pic.text).foregroundStyle(on ? Theme.ink : Theme.inkSecondary)
+                if !on { Text("Left out of this meeting").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            }
+            .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Button(on ? "Leave out" : "Put back") { if on { session.contextOff.insert(p) } else { session.contextOff.remove(p) } }
+                .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel((on ? "Leave out " : "Put back ") + FocusBar.label(p))
+        }
+        .padding(.vertical, 8).frame(minHeight: 48)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 }
 

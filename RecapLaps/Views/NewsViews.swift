@@ -28,6 +28,7 @@ extension MeetingStore {
         f.words = !DayRules.left(m, k).isEmpty
         f.choices = !m.choices.isEmpty
         f.doubt = m.isInDoubt
+        f.asks = TellNews.isQuestion(m.title)
         if let r = m.lead {
             if r.kind == "action", let mt = r.meeting.flatMap({ meeting($0) }), let a = mt.actions?.first(where: { $0.id.uuidString == r.id }) {
                 f.mine = a.mine == true

@@ -73,7 +73,11 @@ final class DayWorker: ObservableObject {
 extension MeetingStore {
     /// The user would rather it waits for something new (0.67).
     var dayOnlyNew: Bool { work.isOn("dayonlynew", usually: false) }
-    var dayRun: DayRun? { work.days.max { $0.madeAt < $1.madeAt } }
+    var dayRun: DayRun? {
+        guard var r = work.days.max(by: { $0.madeAt < $1.madeAt }) else { return nil }
+        if r.matters.contains(where: { notToMe($0) != $0 }) { r.matters = r.matters.map { notToMe($0) } }
+        return r
+    }
 
     /// Projects the user follows, in their order.
     var followedPages: [ProjectStatus] { let f = follow; return productsInOrder.filter { f.level($0.name) != .nothing } }

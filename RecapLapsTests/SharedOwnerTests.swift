@@ -30,6 +30,19 @@ final class SharedOwnerTests: XCTestCase {
         XCTAssertFalse(SharedOwner.includes("", in: "Lena", people: team))
     }
 
+    /// However the user is written, it's the user; and nobody else is (0.68).
+    func testEveryWayOfWritingYouIsYou() {
+        for n in ["Lena", "Lena O.", "Lena Ortiz", "Ortiz, Lena", "Lena M. Ortiz"] { XCTAssertTrue(SharedOwner.isSame(me, n, people: team), n) }
+        // The app knows only a first name or an initial.
+        XCTAssertTrue(SharedOwner.isSame("Lena", "Lena Ortiz", people: team))
+        XCTAssertTrue(SharedOwner.isSame("Lena O.", "Lena Ortiz", people: team))
+        for n in ["Lena Park", "Lena P.", "Dana Reyes", "Dana", ""] { XCTAssertFalse(SharedOwner.isSame(me, n, people: team), n) }
+        let two = team + [person("Lena Park")]
+        XCTAssertFalse(SharedOwner.isSame(me, "Lena", people: two))
+        XCTAssertFalse(SharedOwner.isSame("Lena", "Lena Ortiz", people: two))
+        XCTAssertTrue(SharedOwner.isSame(me, "Lena O.", people: two))
+    }
+
     func testNotMineTakesOnlyYouOut() {
         XCTAssertEqual(SharedOwner.without(me, "Dana Reyes and Lena Ortiz", people: team), "Dana Reyes")
         XCTAssertNil(SharedOwner.without(me, "Lena Ortiz", people: team))

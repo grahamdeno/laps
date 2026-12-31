@@ -135,6 +135,18 @@ enum StopLine {
     }
 }
 
+/// The likely days for something to move to: tomorrow, the start of next week, a week on.
+enum NewDays {
+    static func list(_ now: Date, calendar: Calendar = .current) -> [Date] {
+        let next = BackPlan.workday(now, 1, calendar)
+        var monday = calendar.startOfDay(for: now)
+        repeat { monday = calendar.date(byAdding: .day, value: 1, to: monday) ?? monday.addingTimeInterval(86_400) } while calendar.component(.weekday, from: monday) != 2
+        var out = [next]
+        for d in [monday, BackPlan.workday(now, 5, calendar)] where !out.contains(where: { calendar.isDate($0, inSameDayAs: d) }) { out.append(d) }
+        return out
+    }
+}
+
 /// One line that's true to say when someone asks how things stand.
 enum StandLine {
     /// `about`: the project the page's matter is on, so the two never disagree.
