@@ -50,7 +50,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.31): Meetings as a place of its own, with what's coming | Ask or find | Meetings |
 | New (0.31): tell the person a change touches | none | The yellow bar after a change |
 | New (0.31): Share, for a boss, the team, a customer or yourself, as words, one page, slides or a story | A project's page, the Share menu | A project's page, Share |
-| New (0.31): Settings in five groups, with a search and what's wrong first | Settings | Ask or find, Settings; the sidebar on iPad and Mac (0.35) |
+| New (0.31): Settings in five groups, with a search and what's wrong first | Settings | Ask or find, Settings; beside the sidebar's button on iPad and Mac (0.74) |
 | New (0.30): go through what's off in Jira, one card at a time, and email the files with steps | none | Work, Jira; Projects, Jira |
 | New (0.30): bring in old meetings from another recorder | none | Ask or find |
 | New (0.54): pull down to refresh, with a word for what he's doing | the round arrow, which stays | Today |
@@ -134,7 +134,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Jira, worked out: the fix, the questions and the evidence (new in 0.45) | advice cards in Review Jira | Work, Jira, Review; Today when a meeting changed something |
 | End of sprint reports, one for each project (new in 0.46) | not in the app before | Projects, Reports, End of sprint; Today when a sprint starts or ends |
 | Going through a project's work one after another (new in 0.47) | NEXT card on a project | Projects, a project: LATE and NEXT, and the details beside them |
-| Projects, one thing to push, clashes, every project in one line (new in 0.56) | cards with a small timeline each | Projects. The small timelines left it (approved 2026-12-29); each project's page keeps its own |
+| Projects, one thing to push, clashes, every project in one line (new in 0.56) | cards with a small timeline each | Projects, one list with the one to push opened (0.74); clashes are in Change the order, the chain and what it beat behind "Why this one". The small timelines left it (approved 2026-12-29); each project's page keeps its own |
 | Teams' own work, Who is on what | Projects | People (0.56); Ask or find |
 | New project, Set order (with the two orders side by side), names from meetings, Across projects | Projects, at the bottom | Projects, ••• (0.56) |
 | Reports | Projects, at the bottom | Projects, Reports: a line each, then every report (0.56) |
