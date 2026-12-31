@@ -66,7 +66,7 @@ struct BriefVoiceChoice: View {
         if JonasOwnVoice.isHere || (Demo.isOn && !Platform.isMac) {
             Section {
                 row("Apple\u{2019}s voice", "The one chosen below. Starts at once.", picked: !own) { pick(false) }
-                row("Jonas\u{2019}s own voice", "Sounds more like a person. Takes a few seconds to get ready.", picked: own) { pick(true) }
+                row("Jonas\u{2019}s own voice", "Sounds more like a person, at its own pace. Takes a few seconds to get ready.", picked: own) { pick(true) }
             } header: { Text("WHO READS YOUR BRIEFS").sectionLabel() } footer: {
                 Text("For briefs read into your headphones, the brief before a meeting, and Today read out loud. It\u{2019}s made on this \(Platform.deviceWord), and nothing is sent. If it can\u{2019}t be made, Apple\u{2019}s voice reads the brief. Answers to your questions and the morning for two voices still use Apple\u{2019}s.")
             }
