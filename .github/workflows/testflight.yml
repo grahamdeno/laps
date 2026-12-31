@@ -53,7 +53,7 @@ jobs:
         with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice }
 
       - name: Jonas's voice engine
-        run: bash scripts/voice/get_engine.sh
+        run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
 
       - name: Check secrets are set
         run: |

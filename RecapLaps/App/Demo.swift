@@ -789,6 +789,8 @@ enum Demo {
         } else if screen == "p-ready" {
             p.items.append(.init(id: UUID(), kind: .risk, text: "The login rule may block the copy", heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roam: "owned", roamOwner: "Owen Clark", likelihood: 3, impact: 3, area: "Security"))
             store.saveProject(p)
+        } else if screen.hasPrefix("p-import") {
+            seedImport(store, now)
         } else if screen.hasPrefix("p-jira"), !screen.hasPrefix("p-jirafix") {
             seedPictureJira(store, now)
         } else if screen == "p-risks" {
@@ -802,6 +804,28 @@ enum Demo {
             risk("Copy fails on big tables", "Orion", "Ravi Shah", "mitigated")
             risk("Demo without live data", "Vega", "you", "mitigated")
         }
+    }
+
+    /// Two imports, a week apart in what they say: dates that moved, one the user set, one finished and one missing (0.70).
+    @MainActor private static func seedImport(_ store: MeetingStore, _ now: Date) {
+        func at(_ d: Double) -> Date { Calendar.current.startOfDay(for: now).addingTimeInterval(d * 86_400 + 43_200) }
+        func ticket(_ n: Int, _ text: String, _ end: Double?, _ status: String = "In Progress") -> JiraItem {
+            var i = JiraItem(key: "ORI-\(n)", summary: text, type: "Epic", status: status)
+            i.projectName = "Orion"; i.targetEnd = end.map(at)
+            return i
+        }
+        guard var p = store.project(named: "Orion") else { return }
+        func line(_ text: String, _ day: Double, _ key: String?, _ who: String) -> ProjectStatus.Item {
+            .init(id: UUID(), kind: .milestone, text: MilestoneEdit.dated(text, at(day)), heardCount: 1, confirmed: true, closed: false, sources: [], updatedAt: now, roamOwner: who, jiraKey: key, reportUses: key == nil ? nil : "jira")
+        }
+        let first = line("First users", 6, "ORI-31", "Dana Reyes"), files = line("Files moved over", 5, "ORI-32", "Ravi Shah"), load = line("Load test", 8, nil, "Ravi Shah")
+        let training = line("Training starts", 20, "ORI-40", "Priya Shah"), alarms = line("Monitoring set up", 2, "ORI-12", "Ravi Shah"), guide = line("Help guide", 12, "ORI-50", "Dana Reyes")
+        p.items = [first, files, load, training, alarms, guide]
+        store.saveProject(p)
+        store.importJira([ticket(31, "First users", 6), ticket(32, "Move the files", 5), ticket(40, "Training", 20), ticket(12, "Monitoring", 2), ticket(50, "Help guide", 12)], source: "first.csv")
+        store.setMilestoneDate(training.id, at(21), in: "Orion")
+        store.changeThreads { $0.link(.line(files.id), .line(load.id), .blocks, state: .confirmed, at: now) }
+        store.importJira([ticket(31, "First users", 13), ticket(32, "Move the files", 12), ticket(40, "Training", 28), ticket(12, "Monitoring", 2, "Done")], source: "second.csv")
     }
 
     /// Three small projects in Jira: one with a placeholder date on 15 items, one fine, one with late ones.

@@ -13,5 +13,31 @@
   "compressRatio": 2,
   "attackMS": 15,
   "releaseMS": 200,
-  "peakRatio": 2.5
+  "peakRatio": 2.5,
+  "speech": {
+    "words": "words.json",
+    "gold": "gb_gold.txt",
+    "silver": "gb_silver.txt",
+    "splits": "splits.txt",
+    "tags": "tags.txt",
+    "sounds": "sounds.json",
+    "syllablesASecond": 4.5,
+    "badNewsSyllablesASecond": 4.1,
+    "firstSpeed": 0.85,
+    "badNewsFirstSpeed": 0.78,
+    "slowest": 0.65,
+    "fastest": 1.15,
+    "closeEnough": 0.02,
+    "mostTries": 5,
+    "afterSentence": 0.45,
+    "badNewsAfterSentence": 0.6,
+    "afterShortSentence": 0.3,
+    "shortSentenceWords": 6,
+    "afterComma": 0.3,
+    "afterOpeningPhrase": 0.15,
+    "afterGreeting": 0.2,
+    "betweenSections": 0.65,
+    "varyBy": 0.06,
+    "mostSoundsPerPiece": 508
+  }
 }

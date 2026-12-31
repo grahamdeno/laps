@@ -284,6 +284,73 @@ extension MeetingStore {
         writeTriage()
     }
 
+    // MARK: Threads (0.70)
+
+    func loadThreads() {
+        let there = FileManager.default.fileExists(atPath: threadsURL.path)
+            || FileManager.default.fileExists(atPath: directory.appendingPathComponent(".threads.json.icloud").path)
+        guard let data = try? Data(contentsOf: threadsURL), let k = try? Self.decoder.decode(ThreadBook.self, from: data) else {
+            threadsReadable = !there
+            return
+        }
+        var now = k
+        if unsaved.contains("threads") {
+            now = ThreadBook.merge(mine: SyncMerge.asStored(threads), theirs: k,
+                                base: seen["threads"].flatMap { try? Self.decoder.decode(ThreadBook.self, from: $0) })
+        }
+        threadsReadable = true
+        seen["threads"] = data
+        let (merged, read) = SyncConflicts.fold(SyncConflicts.waiting(threadsURL), into: now,
+                                                decode: { try? Self.decoder.decode(ThreadBook.self, from: $0) },
+                                                merge: { ThreadBook.merge(mine: $0, theirs: $1, base: nil) })
+        threads = merged
+        if merged == k { unsaved.remove("threads"); SyncConflicts.settle(read) }
+        else if writeThreads() { SyncConflicts.settle(read) }
+    }
+
+    @discardableResult
+    func writeThreads() -> Bool {
+        let placeholder = FileManager.default.fileExists(atPath: directory.appendingPathComponent(".threads.json.icloud").path)
+        guard threadsReadable, !placeholder else { return notSaved("threads", threadsURL) }
+        switch onDisk("threads", threadsURL) {
+        case .same, .missing: break
+        case .unreadable:
+            threadsReadable = false
+            return notSaved("threads", threadsURL)
+        case .changed(let disk):
+            guard let theirs = try? Self.decoder.decode(ThreadBook.self, from: disk) else {
+                threadsReadable = false
+                return notSaved("threads", threadsURL)
+            }
+            threads = ThreadBook.merge(mine: SyncMerge.asStored(threads), theirs: theirs,
+                                    base: seen["threads"].flatMap { try? Self.decoder.decode(ThreadBook.self, from: $0) })
+        }
+        return writeShared(threads, "threads", threadsURL)
+    }
+
+    func changeThreads(_ change: (inout ThreadBook) -> Void) {
+        var b = threads
+        change(&b)
+        guard b != threads else { return }
+        b.updatedAt = Date()
+        threads = b
+        writeThreads()
+    }
+
+    /// The same, as something the user can undo.
+    func changeThreads(_ label: String, _ change: (inout ThreadBook) -> Void) {
+        let before = threads
+        changeThreads(change)
+        let after = threads
+        guard after != before else { return }
+        UndoCenter.shared.record(label) { [weak self] in
+            guard let self else { return }
+            // A reload rounds dates to whole seconds, so everything is compared as it's stored.
+            let now = SyncMerge.asStored(self.threads)
+            self.changeThreads { $0 = now.takingOut(from: SyncMerge.asStored(before), to: SyncMerge.asStored(after)) }
+        }
+    }
+
     // MARK: Jobs and new features (0.22)
 
     func loadWork() {

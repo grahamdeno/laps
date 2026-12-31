@@ -46,7 +46,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Jonas's voice engine
-        run: bash scripts/voice/get_engine.sh
+        run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
       - name: Generate project
         run: xcodegen generate
       - name: Pick a simulator

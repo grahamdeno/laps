@@ -49,6 +49,9 @@ final class MeetingStore: ObservableObject {
     /// Triage answers, rules and PI plans (0.23, triage.json).
     @Published var triage = TriageBook()
     var triageReadable = true
+    /// What belongs together, how it's linked, how each date is known, and what Jira is owed (0.70, threads.json).
+    @Published var threads = ThreadBook()
+    var threadsReadable = true
     /// False while knowhow.json is there but can't be read, so it's never written over.
     var knowHowReadable = true
     var noticedMade: [Noticed]?
@@ -158,7 +161,7 @@ final class MeetingStore: ObservableObject {
         guard projectsLoaded, !stillArriving, unsaved.isEmpty, unsavedDiscussions.isEmpty, pendingForget.isEmpty, pendingCarry.isEmpty, !lastSeen.isEmpty else { return true }
         let now = filesNow()
         guard !now.keys.contains(where: { $0.hasSuffix(".icloud") }), now == lastSeen else { return true }
-        return [rankingURL, discussionsURL, jiraURL, knowHowURL, mapsURL, learnedURL, madeURL, workURL, triageURL, projectsURL].contains { !SyncConflicts.waiting($0).isEmpty }
+        return [rankingURL, discussionsURL, jiraURL, knowHowURL, mapsURL, learnedURL, madeURL, workURL, triageURL, threadsURL, projectsURL].contains { !SyncConflicts.waiting($0).isEmpty }
     }
 
     /// Each shared file as this device last read or wrote it (0.9.5). When the file on disk is no longer this, another
@@ -209,6 +212,7 @@ final class MeetingStore: ObservableObject {
     var madeURL: URL { directory.appendingPathComponent("made.json") }
     var workURL: URL { directory.appendingPathComponent("jobs.json") }
     var triageURL: URL { directory.appendingPathComponent("triage.json") }
+    var threadsURL: URL { directory.appendingPathComponent("threads.json") }
 
     func url(for id: UUID) -> URL {
         directory.appendingPathComponent("meeting-\(id.uuidString).json")
@@ -236,7 +240,7 @@ final class MeetingStore: ObservableObject {
         for file in files where file.lastPathComponent.hasPrefix(".") && file.pathExtension == "icloud" {
             var name = String(file.lastPathComponent.dropFirst())
             name.removeLast(".icloud".count)
-            if name.hasPrefix("meeting-") || name.hasPrefix("agenda-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json", "learned.json", "made.json", "jobs.json", "triage.json"].contains(name) { arriving = true }
+            if name.hasPrefix("meeting-") || name.hasPrefix("agenda-") || ["people.json", "glossary.json", "projects.json", "jira.json", "knowhow.json", "maps.json", "learned.json", "made.json", "jobs.json", "triage.json", "threads.json"].contains(name) { arriving = true }
             try? FileManager.default.startDownloadingUbiquitousItem(at: directory.appendingPathComponent(name))
         }
         for file in files where file.lastPathComponent.hasPrefix("meeting-") && file.pathExtension == "json" {
@@ -327,6 +331,7 @@ final class MeetingStore: ObservableObject {
         loadMade()
         loadWork()
         loadTriage()
+        loadThreads()
         UsageLog.shared.read(directory)
         loadAgendas(files)
         PersonPhotos.shared.refresh(people)
@@ -447,7 +452,7 @@ final class MeetingStore: ObservableObject {
         let oldRanking = ranking
         let oldDiscussions = discussions, oldAgendas = agendas
         let oldJira = jira
-        let oldKnowHow = knowHow, oldMaps = mapBook, oldLearned = learned, oldMade = made, oldWork = work, oldTriage = triage
+        let oldKnowHow = knowHow, oldMaps = mapBook, oldLearned = learned, oldMade = made, oldWork = work, oldTriage = triage, oldThreads = threads
         Self.copyNewer(from: directory, to: newDirectory)
         // Off the main thread: there can be many photos (Fable 0.9.2 #15).
         let from = directory, to = newDirectory
@@ -483,6 +488,8 @@ final class MeetingStore: ObservableObject {
         workReadable = true
         triage = TriageBook()
         triageReadable = true
+        threads = ThreadBook()
+        threadsReadable = true
         agendas = []
         load()
         carryAgendas(oldAgendas)
@@ -528,6 +535,10 @@ final class MeetingStore: ObservableObject {
         if !oldTriage.isEmpty, triage.isEmpty || oldTriage.updatedAt > triage.updatedAt {
             triage = triage.isEmpty ? oldTriage : TriageBook.merge(mine: SyncMerge.asStored(oldTriage), theirs: triage, base: nil)
             writeTriage()
+        }
+        if !oldThreads.isEmpty, threads.isEmpty || oldThreads.updatedAt > threads.updatedAt {
+            threads = threads.isEmpty ? oldThreads : ThreadBook.merge(mine: SyncMerge.asStored(oldThreads), theirs: threads, base: nil)
+            writeThreads()
         }
         // Discussions: the newer copy of each, none dropped (0.8.5).
         let merged = Self.mergeDiscussions(discussions, oldDiscussions)

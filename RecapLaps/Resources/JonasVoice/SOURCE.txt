@@ -1,7 +1,12 @@
-Jonas's own voice, R6b (2026-12-29). A test: Apple's voices still do the talking.
+Jonas's own voice, R6b (2026-12-29). Reads briefs when the user picks it (0.69); Apple's voices until then.
 voice.json      every number the sound depends on, and which model and mix to use. A new voice is new files here, not new code.
 style.bin       256 numbers: Kokoro v1.0's bm_lewis 0.65, bm_george 0.25, am_onyx 0.10, at style row 120.
 brief-0.json    one brief as sounds, ready for the model (made-up name in place of a real one).
 brief-0.mp3     the same brief from the kit, to compare with.
 kokoro-jonas.onnx  not in the repo. scripts/voice/get_model.sh makes and checks it when a build is made.
 Kokoro v1.0: Apache 2.0, hexgrad/Kokoro-82M. ONNX file: thewh1teagle/kokoro-onnx. ONNX Runtime: MIT, Microsoft.
+words.json      how names, abbreviations and some words are said. Real people's and projects' names never go here: the repo is public.
+gb_gold.txt, gb_silver.txt, splits.txt   British sounds for about 195,000 words, from misaki 0.7.4 (Apache 2.0, hexgrad), sorted by scripts/voice/make_words.py.
+tags.txt        a small tagger, trained by scripts/voice/train_tagger.py.
+sounds.json     each sound's number in Kokoro v1.0.
+guess/          not in the repo. espeak-ng 1.52.0's English data (GPL 3), added by scripts/voice/get_guess.sh.

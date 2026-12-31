@@ -22,6 +22,8 @@ struct VoiceRules: Codable, Equatable {
     var attackMS: Double
     var releaseMS: Double
     var peakRatio: Double
+    /// How words are found, and its pauses and pace (0.69).
+    var speech: VoiceSpeech
 }
 
 /// A stretch of speech ready for the model: its sounds as numbers, the room left after each, and how long each pause is to be.
@@ -123,13 +125,40 @@ enum VoiceShaping {
         return out + closeUp(Array(raw[here...]), low, longest)
     }
 
-    /// Without the empty start and end, letting the last word die away completely.
-    static func trimmed(_ a: [Double]) -> [Double] {
+    /// Without the empty start and end, letting the last word die away completely. `died`: how many seconds that took.
+    static func ends(_ a: [Double]) -> (sound: [Double], died: Double) {
         let e = energy(a[...]), m = a.map(abs).max() ?? 0
-        guard let first = e.firstIndex(where: { $0 > quiet * m }), let last = e.lastIndex(where: { $0 > 0.001 * m }) else { return a }
+        guard let first = e.firstIndex(where: { $0 > quiet * m }), let loud = e.lastIndex(where: { $0 > quiet * m }), let last = e.lastIndex(where: { $0 > 0.001 * m }) else { return (a, 0) }
         var x = Array(a[(max(0, first - 3) * n)..<min(a.count, (last + 2) * n)])
         fadeOut(&x, min(x.count, 4 * n))
-        return x
+        return (x, Double((last + 2 - loud) * n) / rate)
+    }
+
+    /// Every piece the model said, one after another with the pause between them, and the quiet at the end.
+    static func joined(_ said: [(raw: [Float], lasts: [Float], piece: VoicePiece)], between: Double, _ v: VoiceRules) -> [Double] {
+        var out: [Double] = [], died = 0.0
+        for (i, s) in said.enumerated() {
+            if i > 0 { out += [Double](repeating: 0, count: Int(max(0, between - died) * rate)) }
+            let x = ends(paused(s.raw.map { Double($0) }, lasts: s.lasts.map { Double($0) }, s.piece, longest: v.longestHesitation))
+            out += x.sound
+            died = x.died
+        }
+        return out + [Double](repeating: 0, count: Int(v.atTheEnd * rate))
+    }
+
+    /// Seconds of speech, leaving out every gap of 0.1 s or more below -40 dB.
+    static func talking(_ a: [Double]) -> Double {
+        let k = a.count / n, low = 0.01 * (a.map(abs).max() ?? 0)
+        var still = 0, run = 0
+        a.withUnsafeBufferPointer { p in
+            for i in 0..<k {
+                var m = 0.0
+                vDSP_measqvD(p.baseAddress! + i * n, 1, &m, vDSP_Length(n))
+                if m.squareRoot() < low { run += 1 } else { if Double(run * n) / rate >= 0.1 { still += run }; run = 0 }
+            }
+        }
+        if Double(run * n) / rate >= 0.1 { still += run }
+        return Double((k - still) * n) / rate
     }
 
     // MARK: Loudness and tone
@@ -339,10 +368,10 @@ enum VoiceShaping {
     }
 
     /// Everything after the model, in the kit's order.
-    static func finished(_ raw: [Float], lasts: [Float], _ piece: VoicePiece, _ v: VoiceRules) -> [Double] {
-        let sound = raw.map { Double($0) }, held = lasts.map { Double($0) }
-        var said = trimmed(paused(sound, lasts: held, piece, longest: v.longestHesitation))
-        said += [Double](repeating: 0, count: Int(v.atTheEnd * rate))
+    static func finished(_ raw: [Float], lasts: [Float], _ piece: VoicePiece, _ v: VoiceRules) -> [Double] { polished(joined([(raw, lasts, piece)], between: 0, v), v) }
+
+    /// Loudness, then tone.
+    static func polished(_ said: [Double], _ v: VoiceRules) -> [Double] {
         let was = brightness(said)
         var y = levelled(said, v)
         // Tone comes after loudness, which brightens the sound a little.

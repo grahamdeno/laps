@@ -255,13 +255,13 @@ extension TodayTalkView {
     private func listen(_ v: Shown, _ now: Date) -> some View {
         let morning = !store.projects.isEmpty && (Calendar.current.component(.hour, from: now) < 13 || store.morningShow() != nil)
         return Button {
-            if voice.phase == .speaking { voice.stopSpeaking() } else if morning { push(.morning) } else { voice.say(aloud(v, now)) }
+            if voice.phase == .speaking || voice.phase == .thinking { voice.stopSpeaking() } else if morning { push(.morning) } else { voice.sayBrief(aloud(v, now)) }
         } label: {
-            Group { if voice.phase == .speaking { Image(systemName: "stop.fill").font(Theme.icon).foregroundStyle(Theme.link) } else { Pic(.play, 20, color: Theme.link) } }
+            Group { if voice.phase == .thinking { ProgressView().controlSize(.small) } else if voice.phase == .speaking { Image(systemName: "stop.fill").font(Theme.icon).foregroundStyle(Theme.link) } else { Pic(.play, 20, color: Theme.link) } }
                 .frame(width: 50, height: 50).overlay(Circle().strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(voice.phase == .speaking ? "Stop" : morning ? "Your morning, out loud" : "Listen")
+        .accessibilityLabel(voice.phase == .speaking ? "Stop" : voice.phase == .thinking ? "Getting ready. Tap to stop" : morning ? "Your morning, out loud" : "Listen")
     }
 
     private func aloud(_ v: Shown, _ now: Date) -> String {

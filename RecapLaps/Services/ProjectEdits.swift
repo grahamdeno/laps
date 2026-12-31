@@ -180,17 +180,22 @@ extension MeetingStore {
         let before = self.project(named: project)
         defer { if let date { offerToTell(id, moved: date, from: before, in: project); statusMayBeOld(id, from: before, in: project) } }
         let title = before?.items.first { $0.id == id }.map { ProjectLine.title($0.text) } ?? ""
-        editProject(project, label: UndoWords.named(date.map { "Moved to \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "No date", title)) { p in
-            guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
-            let new = MilestoneEdit.dated(p.items[i].text, date)
-            guard new != p.items[i].text else { return }
-            p.items[i].previousText = p.items[i].text
-            p.items[i].text = new
-            p.items[i].confirmed = true
-            // The user's date, not Jira's.
-            p.items[i].reportUses = "meeting"
-            p.items[i].updatedAt = Date()
-            p.proposals.removeAll { $0.itemID == id }
+        let label = UndoWords.named(date.map { "Moved to \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "No date", title)
+        UndoCenter.shared.together(label) {
+            editProject(project, label: label) { p in
+                guard let i = p.items.firstIndex(where: { $0.id == id }) else { return }
+                let new = MilestoneEdit.dated(p.items[i].text, date)
+                guard new != p.items[i].text else { return }
+                p.items[i].previousText = p.items[i].text
+                p.items[i].text = new
+                p.items[i].confirmed = true
+                // The user's date, not Jira's.
+                p.items[i].reportUses = "meeting"
+                p.items[i].updatedAt = Date()
+                p.proposals.removeAll { $0.itemID == id }
+            }
+            // Theirs from now on, so an import asks instead of moving it (0.70).
+            changeThreads(label) { $0.setDate(.line(id), date, how: .setByUser, at: Date()) }
         }
         used(Feature.roadmap.rawValue)
     }
