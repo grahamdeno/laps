@@ -412,6 +412,7 @@ struct CompanionDesk: View {
                     Text("Your \(other) answers without stopping the recording. The answer shows here.")
                 }
             }
+            .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .screenBackground()
             .navigationTitle("Ask")
@@ -424,5 +425,8 @@ struct CompanionDesk: View {
                 }
             }
         }
+        #if os(macOS)
+        .frame(width: 560, height: 320)
+        #endif
     }
 }
