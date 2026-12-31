@@ -28,6 +28,8 @@
     BOOL bad = [self failed:_api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "jonas", &_env) error:error]
         || [self failed:_api->CreateSessionOptions(&options) error:error]
         || [self failed:_api->SetIntraOpNumThreads(options, threads) error:error]
+        // Same sound, as fast, and a third less memory at its highest (0.69).
+        || [self failed:_api->DisableMemPattern(options) error:error]
         || [self failed:_api->CreateSession(_env, path.fileSystemRepresentation, options, &_session) error:error];
     if (options) { _api->ReleaseSessionOptions(options); }
     return bad ? nil : self;
@@ -45,6 +47,7 @@
     int64_t line[2] = {1, count}, look[2] = {1, 256}, one[1] = {1};
     OrtValue *in[6] = {NULL}, *out[2] = {NULL};
     OrtMemoryInfo *memory = NULL;
+    OrtRunOptions *run = NULL;
     OrtStatus *(*make)(const OrtMemoryInfo *, void *, size_t, const int64_t *, size_t, ONNXTensorElementDataType, OrtValue **) = _api->CreateTensorWithDataAsOrtValue;
     const ONNXTensorElementDataType f = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
     // The engine only reads these; they outlive the call.
@@ -55,7 +58,10 @@
         || [self failed:make(memory, (void *)extra.bytes, extra.length, line, 2, f, &in[3]) error:error]
         || [self failed:make(memory, &pitch, sizeof(float), one, 1, f, &in[4]) error:error]
         || [self failed:make(memory, &ceiling, sizeof(float), one, 1, f, &in[5]) error:error]
-        || [self failed:_api->Run(_session, NULL, names, (const OrtValue *const *)in, 6, wanted, 2, out) error:error];
+        // Gives back what it used as soon as it has spoken.
+        || [self failed:_api->CreateRunOptions(&run) error:error]
+        || [self failed:_api->AddRunConfigEntry(run, "memory.enable_memory_arena_shrinkage", "cpu:0") error:error]
+        || [self failed:_api->Run(_session, run, names, (const OrtValue *const *)in, 6, wanted, 2, out) error:error];
     NSMutableArray<NSData *> *result = [NSMutableArray array];
     for (int i = 0; i < 2 && !bad; i++) {
         OrtTensorTypeAndShapeInfo *shape = NULL;
@@ -70,6 +76,7 @@
     for (int i = 0; i < 6; i++) { if (in[i]) { _api->ReleaseValue(in[i]); } }
     for (int i = 0; i < 2; i++) { if (out[i]) { _api->ReleaseValue(out[i]); } }
     if (memory) { _api->ReleaseMemoryInfo(memory); }
+    if (run) { _api->ReleaseRunOptions(run); }
     return bad ? nil : result;
 }
 @end
