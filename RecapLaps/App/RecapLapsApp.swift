@@ -26,6 +26,10 @@ struct RecapLapsApp: App {
                 // One Undo bar for the whole app (0.8.3); shake to undo on iPhone.
                 WithUndoBar { HomeView() }
             }
+                #if os(macOS)
+                // The window is the size the user gave it: a tall page used to stretch it past the screen (0.75).
+                .frame(minWidth: 760, idealWidth: 1180, maxWidth: .infinity, minHeight: 520, idealHeight: 800, maxHeight: .infinity)
+                #endif
                 #if os(iOS)
                 .onReceive(NotificationCenter.default.publisher(for: .deviceShaken)) { _ in UndoCenter.shared.undoLatest() }
                 #endif
