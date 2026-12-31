@@ -21,7 +21,7 @@ final class CarTalk {
     private let voice = VoiceTalk()
     private var player: MorningPlayer { .shared }
     private var flow: Task<Void, Never>?
-    private var talk = Discussion()
+    private var talk = Discussion(id: TodayThread.id())
 
     init(store: MeetingStore) {
         self.store = store
@@ -155,8 +155,12 @@ final class CarTalk {
         await ready()
         guard let client = ClaudeClient.current() else { return await say("Jonas needs its AI key before it can answer. Your next meeting and what went quiet still work.") }
         guard !store.keptMeetings.isEmpty else { return await say("There are no meetings to look in yet.") }
-        let turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: question, scopeWords: DiscussionScope.all.words(store.keptMeetings))
-        let earlier = talk.turns
+        // The one conversation (0.75): what was said at the desk is known in the car, and the other way round.
+        let day = TodayThread.id()
+        talk = store.discussions.first { $0.id == day } ?? (talk.id == day ? talk : Discussion(id: day))
+        var turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: question)
+        turn.device = Platform.deviceWord
+        let earlier = Array(OneTalk.parts(store.discussions, today: talk).filter(\.always).map(\.turn).suffix(24))
         talk.turns.append(turn)
         store.saveDiscussion(talk)
         look = .thinking
@@ -196,7 +200,7 @@ final class CarTalk {
     func finished() {
         stop()
         if talk.turns.contains(where: { $0.answer != nil }) { GoogleDrive.shared.saveDiscussionsIfOn(store) }
-        talk = Discussion()
+        talk = Discussion(id: TodayThread.id())
     }
 
     // MARK: The four things to pick from

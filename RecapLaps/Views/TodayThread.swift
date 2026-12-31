@@ -51,6 +51,16 @@ enum TodayThread {
         d.set(all, forKey: aboutKey)
     }
 
+    /// The same from the questions themselves, which say what they were about on every device (0.75).
+    static func groups(_ turns: [Discussion.Turn], _ d: UserDefaults = .standard) -> [Group] {
+        var out: [Group] = []
+        for t in turns {
+            let g = t.aboutKey.map { Group(key: $0, title: t.aboutTitle ?? "", turns: [t.id]) } ?? groups([t.id], d)[0]
+            if let last = out.last, last.key == g.key { out[out.count - 1].turns.append(t.id) } else { out.append(g) }
+        }
+        return out
+    }
+
     struct Group: Identifiable, Equatable { var key: String; var title: String; var turns: [UUID]; var id: UUID { turns[0] } }
 
     /// Questions in a row about the same thing go together. The last group is the one still on top when its key is `key`.
