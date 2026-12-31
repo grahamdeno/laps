@@ -238,11 +238,17 @@ struct OrgView: View {
 
     /// Each team's people, then everyone who isn't in one.
     private var groups: [(id: String, title: String, people: [(name: String, role: String)])] {
-        let areas = store.knowHow.areas
+        let areas = store.knowHow.areas, book = store.peopleBook()
         var out: [(id: String, title: String, people: [(name: String, role: String)])] = areas.map { a in
-            (a.id, a.name, a.everyone.map { n in (n, a.lead.map(KnowHow.plain) == KnowHow.plain(n) ? "Leads" : "") })
+            // Someone on it under two names shows once (0.75).
+            var seen = Set<String>()
+            return (a.id, a.name, a.everyone.compactMap { raw in
+                let n = book.person(raw)?.name ?? raw
+                guard seen.insert(PersonName.key(n)).inserted else { return nil }
+                return (n, a.lead.map(PersonName.key) == PersonName.key(raw) ? "Leads" : "")
+            })
         }
-        let placed = Set(areas.flatMap(\.everyone).map(KnowHow.plain))
+        let placed = Set(areas.flatMap(\.everyone).flatMap { n in [n] + (book.person(n).map { [$0.name] } ?? []) }.map(KnowHow.plain))
         let loose = store.everyone.filter { !placed.contains(KnowHow.plain($0)) && !store.isOffTeams($0) }, off = store.everyone.filter { !placed.contains(KnowHow.plain($0)) && store.isOffTeams($0) }
         if !loose.isEmpty {
             out.append(("", areas.isEmpty ? "Everyone" : "No team yet", loose.map { n in (n, store.people.first { PersonName.key($0.name) == PersonName.key(n) }?.role ?? "") }))
@@ -522,7 +528,9 @@ struct PersonView: View {
                         .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                 }
                 Button("Remove \(name)", role: .destructive) {
-                    store.removePerson(store.peopleBook().person(name) ?? PersonEntry(name: name, detail: "", emails: [], known: true))
+                    // Another spelling of someone goes by itself; the person stays (0.75).
+                    let e = store.peopleBook().person(name)
+                    store.removePerson(e.flatMap { $0.id == PersonName.key(name) ? $0 : nil } ?? PersonEntry(name: name, detail: "", emails: [], known: true))
                     notice = "Removed. Undo puts them back."
                 }
                 .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.warning).frame(minHeight: 44)

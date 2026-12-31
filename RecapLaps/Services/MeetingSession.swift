@@ -1373,7 +1373,7 @@ final class MeetingSession: ObservableObject {
     func canAnswer(_ item: MeetingFocus.OpenItem) -> String? {
         let page = focusPage
         guard let area = store.knowHow.area(for: item.text, tagged: page?.gapAreas[MeetingLibrary.key(item.text)]) else { return nil }
-        return store.knowHow.whoToAsk(area, projects: page.map { [$0.name] } ?? []).first?.name
+        return store.whoCanAnswer(item.text, in: area, on: page.map { [$0.name] } ?? []).first?.name
     }
 
     func isAnswered(_ item: MeetingFocus.OpenItem) -> Bool {

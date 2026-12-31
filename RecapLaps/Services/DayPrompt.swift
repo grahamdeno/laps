@@ -59,6 +59,29 @@ enum DayPrompt {
         Target end, or {"link": "KEY-1", "relation": "", "to": "KEY-2", "why": ""}. Only for keys listed here.
         """
 
+    /// After a meeting (0.75): the same way of working, for only what it changed.
+    static let updateRules = rules + """
+
+
+        THIS TIME IT'S ONLY AN UPDATE. The day was already worked through. One or more meetings just ended and you are given only them and the projects they touched, as the reader confirmed them. TODAY NOW lists what the reader sees, each \
+        with a handle like T1. Say only what these meetings changed. Add one key to the JSON: "gone": the T handles whose matter these meetings settled, only when the records say so. In "matters": at most 3, only new ones that can't \
+        wait for tonight, and ones already in TODAY NOW that changed, written whole again with their own refs. Leave out everything that's the same. "say" and "plan" stay empty. "changed": at most 2 sentences. Nothing changed: every \
+        list empty.
+        """
+
+    private struct Gone: Decodable { let gone: [Lossy<String>]? }
+    /// `now`: what each T handle stands for.
+    static func readUpdate(_ reply: String, now shown: [String: String], facts: DayFacts, book: JiraBook, known: [String], at: Date = Date(), full: (String) -> String = { $0 }) -> DayUpdate? {
+        guard let a = reply.firstIndex(of: "{"), let b = reply.lastIndex(of: "}"), a < b, let g = try? JSONDecoder().decode(Gone.self, from: Data(reply[a...b].utf8)) else { return nil }
+        let r = read(reply, facts: facts, book: book, known: known, now: at, full: full)
+        var out = DayUpdate(gone: (g.gone ?? []).compactMap(\.value).compactMap { shown[$0.trimmingCharacters(in: .whitespaces).uppercased()] })
+        out.matters = Array((r?.matters ?? []).prefix(3))
+        out.changed = Array((r?.changed ?? []).prefix(2)); out.known = r?.known ?? []
+        // Never both: one that's written again isn't gone.
+        out.gone.removeAll { id in out.matters.contains { $0.id == id } }
+        return r == nil && g.gone == nil ? nil : out
+    }
+
     private struct Wire: Decodable {
         struct C: Decodable { let label: String?, why: String?, date: String?, who: String?, `for`: String?; let edits: [Lossy<JiraFixPrompt.Wire.E>]?; let best: Bool? }
         struct H: Decodable { let label: String?, text: String?, from: String?, meeting: String? }

@@ -69,7 +69,11 @@ struct SettleView: View {
         .environment(\.colorScheme, meeting?.given == nil ? .dark : scheme)
         .sheet(item: $setting) { SetStatusSheet(status: $0).environmentObject(store).sheetStyle() }
         .sheet(item: $editing) { ActionEditSheet(item: $0.item, meetingID: $0.meetingID).environmentObject(store).sheetStyle() }
-        .onDisappear { if Demo.isOn { TellLater.shared.clear() } }
+        .onDisappear {
+            if Demo.isOn { TellLater.shared.clear() }
+            // Today is brought up to date from what was just confirmed (0.75).
+            if case .meeting(let id) = source, !finished.isEmpty { Task { await DayWorker.shared.wentThrough(id, store) } }
+        }
         .sheet(item: $said) { HeardContextSheet(item: $0.item, project: $0.project).environmentObject(store).sheetStyle() }
     }
 
@@ -168,11 +172,11 @@ struct SettleView: View {
             if !shown.isEmpty || !step.actions.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { i, l in
-                        PicRow(title: title(l, page), detail: about(l, page), first: i == 0) { EmptyView() } end: { Menu { changeMenu(l, page, step.project ?? "") } label: { mark(true) }.accessibilityLabel("Change: \(l.main.text)") }
+                        PicRow(title: title(l, page), detail: about(l, page), first: i == 0) { EmptyView() } end: { Menu { changeMenu(l, page, step.project ?? "") } label: { mark(true) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Change: \(l.main.text)") }
                             .modifier(Landing(index: i, landed: settled))
                     }
                     ForEach(Array(step.actions.enumerated()), id: \.element.id) { i, a in
-                        PicRow(title: said(a), detail: when(a), warn: nobody(a), first: i == 0 && shown.isEmpty) { EmptyView() } end: { Menu { actionMenu(a) } label: { mark(!dropped.contains(a.id)) }.accessibilityLabel("Change: \(a.item.text)") }
+                        PicRow(title: said(a), detail: when(a), warn: nobody(a), first: i == 0 && shown.isEmpty) { EmptyView() } end: { Menu { actionMenu(a) } label: { mark(!dropped.contains(a.id)) }.menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).accessibilityLabel("Change: \(a.item.text)") }
                             .opacity(dropped.contains(a.id) ? 0.5 : 1)
                             .modifier(Landing(index: shown.count + i, landed: settled))
                     }

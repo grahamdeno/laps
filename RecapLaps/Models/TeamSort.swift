@@ -21,7 +21,8 @@ extension MeetingStore {
     func isOffTeams(_ name: String) -> Bool { learned.isSettled(Self.offTeamsKey(name)) }
 
     var peopleWithNoTeam: [String] {
-        let placed = Set(knowHow.areas.flatMap(\.everyone).map(KnowHow.plain))
+        // Someone on a team under another of their names is on it (0.75).
+        let book = peopleBook(), placed = Set(knowHow.areas.flatMap(\.everyone).flatMap { n in [n] + (book.person(n).map { [$0.name] } ?? []) }.map(KnowHow.plain))
         return everyone.filter { let k = KnowHow.plain($0); return !k.isEmpty && !placed.contains(k) && !isMe($0) && !isOffTeams($0) && !Tell.several($0) }
     }
 

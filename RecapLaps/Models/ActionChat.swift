@@ -140,13 +140,34 @@ enum ActionChatReply {
     }
 }
 
+extension ActionChatReply {
+    /// Every message in the reply, in the order written, and the answer without any of them (0.75, drawing 84): asked for several, each has its own card.
+    static func parseAll(_ reply: String) -> (answer: String, drafts: [MailDraft]) {
+        let lines = reply.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
+        func starts(_ s: String) -> Bool { ["DRAFT EMAIL", "DRAFT MEETING"].contains(key(s)) }
+        var outside: [String] = [], drafts: [MailDraft] = [], i = 0
+        while i < lines.count {
+            guard starts(lines[i]) else { outside.append(lines[i]); i += 1; continue }
+            var j = i + 1
+            while j < lines.count, key(lines[j]) != "END DRAFT", !starts(lines[j]) { j += 1 }
+            if let d = parse(lines[i..<j].joined(separator: "\n")).draft { drafts.append(d) } else { outside += lines[i..<j] }
+            i = j < lines.count && key(lines[j]) == "END DRAFT" ? j + 1 : j
+        }
+        let said = outside.joined(separator: "\n").replacingOccurrences(of: "\n{3,}", with: "\n\n", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+        return (said.isEmpty && !drafts.isEmpty ? (drafts.count == 1 ? "Here\u{2019}s a draft." : "All \(drafts.count) are ready.") : said, drafts)
+    }
+}
+
 enum ActionChatPrompt {
     /// In Ask too (0.36, approved 2026-12-28): a message the reader can send in Teams or Mail. The app sends nothing.
     static let message = """
 
     When the reader asks for a message or an email to someone, write it at once and put it after your answer in exactly this form, and nowhere else. \
     Plain text, short, a clear ask, signed with the reader's name only for an email. Use only what the records and the reader say; put what you don't know in \
-    [square brackets]. When they ask for changes, write the whole message again.
+    [square brackets]. When they ask for changes, write the whole message again. \
+    Different words for different people: one block for each person, one after another, never one block for several and never a list of messages in your answer. \
+    Something to be emailed to the reader themself ("email it to me", "send it to my work address"): one block with TO: me and all of it in the body. \
+    Asked for several things at once, do every one of them, and say in your answer which, if any, you couldn't do and why.
 
     DRAFT EMAIL
     TO: names, comma separated (or none)

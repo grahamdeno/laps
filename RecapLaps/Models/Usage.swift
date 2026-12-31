@@ -6,7 +6,7 @@ import Foundation
 
 /// What an AI call was for.
 enum UsageJob: String, CaseIterable {
-    case day, brief, note, summary, status, after, ask
+    case day, dayUpdate, brief, note, summary, status, after, ask
     case line, morning, followUps, report, sheet, jira, risks, plan, make, given, setup, jobs, decisions, other
 
     enum Group: String, CaseIterable, Identifiable {
@@ -25,7 +25,7 @@ enum UsageJob: String, CaseIterable {
 
     var group: Group {
         switch self {
-        case .day: return .day
+        case .day, .dayUpdate: return .day
         case .brief, .note: return .briefs
         case .summary, .status, .after: return .summaries
         case .ask: return .ask
@@ -36,6 +36,7 @@ enum UsageJob: String, CaseIterable {
     var title: String {
         switch self {
         case .day: return "Today, worked through"
+        case .dayUpdate: return "Today, updated after a meeting"
         case .brief: return "Briefs"
         case .note: return "Notes and the wrap-up"
         case .summary: return "Summary"

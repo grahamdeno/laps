@@ -40,6 +40,16 @@ final class KnowHowTests: XCTestCase {
         XCTAssertFalse(Subject.names("art", in: "Start the party"), "whole words only")
     }
 
+    func testCoveringAnAreaIsntKnowingTheAnswer() {
+        let list = [KnowHow.Ask(name: "Owen Clark", why: "Covers ORION"), KnowHow.Ask(name: "Marcus Lee", why: "Leads Security")]
+        let work = ["owen clark": GapMatch.words("Tune the login scanner before the sprint start"), "marcus lee": GapMatch.words("Agree the sprint start"),
+                    "a": GapMatch.words("sprint start"), "b": GapMatch.words("sprint start")]
+        func names(_ q: String) -> [String] { KnowHow.canAnswer(list, q, lead: "Marcus Lee", work: work).map(\.name) }
+        XCTAssertEqual(names("Does the sprint officially start on January 6?"), ["Marcus Lee"], "words in everyone's work say nothing")
+        XCTAssertEqual(names("Is the login scanner tuned?"), ["Owen Clark"])
+        XCTAssertEqual(KnowHow.canAnswer([list[0]], "Anything?", lead: nil, work: [:]).count, 1)
+    }
+
     func testWhoToAskGoesByProjectThenLeadAndNeverGuesses() throws {
         var k = org
         let security = try XCTUnwrap(k.area(named: "security"))

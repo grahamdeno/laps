@@ -35,7 +35,11 @@ final class TodayRefresh: ObservableObject {
         await two
         lit = 2
         let worker = DayWorker.shared
-        if !Demo.isOn, worker.working || (!Features.paused && store.workReady && !store.followedPages.isEmpty && store.hasNewForDay && ClaudeClient.current() != nil) {
+        // Today's page is there and only meetings are new: only what they changed is read (0.75).
+        if !Demo.isOn, !worker.working, store.canUpdateDay(), !store.jiraIsNewForDay, !store.meetingsForUpdate().isEmpty, ClaudeClient.current() != nil {
+            word = "Reading \(store.meetingsForUpdate().last?.title ?? "the meeting")"
+            await worker.updateIfReady(store, asked: true)
+        } else if !Demo.isOn, worker.working || (!Features.paused && store.workReady && !store.followedPages.isEmpty && store.hasNewForDay && ClaudeClient.current() != nil) {
             // Read before it starts, so what's said is what it reads.
             let facts = store.dayFacts(), last = store.dayRun
             let fresh = facts.read.filter { id in !(last?.meetings.contains(id) ?? false) }.compactMap { store.meeting($0)?.title }

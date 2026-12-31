@@ -103,6 +103,22 @@ extension KnowHow {
         return Array(out.prefix(3))
     }
 
+    /// Who can answer one question (0.75). Covering an area says whose work it is, not that they know this: with more than one to choose from,
+    /// it's whoever's own work names the subject, else the lead. `work`: the words of each person's actions, by plain name.
+    static func canAnswer(_ list: [Ask], _ question: String, lead: String?, work: [String: Set<String>]) -> [Ask] {
+        guard list.count > 1 else { return list }
+        let q = GapMatch.words(question)
+        func knows(_ a: Ask) -> Bool {
+            let shared = q.intersection(work[a.id] ?? [])
+            // Two words, one of them said in few people's work: "sprint" and "start" are in everyone's.
+            return shared.count >= 2 && shared.contains { w in work.values.reduce(0) { $0 + ($1.contains(w) ? 1 : 0) } <= 3 }
+        }
+        let able = list.filter(knows)
+        if !able.isEmpty { return able }
+        guard let lead else { return list }
+        return list.filter { $0.id == plain(lead) }
+    }
+
     /// The organization for the AI, names in the short form everything else uses. Empty when there's none.
     var orgText: String {
         guard !areas.isEmpty else { return "" }

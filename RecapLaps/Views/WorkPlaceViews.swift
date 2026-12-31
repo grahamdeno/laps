@@ -68,7 +68,7 @@ extension WorkPlace {
     /// Beside "Work" on the Jira page, where the review takes the top right corner.
     private var askField: some View {
         Group {
-            if let t = ask.talk { AskPutDown(talk: t) } else { AskField(text: "Ask or find", small: true, gives: AskAbout()) { push(.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } }
+            AskField(text: "Ask or find", small: true, gives: AskAbout()) { push(.find) } talk: { ask.start(store, about: AskAbout(), listen: true) }
         }
         .frame(maxWidth: 230)
     }
@@ -150,7 +150,7 @@ struct RisksPlace: View {
     struct Said: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let project: String }
     private struct Card: Identifiable { var id: UUID { item.id }; let item: ProjectStatus.Item; let page: ProjectStatus }
 
-    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody has it"), (.owned, "Someone has it"), (.mitigated, "Dealt with")]
+    private static let columns: [(RiskBoard.Column, String)] = [(.notRoamed, "Nobody has it"), (.owned, "Someone has it"), (.mitigated, "Handled")]
 
     private func cards(_ col: RiskBoard.Column) -> [Card] {
         let pages = store.projects.filter { only == nil || $0.name == only }

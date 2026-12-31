@@ -38,7 +38,9 @@ enum PersonName {
             let before = words(String(s[..<comma])), rest = words(String(s[s.index(after: comma)...]))
             // "Dana Reyes, PMP": what's after the comma is a title.
             if before.count > 1, let t = rest.first, after.contains(bare(t)) || (isCode(t) && !before.allSatisfy(isCode)) { return tidy(before) }
-            guard let first = rest.first else { return tidy(before) }
+            guard var first = rest.first else { return tidy(before) }
+            // "Reyes, D Marcus (Marc) CTR" goes by the middle name; the initial alone would be anyone (0.75).
+            if bare(first).count == 1, rest.count > 1, bare(rest[1]).count > 1, !isCode(rest[1]), !after.contains(bare(rest[1])) { first = rest[1] }
             return tidy([first] + before.filter { !after.contains(bare($0)) })
         }
         return tidy(words(s))
@@ -110,12 +112,14 @@ struct PeopleBook {
             at[k] = entries.count
             entries.append(PersonEntry(name: name, detail: detail, emails: [], known: known, listed: listed))
         }
-        for p in people { add(p.name, p.role, known: true, listed: true) }
-        // The official name on an invite is the same person (0.63.3).
+        // Someone listed again under a name that another person also goes by is that person (0.75): shown once, both kept on file.
+        let twice = Self.twice(people)
+        for p in people where twice[PersonName.key(p.name)] == nil { add(p.name, p.role, known: true, listed: true) }
         for p in people {
-            guard let i = at[PersonName.key(p.name)] else { continue }
-            for a in p.also ?? [] where a.contains(" ") && at[PersonName.key(a)] == nil { at[PersonName.key(a)] = i }
+            if let k = twice[PersonName.key(p.name)], let i = at[k], entries[i].detail.isEmpty { entries[i].detail = p.role }
         }
+        // The official name on an invite is the same person (0.63.3).
+        for (a, k) in Self.otherNames(people) where at[a] == nil { if let i = at[k] { at[a] = i } }
         for t in teams { for n in t.everyone { add(n, "", known: true) } }
         // A first name alone, or "Sam K.", isn't somebody new.
         for n in met where PersonName.key(n).split(separator: " ").last.map({ $0.count > 1 }) == true && PersonName.key(n).contains(" ") && !gone.contains(PersonName.key(n)) { add(n, "", known: true) }
@@ -133,6 +137,29 @@ struct PeopleBook {
             if c.main == true { entries[i].hasMain = true }
             if !entries[i].emails.contains(where: { $0.lowercased() == c.id }) { entries[i].emails.append(c.email) }
         }
+    }
+
+    /// Every other full name people go by, to the person it's for. "D Marcus Reyes" was read from invites as "D Reyes"
+    /// until 0.75, so that is Marcus, whoever else begins with a D. A name two people share is nobody's.
+    static func otherNames(_ people: [Person]) -> [String: String] {
+        var out: [String: String] = [:], sure: [String: String] = [:], both = Set<String>()
+        for p in people {
+            let me = PersonName.key(p.name)
+            for a in p.also ?? [] where a.contains(" ") {
+                let k = PersonName.key(a), w = k.split(separator: " ")
+                if k == me { continue }
+                if let was = out[k], was != me { both.insert(k) } else { out[k] = me }
+                if w.count > 2, w[0].count == 1, let last = w.last { sure["\(w[0]) \(last)"] = me }
+            }
+        }
+        for k in both { out[k] = nil }
+        return out.merging(sure) { $1 }
+    }
+
+    /// People listed twice: the name to leave out, and who it is. Someone with other names of their own stays.
+    static func twice(_ people: [Person]) -> [String: String] {
+        let names = Set(people.map { PersonName.key($0.name) }), plain = Set(people.filter { ($0.also ?? []).isEmpty && $0.called == nil }.map { PersonName.key($0.name) })
+        return otherNames(people).filter { plain.contains($0.key) && names.contains($0.value) && !plain.contains($0.value) }
     }
 
     func person(_ name: String) -> PersonEntry? { at[PersonName.key(name)].map { entries[$0] } }

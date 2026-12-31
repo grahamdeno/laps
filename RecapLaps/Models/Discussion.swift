@@ -17,8 +17,19 @@ struct Discussion: Codable, Identifiable, Equatable {
         var scopeWords: String?
         /// An email draft or a meeting's details written in an action chat (0.9.1).
         var draft: MailDraft?
+        /// The rest of them, when several were asked for at once (0.75).
+        var moreDrafts: [MailDraft]? = nil
+        var allDrafts: [MailDraft] { (draft.map { [$0] } ?? []) + (moreDrafts ?? []) }
         /// Changes to the user's records this turn proposed, and what became of each (0.9.6).
         var changes: [ChatChange]? = nil
+        /// What it was about and the device it was said on (0.75): the page it was asked on, so one conversation can be read a subject at a time.
+        var aboutKey: String? = nil
+        var aboutTitle: String? = nil
+        var aboutScope: String? = nil
+        var device: String? = nil
+
+        /// The day's line in what goes back to the AI: "(about ORION) ".
+        var aboutWords: String { (aboutTitle ?? "").isEmpty ? "" : "(about \(aboutTitle ?? "")) " }
     }
 
     var id: UUID
@@ -149,8 +160,8 @@ enum DiscussionReply {
             out += "Earlier questions, answers not repeated: " + older.suffix(40).map(\.question).joined(separator: " | ") + "\n"
         }
         for t in recent {
-            out += "\nQ: \(t.question)\nA: \(t.answer ?? "")\n"
-            if let d = t.draft, d.kind == .email { out += "(Your draft then, to \(d.to.map(TeamName.short).joined(separator: ", ")): \(String(d.body.prefix(1500))))\n" }
+            out += "\nQ: \(t.aboutWords)\(t.question)\nA: \(t.answer ?? "")\n"
+            for d in t.allDrafts where d.kind == .email { out += "(Your draft then, to \(d.to.map(TeamName.short).joined(separator: ", ")): \(String(d.body.prefix(1500))))\n" }
             for c in t.changes ?? [] { out += c.forTheAI + "\n" }
             // An answer from before 0.27 could point at a card that never came, and the next one believed it.
             if (t.changes ?? []).isEmpty, ChatProposal.saysTap(t.answer ?? "") { out += "(No change came with this answer. The reader had nothing to tap, and nothing is waiting.)\n" }
