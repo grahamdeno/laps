@@ -30,6 +30,10 @@ struct AskFromSheet: ViewModifier {
                 Task { try? await Task.sleep(nanoseconds: 450_000_000); go(words) }
             }
         })
+        #if os(macOS)
+        // Esc leaves every sheet (0.74).
+        .background { Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+        #endif
     }
 }
 
