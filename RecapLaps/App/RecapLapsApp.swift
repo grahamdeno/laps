@@ -12,6 +12,7 @@ struct RecapLapsApp: App {
     init() {
         UNUserNotificationCenter.current().delegate = ReminderNotificationHandler.shared
         CalendarReminders.shared.startWatching()
+        if ProcessInfo.processInfo.environment["SAY_TEST"] != nil { SayTest.go() }
     }
     #endif
     @Environment(\.scenePhase) private var scenePhase
@@ -85,3 +86,24 @@ enum AppStart {
         store.doAlone()
     }
 }
+
+#if os(macOS)
+enum SayTest {
+    struct Kit: Decodable { var brief: String; var speed: Double; var names: [String: String]? }
+    static func line(_ s: String) { print(s); fflush(stdout) }
+    static func go() {
+        Task.detached {
+            line("WALK|here|\(JonasOwnVoice.isHere)|wanted \(OwnVoiceMaker.isWanted)|home \(NSHomeDirectory())")
+            do {
+                let f = Bundle.main.resourceURL!.appendingPathComponent("JonasVoice/zz-briefs.json")
+                let all = try JSONDecoder().decode([String: Kit].self, from: Data(contentsOf: f))
+                for (n, k) in all.sorted(by: { $0.key < $1.key }) where k.names == nil {
+                    let m = try await OwnVoiceMaker.shared.make(k.brief)
+                    line("WALK|\(n)|speed \(m.speed) kit \(k.speed)|samples \((m.sound.count - 44) / 2)|opening \(m.opening)|speaking \(m.speaking) s|\(Int(m.memory)) MB|guessed \(m.guessed)")
+                }
+            } catch { line("WALK|problem|\(error)") }
+            line("WALK|over")
+        }
+    }
+}
+#endif
