@@ -3,16 +3,20 @@ on:
   push:
     branches: [walk-mac-engine]
 permissions:
-  contents: write
+  contents: read
 jobs:
   look:
-    runs-on: macos-15-intel
-    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
       - run: |
-          curl -fsSL --retry 6 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg
-          shasum -a 256 ort.nupkg; cat scripts/voice/engine.sha256
-          unzip -q ort.nupkg -d pkg; find pkg/runtimes pkg/build -maxdepth 4 | sort | head -80
-          for f in $(find pkg/runtimes -name "*.dylib"); do ls -la $f; lipo -info $f; otool -L $f; otool -l $f | grep -A4 LC_BUILD_VERSION; codesign -dv $f 2>&1 | head -4; done
+          curl -fsSL --retry 6 -o ort.zip https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.20.0/microsoft.ml.onnxruntime.1.20.0.nupkg
+          sha256sum ort.zip; unzip -q ort.zip -d pkg; find pkg/runtimes pkg/build -maxdepth 4 | sort | head -80
           find pkg -name "onnxruntime*.h" | head
+          pip install -q lief
+          python3 - <<'PY'
+          import glob,lief
+          for f in glob.glob('pkg/runtimes/osx*/native/*.dylib'):
+              for b in lief.MachO.parse(f):
+                  print('LOOK',f,b.header.cpu_type,[l.name for l in b.libraries],getattr(b.build_version,'minos',None) if b.has_build_version else (b.version_min.version if b.has_version_min else None),b.has_code_signature)
+          PY
