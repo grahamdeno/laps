@@ -54,6 +54,8 @@ struct Matter: Codable, Equatable, Identifiable {
     var team: [String] = []
     /// When a meeting last changed it, after the day was worked through (0.75). Nil: it's as old as the run.
     var at: Date? = nil
+    /// Why it comes where it does in today's order (0.75).
+    var place: String? = nil
 
     /// The same matter keeps its id from one run to the next: it goes by the weightiest thing in it.
     static func id(_ refs: [Ref]) -> String {
@@ -95,6 +97,8 @@ struct DayRun: Codable, Equatable, Identifiable {
     var updatedAt: Date? = nil
     var updatedAfter: String? = nil
     var covered: [UUID]? = nil
+    /// What today is about, in a sentence (0.75).
+    var opening: String? = nil
 
     /// When what it says was last true.
     var asOf: Date { max(madeAt, updatedAt ?? .distantPast) }
@@ -323,13 +327,14 @@ extension Matter {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(String.self, forKey: .id), project: c.get(.project, ""), title: c.get(.title, ""), line: c.get(.line, ""), check: c.get(.check, ""), refs: c.list(.refs), choices: c.list(.choices), unknown: c.get(.unknown, ""),
-                  askWho: c.get(.askWho, ""), minutes: c.maybe(.minutes), how: c.list(.how), tell: c.list(.tell), same: c.maybe(.same), team: c.get(.team, []))
+                  askWho: c.get(.askWho, ""), minutes: c.maybe(.minutes), how: c.list(.how), tell: c.list(.tell), same: c.maybe(.same), team: c.get(.team, []), at: c.maybe(.at), place: c.maybe(.place))
     }
 }
 extension DayRun {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
-        self.init(id: c.get(.id, UUID()), madeAt: try c.decode(Date.self, forKey: .madeAt), changed: c.get(.changed, []), known: c.get(.known, []), plan: c.get(.plan, ""), say: c.list(.say), matters: c.list(.matters), meetings: c.get(.meetings, []), jiraAt: c.maybe(.jiraAt))
+        self.init(id: c.get(.id, UUID()), madeAt: try c.decode(Date.self, forKey: .madeAt), changed: c.get(.changed, []), known: c.get(.known, []), plan: c.get(.plan, ""), say: c.list(.say), matters: c.list(.matters), meetings: c.get(.meetings, []), jiraAt: c.maybe(.jiraAt),
+                  updatedAt: c.maybe(.updatedAt), updatedAfter: c.maybe(.updatedAfter), covered: c.maybe(.covered), opening: c.maybe(.opening))
     }
 }
 extension MatterMark {

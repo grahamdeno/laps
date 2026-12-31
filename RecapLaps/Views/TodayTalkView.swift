@@ -183,6 +183,14 @@ struct TodayTalkView: View {
     @State var copiedSay = false
     /// The day the user said they were done.
     @AppStorage("dayDone") var dayDone = ""
+    /// The day the user said they were ready to start (0.75), and the order while it's being changed.
+    @AppStorage("dayStarted") var dayStarted = ""
+    @State var ordering: [String]?
+    @State var notYet = false
+    /// The one being explained on the page.
+    @State var explaining: String?
+    /// Counts changes of the order, so the page is drawn again.
+    @State var orders = 0
     @State var answering: String?
     /// Words being typed, kept for each item, so opening another doesn't lose them.
     @State var texts: [String: String] = [:]

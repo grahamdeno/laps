@@ -334,12 +334,32 @@ enum Demo {
         run.changed = ["Ravi said the copy test failed."]
         run.matters = [a, b, c].map { x in var y = x; y.id = Matter.id(x.refs); for i in y.choices.indices { y.choices[i].ref = y.refs[0] }; return y }
         if evening { store.changeWork { $0.stories = [Self.story(m.id, now)] } }
+        // The order first, only in its own picture; the others are after the user said they're ready.
+        UserDefaults.standard.set(screen == "p-matter-order" ? "" : TodayLog.day(now), forKey: "dayStarted")
+        DayOrder.set([], TodayLog.day(now))
+        run.opening = "Orion\u{2019}s date can\u{2019}t hold, so today is about telling people before they plan around it."
+        run.matters[0].place = "Everyone plans around the old date"
+        run.matters[1].place = "Priya is waiting, and it takes a minute"
+        run.matters[2].place = "Ravi can\u{2019}t do both this week"
+        run.matters[0].minutes = 90
         store.changeWork { w in
             w.days = [run]
             guard moment == .between else { return }
             w.answers = [HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Did the second copy test pass?", project: "Orion", answered: true, answer: "Priya: the second copy test passed", quote: "it passed this morning"),
                          HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Who can undo the cutover?", project: "Orion", answered: false)]
         }
+        seedGroups(store, m.id, his.id, cut.id)
+    }
+
+    /// Orion's page in groups (0.75). All made up.
+    @MainActor private static func seedGroups(_ store: MeetingStore, _ meeting: UUID, _ his: UUID, _ cut: UUID) {
+        guard let p = store.project(named: "Orion") else { return }
+        let first = "action:" + his.uuidString, then = "item:" + cut.uuidString, rest = store.groupThings(p).keys.filter { $0 != first && $0 != then }.sorted(), half = rest.count / 2
+        let map = ProjectMap(id: p.id, lead: "Orion can\u{2019}t move over until a copy test passes, and the date can\u{2019}t hold.", groups: [
+            .init(name: "Everyone on the new system", line: "Waits on a copy test that works. Ravi Shah has it. The date isn\u{2019}t confirmed.", waits: [first], then: [then], others: Array(rest.prefix(half))),
+            .init(name: "A way back if it goes wrong", line: "Nobody has written the plan yet.", others: Array(rest.dropFirst(half))),
+        ], meetings: [meeting])
+        store.changeWork { $0.maps = [map] }
     }
 
     /// One thing stuck with things waiting on it, help nobody gave, and a project gone quiet (0.56). All made up.

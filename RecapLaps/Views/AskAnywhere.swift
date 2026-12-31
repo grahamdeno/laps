@@ -44,6 +44,7 @@ struct AskAbout: Equatable {
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
         case .project(let n), .status(let n), .jiraProject(let n): return project(n)
+        case .projectGroup(let n, let g): return project(n, store.projectMap(n)?.groups.first { $0.id == g }.map { "the part of it called \u{201C}\($0.name)\u{201D}: \($0.line)" })
         case .productArea(let p, let a):
             let team = store.knowHow.areas.first { $0.id == a }?.name
             return project(p, team.map { "the \($0) team's part of it" })
@@ -131,6 +132,9 @@ final class AskAnywhere: ObservableObject {
     @Published var go: DeskRoute?
     @Published private(set) var talk: Talk?
     @Published var open = false
+    /// A project's page opened it (0.75): it goes away with the projects, not left beside another place.
+    var openedItself = false
+    func leftProjects(_ store: MeetingStore) { if openedItself, open { putDown(store) }; openedItself = false }
     /// Looking for a meeting, on the Meetings page (0.55).
     @Published var finding = false
     /// The page on screen. Nil: it has no button.

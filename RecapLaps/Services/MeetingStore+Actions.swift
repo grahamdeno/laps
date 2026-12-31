@@ -245,6 +245,21 @@ extension MeetingStore {
     }
 
     func setAction(meetingID: UUID, actionID: UUID, done: Bool) {
+        // Finished is finished everywhere: other copies of the same job go with it, listed, as one Undo (0.75).
+        if done, let a = meeting(meetingID)?.actions?.first(where: { $0.id == actionID }) {
+            let copies = SameJob.copies(of: a, in: keptMeetings)
+            if !copies.isEmpty {
+                UndoCenter.shared.together("Marked done, with \(copies.count == 1 ? "1 copy" : "\(copies.count) copies"): \(a.text)") {
+                    setOneAction(meetingID: meetingID, actionID: actionID, done: true)
+                    for c in copies { setOneAction(meetingID: c.meeting, actionID: c.action.id, done: true) }
+                }
+                return
+            }
+        }
+        setOneAction(meetingID: meetingID, actionID: actionID, done: done)
+    }
+
+    private func setOneAction(meetingID: UUID, actionID: UUID, done: Bool) {
         var unlearned = 0
         updateAction(meetingID: meetingID, actionID: actionID, label: done ? "Marked done" : "Marked not done") { a in
             // A Maybe that turned out real: forget lessons like it, so similar items show under Actions again.

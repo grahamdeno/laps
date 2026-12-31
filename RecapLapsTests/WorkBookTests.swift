@@ -113,7 +113,7 @@ final class WorkBookTests: XCTestCase {
 
     func testWithoutAskingIsOffUntilTurnedOn() {
         XCTAssertFalse(Feature.alone.usually)
-        XCTAssertFalse(Did.Rule.repeats.usually)
+        XCTAssertTrue(Did.Rule.repeats.usually, "Joining repeats was approved for 0.75")
         XCTAssertFalse(WorkBook().paused)
     }
 

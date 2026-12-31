@@ -272,7 +272,7 @@ struct SettingsView: View {
             ])]
         case .alone:
             let rules = Did.Rule.allCases.map { r in
-                Setting(title: r.title, on: flag({ (r == .calendar || store.isOn(.alone)) && store.work.isOn(r.key, usually: r.usually) }, { v in
+                Setting(title: r.title, on: flag({ (r == .calendar || r == .repeats || store.isOn(.alone)) && store.work.isOn(r.key, usually: r.usually) }, { v in
                     if v, r != .calendar, !store.isOn(.alone) {
                         // The first one turned on; the others stay off until they're asked for.
                         UndoCenter.shared.together("\(r.title): on") {

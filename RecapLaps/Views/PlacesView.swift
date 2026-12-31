@@ -114,6 +114,7 @@ struct PlacesView: View {
                 openDemo()
             }
             .onDisappear { jira.decide(false) }
+            .onChange(of: selection) { _, now in if !now.hasPrefix(Self.projectPrefix), now != Self.across { ask.leftProjects(store) } }
             // One conversation beside the page at a time.
             .onChange(of: jira.visible) { _, on in if on { beside.close(); if ask.open { ask.putDown(store) } } }
             .onChange(of: ask.open) { _, on in if on { jira.visible = false; beside.close() } }
@@ -638,6 +639,7 @@ struct PlacesView: View {
         case "p-give-source": open(.learned)
         case "p-give-list": selection = "meetings"
         case let s where s.hasPrefix("p-meetings"): selection = "meetings"
+        case "p-matter-project": if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "p-project", "p-ask", "p-tell":
             if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
             if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
@@ -791,6 +793,7 @@ private struct PlaceRoutes: ViewModifier {
         case .meeting(let id): MeetingDetailView(meetingID: id)
         case .status(let name): ProjectStatusView(name: name)
         case .project(let name): ProjectPlace(name: name, wide: !phone, push: push)
+        case .projectGroup(let n, let g): ProjectGroupPage(project: n, id: g, wide: !phone, push: push)
         case .productArea(let p, let a): ProductAreaView(project: p, areaID: a, push: push)
         case .whoOnWhat: WhoOnWhat(wide: !phone, push: push)
         case .across: AcrossProjectsView(wide: !phone, push: push)
