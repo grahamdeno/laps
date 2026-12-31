@@ -23,7 +23,7 @@ final class VoiceTextTests: XCTestCase {
         if let most { s.mostSoundsPerPiece = most }
         var words = try JSONDecoder().decode(VoiceWords.self, from: own(s.words))
         for (a, b) in names { words.names[a] = b }
-        let sounds = VoiceSounds(gold: WordFile(try own(s.gold)), silver: WordFile(try own(s.silver)), splits: WordFile(try own(s.splits)), votes: WordFile(try own(s.tags)), words: words, guesser: guesser)
+        let sounds = VoiceSounds(gold: SoundList(try own(s.gold)), silver: SoundList(try own(s.silver)), splits: SoundList(try own(s.splits)), votes: SoundList(try own(s.tags)), words: words, guesser: guesser)
         return (VoiceScriptWriter(speech: s, words: words, sounds: sounds, numbers: try JSONDecoder().decode([String: Int64].self, from: own(s.sounds))), sounds, words)
     }
 
@@ -31,7 +31,7 @@ final class VoiceTextTests: XCTestCase {
         let rules = try XCTUnwrap(JonasOwnVoice.rules)
         for (name, k) in try kit() {
             // The app's own guesses, not the kit's: they have to agree too.
-            let w = try writer(rules, names: k.names ?? [:], guesser: VoiceGuess.make(JonasOwnVoice.folder))
+            let w = try writer(rules, names: k.names ?? [:], guesser: WordGuess.make(JonasOwnVoice.folder))
             let s = try XCTUnwrap(w.write.write(VoiceWriting.plain(k.brief)), name)
             XCTAssertEqual(s.text, k.text, name)
             let writing = VoiceWriting(w: w.words)

@@ -4,7 +4,7 @@ import Foundation
 // only a word on neither goes to a guess (`WordGuesser`). Where misaki asks spaCy what part of speech a word is ("read", "live", "record"), a small table trained to agree with it answers here.
 
 /// Lines of "key<tab>value", sorted by their bytes and looked up where they lie, so a list of 200,000 words costs next to no memory.
-final class WordFile {
+final class SoundList {
     private let bytes: Data
     init(_ d: Data) { bytes = d }
 
@@ -45,14 +45,14 @@ final class VoiceSounds {
     }
     private struct Next { var vowel: Bool?, to = false }
 
-    private let gold: WordFile, silver: WordFile, splits: WordFile, votes: WordFile
+    private let gold: SoundList, silver: SoundList, splits: SoundList, votes: SoundList
     private let names: [String: String], words: [String: String]
     private let guesser: WordGuesser
     /// Words that were guessed, in the order met.
     private(set) var guessed: [String] = []
     private var kept: [String: String] = [:]
 
-    init(gold: WordFile, silver: WordFile, splits: WordFile, votes: WordFile, words: VoiceWords, guesser: WordGuesser) {
+    init(gold: SoundList, silver: SoundList, splits: SoundList, votes: SoundList, words: VoiceWords, guesser: WordGuesser) {
         (self.gold, self.silver, self.splits, self.votes, self.guesser) = (gold, silver, splits, votes, guesser)
         names = words.names
         self.words = Dictionary(words.words.map { ($0.key.lowercased(), $0.value) }) { a, _ in a }
@@ -176,7 +176,7 @@ final class VoiceSounds {
     }
 
     /// A word as the list has it, or with its first letter the other way.
-    private func listed(_ f: WordFile, _ w: String) -> String? {
+    private func listed(_ f: SoundList, _ w: String) -> String? {
         if let v = f.value(w) { return v }
         guard w.unicodeScalars.count >= 2 else { return nil }
         let low = w.lowercased(), cap = Self.capital(w)

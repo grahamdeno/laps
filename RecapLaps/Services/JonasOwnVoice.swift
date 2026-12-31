@@ -17,7 +17,7 @@ final class JonasOwnVoice {
     static func writer(_ r: VoiceRules) throws -> VoiceScriptWriter {
         func read(_ n: String) throws -> Data { guard let f = file(n) else { throw Problem.missing }; return try Data(contentsOf: f, options: .mappedIfSafe) }
         let s = r.speech, words = try JSONDecoder().decode(VoiceWords.self, from: read(s.words))
-        let sounds = VoiceSounds(gold: WordFile(try read(s.gold)), silver: WordFile(try read(s.silver)), splits: WordFile(try read(s.splits)), votes: WordFile(try read(s.tags)), words: words, guesser: VoiceGuess.make(folder))
+        let sounds = VoiceSounds(gold: SoundList(try read(s.gold)), silver: SoundList(try read(s.silver)), splits: SoundList(try read(s.splits)), votes: SoundList(try read(s.tags)), words: words, guesser: WordGuess.make(folder))
         return VoiceScriptWriter(speech: s, words: words, sounds: sounds, numbers: try JSONDecoder().decode([String: Int64].self, from: read(s.sounds)))
     }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds espeak-ng 1.52.0 for iPhone and iPad (GPL 3): the voice kit's own guess for a word that's on no list. Run on a Mac from the repo's root, before xcodegen.
 # Only the part that turns letters into sounds is used, with British English's data. It reaches nothing.
-# GPL: this build is only for the product owner's own devices. Before anyone else gets the app, take this out and use another WordGuesser (Services/VoiceGuess.swift).
+# GPL: this build is only for the product owner's own devices. Before anyone else gets the app, take this out and use another WordGuesser (Services/WordGuess.swift).
 set -euo pipefail
 root="$(pwd)"; work="$(mktemp -d)"; voice="$root/RecapLaps/Resources/JonasVoice"
 sum() { (sha256sum "$1" 2>/dev/null || shasum -a 256 "$1") | cut -d' ' -f1; }
@@ -17,6 +17,8 @@ cp "$from/lang/gmw/en" "$voice/guess/espeak-ng-data/lang/en"
 
 mkdir "$work/cfg"
 printf '#define PACKAGE_VERSION "1.52.0"\n#define HAVE_MKSTEMP 1\n#define USE_KLATT 0\n#define USE_SPEECHPLAYER 0\n#define USE_MBROLA 0\n#define USE_ASYNC 0\n#define USE_LIBSONIC 0\n#define USE_LIBPCAUDIO 0\n' > "$work/cfg/config.h"
+# Apple has these under other names.
+printf '#include <libkern/OSByteOrder.h>\n#ifndef le16toh\n#define le16toh(x) OSSwapLittleToHostInt16(x)\n#define le32toh(x) OSSwapLittleToHostInt32(x)\n#define htole16(x) OSSwapHostToLittleInt16(x)\n#define htole32(x) OSSwapHostToLittleInt32(x)\n#endif\n' >> "$work/cfg/config.h"
 main="common mnemonics error ieee80 compiledata compiledict dictionary encoding intonation langopts numbers phoneme phonemelist readclause setlengths soundicon spect ssml synthdata synthesize tr_languages translate translateword voices wavegen speech espeak_api"
 build() { # sdk arch target out
   local d="$work/$1-$2"; mkdir -p "$d"
