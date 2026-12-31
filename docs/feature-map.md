@@ -76,7 +76,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New (0.52): give Jonas an email, photo or file, read like a meeting | none | + in the Ask bar; dropped on iPad and Mac |
 | New (0.26): What needs you, milestones you can change, a roadmap to drag, and how it got here | none | A project's page |
 | New (0.25): Not a risk, and Clean up risks | none | Work, Risks; any risk |
-| New (0.24): your morning, out loud, in two voices | none | Today |
+| New (0.24): your morning, out loud (one voice from 0.71, his ask) | none | Today |
 | New (0.23): Jira triage with a suggested priority | none | Jira; Today when new items wait |
 | New (0.23): PI plan from a picture or words, against Jira | none | Jira, Your PI plan |
 | New (0.22): jobs, your own or ready-made | none | Today; a project's page (pre-mortem) |

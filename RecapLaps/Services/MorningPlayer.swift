@@ -5,7 +5,7 @@ import Foundation
 import MediaPlayer
 #endif
 
-/// Says the morning in two of Apple's voices (0.24), a line at a time, also with the phone locked. Never while a microphone is open: a meeting,
+/// Says the morning in one voice (0.24; two until 0.71), Jonas's own or Apple's, a line at a time, also with the phone locked. Never while a microphone is open: a meeting,
 /// or talking to Jonas, pauses it first (`VoiceTalk.stopAll`, `begin`).
 @MainActor
 final class MorningPlayer: NSObject, ObservableObject {
@@ -17,12 +17,19 @@ final class MorningPlayer: NSObject, ObservableObject {
     @Published private(set) var playing = false
     @Published private(set) var finished = false
     @Published var problem: String?
+    /// The next line is still being made in Jonas's own voice (0.71).
+    @Published private(set) var gettingReady = false
 
     private let synth = AVSpeechSynthesizer()
     private var saying: ObjectIdentifier?
     private var kept: AVSpeechUtterance?
     private var turn = 0
     private var lastBeat = Date.distantPast
+    /// The lines in Jonas's own voice: made ahead while the one before is said. Nil where it couldn't be made, so Apple's voice says that one.
+    private var made: [Int: Data?] = [:]
+    private var making: Task<Void, Never>?
+    private var own: AVAudioPlayer?
+    private static let ahead = 4
     #if os(iOS)
     private var buttonsReady = false
     #endif
@@ -38,11 +45,17 @@ final class MorningPlayer: NSObject, ObservableObject {
     }
 
     var now: MorningShow.Cue? { cues.indices.contains(index) ? cues[index] : nil }
-    var loudness: Double { playing ? 0.25 + 0.65 * exp(-4 * max(0, Date().timeIntervalSince(lastBeat))) : 0 }
+    var loudness: Double {
+        if let own, own.isPlaying { own.updateMeters(); return min(1, 0.2 + pow(10, Double(own.averagePower(forChannel: 0)) / 20) * 3) }
+        return gettingReady ? 0.1 : playing ? 0.25 + 0.65 * exp(-4 * max(0, Date().timeIntervalSince(lastBeat))) : 0
+    }
 
     func load(_ s: MorningShow) {
         guard s != show else { return }
         pause()
+        making?.cancel()
+        making = nil
+        made = [:]
         show = s
         cues = s.cues(pace: Double(AppSettings.voiceRate) / 0.5)
         index = 0
@@ -100,20 +113,75 @@ final class MorningPlayer: NSObject, ObservableObject {
     private func halt() {
         saying = nil
         kept = nil
+        own?.stop()
+        own = nil
+        gettingReady = false
         if synth.isSpeaking { synth.stopSpeaking(at: .immediate) }
     }
 
     private func say() {
         guard playing, let cue = now else { return }
         guard !VoiceTalk.meetingIsRecording, !LiveTranscriber.micOpen else { pause(); return }
+        if OwnVoiceMaker.isWanted {
+            makeAhead()
+            guard let ready = made[index] else { wait(for: index); return }
+            if let ready, let p = try? AVAudioPlayer(data: ready) { sayOwn(p, cue); return }
+        }
+        apple(cue)
+    }
+
+    // MARK: Jonas's own voice (0.71)
+
+    /// Opening the page starts on the first lines, so they're ready when Play is pressed.
+    func getReady() { if OwnVoiceMaker.isWanted, !cues.isEmpty { makeAhead() } }
+
+    /// Another voice was picked: what was made is only for Jonas's own.
+    func voiceChanged() {
+        if !OwnVoiceMaker.isWanted { making?.cancel(); making = nil; made = [:] }
+        if playing { play(at: index) } else { getReady() }
+    }
+
+    private func makeAhead() {
+        guard making == nil else { return }
+        making = Task { [weak self] in
+            while let self, !Task.isCancelled, OwnVoiceMaker.isWanted, let n = self.nextToMake {
+                let words = self.cues[n].line.text
+                let m = try? await OwnVoiceMaker.shared.make(words)
+                guard !Task.isCancelled, self.cues.indices.contains(n), self.cues[n].line.text == words else { return }
+                self.made[n] = .some(m?.sound)
+                if self.gettingReady, self.playing, self.index == n { self.gettingReady = false; self.say() }
+            }
+            if !Task.isCancelled { self?.making = nil }
+        }
+    }
+    private var nextToMake: Int? { cues.indices.filter { $0 >= index }.prefix(Self.ahead).first { made[$0] == nil } }
+
+    /// Not ready yet: it says so, and after a while Apple's voice says this line rather than leaving silence.
+    private func wait(for n: Int) {
+        gettingReady = true
+        let mine = turn
+        Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 25_000_000_000)
+            guard let self, self.turn == mine, self.gettingReady, self.playing, self.index == n, let cue = self.now else { return }
+            self.gettingReady = false
+            self.apple(cue)
+        }
+    }
+
+    private func sayOwn(_ p: AVAudioPlayer, _ cue: MorningShow.Cue) {
+        p.delegate = self
+        p.isMeteringEnabled = true
+        own = p
+        let gap = index > 0 && cues[index - 1].chapter != cue.chapter ? 0.6 : 0.0
+        guard gap > 0 ? p.play(atTime: p.deviceCurrentTime + gap) : p.play() else { own = nil; apple(cue); return }
+        tellLockScreen()
+    }
+
+    private func apple(_ cue: MorningShow.Cue) {
         let u = AVSpeechUtterance(string: cue.line.text)
-        let pair = VoiceList.pair()
-        u.voice = cue.line.second ? pair.second : pair.first
+        u.voice = VoiceList.chosen()
         u.rate = AppSettings.voiceRate
-        // One voice on the device: the second is the same one, a little lower, so the turns can still be heard.
-        if cue.line.second, pair.first?.identifier == pair.second?.identifier { u.pitchMultiplier = 0.85 }
         if index > 0, cues[index - 1].chapter != cue.chapter { u.preUtteranceDelay = 0.6 }
-        else if index > 0, cues[index - 1].line.second != cue.line.second { u.preUtteranceDelay = 0.15 }
         saying = ObjectIdentifier(u)
         kept = u
         synth.speak(u)
@@ -184,6 +252,16 @@ final class MorningPlayer: NSObject, ObservableObject {
     }
 }
 
+extension MorningPlayer: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully ok: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self, self.playing, p === self.own else { return }
+            self.own = nil
+            if self.index + 1 < self.cues.count { self.index += 1; self.say() } else { self.end() }
+        }
+    }
+}
+
 extension MorningPlayer: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in self?.beat() }
@@ -192,19 +270,4 @@ extension MorningPlayer: AVSpeechSynthesizerDelegate {
         let id = ObjectIdentifier(utterance)
         Task { @MainActor [weak self] in self?.said(id) }
     }
-}
-
-extension VoiceList {
-    /// Two voices to talk to each other: the user's own choices, else the best one and the best that sounds different from it.
-    @MainActor static func pair() -> (first: AVSpeechSynthesisVoice?, second: AVSpeechSynthesisVoice?) {
-        let first = chosen()
-        if let id = AppSettings.secondVoiceID, let v = AVSpeechSynthesisVoice(identifier: id) { return (first, v) }
-        if let p = other, p.first == first?.identifier { return (first, AVSpeechSynthesisVoice(identifier: p.second) ?? first) }
-        let rest = available().filter { $0.name != first?.name }
-        let second = rest.first { $0.gender != first?.gender && $0.gender != .unspecified } ?? rest.first ?? first
-        if let first, let second { other = (first.identifier, second.identifier) }
-        return (first, second)
-    }
-    /// Looking through every voice is slow, so the pair is kept.
-    @MainActor private static var other: (first: String, second: String)?
 }

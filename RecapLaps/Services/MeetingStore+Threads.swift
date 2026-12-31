@@ -272,13 +272,13 @@ extension MeetingStore {
     func mayGoWith(_ r: ThingRef) -> [ThingRef] {
         guard let l = line(r), !l.item.closed else { return [] }
         return once("mayGo|" + r.name) {
-            let want = JiraMilestones.words(ProjectLine.title(l.item.text)), mine = Set(threads.together(with: r))
+            let book = threads, want = JiraMilestones.words(ProjectLine.title(l.item.text)), mine = Set(book.together(with: r))
             guard !want.isEmpty else { return [] }
             func fits(_ t: String) -> Bool {
                 let have = JiraMilestones.words(t), shared = want.intersection(have).count
                 return shared >= 2 || shared == 1 && want.count == 1 && (want.first?.count ?? 0) >= 6
             }
-            func ask(_ x: ThingRef) -> Bool { x != r && !mine.contains(x) && !threads.saidApart(r, x) && threads.thread(of: x) == nil }
+            func ask(_ x: ThingRef) -> Bool { x != r && !mine.contains(x) && !book.saidApart(r, x) && book.thread(of: x) == nil }
             var out: [ThingRef] = []
             for i in l.project.items where !i.closed && [.risk, .ask].contains(i.kind) && fits(i.text) { out.append(.line(i.id)) }
             for q in l.project.openGaps where fits(q) { out.append(.question(q, project: l.project.name)) }

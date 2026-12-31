@@ -93,12 +93,6 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: "ownVoice") }
     }
 
-    /// The voice that answers it in the morning out loud (0.24). Nil: the best one that sounds different.
-    static var secondVoiceID: String? {
-        get { UserDefaults.standard.string(forKey: "secondVoiceID") }
-        set { UserDefaults.standard.set(newValue, forKey: "secondVoiceID") }
-    }
-
     enum VoicePace: String, CaseIterable, Identifiable {
         case slower, normal, faster
         var id: String { rawValue }

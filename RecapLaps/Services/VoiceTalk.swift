@@ -524,6 +524,8 @@ enum VoiceList {
 
     static func label(_ v: AVSpeechSynthesisVoice) -> String {
         if isPersonal(v) { return "\(v.name) (Personal Voice)" }
+        // Apple's own name for some already says it: "Lee (Premium) (Premium)" (0.71).
+        if v.name.hasSuffix(")") { return v.name }
         switch v.quality {
         case .premium: return "\(v.name) (Premium)"
         case .enhanced: return "\(v.name) (Enhanced)"
