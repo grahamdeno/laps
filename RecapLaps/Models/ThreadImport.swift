@@ -106,9 +106,7 @@ enum ThreadImport {
             if let end = it.targetEnd {
                 if let mine = d.day, sameDay(mine, end), d.goneFromJira == nil { continue }
                 if d.how == .setByUser {
-                    // Already owed to Jira: that says it, so it isn't asked twice.
-                    let owed = book.owed.contains { $0.ticket.uppercased() == key && $0.field.lowercased() == "target end" && $0.state == .owed }
-                    if let mine = d.day, !owed { out.append(.init(thing: d.thing, ticket: key, what: .differs(mine: mine, jira: end))) }
+                    if let mine = d.day { out.append(.init(thing: d.thing, ticket: key, what: .differs(mine: mine, jira: end))) }
                 } else if d.follows != nil {
                     out.append(.init(thing: d.thing, ticket: key, what: .moved(from: d.day, to: end), waiting: book.allWaiting(for: d.thing)))
                 }
@@ -191,15 +189,6 @@ enum ThreadImport {
     static func looked(_ book: ThreadBook, exportedAt: Date) -> ThreadBook {
         var b = book
         for i in b.owed.indices where b.owed[i].state == .owed { b.owed[i].checkedAt = exportedAt }
-        return b
-    }
-
-    /// The user keeps their own date, so Jira is the one to change.
-    static func keepMine(_ n: ImportNews, in book: ThreadBook, why: String, at now: Date, calendar: Calendar = .current) -> ThreadBook {
-        guard case .differs(let mine, let jira) = n.what else { return book }
-        var b = book
-        b.owed.append(JiraOwed(ticket: n.ticket, field: "Target end", was: day(jira, calendar), now: day(mine, calendar), why: why, action: nil, askedAt: now, updatedAt: now))
-        b.updatedAt = now
         return b
     }
 

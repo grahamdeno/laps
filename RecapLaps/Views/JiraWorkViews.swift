@@ -140,6 +140,7 @@ struct JiraWork: View {
                         if proofIsNew { JiraProofPage(push: push) { seen = store.jira.importedAt?.timeIntervalSince1970 ?? 1 } } else {
                             head
                             JiraBars(wide: wide, push: push)
+                            if store.importSays { ImportRow(push: push) }
                             if !wide || ask.open { JiraReviewRow(push: push) }
                             if wide { said }
                             Button { importing = true } label: { Text("Open a new export").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
@@ -158,7 +159,7 @@ struct JiraWork: View {
                 }
             }
             .screenBackground()
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.html, .commaSeparatedText, .plainText, .data]) { note = store.importJira(from: $0) }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.html, .commaSeparatedText, .plainText, .data]) { note = store.importJira(from: $0); if store.importSays { push(.jiraImport) } }
         }
     }
 

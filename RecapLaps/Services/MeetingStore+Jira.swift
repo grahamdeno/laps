@@ -99,7 +99,7 @@ extension MeetingStore {
         UndoCenter.shared.together("Imported \(source)") {
             let proposed = jira.items.filter(\.proposed)
             changeJira("Imported \(source)") { diff = $0.take(items, source: source) }
-            followJira(items, landed: diff.landed, proposed: proposed)
+            followJira(items, landed: diff.landed, proposed: proposed, now: jira.importedAt ?? Date())
         }
         return diff
     }

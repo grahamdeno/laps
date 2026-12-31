@@ -38,10 +38,6 @@ final class ThreadImportTests: XCTestCase {
         let got = news(b, [item("ORN-12", end: 14)])
         XCTAssertEqual(got.map(\.what), [.differs(mine: at(10), jira: at(14))])
         XCTAssertEqual(ThreadImport.approve(got, in: b, at: at(5)).date(of: m)?.day, at(10))
-        let kept = ThreadImport.keepMine(got[0], in: b, why: "Agreed at planning", at: at(5))
-        XCTAssertEqual(kept.owed.map(\.now), [ThreadImport.day(at(10))])
-        XCTAssertEqual(news(kept, [item("ORN-12", end: 14)]), [], "not asked again while Jira is owed the change")
-        guard case .landed = news(kept, [item("ORN-12", end: 10)]).first?.what else { return XCTFail("the change came in") }
         let took = ThreadImport.takeJiras(got[0], in: b, at: at(5))
         XCTAssertEqual(took.date(of: m)?.day, at(14))
         XCTAssertEqual(took.date(of: m)?.follows, "ORN-12")

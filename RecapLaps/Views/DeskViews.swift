@@ -30,6 +30,8 @@ enum DeskRoute: Hashable {
     case jiraChanges
     /// Every suggestion about Jira, one at a time (0.30).
     case jiraReview
+    /// What the last import moved, closed and couldn't settle (0.70).
+    case jiraImport
     case oldMeetings
     /// Finished meetings with voices nobody has named (0.60).
     case voices
