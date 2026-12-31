@@ -286,4 +286,18 @@ final class MapAndPlanTests: XCTestCase {
         XCTAssertEqual(store.people.first?.also, ["Richard Bell", "R Alan Bell"])
         XCTAssertEqual(PeopleBook(people: store.people, met: ["Richard Bell"]).list().map(\.name), ["Rich Bell"])
     }
+
+    /// 0.75: renaming a repeat to somebody already on a team used to take them off it.
+    @MainActor func testRenamingToSomeoneAlreadyHereKeepsTheirTeamAndJob() {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = MeetingStore(directory: dir)
+        store.setPeople([Person(name: "Rich Bell", role: "Leads Database"), Person(name: "Richard Bell", role: "")])
+        store.addArea("Database")
+        store.changeArea(Subject.key("Database"), label: "") { $0.lead = "Rich Bell" }
+        guard let e = store.peopleBook().person("Richard Bell") else { return XCTFail("listed") }
+        store.editPerson(e, name: "Rich Bell", role: "", emails: [], teams: [])
+        XCTAssertEqual(store.people.map(\.role), ["Leads Database"])
+        XCTAssertEqual(store.knowHow.area(named: "Database")?.lead, "Rich Bell")
+    }
 }
