@@ -182,7 +182,7 @@ struct CompanionDesk: View {
         if !wide { tiles.append(.init(title: "Notes", symbol: "pencil") { then { showNotes = true } }) }
         tiles.append(.init(title: "Photo or file", symbol: "paperclip") { morePage = .add })
         if !(state.speakers ?? []).isEmpty { tiles.append(.init(title: "Who\u{2019}s talking", symbol: "person.wave.2") { morePage = .talking }) }
-        tiles.append(.init(title: "Close here", symbol: "xmark") { then(leave) })
+        tiles.append(.init(title: "Stop following", symbol: "xmark") { then(leave) })
         let at = items.firstIndex { $0.id == current?.id }
         let about: [MoreRow] = [
             .init(title: "Name", value: state.title) { then { naming = true } },
