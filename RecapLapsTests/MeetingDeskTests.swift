@@ -64,6 +64,7 @@ final class MeetingFocusTests: XCTestCase {
         XCTAssertEqual(MeetingFocus.matchPerson("dana", people: people)?.name, "Dana Hartwell")
         XCTAssertNil(MeetingFocus.matchPerson("Sam", people: people), "Two Sams: not guessed")
         XCTAssertEqual(MeetingFocus.speakerChoices(attendees: ["Dana"], people: people, heard: []).first, "Dana Hartwell")
+        XCTAssertEqual(MeetingFocus.invited(["Okafor, Lena M CTR ORG HQ (USA)", "orioncyber"], people: people), ["Lena Okafor"], "Said the way people say it; a mailbox isn't anyone")
     }
 
     func testFocusTextLeavesOutWhatTheUserDropped() {
