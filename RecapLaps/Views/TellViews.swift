@@ -44,6 +44,10 @@ struct TellPanel: View {
                 Text("To \(Tell.first(tell.who))").font(Theme.Pic.text).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
                 chip("Teams", teams) { pick(true) }
                 chip("Mail", !teams) { pick(false) }
+                #if os(macOS)
+                // A Mac's sheet can't be pulled down, so without this it couldn't be left (0.74).
+                if !beside, !inPage { Button("Close", action: close).font(Theme.Pic.subStrong).foregroundStyle(Theme.link).buttonStyle(.plain).frame(minHeight: 44) }
+                #endif
             }
             .frame(minHeight: 46)
             TextField("What to say", text: $words, axis: .vertical).textFieldStyle(.plain).font(Theme.Pic.buttonWide.weight(.regular)).foregroundStyle(Theme.ink)
