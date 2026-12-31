@@ -28,7 +28,7 @@ struct RecapLapsApp: App {
             }
                 #if os(macOS)
                 // The window is the size the user gave it: a tall page used to stretch it past the screen (0.75).
-                .frame(minWidth: 760, idealWidth: 1180, maxWidth: .infinity, minHeight: 520, idealHeight: 800, maxHeight: .infinity)
+                .modifier(WindowBound())
                 #endif
                 #if os(iOS)
                 .onReceive(NotificationCenter.default.publisher(for: .deviceShaken)) { _ in UndoCenter.shared.undoLatest() }
@@ -89,3 +89,11 @@ enum AppStart {
         store.doAlone()
     }
 }
+
+#if os(macOS)
+struct WindowBound: ViewModifier {
+    func body(content: Content) -> some View {
+        if ProcessInfo.processInfo.environment["NOFIX"] == nil { content.frame(minWidth: 760, idealWidth: 1180, maxWidth: .infinity, minHeight: 520, idealHeight: 800, maxHeight: .infinity) } else { content }
+    }
+}
+#endif

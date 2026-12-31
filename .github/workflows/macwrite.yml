@@ -30,10 +30,13 @@ jobs:
         run: |
           defaults write com.apple.CrashReporter DialogType none || true
           APP="$PWD/$(find dd/Build/Products -name Jonas.app -maxdepth 3 | head -1)"; codesign --force --deep --sign - "$APP" || true
-          mkdir -p shots; L="$PWD/nav.log"; : > "$L"
-          open -n "$APP" --env PICS=1 --stdout "$L" --stderr "$L.err" --args -NSTreatUnknownArgumentsAsOpen NO -ApplePersistenceIgnoreState YES -demo YES -demoScreen p-settle-tell -setupDone YES -todayAsList NO -userName Alex -appearance dark
-          for i in $(seq 1 120); do sleep 1; for n in $(grep -o "NAV|[a-z0-9-]*" "$L" | cut -d'|' -f2); do f="shots/p-$n.png"; [ -f "$f" ] || { sleep 0.4; screencapture -x "$f"; }; done; if grep -q "NAV|over" "$L" || ! pgrep -x Jonas >/dev/null; then break; fi; done
-          pkill -x Jonas || true; tail -4 "$L"; tail -20 "$L.err"
+          mkdir -p shots
+          for v in fix nofix; do
+            L="$PWD/nav-$v.log"; : > "$L"; X=""; [ $v = nofix ] && X="--env NOFIX=1"
+            open -n "$APP" --env PICS=1 $X --stdout "$L" --stderr "$L.err" --args -NSTreatUnknownArgumentsAsOpen NO -ApplePersistenceIgnoreState YES -demo YES -demoScreen p-people -setupDone YES -todayAsList NO -userName Alex -appearance dark
+            for i in $(seq 1 100); do sleep 1; for n in $(grep -o "NAV|[a-z0-9-]*" "$L" | cut -d'|' -f2); do f="shots/$v-$n.png"; [ -f "$f" ] || { sleep 0.4; screencapture -x "$f"; }; done; if grep -q "NAV|over" "$L" || ! pgrep -x Jonas >/dev/null; then break; fi; done
+            pkill -x Jonas || true; echo "== $v"; grep -E "SIZE|PRESS" "$L"; tail -5 "$L.err"; sleep 3
+          done
       - name: Keep
         if: always()
         run: |

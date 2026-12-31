@@ -109,6 +109,10 @@ struct PlacesView: View {
                 switch g {
                 case "ask": ask.start(store)
                 case "putdown": ask.putDown(store)
+                case "push-explain": push(.explain)
+                case "push-everyone": push(.everyone)
+                case "push-area": push(.area(Subject.key("Security")))
+                case "land": ExplainTalk.shared.land([.worksFor("Kim Park", "Ravi Shah"), .worksFor("Owen Clark", "Dana Reyes"), .worksFor("Luis Vega", "Dana Reyes")], store)
                 default: select(g)
                 }
             })
