@@ -174,13 +174,14 @@ struct JiraFixView: View {
                     if n > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
                     VStack(alignment: .leading, spacing: 0) {
                         Text(q.text).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                        let under = [q.who, q.why].filter { !$0.isEmpty }.joined(separator: ". ")
+                        let under = [store.isMe(q.who) ? "You\u{2019}d know" : q.who, q.why].filter { !$0.isEmpty }.joined(separator: ". ")
                         if !under.isEmpty { Text(under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                         if let a = q.asked { Text("Asked \(JiraReview.day(a))").font(Theme.Pic.subStrong).foregroundStyle(Theme.link) }
                     }
                     .fixedSize(horizontal: false, vertical: true)
                 }
-                let who = f.questions.filter { $0.asked == nil }.map(\.who).reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
+                // Never "Ask" the user themselves (0.75).
+                let who = f.questions.filter { $0.asked == nil && !store.isMe($0.who) }.map(\.who).reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } }
                 FlowButtons {
                     ForEach(who, id: \.self) { p in Button("Ask \(Tell.first(p))") { tell(p, f) }.buttonStyle(SmallButtonStyle(primary: false)) }
                     if who.isEmpty { Button("Copy the \(f.questions.count == 1 ? "question" : "questions")") { Platform.pasteboardString = f.questions.map(\.text).joined(separator: "\n"); Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false)) }
