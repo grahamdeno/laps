@@ -484,7 +484,7 @@ struct DiscussionView: View {
                     AnswerText(a)
                     if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { store.keepChange($0); answeredHere = true }, onEdit: { showing = t.id }) }
                     if let action = t.action { actionRow(action, turn: t) }
-                    if let d = t.draft { MessageCard(draft: d, busy: busy, sent: { opened(t.id) }) }
+                    ForEach(Array(t.allDrafts.enumerated()), id: \.offset) { k, d in MessageCard(draft: d, busy: busy, folded: t.allDrafts.count > 1, sent: { opened(t.id, k) }) }
                     ThumbBar(kind: "answer", target: t.id.uuidString, text: a, project: { if case .project(let p) = scope { return p } else { return nil } }(),
                              meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: busy ? nil : { send($0) }, before: AnyView(turnMenu(t)))
                 }
@@ -535,6 +535,10 @@ struct DiscussionView: View {
                 .frame(minHeight: 44)
                 .accessibilityHint("Adds it under \(m.title)")
             }
+            // Told to tell someone: the words are written, and Teams or Mail opens from here (0.75).
+            if let who = named(in: action).first {
+                Button("Message \(MeetingBrief.first(who))") { message(who, action, turn) }.buttonStyle(SmallButtonStyle(primary: true)).disabled(busy).accessibilityHint("Teams or Mail, with the words filled in. You press Send.")
+            }
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -561,16 +565,27 @@ struct DiscussionView: View {
         }.prefix(6))
     }
 
+    private func named(in action: String) -> [String] {
+        var t = Discussion.Turn(id: UUID(), askedAt: Date(), question: action)
+        t.answer = nil
+        return mentioned(t)
+    }
+    /// Its own words when it says what to ask; else Jonas writes them.
+    private func message(_ who: String, _ action: String, _ turn: Discussion.Turn) {
+        if let t = Tell.asking(action, who: who, project: turn.aboutTitle ?? "", due: nil) { UndoCenter.shared.telling = t } else { send("Write a Teams message to \(who) for this: \(action)") }
+    }
+
     /// The message was opened in Teams or Mail.
-    private func opened(_ id: UUID) {
+    private func opened(_ id: UUID, _ k: Int = 0) {
+        func mark(_ t: inout Discussion.Turn) { if k == 0 { t.draft?.openedAt = Date() } else if t.moreDrafts?.indices.contains(k - 1) == true { t.moreDrafts?[k - 1].openedAt = Date() } }
         guard let i = discussion.turns.firstIndex(where: { $0.id == id }) else {
             // Said on another day.
-            guard let p = parts.first(where: { $0.id == id }), var d = store.discussions.first(where: { $0.id == p.from }), let k = d.turns.firstIndex(where: { $0.id == id }) else { return }
-            d.turns[k].draft?.openedAt = Date()
+            guard let p = parts.first(where: { $0.id == id }), var d = store.discussions.first(where: { $0.id == p.from }), let at = d.turns.firstIndex(where: { $0.id == id }) else { return }
+            mark(&d.turns[at])
             store.saveDiscussion(d)
             return
         }
-        discussion.turns[i].draft?.openedAt = Date()
+        mark(&discussion.turns[i])
         store.saveDiscussion(discussion)
     }
 
@@ -830,13 +845,13 @@ struct DiscussionView: View {
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
                 if let reply {
                     let r = ChatProposal.read(reply, in: store.chatRecords(addTo: meetingForAction()?.id), receipt: discussion.turns.prefix(j).suffix(2).contains { ($0.changes ?? []).contains { store.chatChange($0).state == "done" } })
-                    let m = ActionChatReply.parse(r.text)
-                    let p = DiscussionReply.parse(m.draft == nil ? r.text : m.answer)
+                    let m = ActionChatReply.parseAll(r.text)
+                    let p = DiscussionReply.parse(m.answer)
                     discussion.turns[j].answer = p.answer
-                    var message = m.draft
-                    // Names go to the AI short; the message gets the full name back.
-                    message?.to = (m.draft?.to ?? []).map { MeetingFocus.matchPerson($0, people: store.people)?.name ?? $0 }
-                    discussion.turns[j].draft = message
+                    // Names go to the AI short; the messages get the full names back.
+                    let messages = m.drafts.map { d -> MailDraft in var d = d; d.to = d.to.map { MeetingFocus.matchPerson($0, people: store.people)?.name ?? $0 }; return d }
+                    discussion.turns[j].draft = messages.first
+                    discussion.turns[j].moreDrafts = messages.count > 1 ? Array(messages.dropFirst()) : nil
                     discussion.turns[j].changes = r.changes.isEmpty ? nil : r.changes
                     answeredHere = true
                     discussion.turns[j].followUps = p.followUps.isEmpty ? nil : p.followUps

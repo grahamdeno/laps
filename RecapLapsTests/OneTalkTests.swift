@@ -40,4 +40,13 @@ final class OneTalkTests: XCTestCase {
         XCTAssertEqual(ActionOrigin.words(reason: "For Dana \u{00B7} overdue", due: "by Monday"), "For Dana. They said: \u{201C}by Monday\u{201D}")
         XCTAssertEqual(ActionOrigin.words(reason: "Overdue", due: nil), "")
     }
+
+    func testEveryMessageAskedForHasItsOwnCard() {
+        let r = ActionChatReply.parseAll("Two are ready.\n\nDRAFT EMAIL\nTO: Ravi S.\nSUBJECT: Access\nBODY:\nRavi, where is it?\nEND DRAFT\n\nDRAFT EMAIL\nTO: Dana R.\nSUBJECT: Copy plan\nBODY:\nDana, when?\nEND DRAFT\n\nI couldn't find Kim's address.")
+        XCTAssertEqual(r.drafts.map(\.to), [["Ravi S."], ["Dana R."]])
+        XCTAssertEqual(r.drafts[1].body, "Dana, when?")
+        XCTAssertEqual(r.answer, "Two are ready.\n\nI couldn't find Kim's address.")
+        XCTAssertFalse(r.answer.contains("DRAFT"))
+        XCTAssertEqual(ActionChatReply.parseAll("Just an answer.").answer, "Just an answer.")
+    }
 }

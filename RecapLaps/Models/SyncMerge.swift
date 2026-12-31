@@ -251,6 +251,7 @@ extension Discussion {
                 if out.turns[i].answer == nil, t.answer != nil { out.turns[i] = t }
                 else {
                     if out.turns[i].draft == nil { out.turns[i].draft = t.draft }
+                    if out.turns[i].moreDrafts == nil { out.turns[i].moreDrafts = t.moreDrafts }
                     out.turns[i].changes = ChatChange.merge(out.turns[i].changes, t.changes)
                 }
             } else { out.turns.append(t) }

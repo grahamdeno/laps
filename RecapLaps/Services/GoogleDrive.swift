@@ -577,7 +577,7 @@ enum MeetingDoc {
             out += "<p><b>\(esc(t.askedAt.formatted(.dateTime.month(.abbreviated).day()))), you asked:</b> \(esc(t.question))</p>"
             out += (t.answer ?? "").components(separatedBy: .newlines).filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
                 .map { "<p>\(esc($0))</p>" }.joined()
-            if let dr = t.draft {
+            for dr in t.allDrafts {
                 out += "<p><i>\(esc(dr.record()))</i></p>"
                 let text = dr.kind == .meeting ? dr.meetingDetails : dr.body
                 out += "<blockquote>" + text.components(separatedBy: .newlines).map { "<p>\(esc($0))</p>" }.joined() + "</blockquote>"
