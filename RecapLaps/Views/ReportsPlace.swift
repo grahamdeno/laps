@@ -149,6 +149,7 @@ struct RecipePage: View {
     @State private var problem: String?
     @State private var run = 0
     @State private var width: CGFloat = 0
+    @State private var room: CGFloat = 0
     @State private var begun = false
     @FocusState private var typing: Bool
 
@@ -157,6 +158,7 @@ struct RecipePage: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
+            ScrollViewReader { proxy in
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     header
@@ -165,11 +167,17 @@ struct RecipePage: View {
                 }
                 .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 24).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
             }
+            .onChange(of: said.count) { _, _ in if !two { Task { try? await Task.sleep(nanoseconds: 60_000_000); withAnimation { proxy.scrollTo("newest", anchor: .top) } } } }
+            }
             .safeAreaInset(edge: .bottom) { if !two { VStack(spacing: 0) { VoiceStatus(voice: voice); bar }.background(Theme.ground) } }
             if two {
                 Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea(edges: .bottom)
                 VStack(alignment: .leading, spacing: 0) {
-                    ScrollView { VStack(alignment: .leading, spacing: 16) { PicLabel("MAKING IT TOGETHER").accessibilityAddTraits(.isHeader); talk }.padding(22).frame(maxWidth: .infinity, alignment: .leading) }.defaultScrollAnchor(.bottom)
+                    ScrollViewReader { proxy in
+                        ScrollView { VStack(alignment: .leading, spacing: 16) { PicLabel("MAKING IT TOGETHER").accessibilityAddTraits(.isHeader); talk }.padding(22).frame(maxWidth: .infinity, alignment: .leading) }
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+                            .onChange(of: said.count) { _, _ in Task { try? await Task.sleep(nanoseconds: 60_000_000); withAnimation { proxy.scrollTo("newest", anchor: .top) } } }
+                    }
                     VoiceStatus(voice: voice)
                     bar
                 }
@@ -225,14 +233,24 @@ struct RecipePage: View {
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        ForEach(two ? said : Array(said.suffix(3))) { s in
+        let list = two ? said : Array(said.suffix(3)), cut = list.lastIndex(where: \.me) ?? list.count
+        saying(Array(list[..<cut]))
+        // What was said last, and the answer to it, fill the screen from the top (0.78).
+        VStack(alignment: .leading, spacing: 16) {
+            saying(Array(list[cut...]))
+            if thinking { WorkingLine(text: recipe == nil ? "Writing the recipe" : "Changing the recipe") }
+            if let problem { Text(problem).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+        }
+        .modifier(AskStage(on: two && cut < list.count, height: room)).id("newest")
+    }
+
+    private func saying(_ list: [RecipeSaid]) -> some View {
+        ForEach(list) { s in
             if s.me {
                 Text(s.text).font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 15).padding(.vertical, 11)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.notice, style: .continuous).fill(Theme.surfaceRaised)).frame(maxWidth: .infinity, alignment: .trailing).accessibilityLabel("You said: \(s.text)")
             } else { Text(s.text).font(Theme.Pic.answer).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
         }
-        if thinking { HStack(spacing: 10) { ProgressView(); Text("Changing the recipe").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } }
-        if let problem { Text(problem).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
     }
 
     private var bar: some View {

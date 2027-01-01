@@ -259,24 +259,23 @@ struct MapPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if m.turns.isEmpty { starter(m) }
-                        ForEach(m.turns) { t in
-                            if t.mine {
-                                Text(t.text).font(Theme.callout).foregroundStyle(Theme.onAccent).padding(10)
-                                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
-                                    .frame(maxWidth: .infinity, alignment: .trailing).id(t.id)
-                            } else {
-                                ReadingText(t.text, t.id == m.turns.last?.id ? .heading : .callout).id(t.id)
+                        let cut = m.turns.lastIndex(where: \.mine) ?? m.turns.count
+                        said(Array(m.turns[..<cut]), m)
+                        // What was said last, and the answer to it, fill the space from the top (0.78).
+                        VStack(alignment: .leading, spacing: 12) {
+                            said(Array(m.turns[cut...]), m)
+                            if working { WorkingLine(text: "Working out what to ask").id("working") }
+                            if let problem {
+                                Text(problem).font(Theme.callout).foregroundStyle(Theme.warning)
+                                if m.turns.last?.mine == true, !working { Button("Try again") { ask(spoken: false) }.buttonStyle(SmallButtonStyle(primary: true)) }
                             }
                         }
-                        if working { ProgressView().tint(Theme.accentText).id("working") }
-                        if let problem {
-                            Text(problem).font(Theme.callout).foregroundStyle(Theme.warning)
-                            if m.turns.last?.mine == true, !working { Button("Try again") { ask(spoken: false) }.buttonStyle(SmallButtonStyle(primary: true)) }
-                        }
+                        .modifier(AskStage(on: cut < m.turns.count, height: room)).id("newest")
                     }
                     .padding(16).frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onChange(of: m.turns.count) { _, _ in if let last = m.turns.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } } }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+                .onChange(of: m.turns.count) { _, _ in Task { try? await Task.sleep(nanoseconds: 60_000_000); withAnimation { proxy.scrollTo("newest", anchor: .top) } } }
             }
             if !m.choices.isEmpty, !working, m.turns.last?.mine == false {
                 FlowButtons {
@@ -287,6 +286,18 @@ struct MapPage: View {
             }
             VoiceStatus(voice: voice)
             bar
+        }
+    }
+
+    private func said(_ list: [WorkMap.Turn], _ m: WorkMap) -> some View {
+        ForEach(list) { t in
+            if t.mine {
+                Text(t.text).font(Theme.callout).foregroundStyle(Theme.onAccent).padding(10)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.accent))
+                    .frame(maxWidth: .infinity, alignment: .trailing).id(t.id)
+            } else {
+                ReadingText(t.text, t.id == m.turns.last?.id ? .heading : .callout).id(t.id)
+            }
         }
     }
 

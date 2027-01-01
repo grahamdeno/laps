@@ -10,9 +10,9 @@ extension MeetingStore {
             out.append(.init(id: "p-" + p.id, kind: .project, title: p.name, detail: p.level.words, name: p.name))
         }
         var seen = Set<String>()
-        for name in people.map(\.name) + knowHow.areas.flatMap(\.everyone) where Finder.matches(name, want) && seen.insert(KnowHow.plain(name)).inserted {
+        for name in people.map(\.name) + knowHow.areas.flatMap(\.everyone) where Finder.matches(([name] + (people.first { $0.name == name }?.others ?? [])).joined(separator: " "), want) && seen.insert(KnowHow.plain(name)).inserted {
             let role = people.first { KnowHow.plain($0.name) == KnowHow.plain(name) }?.role ?? ""
-            out.append(.init(id: "n-" + KnowHow.plain(name), kind: .person, title: name, detail: role, name: name))
+            out.append(.init(id: "n-" + KnowHow.plain(name), kind: .person, title: GoesBy.shown(name), detail: GoesBy.shown(name) == name ? role : [name, role].filter { !$0.isEmpty }.joined(separator: ". "), name: name))
         }
         let meetings = keptMeetings.sorted { $0.startedAt > $1.startedAt }
         var acts: [Finder.Hit] = []

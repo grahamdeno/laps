@@ -182,8 +182,13 @@ struct MeetingBrief: Equatable {
     // MARK: Names
 
     static func first(_ name: String) -> String {
-        KnowHow.plain(name).split(separator: " ").first.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? name
+        GoesBy.called(name) ?? (GoesBy.isShared(name) ? TeamName.plain(name) : firstWord(name))
     }
+    /// To start a message: what they go by, else the first name.
+    static func greet(_ name: String) -> String { GoesBy.called(name) ?? firstWord(name) }
+    static func firstWord(_ name: String) -> String { KnowHow.plain(name).split(separator: " ").first.map { $0.prefix(1).uppercased() + $0.dropFirst() } ?? name }
+    /// Whether `k`, lower case, could be them: a first name, or what they go by.
+    static func answers(_ name: String, to k: String) -> Bool { firstWord(name).lowercased() == k || first(name).lowercased() == k || GoesBy.called(name)?.lowercased() == k }
 
     /// The same person: the full name, or a first name alone when only one person coming has it.
     static func isHere(_ name: String, _ attendees: [String]) -> Bool {

@@ -27,7 +27,6 @@ struct DiscussionView: View {
     /// Its box is in use, and how tall it is now.
     @State private var writing = false
     @State private var boxHeight: CGFloat = 0
-    @State private var lastTurnHeight: CGFloat = 0
     private static let tail = "tail"
     @State private var since: [String] = []
     @State private var discussion: Discussion
@@ -110,11 +109,10 @@ struct DiscussionView: View {
             scroller
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
             .onChange(of: asked) { _, _ in
-                if today != nil { follow(proxy, after: 60); follow(proxy, after: 420); return }
                 guard let id = stage else { return }
                 Task {
                     // Once the question has its room, and again when the keyboard has gone.
-                    for wait in [60, 400] as [UInt64] {
+                    for wait in (today == nil ? [60, 400] : [60, 400, 300]) as [UInt64] {
                         try? await Task.sleep(nanoseconds: wait * 1_000_000)
                         guard stage == id else { return }
                         withAnimation(still ? nil : .snappy) { proxy.scrollTo(id, anchor: .top) }
@@ -127,16 +125,12 @@ struct DiscussionView: View {
                 guard today != nil else { return }
                 if on { follow(proxy, after: 300) } else { AskAnywhere.shared.unsent = draft.trimmingCharacters(in: .whitespacesAndNewlines); writing = false }
             }
-            // An answer: its end when it fits, else its start.
-            .onChange(of: discussion.turns.last?.answer) { _, a in
-                guard today != nil, a != nil, let id = discussion.turns.last?.id else { return }
-                Task {
-                    try? await Task.sleep(nanoseconds: 120_000_000)
-                    withAnimation(still ? nil : .snappy) { if lastTurnHeight > room * 0.7 { proxy.scrollTo(id, anchor: .top) } else { proxy.scrollTo(Self.tail, anchor: .bottom) } }
-                }
-            }
             // The next thing comes after what was just settled.
-            .onChange(of: today?.key) { was, _ in if was != nil, !discussion.turns.isEmpty { follow(proxy, after: 250) } }
+            .onChange(of: today?.key) { was, _ in
+                guard was != nil, !discussion.turns.isEmpty else { return }
+                stage = nil
+                Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation(still ? nil : .snappy) { proxy.scrollTo("todayItem", anchor: .top) } }
+            }
             .task {
                 if today != nil {
                     try? await Task.sleep(nanoseconds: 60_000_000)
@@ -144,12 +138,17 @@ struct DiscussionView: View {
                     placed = true
                     return
                 }
-                // Picked up again: at the newest question, not the oldest.
+                // Picked up again: the newest question at the top, its answer under it (0.78).
+                if stage == nil, let id = one ? shown.last?.id : discussion.turns.count > 1 ? discussion.turns.last?.id : nil { stage = id }
                 try? await Task.sleep(nanoseconds: 60_000_000)
-                if one { if !placed, stage == nil { proxy.scrollTo(Self.tail, anchor: .bottom) } } else if !placed, stage == nil, discussion.turns.count > 1, let id = discussion.turns.last?.id { proxy.scrollTo(id, anchor: .top) }
+                if !placed, let id = stage { proxy.scrollTo(id, anchor: .top) }
                 placed = true
             }
-            .onChange(of: only) { _, _ in follow(proxy, after: 60) }
+            .onChange(of: only) { _, _ in
+                guard one else { follow(proxy, after: 60); return }
+                stage = shown.last?.id
+                if let id = stage { Task { try? await Task.sleep(nanoseconds: 60_000_000); proxy.scrollTo(id, anchor: .top) } }
+            }
             .onChange(of: showing) { _, id in
                 guard let id else { return }
                 showing = nil
@@ -301,8 +300,7 @@ struct DiscussionView: View {
 
     private func todayTurns(_ ids: [UUID]) -> some View {
         ForEach(discussion.turns.filter { ids.contains($0.id) }) { turn in
-            turnView(turn, before: nil).id(turn.id)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in if turn.id == discussion.turns.last?.id { lastTurnHeight = h } }
+            turnView(turn, before: nil).modifier(AskStage(on: turn.id == stage && turn.id == discussion.turns.last?.id, height: room)).id(turn.id)
         }
     }
 
@@ -501,7 +499,7 @@ struct DiscussionView: View {
                         .frame(minHeight: 44) }
                 }
             } else if let p = AskProgress.going[t.id] {
-                AskWorking(progress: p, wave: today != nil ? 70 : min(130, max(70, room * 0.24)))
+                AskWorking(progress: p)
                 if today != nil { WordButton("Stop") { stop() } }
             } else if !isHere(t) {
                 Text("No answer came.").foregroundStyle(Theme.inkSecondary)
@@ -782,8 +780,9 @@ struct DiscussionView: View {
             if only != nil, only != turn.subject(in: "all")?.key { only = nil }
         }
         discussion.turns.append(turn)
-        // Today keeps what it's about in sight; elsewhere the question goes to the top.
-        if let today { TodayThread.tag(turn.id, key: today.key, title: today.title); AskAnywhere.shared.unsent = "" } else { stage = turn.id }
+        // The question goes to the top everywhere, Today too (0.78).
+        if let today { TodayThread.tag(turn.id, key: today.key, title: today.title); AskAnywhere.shared.unsent = "" }
+        stage = turn.id
         asked += 1
         discussion.updatedAt = Date()
         since = []
@@ -799,7 +798,7 @@ struct DiscussionView: View {
         guard !busy else { return }
         discussion.turns[i].error = nil
         stopped.remove(t.id)
-        if today == nil { stage = t.id }
+        stage = t.id
         asked += 1
         run(t.id)
     }
@@ -810,7 +809,7 @@ struct DiscussionView: View {
         // From any day, so it goes on where it was left (0.75).
         let earlier = anywhere == nil ? Array(discussion.turns[..<i]) : Array(OneTalk.parts(store.discussions, today: discussion).filter { $0.always && $0.turn.askedAt < discussion.turns[i].askedAt && $0.id != id }.map(\.turn).suffix(24))
         let about: DiscussionScope? = anywhere == nil ? nil : DiscussionScope(raw: discussion.turns[i].aboutScope ?? "all")
-        if Demo.isOn, Demo.screen.hasPrefix("asking") { demoAnswer(id); return }
+        if Demo.isOn, Demo.screen.hasPrefix("asking") || !Demo.answering.isEmpty { demoAnswer(id); return }
         // A spoken answer uses the quicker model, so it starts sooner.
         guard let client = ClaudeClient.current(deep: !spoken) else {
             discussion.turns[i].error = ClaudeError.noKey.userMessage
@@ -878,7 +877,7 @@ struct DiscussionView: View {
     private func demoAnswer(_ id: UUID) {
         let p = AskProgress(id)
         p.looked(["Looked at your people and teams", "Looked at the open actions"])
-        if Demo.screen == "asking" { return }
+        if Demo.screen == "asking" || Demo.answering == "working" { return }
         if Demo.screen == "asking-answer" { p.hear(String(Demo.askingReply.prefix(230))); return }
         p.finish()
         let r = ChatProposal.read(Demo.askingReply, in: store.chatRecords())

@@ -303,7 +303,8 @@ final class VoiceTalk: NSObject, ObservableObject {
     }
 
     /// A brief, in Jonas's own voice when the user picked it. While it's being made the phase is `thinking`; if it can't be made, Apple's voice reads it.
-    func sayBrief(_ text: String) {
+    func sayBrief(_ words: String) {
+        let text = GoesBy.aloud(words)
         guard OwnVoiceMaker.isWanted else { say(text); return }
         guard !Self.meetingIsRecording else { problem = Self.duringMeeting; return }
         guard !isHearing, phase != .finishing else { return }
@@ -342,7 +343,8 @@ final class VoiceTalk: NSObject, ObservableObject {
         if phase == .thinking || phase == .speaking { quiet() }
     }
 
-    private func speak(_ text: String) {
+    private func speak(_ words: String) {
+        let text = GoesBy.aloud(words)
         guard !Self.meetingIsRecording else { stopSpeaking(); return }
         guard OwnVoiceMaker.isWanted else { apple(text); return }
         sentences.append(Sentence(text))

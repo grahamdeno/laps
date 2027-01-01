@@ -490,7 +490,7 @@ struct WhoIsThis: View {
                     VStack(alignment: .leading, spacing: 9) {
                         ForEach(Array(list.enumerated()), id: \.element) { i, n in
                             Button { choose(n) } label: {
-                                PicRow(title: n, detail: store.people.first { $0.name == n }?.role ?? "", first: i == 0, mark: { PicFace(name: n) }, end: { Text("This one").font(Theme.Pic.button).foregroundStyle(Theme.link) }).contentShape(Rectangle())
+                                PicRow(title: GoesBy.shown(n), detail: store.people.first { $0.name == n }?.role ?? "", first: i == 0, mark: { PicFace(name: n) }, end: { Text("This one").font(Theme.Pic.button).foregroundStyle(Theme.link) }).contentShape(Rectangle())
                             }.buttonStyle(.plain)
                         }
                     }

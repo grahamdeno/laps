@@ -93,3 +93,17 @@ extension MeetingStore {
         }
     }
 }
+
+extension MeetingStore {
+    /// What today needs with someone, in today's order (0.78): a message to them, a question they'd answer, something they'd take on, or the line that names them. So their page never says nothing is needed while Today does.
+    func mattersWith(_ name: String, now: Date = Date()) -> [Matter] {
+        let k = KnowHow.plain(name)
+        func them(_ s: String) -> Bool { !s.isEmpty && KnowHow.plain(MeetingFocus.matchPerson(s, people: people)?.name ?? s) == k }
+        var says = [name, GoesBy.called(name)].compactMap { $0 }
+        let first = MeetingBrief.firstWord(name)
+        if first.count > 1, !GoesBy.isShared(name), !NameMarks.words.contains(first.lowercased()) { says.append(first) }
+        let rx = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}])(?:" + says.map(NSRegularExpression.escapedPattern(for:)).joined(separator: "|") + ")(?![\\p{L}\\p{N}])")
+        func named(_ s: String) -> Bool { rx?.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil }
+        return liveMatters(now).filter { m in m.tell.contains { them($0.who) } || them(m.askWho) || (m.best.map { them($0.who) } ?? false) || named(m.title) }
+    }
+}

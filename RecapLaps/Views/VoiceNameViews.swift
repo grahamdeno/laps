@@ -734,7 +734,7 @@ struct VoicesSettings: View {
                     HStack(spacing: 12) {
                         VoiceFace(label: p.name)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name)
+                            Text(GoesBy.shown(p.name))
                             Text("Turned on \(p.learnedAt.formatted(.dateTime.month(.abbreviated).day().year()))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         Spacer()

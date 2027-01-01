@@ -73,7 +73,7 @@ struct TeamSortPage: View {
             ForEach(Array(l.enumerated()), id: \.element.id) { i, p in
                 let on = picked.contains(p.name)
                 Button { if on { picked.remove(p.name) } else { picked.insert(p.name) } } label: {
-                    PicRow(title: p.name, detail: p.why, first: i == 0) {
+                    PicRow(title: GoesBy.shown(p.name), detail: p.why, first: i == 0) {
                         Image(systemName: on ? "checkmark.square.fill" : "square").font(Theme.icon).foregroundStyle(on ? Theme.link : Theme.inkSecondary).frame(width: 26)
                     } end: { EmptyView() }
                     .contentShape(Rectangle())
@@ -115,7 +115,7 @@ struct TeamSortPage: View {
             DisclosureGroup(isExpanded: $showOff) {
                 ForEach(l, id: \.self) { n in
                     HStack {
-                        Text(n).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
+                        Text(GoesBy.shown(n)).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
                         Spacer()
                         Button("Put back") { store.backOnTeams(n) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
                     }

@@ -74,8 +74,9 @@ enum NameMarks {
     static let words: Set<String> = ["april", "may", "june", "august", "will", "mark", "grace", "hope", "faith", "joy", "rose", "bill", "art", "jack", "drew", "chase", "grant", "rich", "summer", "autumn", "dawn", "page", "major", "frank", "chance", "chip", "guy", "ray", "sunny", "skip", "pat", "rob", "sue", "miles", "max", "dean", "lane", "wade", "reed", "cliff", "dale", "glen", "heath", "ivy", "olive", "pearl", "ruby", "daisy", "violet", "victor", "star", "angel", "christian", "earnest", "gene", "gale", "penny", "robin", "sandy", "stone", "ward", "wells", "west"]
 
     /// Nil when nobody is known. Names are matched whole and as written, longest first.
-    static func pattern(_ people: [String]) -> NSRegularExpression? {
-        var all = Set<String>()
+    /// `whole`: what people go by, matched only as it is: "LTC" alone is nobody.
+    static func pattern(_ people: [String], whole: [String] = []) -> NSRegularExpression? {
+        var all = Set(whole)
         for p in people.map({ $0.trimmingCharacters(in: .whitespacesAndNewlines) }) where p.count > 1 && p.first?.isLetter == true {
             // "The vendor" and "data team" aren't people's names.
             guard p.first?.isUppercase == true, !p.lowercased().hasPrefix("the ") else { continue }

@@ -187,6 +187,8 @@ enum MeetingFocus {
             // Another last initial is another person ("Sam K." isn't Sam Ortiz).
             if !people.contains(where: { $0.name.lowercased() == first }) { return nil }
         }
+        // "LTC" in front of a name is a rank: another lieutenant colonel isn't this one (0.78).
+        guard GoesBy.ranks[first.uppercased()] == nil, first.count > 1 else { return nil }
         let hits = people.filter { p in lower(p.name).first == first || p.others.contains { lower($0).first == first } }
         return hits.count == 1 ? hits[0] : nil
     }

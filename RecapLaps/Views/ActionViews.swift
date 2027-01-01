@@ -400,7 +400,7 @@ struct OwnerPicker: View {
             ForEach(matches.prefix(8)) { p in
                 Button { owner = p.name } label: {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name).font(Theme.callout).foregroundStyle(Theme.ink)
+                        Text(GoesBy.shown(p.name)).font(Theme.callout).foregroundStyle(Theme.ink)
                         if !p.role.isEmpty { Text(p.role).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                     }
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

@@ -5,7 +5,7 @@ import SwiftUI
 extension MeetingStore {
     /// Who can be named in a sentence, worked out once between changes.
     /// In a list: `once` reads a kept nil as an answer, so a plain optional would never be worked out.
-    var namePattern: NSRegularExpression? { once("namePattern") { [NameMarks.pattern(dayPeople)].compactMap { $0 } }.first }
+    var namePattern: NSRegularExpression? { nameThem(); return once("namePattern") { [NameMarks.pattern(dayPeople, whole: GoesBy.all + dayPeople.map(GoesBy.shown).filter { $0.hasSuffix(".") })].compactMap { $0 } }.first }
 
     /// Shown words with the user's own name said to them: "You have the plan" (0.73). Never for words they'll send.
     func toYou(_ text: String) -> String { ToYou.say(text, names: myNames) }
@@ -13,17 +13,21 @@ extension MeetingStore {
         once("myNames|" + AppSettings.userName) {
             let me = PersonName.clean(AppSettings.userName)
             guard !me.isEmpty else { return [] }
-            let first = MeetingBrief.first(me)
-            let shared = dayPeople.contains { !isMe($0) && MeetingBrief.first($0).caseInsensitiveCompare(first) == .orderedSame }
+            let first = MeetingBrief.firstWord(me)
+            let shared = dayPeople.contains { !isMe($0) && MeetingBrief.firstWord($0).caseInsensitiveCompare(first) == .orderedSame }
             return [me, TeamName.owner(me)] + (shared ? [] : [first])
         }
     }
 
-    var nameBook: [String: String] { once("nameBook") { NameLinks.book(dayPeople.filter { !isMe($0) }) } }
+    /// Who goes by what, with everyone known now: a first name two people share isn't taken for one of them.
+    func nameThem() { _ = once("goesBy") { GoesBy.set(people, names: dayPeople); return true } }
+
+    var nameBook: [String: String] { nameThem(); return once("nameBook") { NameLinks.book(dayPeople.filter { !isMe($0) }) } }
 
     /// A sentence with people's names in the colour of something to tap: each one opens the person (0.76). A name two people share is only bold. `strong`: words that matter most, bold in ink.
     func named(_ said: String, strong: String = "") -> AttributedString {
-        let text = toYou(said)
+        nameThem()
+        let text = GoesBy.say(toYou(said))
         var a = AttributedString(text)
         if !strong.isEmpty, let r = a.range(of: strong) { a[r].inlinePresentationIntent = .stronglyEmphasized }
         for r in NameMarks.ranges(text, namePattern) {

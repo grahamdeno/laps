@@ -111,7 +111,7 @@ extension MeetingStore {
         let k = KnowHow.plain(s)
         guard !k.isEmpty else { return nil }
         if let p = dayPeople.first(where: { KnowHow.plain($0) == k }) { return p }
-        let by = dayPeople.filter { MeetingBrief.first($0).lowercased() == k }
+        let by = dayPeople.filter { MeetingBrief.answers($0, to: k) }
         return Set(by.map(KnowHow.plain)).count == 1 ? by[0] : nil
     }
 

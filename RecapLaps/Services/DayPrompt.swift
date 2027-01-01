@@ -115,7 +115,7 @@ enum DayPrompt {
             let k = KnowHow.plain(s)
             guard !k.isEmpty else { return nil }
             if let p = known.first(where: { KnowHow.plain($0) == k }) { return p }
-            let by = known.filter { MeetingBrief.first($0).lowercased() == k }
+            let by = known.filter { MeetingBrief.answers($0, to: k) }
             return Set(by.map(KnowHow.plain)).count == 1 ? by[0] : nil
         }
         var run = DayRun()

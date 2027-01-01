@@ -535,6 +535,7 @@ struct JiraChatPanel: View {
     @EnvironmentObject private var store: MeetingStore
     @EnvironmentObject private var chat: JiraChat
     @State private var text = ""
+    @State private var room: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -555,20 +556,21 @@ struct JiraChatPanel: View {
                             Text("Ask about anything on screen. I recommend with reasons, and every change waits for your tap. Nothing reaches Jira until you import.")
                                 .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                         }
-                        ForEach(chat.lines) { l in
-                            ReadingText(l.text, isReceipt(l) ? .caption : .callout, color: tint(l))
-                                .padding(isReceipt(l) ? 0 : 10)
-                                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(l.role == .user ? Theme.accent : l.role == .claude ? Theme.surfaceRaised : Color.clear))
-                                .frame(maxWidth: .infinity, alignment: l.role == .user ? .trailing : .leading)
-                                .id(l.id)
+                        let cut = chat.lines.lastIndex { $0.role == .user } ?? chat.lines.count
+                        said(Array(chat.lines[..<cut]))
+                        // What was said last, and the answer to it, fill the panel from the top (0.78).
+                        VStack(alignment: .leading, spacing: 10) {
+                            said(Array(chat.lines[cut...]))
+                            if let w = chat.waiting { waitingCard(w).id("waiting") }
+                            else if chat.busy { WorkingLine(text: "Looking through Jira").id("busy") }
                         }
-                        if let w = chat.waiting { waitingCard(w).id("waiting") }
-                        else if chat.busy { ProgressView().tint(Theme.accentText).id("busy") }
+                        .modifier(AskStage(on: cut < chat.lines.count, height: room)).id("newest")
                     }
                     .padding(12)
                 }
-                .onChange(of: chat.lines.count) { _, _ in
-                    if let id = chat.lines.last?.id { withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+                .onChange(of: chat.lines.filter { $0.role == .user }.count) { _, _ in
+                    Task { try? await Task.sleep(nanoseconds: 60_000_000); withAnimation { proxy.scrollTo("newest", anchor: .top) } }
                 }
                 .onChange(of: chat.waiting) { _, w in if w != nil { withAnimation { proxy.scrollTo("waiting", anchor: .bottom) } } }
             }
@@ -592,6 +594,16 @@ struct JiraChatPanel: View {
             Text("Your messages and the Jira items involved go to the AI.").font(Theme.caption2).foregroundStyle(Theme.inkFaint).padding(.bottom, 8)
         }
         .background(Theme.surface)
+    }
+
+    private func said(_ list: [JiraChat.Line]) -> some View {
+        ForEach(list) { l in
+            ReadingText(l.text, isReceipt(l) ? .caption : .callout, color: tint(l))
+                .padding(isReceipt(l) ? 0 : 10)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control).fill(l.role == .user ? Theme.accent : l.role == .claude ? Theme.surfaceRaised : Color.clear))
+                .frame(maxWidth: .infinity, alignment: l.role == .user ? .trailing : .leading)
+                .id(l.id)
+        }
     }
 
     private func isReceipt(_ l: JiraChat.Line) -> Bool { l.role == .done || l.role == .notSaved }

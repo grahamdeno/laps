@@ -49,7 +49,7 @@ struct SheetPage: View {
                     Text("This one is done, or its meeting is gone.").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).padding(18).onAppear { if bar.talking == id { bar.talking = nil } }
                 }
             }
-            .onChange(of: store.sheet(id)?.talk.count) { _, _ in if talking { withAnimation { proxy.scrollTo("talk", anchor: .bottom) } } }
+            .onChange(of: store.sheet(id)?.talk.count) { _, _ in if talking { withAnimation { proxy.scrollTo("talk", anchor: .top) } } }
         }
         .screenBackground().navigationTitle("").inlineTitle()
         .toolbar { if talking { ToolbarItem(placement: .confirmationAction) { Button("See the page") { bar.talking = nil } } } }
@@ -232,7 +232,7 @@ struct SheetTalkCard: View {
                 ForEach(all ? sheet.talk : Array(sheet.talk.suffix(2))) { t in turn(t, last: t.id == sheet.talk.last?.id) }
                 if busy {
                     if !said.isEmpty { QuestionBubble(text: said) }
-                    HStack(spacing: 10) { ProgressView(); Text("Thinking about it").font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary) }.frame(minHeight: 44)
+                    WorkingLine(text: "Thinking about it")
                 } else if sheet.talk.isEmpty {
                     Text("Jonas asks, you answer, and the page fills in.").font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                     Button("Start") { send("", spoken: false) }.buttonStyle(SmallButtonStyle(primary: true))

@@ -15,6 +15,7 @@ final class AskProgress: ObservableObject {
     private var shownAt = Date.distantPast
     private var task: Task<Void, Never>?
     private let id: UUID
+    let began = Date()
 
     init(_ id: UUID, now: String = "Working out what to look at") {
         self.id = id
@@ -57,30 +58,20 @@ final class AskProgress: ObservableObject {
 /// Under the question while the answer is on its way.
 struct AskWorking: View {
     @ObservedObject var progress: AskProgress
-    /// How tall the wave may be: less in the small sheet on iPhone.
-    var wave: CGFloat = 120
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if progress.text.isEmpty {
-                JonasWave(mood: .thinking).frame(height: wave)
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(progress.done.suffix(4), id: \.self) { s in
                         Label { Text(s) } icon: { Image(systemName: "checkmark").foregroundStyle(Theme.accentText) }
                             .font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                     }
-                    HStack(spacing: 10) {
-                        ProgressView().controlSize(.small).tint(Theme.accentText)
-                        Text(progress.now + "…").font(Theme.heading()).foregroundStyle(Theme.ink)
-                    }
+                    WorkingLine(text: progress.now, since: progress.began)
                 }
-                .accessibilityElement(children: .combine)
             } else {
                 LiveAnswerText(progress.text).accessibilityHidden(true)   // read out once it's finished
-                HStack(spacing: 10) {
-                    ProgressView().controlSize(.small).tint(Theme.accentText)
-                    Text(progress.now == "Writing the draft" ? "Writing the draft…" : "Still writing…").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                }
+                WorkingLine(text: progress.now == "Writing the draft" ? "Writing the draft" : "Still writing", since: progress.began, quiet: true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -9,7 +9,7 @@ import Foundation
 final class MeetingStore: ObservableObject {
     @Published var meetings: [Meeting] = [] { didSet { noticedMade = nil } }
     @Published var glossary: [GlossaryTerm] = []
-    @Published var people: [Person] = [] { didSet { noticedMade = nil } }
+    @Published var people: [Person] = [] { didSet { noticedMade = nil; if people != oldValue { GoesBy.set(people) } } }
     /// Short names for long calendar titles (0.8.2): key(calendar title) -> the user's name for the series.
     @Published var seriesNames: [String: String] = [:]
     /// The user's order for open actions: list, payoff and effort (0.8.4, ranking.json).
@@ -189,6 +189,7 @@ final class MeetingStore: ObservableObject {
         PhotoStore.attachments = directory.appendingPathComponent("Attachments", isDirectory: true)
         counting = objectWillChange.sink { [weak self] _ in self?.revision += 1 }
         load()
+        GoesBy.set(people)
         // A copy from an earlier folder switch that waited on iCloud downloads (data review 0.9.2 #4).
         if let from = UserDefaults.standard.string(forKey: Self.attachmentsPendingKey) {
             let to = self.directory

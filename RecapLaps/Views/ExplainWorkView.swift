@@ -513,7 +513,7 @@ struct MyWorkView: View {
                 ForEach(Array((t.everyone + maybe).enumerated()), id: \.offset) { i, n in
                     let on = w.projects(of: n).joined(separator: ", "), leads = t.lead.map(KnowHow.plain) == KnowHow.plain(n), open = maybe.contains(n)
                     Button { opened = PersonSheetID(name: n) } label: {
-                        PicRow(title: n, detail: open ? "On \(t.name)?" : [leads ? "Leads" : nil, on.isEmpty ? nil : on].compactMap { $0 }.joined(separator: ". "), warn: open, first: i == 0) { EmptyView() } end: { PicFace(name: n) }.contentShape(Rectangle())
+                        PicRow(title: GoesBy.shown(n), detail: open ? "On \(t.name)?" : [leads ? "Leads" : nil, on.isEmpty ? nil : on].compactMap { $0 }.joined(separator: ". "), warn: open, first: i == 0) { EmptyView() } end: { PicFace(name: n) }.contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }

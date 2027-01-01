@@ -237,7 +237,7 @@ enum Demo {
                 m.endedAt = m.startedAt.addingTimeInterval(1800)
                 m.summary = "- \(name) moved along"
                 m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: [name])
-                if screen.hasPrefix("p-follow") || ["p-close", "p-tojira", "p-work", "p-action", "p-person", "p-people", "p-front", "p-between", "p-everyone", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
+                if screen.hasPrefix("p-follow") || ["p-close", "p-tojira", "p-work", "p-action", "p-person", "p-people", "p-front", "p-between", "p-everyone", "p-goesby", "p-projects", "p-ranked", "p-ordering"].contains(screen), k == 0 { m.actions = pictureWork(name, now) }
                 else if n == 0, k == 0, !ended {
                     m.actions = [ActionItem(id: UUID(), text: "Send Priya the vendor list", done: false, due: back(2).formatted(short), mine: true),
                                  ActionItem(id: UUID(), text: "Write the rollback plan", done: false, owner: "Ravi Shah", due: back(5).formatted(short))]
@@ -719,7 +719,7 @@ enum Demo {
         let today = now.formatted(short)
         let thursday = (cal.nextDate(after: now, matching: DateComponents(hour: 12, weekday: 5), matchingPolicy: .nextTime) ?? now).formatted(short)
         func a(_ text: String, _ owner: String?, _ due: String?, mine: Bool? = nil) -> ActionItem { ActionItem(id: UUID(), text: text, done: false, owner: owner, due: due, mine: mine) }
-        if ["p-person", "p-people", "p-front", "p-between", "p-everyone", "p-projects", "p-ranked", "p-ordering"].contains(screen) {
+        if ["p-person", "p-people", "p-front", "p-between", "p-everyone", "p-goesby", "p-projects", "p-ranked", "p-ordering"].contains(screen) {
             return project == "Orion" ? [a("Rerun the copy test", "Ravi Shah", nil), a("Write the rollback plan", "Ravi Shah", thursday)] : project == "Lyra" ? [a("Run the load test", "Ravi Shah", thursday)] : nil
         }
         return project != "Orion" ? nil : [a("Send Priya the vendor list", nil, today, mine: true), a("Book the training room", nil, thursday, mine: true), a("Write the rollback plan", "Ravi Shah", thursday),
@@ -820,6 +820,11 @@ enum Demo {
             return
         }
         if screen == "p-teams-meeting" || screen == "p-teams-person" { teamsPeople(store) }
+        if screen == "p-goesby" {
+            var list = store.people
+            if let i = list.firstIndex(where: { $0.name == "Ravi Shah" }) { list[i].called = "MAJ Shah"; list[i].also = ["Ray"] }
+            store.setPeople(list)
+        }
         if screen.hasPrefix("p-give") {
             // An email read an hour ago, and a photo with a word he can't read (0.52).
             var m = Meeting.new(startedAt: now.addingTimeInterval(-3600))
@@ -1042,6 +1047,10 @@ enum Demo {
         return StatusBook.apply(second, to: s, meetingID: m2, meetingTitle: "Standup", date: Date().addingTimeInterval(-3600))
     }
 
+    /// A list to check (0.78).
+    static let goesByList = "Kim Park = KP\nMarcus Lee = Mack; Mark Lee\nOwen Clark = ?"
+    /// What a question gets in a picture on any screen: "working" or "written" (0.78).
+    static var answering: String { isOn ? UserDefaults.standard.string(forKey: "demoAnswer") ?? "" : "" }
     static let changesID = UUID()
     static let askingID = UUID()
 

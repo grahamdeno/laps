@@ -96,7 +96,7 @@ struct OrgSetupView: View {
                 if a.everyone.isEmpty { Text("Nobody is listed for this team.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                 ForEach(a.everyone, id: \.self) { n in
                     HStack(alignment: .firstTextBaseline) {
-                        Text(n).font(Theme.callout).foregroundStyle(Theme.ink)
+                        Text(GoesBy.shown(n)).font(Theme.callout).foregroundStyle(Theme.ink)
                         Spacer()
                         Text(n == a.lead ? "Lead" : d.role(of: n) ?? "").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
                     }
@@ -159,7 +159,7 @@ struct AreaEditSheet: View {
                 Section("People") {
                     ForEach(everyone, id: \.self) { n in
                         HStack {
-                            Text(n)
+                            Text(GoesBy.shown(n))
                             Spacer()
                             Button("Remove") { members.removeAll { $0 == n }; if lead == n { lead = "" } }
                                 .foregroundStyle(Theme.accentText).buttonStyle(.borderless).accessibilityLabel("Remove \(n)")
@@ -220,6 +220,7 @@ struct AreaEditSheet: View {
 
 /// Functional areas, or everyone. On the desk the chosen area opens beside the list; on iPhone it's pushed.
 struct OrgView: View {
+    @State private var calls = false
     @State private var names = false
     var beside = false
     let openArea: (String) -> Void
@@ -306,6 +307,7 @@ struct OrgView: View {
                     Menu {
                         Button("Explain my work", systemImage: "point.3.connected.trianglepath.dotted", action: openMaps)
                         Button("Names, roles and addresses", systemImage: "person.text.rectangle") { names = true }
+                        Button("What people go by", systemImage: "quote.bubble") { calls = true }
                     } label: { Text("Explain my work, names and addresses").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }
                     .buttonStyle(.plain)
                 }
@@ -321,6 +323,7 @@ struct OrgView: View {
         .onAppear { if beside { UndoCenter.shared.panels["people"] = 356 } }
         .onDisappear { UndoCenter.shared.panels["people"] = nil }
         .navigationTitle(beside ? "People" : "").inlineTitle()
+        .navigationDestination(isPresented: $calls) { GoesByPage(wide: beside).environmentObject(store).roomForBar() }
         .navigationDestination(isPresented: $names) { PeopleView().environmentObject(store).roomForBar() }
         .task { await store.refreshAddresses() }
         .sheet(isPresented: $setup) { OrgSetupView().environmentObject(store).sheetStyle() }
@@ -339,7 +342,7 @@ struct OrgView: View {
             if g.people.isEmpty, g.id != "off" { Text("Nobody listed").font(Theme.Pic.sub).foregroundStyle(Theme.warning) }
             ForEach(Array(g.people.enumerated()), id: \.offset) { i, p in
                 Button { if beside { chosen = p.name } else { openPerson(p.name) } } label: {
-                    PicRow(title: p.name, detail: p.role, first: i == 0) { EmptyView() } end: { PicFace(name: p.name) }.contentShape(Rectangle())
+                    PicRow(title: GoesBy.shown(p.name), detail: p.role, first: i == 0) { EmptyView() } end: { PicFace(name: p.name) }.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(beside && chosen == p.name ? .isSelected : [])
             }
@@ -408,7 +411,7 @@ struct AreaView: View {
                 ForEach(a.everyone, id: \.self) { n in
                     Button { openPerson(n) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(n).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(GoesBy.shown(n)).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                             Text(line(n, a)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -520,7 +523,8 @@ private struct PersonPage: View {
         HStack(alignment: .center, spacing: 14) {
             PicFace(name: name, large: true).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text(GoesBy.shown(name)).font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                if GoesBy.shown(name) != name { Text(name).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 if areas.isEmpty { Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else {
                     WrapRow(gap: 8, between: 0) {
                         ForEach(areas) { TeamLink(name: $0.name) }
@@ -549,8 +553,15 @@ private struct PersonPage: View {
         let now = Date(), first = MeetingBrief.first(name), k = KnowHow.plain(name)
         let rows = FrontLines.latestFirst(open.map { (o: $0, due: ActionDue.date(from: $0.item.due, meetingDate: $0.meeting.startedAt)) }) { $0.due }
         let owed = store.followedRows.first { r in r.item.mine == true && r.input.waitingOn.map(KnowHow.plain) == k }
+        let today = store.mattersWith(name, now: now)
         VStack(alignment: .leading, spacing: 11) {
-            if let l = rows.first, FrontLines.daysLate(l.due, now: now) > 0, quiet != l.o.item.id {
+            if let m = today.first {
+                NewsLabel(today.count == 1 ? "On Today" : "On Today: \(today.count) things", .promise)
+                say(MeetingBrief.ended(m.title))
+                if !m.unknown.isEmpty { Text(store.named("Not known yet: \(m.unknown)")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+                WideButton("Open it") { AskAnywhere.shared.go = .matter(m.id) }
+                ForEach(today.dropFirst().prefix(3)) { n in FrontRow(title: n.title, under: n.project, open: { AskAnywhere.shared.go = .matter(n.id) }) }
+            } else if let l = rows.first, FrontLines.daysLate(l.due, now: now) > 0, quiet != l.o.item.id {
                 let t = Tell.status(l.o.item.text, who: name, project: l.o.item.projects(in: l.o.meeting).first ?? l.o.meeting.title, due: l.due)
                 NewsLabel(.quiet)
                 say("\(first) has this: \(MeetingBrief.ended(Tell.lower(l.o.item.text))) \(FrontLines.due(l.due, now: now)).")
@@ -573,12 +584,19 @@ private struct PersonPage: View {
     }
     private func say(_ t: String) -> some View { Text(store.named(t)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
 
+    private func onToday(_ p: MeetingStore.OnProject) -> String {
+        let n = store.mattersWith(name).filter { MeetingLibrary.key($0.project) == MeetingLibrary.key(p.project) }.count
+        guard n > 0 else { return p.words }
+        let had = p.words.replacingOccurrences(of: ". Nothing open", with: "").replacingOccurrences(of: "Nothing open", with: "")
+        return (had.isEmpty ? "" : had + ". ") + (n == 1 ? "1 thing on Today" : "\(n) things on Today")
+    }
+
     /// How they connect to the user's projects (0.76).
     @ViewBuilder private var theirProjects: some View {
         let list = store.onProjects(name)
         if !list.isEmpty {
             FrontSection(title: "\(store.isMe(name) ? "You" : MeetingBrief.first(name)) and your projects") {
-                ForEach(list) { p in FrontRow(title: p.project, under: p.words, warn: p.late, open: { AskAnywhere.shared.go = .project(p.project) }) }
+                ForEach(list) { p in FrontRow(title: p.project, under: onToday(p), warn: p.late, open: { AskAnywhere.shared.go = .project(p.project) }) }
             }
         }
     }
@@ -734,7 +752,7 @@ struct WhoToAskCard: View {
                     if who.isEmpty { Text("No one is listed for this team, so I won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                     ForEach(who) { p in
                         HStack(alignment: .firstTextBaseline) {
-                            Text(p.name).font(Theme.callout).foregroundStyle(Theme.ink)
+                            Text(GoesBy.shown(p.name)).font(Theme.callout).foregroundStyle(Theme.ink)
                             Spacer()
                             Text(p.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
