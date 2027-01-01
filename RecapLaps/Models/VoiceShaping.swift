@@ -88,6 +88,8 @@ enum VoiceShaping {
 
     /// The model's own sound with each written pause set to length. `lasts`: how long the model held each sound, in its frames.
     static func paused(_ raw: [Double], lasts: [Double], _ piece: VoicePiece, longest: Double) -> [Double] {
+        // Nothing to set: the voice's own pauses stay as they are.
+        if piece.pauses.isEmpty { return raw }
         var at = [0.0]
         for d in lasts { at.append(at[at.count - 1] + d) }
         at = at.map { $0 * 600 }

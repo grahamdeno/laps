@@ -3,7 +3,7 @@ import CryptoKit
 #endif
 import Foundation
 
-// A brief's words made ready for the model (0.69): one sentence at a time, and how long each pause is. The kit's say.py, step for step, checked against it in VoiceTextTests.
+// A brief's words made ready for the model (0.69): a topic in one go, or a sentence at a time, and how long each pause is. The kit's say.py, step for step, checked against it in VoiceTextTests.
 
 /// How Alfred speaks: the files it reads words from, and its pauses in seconds. Part of voice.json, the one place for the voice.
 struct VoiceSpeech: Codable, Equatable {
@@ -24,6 +24,8 @@ struct VoiceSpeech: Codable, Equatable {
     var betweenSections: Double
     var varyBy: Double
     var mostSoundsPerPiece: Int
+    /// Each topic is said in one go, with the voice's own pauses at commas and between sentences (0.81, chosen by the product owner by ear). Not set: a sentence at a time, each pause set to length.
+    var flow: Bool?
 }
 
 /// The same dice as Python's `random.Random(text)`, so a brief's pauses vary the way the kit's do, and the same way each time.
@@ -88,9 +90,9 @@ struct VoiceScript {
     /// The words as they're spoken.
     var text: String
     var bad: Bool
-    /// One for each sentence: the voice pack has a row for each length of sentence.
+    /// One for each topic (`flow`), or for each sentence: the voice pack has a row for each length.
     var pieces: [VoicePiece]
-    /// The pause before each sentence but the first, in seconds.
+    /// The pause before each piece but the first, in seconds.
     var gaps: [Double]
     /// Words on no list, and so guessed.
     var guessed: [String]
@@ -127,6 +129,19 @@ final class VoiceScriptWriter {
         let after = bad ? speech.badNewsAfterSentence : speech.afterSentence
 
         var dice = KitDice(text), pieces: [VoicePiece] = [], gaps: [Double] = []
+        if speech.flow == true {
+            var topics: [(said: String, section: Int)] = []
+            for x in flat {
+                let p = sounds.say(x.s)
+                if let t = topics.last, t.section == x.section, t.said.unicodeScalars.count + 1 + p.unicodeScalars.count <= speech.mostSoundsPerPiece { topics[topics.count - 1].said += " " + p } else { topics.append((p, x.section)) }
+            }
+            for (i, t) in topics.enumerated() {
+                let ids = t.said.unicodeScalars.map { numbers[String($0)] ?? numbers[" "] ?? 16 }
+                pieces.append(VoicePiece(ids: ids, extra: [Float](repeating: 0, count: ids.count), pauses: []))
+                if i + 1 < topics.count { gaps.append(vary(topics[i + 1].section != t.section ? speech.betweenSections : speech.afterSentence, &dice)) }
+            }
+            return VoiceScript(text: text, bad: bad, pieces: pieces, gaps: gaps, guessed: sounds.guessed)
+        }
         for (i, x) in flat.enumerated() {
             pieces.append(piece(x.s, &dice))
             guard i + 1 < flat.count else { break }

@@ -85,6 +85,7 @@ final class MeetingBriefTests: XCTestCase {
         XCTAssertTrue(b.since.contains { $0.detail.contains("Decided in Platform sync") })
         XCTAssertEqual(b.opening, "Ask: When does legal finish the form?")
         XCTAssertTrue(b.spoken(b.opening).contains("Get the form approved. Dana owes this."))
+        XCTAssertGreaterThan(b.spoken(b.opening).components(separatedBy: "\n\n").count, 1, "each part is a topic of its own")
     }
 
     func testJiraShowsLateWorkWithItsTypeAndLeavesOutWhatIsDone() {
