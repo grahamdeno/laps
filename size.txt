@@ -1,0 +1,13 @@
+552060	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app
+408K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/approved.mp3
+512K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/g050_pack.f32
+2.0M	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/gb_gold.txt
+2.7M	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/gb_silver.txt
+824K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/guess
+310M	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/kokoro-jonas.onnx
+4.0K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/sounds.json
+4.0K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/SOURCE.txt
+ 12K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/splits.txt
+872K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/tags.txt
+4.0K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/voice.json
+4.0K	dd/Build/Products/Debug-iphonesimulator/RecapLaps.app/JonasVoice/words.json
