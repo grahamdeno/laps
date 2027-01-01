@@ -31,7 +31,8 @@ extension MeetingStore {
     /// Under its name on a card: "Orion. Ravi has it, still open".
     func thingLine(_ r: ThingRef) -> String {
         guard let n = thingName(r) else { return "" }
-        let who = n.owner.flatMap { $0.isEmpty ? nil : isMe($0) ? "You have it" : "\(MeetingBrief.first($0)) has it" } ?? "Nobody has it yet"
+        let who: String
+        if let o = n.owner, !o.isEmpty { who = isMe(o) ? "You have it" : "\(MeetingBrief.first(o)) has it" } else { who = "Nobody has it yet" }
         let state = line(r)?.item.kind == .decision ? "" : ", " + (isOpen(r) ? "still open" : "done")
         return [top(r).map { $0.words } ?? "", line(r)?.item.kind == .decision ? "" : who + state].filter { !$0.isEmpty }.joined(separator: ". ")
     }
@@ -42,7 +43,8 @@ extension MeetingStore {
         var out = "the page of one \(top(r)?.kind.word.lowercased() ?? "thing"): \u{201C}\(n.title)\u{201D}"
         out += r.isJira ? " (Jira \(r.id))" : " [id \(r.id)]"
         if let p = n.project { out += ", on \(p)" }
-        out += ". " + (n.owner.map { isMe($0) ? "The reader has it" : "\(TeamName.owner($0)) has it" } ?? "Nobody has it") + (isOpen(r) ? ", open." : ", done.")
+        let holder: String = n.owner.map { o in isMe(o) ? "The reader has it" : "\(TeamName.owner(o)) has it" } ?? "Nobody has it"
+        out += ". " + holder + (isOpen(r) ? ", open." : ", done.")
         if let a = action(r) {
             if let d = a.action.due, !d.isEmpty { out += " Due: \(d)." }
             out += " From the meeting \u{201C}\(a.meeting.title)\u{201D}."
