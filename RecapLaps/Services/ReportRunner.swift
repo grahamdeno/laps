@@ -97,6 +97,8 @@ final class ReportRunner: ObservableObject {
     @Published private(set) var writing: UUID?
     @Published private(set) var problem: [UUID: String] = [:]
 
+    /// When each was first seen to be due here.
+    private var seenDue: [UUID: Date] = [:]
     private static let triesKey = "reportTries"
     /// Three tries a day for each, so a failing call isn't made over and over.
     private func mayTry(_ id: UUID) -> Bool {
@@ -110,6 +112,10 @@ final class ReportRunner: ObservableObject {
     func tick(_ store: MeetingStore, now: Date = Date()) async {
         guard !Demo.isOn, !Features.paused, writing == nil, store.workReady, ClaudeClient.current() != nil else { return }
         for r in store.work.reports where store.hasCome(due: r, now) {
+            // With two devices open the iPhone writes it, and the others see that it came: they wait five minutes first.
+            let first = seenDue[r.id] ?? now
+            seenDue[r.id] = first
+            if Platform.isMac || Platform.isPad, now.timeIntervalSince(first) < 300 { continue }
             guard mayTry(r.id) else { continue }
             await UsageNow.$byItself.withValue(true) { _ = await write(r, store: store, now: now) }
         }
@@ -121,6 +127,7 @@ final class ReportRunner: ObservableObject {
         guard writing == nil else { return nil }
         writing = r.id
         problem[r.id] = nil
+        seenDue[r.id] = nil
         defer { writing = nil }
         switch await Self.make(r, store: store, now: now) {
         case .success(let f):
