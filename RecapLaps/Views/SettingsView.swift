@@ -383,10 +383,8 @@ struct FollowUpSettings: View {
                         Button("Remove") { store.neverFollowUp(n, false) }.foregroundStyle(Theme.accentText).buttonStyle(.borderless).accessibilityLabel("Remove \(n)")
                     }
                 }
-                Menu("Add someone") {
-                    ForEach(store.everyone.filter { p in !never.contains { KnowHow.plain($0) == KnowHow.plain(p) } }, id: \.self) { p in Button(p) { store.neverFollowUp(p, true) } }
-                }
-                .foregroundStyle(Theme.accentText)
+                WhoButton(title: "Never follow up with", without: Set(never.map(KnowHow.plain)), pick: { store.neverFollowUp($0, true) }) { Text("Add someone") }
+                    .foregroundStyle(Theme.accentText)
             }
         }
     }

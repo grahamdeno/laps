@@ -368,13 +368,10 @@ struct SettleView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(a.item.text).font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
-                            Menu("Give it to") {
-                                Button("Me") { give(a, nil) }
-                                ForEach(store.everyone, id: \.self) { n in Button(n) { give(a, n) } }
-                                Divider()
-                                Button("Not an action") { store.dismissAction(meetingID: a.meetingID, actionID: a.item.id, reason: "discussion") }
+                            WhoButton(title: "Give it to", now: "", me: { give(a, nil) }, nobody: ("Not an action", { store.dismissAction(meetingID: a.meetingID, actionID: a.item.id, reason: "discussion") }), pick: { give(a, $0) }) {
+                                Text("Give it to").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
                             }
-                            .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).fixedSize()
+                            .buttonStyle(.plain).fixedSize()
                             .accessibilityLabel("Give \(a.item.text) to someone")
                         }
                     }

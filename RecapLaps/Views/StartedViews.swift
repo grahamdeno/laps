@@ -73,7 +73,7 @@ struct StartedCard: View {
             else if changing { change } else {
                 let to = item.draft?.to.first { !store.isMe($0) }
                 if item.kind == .message, let to { WideButton("Right, open it for \(Tell.first(to))") { send(to) } }
-                else if item.kind == .message { FlowButtons { Menu("Send to") { ForEach(store.everyone.filter { !store.isMe($0) }, id: \.self) { n in Button(n) { send(n) } } }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: true)) } }
+                else if item.kind == .message { FlowButtons { WhoButton(title: "Send to", pick: { send($0) }) { Text("Send to") }.buttonStyle(SmallButtonStyle(primary: true)) } }
                 else { WideButton("Right, send it to me") { email() } }
                 FlowButtons {
                     Button("Change it") { changing = true; typing = true }.buttonStyle(SmallButtonStyle(primary: false))
@@ -161,7 +161,7 @@ struct StartedCard: View {
                 let to = item.draft?.to ?? []
                 ForEach(to.prefix(2), id: \.self) { n in Button("Send to \(Tell.first(n))") { send(n) }.buttonStyle(SmallButtonStyle(primary: n == to.first)) }
                 if to.isEmpty {
-                    Menu("Send to") { ForEach(store.everyone.filter { !store.isMe($0) }, id: \.self) { n in Button(n) { send(n) } } }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: true))
+                    WhoButton(title: "Send to", pick: { send($0) }) { Text("Send to") }.buttonStyle(SmallButtonStyle(primary: true))
                 }
                 rest
             default:

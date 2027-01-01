@@ -405,8 +405,7 @@ struct GiveSheet: View {
                         Button { draft.teller = on ? nil : n } label: { if on { Label(TeamName.short(n), systemImage: "checkmark") } else { Text(TeamName.short(n)) } }
                             .buttonStyle(SmallButtonStyle(primary: on, compact: true)).accessibilityAddTraits(on ? .isSelected : [])
                     }
-                    Menu("Someone else") { ForEach(store.everyone.filter { !store.isMe($0) }, id: \.self) { n in Button(n) { draft.teller = n } } }
-                        .font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44)
+                    WhoButton(title: "Who told you?", now: draft.teller, pick: { draft.teller = $0 }) { Text("Someone else").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44) }.buttonStyle(.plain)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {

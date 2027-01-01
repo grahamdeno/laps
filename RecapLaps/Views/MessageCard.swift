@@ -40,8 +40,7 @@ struct MessageCard: View {
                 }
                 if folded, !read { Button("Read it") { read = true }.buttonStyle(SmallButtonStyle(primary: false)) }
                 if !toMe, !folded || read {
-                    Menu(draft.to.isEmpty ? "Send to" : "Someone else") { ForEach(store.everyone.filter { !store.isMe($0) }, id: \.self) { n in Button(n) { go(n) } } }
-                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    WhoButton(title: "Send to", pick: { go($0) }) { Text(draft.to.isEmpty ? "Send to" : "Someone else").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }.buttonStyle(.plain)
                 }
                 if !folded || read { Button("Copy") { Platform.pasteboardString = draft.body; Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false)) }
             }

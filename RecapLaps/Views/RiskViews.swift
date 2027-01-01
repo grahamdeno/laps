@@ -251,6 +251,7 @@ struct RiskCard: View {
     @Environment(\.askSelected) private var askSelected
     @EnvironmentObject private var store: MeetingStore
     @State private var notRisk = false
+    @State private var giving = false
 
     var body: some View {
         let nobody = it.holder == nil
@@ -265,7 +266,7 @@ struct RiskCard: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Opens it to change or hand over")
-            if nobody { Button("Give it to someone", action: said).buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
+            if nobody { Button("Give it to someone") { giving = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
             else if it.roamSuggested == true {
                 Text("I heard this. Is it right?").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 Button("Yes, that\u{2019}s right") { store.editRisk(it.id, in: s.name, label: "Confirmed: \(it.text)") { _ in } }.buttonStyle(SmallButtonStyle(primary: false, compact: true)) }
@@ -275,6 +276,12 @@ struct RiskCard: View {
         .contextMenu { Section(cardLine(it)) { menu } }
         .draggable(it.id.uuidString)
         .sheet(isPresented: $notRisk) { NotRiskSheet(item: it, project: s.name).environmentObject(store).sheetStyle() }
+        .background {
+            Color.clear.sheet(isPresented: $giving) {
+                WhoSheet(title: "Who has it?", likely: store.likelyOwners(it, in: s.name), now: it.roamOwner, me: { store.setRiskOwner(it.id, store.myFullName, in: s.name) },
+                         nobody: ("Nobody has it", { store.setRiskOwner(it.id, nil, in: s.name) }), pick: { store.setRiskOwner(it.id, $0, in: s.name) }).environmentObject(store).sheetStyle()
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityActions {
             ForEach(RiskBoard.Column.allCases) { c in
@@ -290,17 +297,7 @@ struct RiskCard: View {
                 Button { store.moveRisk(it.id, to: c, in: s.name) } label: { Text(c.plain); Text(c.meaning) }
             }
         }
-        Menu("Owner") {
-            let ask = store.knowHow.area(for: it.text, tagged: it.area).map { store.knowHow.whoToAsk($0, projects: [s.name]) } ?? []
-            ForEach(ask) { p in
-                Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { store.setRiskOwner(it.id, p.name, in: s.name) }
-            }
-            if !ask.isEmpty { Divider() }
-            ForEach(store.everyone, id: \.self) { n in
-                Button(n) { store.setRiskOwner(it.id, n, in: s.name) }
-            }
-            if it.roamOwner != nil { Button("No owner") { store.setRiskOwner(it.id, nil, in: s.name) } }
-        }
+        Button("Owner\u{2026}") { giving = true }
         Menu("Likelihood") {
             ForEach([(3, "Likely"), (2, "Possible"), (1, "Unlikely")], id: \.0) { v in
                 Button(v.1) { store.editRisk(it.id, in: s.name, label: "Likelihood: \(v.1)") { $0.likelihood = v.0 } }
@@ -521,12 +518,15 @@ struct RiskEditor: View {
                 }
             }
             DeskCard {
-                row("Who has it", it.roamOwner ?? "Nobody", warn: it.roamOwner == nil) {
-                    let ask = area.map { store.knowHow.whoToAsk($0, projects: [project]) } ?? []
-                    ForEach(ask) { p in Button("\(p.name), \(p.why.prefix(1).lowercased() + p.why.dropFirst())") { owner(p.name) } }
-                    if !ask.isEmpty { Divider() }
-                    ForEach(store.everyone, id: \.self) { n in Button(n) { owner(n) } }
-                    if it.roamOwner != nil { Divider(); Button("Nobody") { owner(nil) } }
+                HStack {
+                    Text("Who has it").font(Theme.callout).foregroundStyle(Theme.ink)
+                    Spacer(minLength: 8)
+                    let has = it.roamOwner.map(GoesBy.shown) ?? "Nobody"
+                    WhoButton(title: "Who has it?", likely: store.likelyOwners(it, in: project), now: it.roamOwner, me: { owner(store.myFullName) }, nobody: ("Nobody has it", { owner(nil) }), pick: { owner($0) }) {
+                        HStack(spacing: 4) { Text(has).multilineTextAlignment(.trailing); Image(systemName: "chevron.right").font(Theme.caption2).accessibilityHidden(true) }
+                            .font(Theme.callout.weight(.semibold)).foregroundStyle(it.roamOwner == nil ? Theme.warning : Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).accessibilityLabel("Who has it: \(has)")
                 }
                 row("Where it stands", (it.closed ? RiskBoard.Column.resolved : it.column).plain) {
                     ForEach(RiskBoard.Column.allCases.filter { $0 != .owned || !(it.roamOwner ?? "").isEmpty }) { c in Button { store.moveRisk(it.id, to: c, in: project) } label: { Text(c.plain); Text(c.meaning) } }

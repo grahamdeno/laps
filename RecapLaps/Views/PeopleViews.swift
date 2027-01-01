@@ -766,16 +766,15 @@ struct WhoToAskCard: View {
                             .buttonStyle(SmallButtonStyle(primary: true))
                         Button("Ask \(NextStep.names(who))") { asking = true }.buttonStyle(SmallButtonStyle(primary: false))
                     }
+                    WhoButton(title: "Give it to", likely: who.map { .init(name: $0.name, why: $0.why) }, pick: { store.give(item, meetingID: meetingID, to: $0) }) {
+                        Text("Someone else").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
                     Menu {
-                        Menu("Give it to") {
-                            ForEach(store.everyone, id: \.self) { n in Button(n) { store.give(item, meetingID: meetingID, to: n) } }
+                        ForEach(areas) { a in
+                            Button(a.name) { store.updateAction(meetingID: meetingID, actionID: item.id, label: "Moved to \(a.name)") { $0.area = a.name } }
                         }
-                        Menu("Whose work is it?") {
-                            ForEach(areas) { a in
-                                Button(a.name) { store.updateAction(meetingID: meetingID, actionID: item.id, label: "Moved to \(a.name)") { $0.area = a.name } }
-                            }
-                        }
-                    } label: { Text("Someone else").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
+                    } label: { Text("Another team\u{2019}s work").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
                 }
             }
             .sheet(isPresented: $asking) {

@@ -143,16 +143,11 @@ struct OwnerRow: View {
         HStack {
             Text("Who has it").font(Theme.callout).foregroundStyle(Theme.ink)
             Spacer(minLength: 12)
-            Menu {
-                let me = AppSettings.userName.trimmingCharacters(in: .whitespaces)
-                if !me.isEmpty { Button("Me") { pick(me) } }
-                ForEach(store.everyone.filter { $0 != me }, id: \.self) { n in Button(n) { pick(n) } }
-                if owner != nil { Divider(); Button("Nobody yet") { pick(nil) } }
-            } label: {
-                HStack(spacing: 4) { Text(owner ?? "Nobody yet").multilineTextAlignment(.trailing); Image(systemName: "chevron.up.chevron.down").font(Theme.caption2).accessibilityHidden(true) }
+            WhoButton(title: "Who has it?", now: owner, me: AppSettings.userName.isEmpty ? nil : { pick(AppSettings.userName.trimmingCharacters(in: .whitespaces)) }, nobody: ("Nobody yet", { pick(nil) }), pick: { pick($0) }) {
+                HStack(spacing: 4) { Text(owner.map(GoesBy.shown) ?? "Nobody yet").multilineTextAlignment(.trailing); Image(systemName: "chevron.right").font(Theme.caption2).accessibilityHidden(true) }
                     .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
             }
-            .accessibilityLabel("Who has it: \(owner ?? "nobody yet")")
+            .buttonStyle(.plain).accessibilityLabel("Who has it: \(owner ?? "nobody yet")")
         }
     }
 }
@@ -327,10 +322,7 @@ struct NeedsYouCard: View {
             if let who { Text(who.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
             FlowButtons {
                 if let who { Button("Give it to \(MeetingBrief.first(who.name))") { give(r, who.name) }.buttonStyle(SmallButtonStyle(primary: false)) }
-                Menu {
-                    Button("Me") { give(r, nil) }
-                    ForEach(store.everyone, id: \.self) { n in Button(n) { give(r, n) } }
-                } label: {
+                WhoButton(title: "Give it to", likely: who.map { [.init(name: $0.name, why: $0.why)] } ?? [], me: { give(r, nil) }, pick: { give(r, $0) }) {
                     Text(who == nil ? "Give it to someone" : "Someone else").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink).padding(.horizontal, 12).frame(minHeight: 44)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
                 }
