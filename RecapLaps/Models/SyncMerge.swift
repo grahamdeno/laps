@@ -248,6 +248,9 @@ extension Discussion {
         let other = aNewer ? b : a
         for t in other.turns {
             if let i = out.turns.firstIndex(where: { $0.id == t.id }) {
+                // An older version drops what was sent with it.
+                let sent = out.turns[i].attached ?? t.attached
+                defer { out.turns[i].attached = sent }
                 if out.turns[i].answer == nil, t.answer != nil { out.turns[i] = t }
                 else {
                     if out.turns[i].draft == nil { out.turns[i].draft = t.draft }

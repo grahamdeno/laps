@@ -64,11 +64,12 @@ final class JiraFixer: ObservableObject {
 struct WholeNames {
     var pairs: [(short: String, whole: String)]
     init(_ names: [String]) {
-        let by = Dictionary(grouping: names.map { (short: TeamName.short($0), whole: PersonName.clean($0)) }.filter { $0.short.hasSuffix(".") && $0.short != $0.whole }, by: \.short)
+        let by = Dictionary(grouping: names.map { (short: TeamName.short($0), whole: PersonName.clean($0)) }.filter { $0.short.hasSuffix(".") && GoesBy.called($0.whole) == nil && $0.short != $0.whole }, by: \.short)
         // Two people with one short name stay short.
         pairs = by.compactMap { k, v in Set(v.map(\.whole)).count == 1 ? (k, v[0].whole) : nil }.sorted { $0.short.count > $1.short.count }
     }
-    func whole(_ t: String) -> String { pairs.reduce(t) { $0.replacingOccurrences(of: $1.short, with: $1.whole) } }
+    /// What someone goes by stays in a sentence; alone, it's whose name it is (0.78).
+    func whole(_ t: String) -> String { GoesBy.whole(t) ?? pairs.reduce(t) { $0.replacingOccurrences(of: $1.short, with: $1.whole) } }
 }
 
 @MainActor

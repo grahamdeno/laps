@@ -55,14 +55,14 @@ struct AskAbout: Equatable {
             guard let a = store.openAction(id) else { return AskAbout() }
             let p = store.sheet(id)?.project ?? ""
             return AskAbout(scope: p.isEmpty ? .meeting(a.meeting.id) : .project(p), title: p.isEmpty ? a.meeting.title : p, viewing: "the action \u{201C}\(a.item.text)\u{201D}. " + (store.sheet(id)?.text(names: TeamName.owner) ?? "").replacingOccurrences(of: "\n", with: " "), short: "this")
-        case .askPerson(let n): return AskAbout(title: n, viewing: "everything to ask \(TeamName.owner(n))", short: MeetingBrief.first(n))
+        case .askPerson(let n): return AskAbout(title: GoesBy.shown(n), viewing: "everything to ask \(TeamName.owner(n))", short: MeetingBrief.first(n))
         case .matter(let id):
             guard let m = store.matter(id) else { return AskAbout() }
             return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)")
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
             return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
-        case .person(let n): return AskAbout(title: n, viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said")
+        case .person(let n): return AskAbout(title: GoesBy.shown(n), viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said")
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: a.name, viewing: "the page about the \(a.name) team")
@@ -170,6 +170,13 @@ final class AskAnywhere: ObservableObject {
     }
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
+    /// Something to pick for the message as soon as the conversation is open (0.78).
+    enum Attach: Equatable { case paste, pick(AddKind) }
+    @Published var attach: Attach?
+    func attaching(_ k: AddKind?, _ store: MeetingStore, about: AskAbout?) {
+        start(store, about: about)
+        attach = k.map { .pick($0) } ?? .paste
+    }
 
     /// Today is on screen and is a conversation itself (0.65): what's asked about it is asked there, not in a sheet.
     @Published var inline = false

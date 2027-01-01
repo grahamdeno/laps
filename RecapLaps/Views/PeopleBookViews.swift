@@ -52,7 +52,7 @@ extension MeetingStore {
         }
     }
 
-    func editPerson(_ e: PersonEntry, name: String, role: String, emails: [String], teams: [String]? = nil) {
+    func editPerson(_ e: PersonEntry, name: String, role: String, emails: [String], teams: [String]? = nil, goesBy: String? = nil, also: [String]? = nil) {
         let new = name.trimmingCharacters(in: .whitespacesAndNewlines), addresses = emails.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         guard !new.isEmpty else { return }
         UndoCenter.shared.together("Changed \(e.name)") {
@@ -61,10 +61,39 @@ extension MeetingStore {
             if new != e.name { sameName(e.name, new) }
             var list = people
             if let i = list.firstIndex(where: { PersonName.key($0.name) == PersonName.key(new) }) { if there == nil || list[i].role.isEmpty || !role.isEmpty && role != e.detail { list[i].role = role } } else { list.append(Person(name: new, role: role)) }
+            if let goesBy, let i = list.firstIndex(where: { PersonName.key($0.name) == PersonName.key(new) }) {
+                let c = goesBy.trimmingCharacters(in: .whitespacesAndNewlines)
+                list[i].called = c.isEmpty || c == new ? nil : c
+                // Full names they had stay known, so their invites still match; the rest is what's typed.
+                if let also { let had = (list[i].also ?? []).filter { o in o.contains(" ") && PersonName.key(o) != PersonName.key(new) && !entryShown(e).contains(o) }; list[i].also = had + also.filter { !had.contains($0) && $0 != c } }
+            }
             if list != people { changePeople("Changed \(new)", list) }
             if !addresses.isEmpty, addresses != knowHow.addresses(for: new) { setAddresses(addresses, for: new) }
             if let teams { setTeams(teams + (there?.teams ?? []).filter { !teams.contains($0) }, for: new) }
         }
+    }
+
+    /// The other ways someone is called, as the Edit page shows them.
+    func entryShown(_ e: PersonEntry) -> [String] { people.first { PersonName.key($0.name) == e.id }?.also ?? [] }
+
+    /// One person's, as typed: an empty "Goes by" puts them back to first name and last initial.
+    func changeGoesBy(_ l: GoesBy.Line) {
+        var list = people
+        let i = list.firstIndex { PersonName.key($0.name) == l.id } ?? { list.append(Person(name: l.name, role: "")); return list.count - 1 }()
+        list[i].called = l.goesBy.isEmpty || l.goesBy == list[i].name ? nil : l.goesBy
+        list[i].also = l.also.isEmpty ? nil : l.also.filter { $0 != l.goesBy }
+        if list != people { changePeople("Changed what \(l.name) goes by", list) }
+    }
+
+    /// What people go by, from a list the user checked (0.78). One Undo; someone not on the list yet joins it.
+    func keepGoesBy(_ lines: [GoesBy.Line]) {
+        var list = people
+        for l in lines where !l.goesBy.isEmpty {
+            let i = list.firstIndex { PersonName.key($0.name) == l.id } ?? list.firstIndex { $0.others.contains { $0.contains(" ") && PersonName.key($0) == l.id } } ?? { list.append(Person(name: l.name, role: "")); return list.count - 1 }()
+            list[i].called = l.goesBy == list[i].name ? nil : l.goesBy
+            list[i].also = (list[i].also ?? []) + l.also.filter { a in !(list[i].also ?? []).contains(a) && a != l.goesBy }
+        }
+        if list != people { changePeople("Kept what \(lines.count == 1 ? "1 person goes" : "\(lines.count) people go") by", list) }
     }
 
     /// Puts someone in exactly these teams, making any that aren't on the list yet (0.27). One Undo.
@@ -101,7 +130,7 @@ struct PersonRow: View {
             }
             Face(worker: ProductWork.Worker(name: entry.name, helping: false))
             VStack(alignment: .leading, spacing: 1) {
-                Text(entry.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                Text(GoesBy.shown(entry.name)).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                 if let line { Text(line).font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                 Text(address).font(Theme.caption).foregroundStyle(entry.email != nil || entry.mine ? Theme.inkSecondary : Theme.warning)
             }
@@ -115,7 +144,7 @@ struct PersonRow: View {
         .accessibilityAddTraits(on == true ? .isSelected : [])
     }
 
-    private var line: String? { why ?? [entry.detail.isEmpty ? nil : entry.detail, entry.teamWords].compactMap { $0 }.joined(separator: " · ").nonEmpty }
+    private var line: String? { why ?? [GoesBy.shown(entry.name) == entry.name ? nil : entry.name, entry.detail.isEmpty ? nil : entry.detail, entry.teamWords].compactMap { $0 }.joined(separator: " · ").nonEmpty }
     private var address: String {
         if entry.mine { return "You" }
         switch entry.emails.count {
@@ -263,7 +292,7 @@ struct AddPeopleSheet: View {
                     if invite != nil { finder }
                     new
                     paste
-                    Text("Names and roles go to the AI with briefs, as a first name and last initial. Addresses never do.")
+                    Text("Names and roles go to the AI with briefs, as what they go by, or a first name and last initial. Addresses never do.")
                         .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                 }
                 .padding(20).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
@@ -374,7 +403,7 @@ struct PeopleView: View {
                 Text(find.isEmpty ? "EVERYONE" : "FOUND, \(everyone.count)").sectionLabel().padding(.top, 6)
                 if everyone.isEmpty { Text(find.isEmpty ? "Nobody yet." : "Nobody by that name.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                 else { rows(everyone) { editing = $0 } }
-                Text("Names and roles go to the AI with briefs, as a first name and last initial, so it can say who said what. Addresses come from your own calendar or from you, and never go to the AI.")
+                Text("Names and roles go to the AI with briefs, as what they go by, or a first name and last initial, so it can say who said what. Addresses come from your own calendar or from you, and never go to the AI.")
                     .font(Theme.caption).foregroundStyle(Theme.inkSecondary)
             }
             .padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
@@ -415,6 +444,8 @@ struct PersonEditSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var role = ""
+    @State private var goesBy = ""
+    @State private var also = ""
     @State private var emails: [String] = [""]
     @State private var teams: [String] = []
 
@@ -426,6 +457,8 @@ struct PersonEditSheet: View {
                     HStack { Spacer(); PersonPhotoButton(name: entry.name); Spacer() }
                     DeskCard {
                         field("Name") { PersonField("Name", text: $name).nameContent() }
+                        Text("The full name. It stays on their page and matches their invites.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+                        GoesByFields(name: name.isEmpty ? entry.name : name, goesBy: $goesBy, also: $also)
                         field("Role") { PersonField("What they do", text: $role) }
                         Text("Email").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                         ForEach(emails.indices, id: \.self) { i in PersonField(i == 0 ? "name@work.com" : "Another address", text: $emails[i]).emailContent() }
@@ -451,17 +484,17 @@ struct PersonEditSheet: View {
                 .padding(20).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
             }
             .screenBackground()
-            .navigationTitle(entry.name)
+            .navigationTitle(GoesBy.shown(entry.name))
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), emails: emails, teams: teams); saved(name.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss() }
+                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), emails: emails, teams: teams, goesBy: goesBy, also: GoesBy.parts(also)); saved(name.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss() }
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !fine)
                 }
             }
             .sheet(isPresented: $addressing, onDismiss: { let e = store.knowHow.addresses(for: entry.name); if !e.isEmpty { emails = Array(e.prefix(Contact.most)) } }) { AddressSheet(entry: entry).environmentObject(store).sheetStyle() }
-            .onAppear { guard name.isEmpty else { return }; name = entry.name; role = entry.detail; teams = entry.teams ?? store.peopleBook().person(entry.name)?.teams ?? []; emails = entry.email == nil ? [""] : Array(entry.emails.prefix(Contact.most)) }
+            .onAppear { guard name.isEmpty else { return }; name = entry.name; role = entry.detail; let p = store.people.first { PersonName.key($0.name) == entry.id }; goesBy = p?.called ?? ""; also = (p?.also ?? []).joined(separator: ", "); teams = entry.teams ?? store.peopleBook().person(entry.name)?.teams ?? []; emails = entry.email == nil ? [""] : Array(entry.emails.prefix(Contact.most)) }
         }
     }
 }

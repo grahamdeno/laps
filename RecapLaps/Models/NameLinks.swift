@@ -31,10 +31,10 @@ enum NameLinks {
             guard !k.isEmpty, !shared.contains(k) else { return }
             if let had = out[k], KnowHow.plain(had) != KnowHow.plain(who) { out[k] = nil; shared.insert(k) } else { out[k] = who }
         }
-        for p in people { add(p, p) }
+        for p in people { add(p, p); if let c = GoesBy.called(p) { add(c, p) } }
         // A full name always wins over somebody else's short one.
         let full = out
-        for p in people where p.contains(" ") { add(TeamName.short(p), p); add(String(TeamName.short(p).dropLast()), p); add(String(p.split(separator: " ")[0]), p) }
+        for p in people where p.contains(" ") { let s = TeamName.plain(p); add(s, p); add(String(s.dropLast()), p); add(String(p.split(separator: " ")[0]), p) }
         return out.merging(full) { $1 }
     }
 

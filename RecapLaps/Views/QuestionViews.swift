@@ -349,7 +349,7 @@ struct QuestionPage: View {
                         Button { ask(p) } label: {
                             HStack(spacing: 10) {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(p.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                                    Text(GoesBy.shown(p.name)).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                                     Text(p.why).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                                 }
                                 Spacer(minLength: 8)

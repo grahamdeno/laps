@@ -158,10 +158,15 @@ struct GiveKinds: View {
 /// The + in the bar: paste, take or choose.
 struct GivePlus: View {
     let about: AskAbout?
+    /// Puts it in the box with the words (0.78).
+    let attach: (AddKind?) -> Void
+    /// Something to read and keep by itself. Nil: from here.
+    var keep: ((AddKind?) -> Void)? = nil
     var body: some View {
         Menu {
-            Section("Give Jonas something") {
-                GiveKinds { Give.shared.start($0, about: about) }
+            Section("Send with your message") { GiveKinds(go: attach) }
+            Section("Give Jonas something to keep") {
+                Menu { GiveKinds { k in if let keep { keep(k) } else { Give.shared.start(k, about: about) } } } label: { Label("Read it like a meeting", systemImage: "tray.and.arrow.down") }
                 Button { Give.shared.someoneTold(about: about) } label: { Label("Someone told me\u{2026}", systemImage: "person.wave.2") }
             }
         } label: {
@@ -170,8 +175,8 @@ struct GivePlus: View {
         }
         .menuOrder(.fixed)
         .buttonStyle(.plain)
-        .accessibilityLabel("Give Jonas something").accessibilityHint("An email, a photo or a file, read like a meeting")
-        .help("Give Jonas an email, a photo or a file")
+        .accessibilityLabel("Add a photo or file").accessibilityHint("Goes with your message, or is read and kept like a meeting")
+        .help("Add a photo or file")
     }
 }
 
@@ -183,7 +188,7 @@ struct GiveHost: ViewModifier {
     @State private var over = false
 
     /// Not plain text: the app's own cards are dragged as text.
-    private static let types: [UTType] = [.emailMessage, .pdf, .image, .fileURL]
+    static let types: [UTType] = [.emailMessage, .pdf, .image, .fileURL]
 
     func body(content: Content) -> some View {
         content
@@ -218,7 +223,7 @@ struct GiveHost: ViewModifier {
         return true
     }
 
-    private static func load(_ p: NSItemProvider, _ type: UTType) async -> (draft: GiveDraft, problem: String?)? {
+    static func load(_ p: NSItemProvider, _ type: UTType) async -> (draft: GiveDraft, problem: String?)? {
         let name = p.suggestedName ?? ""
         if type == .fileURL {
             let url: URL? = await withCheckedContinuation { c in _ = p.loadObject(ofClass: URL.self) { u, _ in c.resume(returning: u) } }
@@ -230,10 +235,10 @@ struct GiveHost: ViewModifier {
         let named = type == .emailMessage && !name.lowercased().hasSuffix(".eml") ? name + ".eml" : name
         return data.flatMap { Give.draft(named, type.identifier, $0) }
     }
-    private static let cant = "That couldn't be read. Emails, PDFs, Word, Excel, pictures and plain text work; save PowerPoint as PDF."
+    static let cant = "That couldn't be read. Emails, PDFs, Word, Excel, pictures and plain text work; save PowerPoint as PDF."
 }
 
-private struct GiveDrop: ViewModifier {
+struct GiveDrop: ViewModifier {
     let on: Bool
     let types: [UTType]
     @Binding var over: Bool
@@ -400,8 +405,7 @@ struct GiveSheet: View {
                         Button { draft.teller = on ? nil : n } label: { if on { Label(TeamName.short(n), systemImage: "checkmark") } else { Text(TeamName.short(n)) } }
                             .buttonStyle(SmallButtonStyle(primary: on, compact: true)).accessibilityAddTraits(on ? .isSelected : [])
                     }
-                    Menu("Someone else") { ForEach(store.everyone.filter { !store.isMe($0) }, id: \.self) { n in Button(n) { draft.teller = n } } }
-                        .font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44)
+                    WhoButton(title: "Who told you?", now: draft.teller, pick: { draft.teller = $0 }) { Text("Someone else").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44) }.buttonStyle(.plain)
                 }
             }
             VStack(alignment: .leading, spacing: 8) {

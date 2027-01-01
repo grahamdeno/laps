@@ -113,6 +113,8 @@ struct ActionChatView: View {
             if !working, let d = list.first(where: { $0.id == discussion.id }), d.updatedAt > discussion.updatedAt { discussion = d }
             if !busy { askQueued() }
         }
+        // Opened again: the last thing said is at the top, with its answer under it.
+        .onAppear { if stage == nil, start == nil, let id = discussion.turns.last?.id { stage = id; asked += 1 } }
         .task { if let start, !discussion.turns.contains(where: { $0.question == start }) { send(start) } }
         .onDisappear {
             queued = nil
@@ -188,7 +190,7 @@ struct ActionChatView: View {
                     Button("Try again") { again(t.id) }.disabled(busy)
                 }
             } else if t.answer == nil, let p = AskProgress.going[t.id] {
-                AskWorking(progress: p, wave: min(130, max(70, room * 0.24)))
+                AskWorking(progress: p)
             } else if t.answer == nil {
                 Button(stopped.contains(t.id) ? "You stopped this one. Try again" : "No answer yet. Try again") { again(t.id) }.font(Theme.caption).frame(minHeight: 44)
             }

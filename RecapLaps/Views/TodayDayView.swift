@@ -540,17 +540,21 @@ extension TodayTalkView {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func headline(_ first: String?, _ own: String) -> String { MeetingBrief.ended(first ?? own) }
+
     /// One thing in plain words (0.77, drawing 97, approved 2026-12-31): what to do, what happens then, and one button. Everything else is behind "What it sets free" and the three dots.
     @ViewBuilder private func matterTop(_ m: Matter, _ v: Shown, _ now: Date) -> some View {
         let mark = store.work.matterMark(m.id), left = DayRules.left(m, mark ?? MatterMark(id: m.id)), told = mark?.state == "settled"
         let moves = store.moves(m, now: now), date = JiraBook.day(mark?.date ?? "") ?? m.best?.day
         let ready = told ? nil : readyWork(m), chosen = !told && m.choices.count > 1 && isChoice(moves.first), words = chosen || ready != nil ? nil : moves.first?.draft(date)
+        let first = told || ready != nil || chosen ? nil : NextMove.askFirst(moves)
         VStack(alignment: .leading, spacing: 13) {
             placeLine(m, v, now)
-            Text(store.named(MeetingBrief.ended(told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them")): \(Tell.lower(m.title))" : m.title))).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.4)
+            Text(store.named(headline(first, told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them")): \(Tell.lower(m.title))" : m.title))).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.4)
                 .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+            if first != nil { (Text("After that: ").font(Theme.Pic.text) + Text(store.named(MeetingBrief.ended(m.title))).font(Theme.Pic.plain)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             sentence(told ? "You decided this, and they haven\u{2019}t heard." : then(m, written: ready != nil || words != nil))
-            if !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
+            if first == nil, !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
             if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times. Do it, give it to someone, or drop it.").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             if let ready {
                 StartedCard(item: ready, onToday: true, open: wide).id(ready.id)
@@ -558,7 +562,10 @@ extension TodayTalkView {
                 DecisionCards(m: m, pick: { c in store.settle(m, c); TubeDrums.play(.right) }) { c in choiceWords(c, moves.first) }
                 if noting == "neither" + m.id { SayBox(prompt: "What would you do instead?", button: "Tell Jonas") { tellWhy(m, "Neither of those", $0) } }
                 else { WordButton("Neither") { noting = "neither" + m.id } }
-            } else if let x = moves.first { WideButton(x.button) { act(x, m) } }
+            } else if let x = moves.first {
+                WideButton(x.button) { act(x, m) }
+                if first != nil { WordButton(moves[1].sent.map { "Don\u{2019}t ask first. Write to \(MeetingBrief.first($0.who))" } ?? "Don\u{2019}t ask first. Choose now") { if moves[1].sent != nil { act(moves[1], m) } else { show(m) } } }
+            }
             clockLine(v, now)
             HStack(spacing: 14) {
                 if let f = m.frees, !f.isEmpty { WordButton("What it sets free \u{203A}") { push(.frees(m.id)) } } else { WordButton("Why this one \u{203A}") { show(m) } }

@@ -179,7 +179,7 @@ struct PicFace: View {
         let side: CGFloat = huge ? 96 : large ? 62 : 38
         Group {
             if let name {
-                Text(name == "Me" ? "Me" : Self.initials(name)).foregroundStyle(Theme.onButton).frame(width: side, height: side).background(Circle().fill(Theme.button))
+                Text(name == "Me" ? "Me" : Self.initials(GoesBy.shown(name))).foregroundStyle(Theme.onButton).frame(width: side, height: side).background(Circle().fill(Theme.button))
             } else {
                 Text("?").foregroundStyle(Theme.warning).frame(width: side, height: side)
                     .background(Circle().strokeBorder(Theme.warning, style: StrokeStyle(lineWidth: 2, dash: [4, 4])))
@@ -247,7 +247,7 @@ struct AskField: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if let gives, !hearing { GivePlus(about: gives).padding(.leading, 4) }
+            if let gives, !hearing { GivePlus(about: gives, attach: { AskAnywhere.shared.attaching($0, store, about: gives) }).padding(.leading, 4) }
             Button(action: open) {
                 HStack(spacing: 10) {
                     if gives != nil, !hearing { EmptyView() } else if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }

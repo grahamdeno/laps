@@ -280,6 +280,7 @@ struct PeopleFront: View {
     @State private var all = false
     @State private var setup = false
     @State private var names = false
+    @State private var calls = false
 
     private struct Seen: Identifiable { var who: String; var times: [String]; var asks: Int; var id: String { KnowHow.plain(who) } }
 
@@ -304,6 +305,7 @@ struct PeopleFront: View {
                 MoreButton(spoken: "More: add people, names and addresses, explain my work") {
                     Button { setup = true } label: { Label("Add or update people", systemImage: "person.badge.plus") }
                     Button { names = true } label: { Label("Names, roles and addresses", systemImage: "person.text.rectangle") }
+                    Button { calls = true } label: { Label("What people go by", systemImage: "quote.bubble") }
                     Button { push(.explain) } label: { Label("Explain my work", systemImage: "point.3.connected.trianglepath.dotted") }
                 }
             }
@@ -333,6 +335,7 @@ struct PeopleFront: View {
         }
         .task { today = CalendarReminders.shared.todaysMeetings(); await store.refreshAddresses() }
         .sheet(isPresented: $setup) { OrgSetupView().environmentObject(store).sheetStyle() }
+        .navigationDestination(isPresented: $calls) { GoesByPage(wide: wide).environmentObject(store).roomForBar() }
         .navigationDestination(isPresented: $names) { PeopleView().environmentObject(store).roomForBar() }
         .navigationTitle("").inlineTitle()
     }

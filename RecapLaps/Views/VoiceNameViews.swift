@@ -28,7 +28,44 @@ struct VoiceFace: View {
         let n = VoiceGuess.first(me)
         return n.isEmpty ? "Me" : "Me (\(n))"
     }
-    static func words(_ l: String) -> String { VoiceLabel.isNamed(l) ? l : "New voice (\(l))" }
+    static func words(_ l: String) -> String { VoiceLabel.isNamed(l) ? GoesBy.shown(l) : "New voice (\(l))" }
+}
+
+/// Who said a line, on the line itself (0.78): tap to say it's you or someone else. The name goes on everything that voice said, with Undo.
+struct VoiceWho: View {
+    let label: String
+    let meeting: Meeting
+    let choose: (String) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @State private var typing = false
+    @State private var typed = ""
+
+    var body: some View {
+        Menu {
+            let named = (meeting.voices ?? []).map(\.label).filter { VoiceLabel.isNamed($0) && $0 != label }
+            Section("Who is this? It goes on everything this voice said") {
+                if label != VoiceLabel.you { Button(VoiceFace.answer(VoiceLabel.you), systemImage: "person.crop.circle") { choose(VoiceLabel.you) } }
+                ForEach(store.voiceChoices(meeting, for: label).filter { $0 != VoiceLabel.you && !named.contains($0) }.prefix(8), id: \.self) { n in Button(VoiceFace.answer(n)) { choose(n) } }
+            }
+            // One person can be heard as two voices.
+            let others = named.filter { $0 != VoiceLabel.you }
+            if !others.isEmpty { Section("Already in this meeting") { ForEach(others, id: \.self) { n in Button(n) { choose(n) } } } }
+            Button("Someone else\u{2026}", systemImage: "person.badge.plus") { typed = ""; typing = true }
+        } label: {
+            HStack(spacing: 5) {
+                Text(VoiceFace.words(label)).font(Theme.caption.weight(.bold))
+                Image(systemName: "chevron.down").font(Theme.caption2.weight(.bold))
+            }
+            .foregroundStyle(Theme.link).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .menuOrder(.fixed).buttonStyle(.plain)
+        .accessibilityLabel("\(VoiceFace.words(label)). Change who this is")
+        .alert("Whose voice is it?", isPresented: $typing) {
+            TextField("Name", text: $typed)
+            Button("Save") { if !typed.trimmingCharacters(in: .whitespaces).isEmpty { choose(typed) } }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
 }
 
 /// Names to choose for a voice, and one to type.
@@ -294,6 +331,11 @@ struct VoiceNamesView: View {
                 }
             }
             .screenBackground()
+            .inlineTitle()
+            #if os(iOS)
+            // What's said doesn't run under Done.
+            .toolbarBackground(Theme.ground, for: .navigationBar).toolbarBackground(.visible, for: .navigationBar)
+            #endif
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .sheet(isPresented: $importing) { TranscriptImportView(joining: meetingID).environmentObject(store).sheetStyle() }
         }
@@ -369,7 +411,7 @@ struct VoiceNamesView: View {
         .padding(.vertical, 4)
     }
 
-    private func name(_ label: String, _ to: String) { store.nameVoice(label, to, in: meetingID); why = nil }
+    private func name(_ label: String, _ to: String) { store.nameVoice(label, to, in: meetingID); why = nil; if only == label { only = to.trimmingCharacters(in: .whitespacesAndNewlines) } }
     private func refuse(_ g: VoiceGuess) { VoiceNo.add(g, meetingID); no += 1; why = nil }
 
     /// The words behind the guess, beside the names.
@@ -408,11 +450,11 @@ struct VoiceNamesView: View {
                     HStack(alignment: .top, spacing: 10) {
                         VoiceFace(label: x.run.who.isEmpty ? "Voice 0" : x.run.who)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(x.run.who.isEmpty ? "Not sure who" : VoiceFace.words(x.run.who)).font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText)
+                            if x.run.who.isEmpty { Text("Not sure who").font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText) } else { VoiceWho(label: x.run.who, meeting: m) { name(x.run.who, $0) } }
                             ReadingText(x.run.text)
                         }
                     }
-                    .accessibilityElement(children: .combine)
+                    .accessibilityElement(children: .contain)
                 }
             }
         }
@@ -734,7 +776,7 @@ struct VoicesSettings: View {
                     HStack(spacing: 12) {
                         VoiceFace(label: p.name)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name)
+                            Text(GoesBy.shown(p.name))
                             Text("Turned on \(p.learnedAt.formatted(.dateTime.month(.abbreviated).day().year()))").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         Spacer()

@@ -90,11 +90,14 @@ struct NotRiskSheet: View {
                 TextField("In your words", text: $text, axis: .vertical).font(Theme.body).foregroundStyle(Theme.ink).textFieldStyle(.plain).padding(10)
                     .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surfaceRaised))
                 if k.makesAction {
-                    row("Owner", mine ? "Me" : owner.isEmpty ? "Nobody yet" : owner) {
-                        Button("Me") { mine = true; owner = "" }
-                        Button("Nobody yet") { mine = false; owner = "" }
-                        Divider()
-                        ForEach(store.everyone, id: \.self) { n in Button(n) { mine = false; owner = n } }
+                    HStack {
+                        Text("Owner").font(Theme.callout).foregroundStyle(Theme.ink)
+                        Spacer(minLength: 12)
+                        WhoButton(title: "Owner", now: mine ? AppSettings.userName : owner.isEmpty ? nil : owner, me: { mine = true; owner = "" }, nobody: ("Nobody yet", { mine = false; owner = "" }), pick: { mine = false; owner = $0 }) {
+                            HStack(spacing: 4) { Text(mine ? "Me" : owner.isEmpty ? "Nobody yet" : GoesBy.shown(owner)); Image(systemName: "chevron.right").font(Theme.caption2).accessibilityHidden(true) }
+                                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
                     HStack {
                         Text("Due").font(Theme.callout).foregroundStyle(Theme.ink)

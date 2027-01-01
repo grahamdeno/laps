@@ -113,7 +113,7 @@ final class Jobs: ObservableObject {
         var ask = "Do it now."
         if a.kind == .agenda {
             let people = a.people.map { TeamName.short($0) }
-            let owed = store.keptMeetings.flatMap { m in (m.actions ?? []).filter { x in !x.done && !x.isDismissed && a.people.contains { MeetingBrief.first($0).lowercased() == MeetingBrief.first(x.owner ?? "").lowercased() } }.map { "\(TeamName.owner($0.owner ?? "")): \($0.text)" } }.prefix(20)
+            let owed = store.keptMeetings.flatMap { m in (m.actions ?? []).filter { x in !x.done && !x.isDismissed && a.people.contains { MeetingBrief.answers($0, to: MeetingBrief.firstWord(x.owner ?? "").lowercased()) } }.map { "\(TeamName.owner($0.owner ?? "")): \($0.text)" } }.prefix(20)
             ask = "THE MEETING: \(a.words)\nLENGTH: \(a.minutes) minutes\nCOMING: \(people.isEmpty ? "not known" : people.joined(separator: ", "))\n" + (owed.isEmpty ? "" : "THEY OWE:\n- " + owed.joined(separator: "\n- ") + "\n") + "\nWrite the agenda."
         }
         set(w.id, .writing)

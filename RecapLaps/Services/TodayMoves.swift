@@ -70,7 +70,7 @@ extension MeetingStore {
     /// Yes: the user's own is done; someone chosen has it; anything else is dealt with.
     func checkedYes(_ m: Matter) {
         if ownAction(m) != nil { finishAction(m) }
-        else if let c = m.best, !c.who.isEmpty, GapMatch.words(m.check).contains(MeetingBrief.first(c.who).lowercased()) { settle(m, c) }
+        else if let c = m.best, !c.who.isEmpty, (GapMatch.words(m.check).contains(MeetingBrief.firstWord(c.who).lowercased()) || m.check.contains(MeetingBrief.first(c.who))) { settle(m, c) }
         else { finish(m) }
     }
 

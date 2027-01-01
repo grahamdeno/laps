@@ -2,7 +2,9 @@ import Foundation
 
 /// How names go to the AI (0.9.5): first name and last initial ("Sam K."), never the full name.
 enum TeamName {
-    static func short(_ raw: String) -> String {
+    /// What someone goes by (0.78), else their first name and last initial.
+    static func short(_ raw: String) -> String { GoesBy.called(raw) ?? plain(raw) }
+    static func plain(_ raw: String) -> String {
         // "Reyes, Dana (Contractor)" and "dana.reyes@example.com" are how calendars often write a name.
         var s = raw.replacingOccurrences(of: "\\([^)]*\\)", with: " ", options: .regularExpression)
         // "Dana Reyes <dana@example.com>": the name beside the address says more than the address.

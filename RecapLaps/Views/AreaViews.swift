@@ -32,7 +32,7 @@ struct Face: View {
     @ScaledMetric(relativeTo: .caption) private var size: CGFloat = 30
 
     var body: some View {
-        let letters = worker.name.split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
+        let letters = GoesBy.shown(worker.name).split(separator: " ").prefix(2).compactMap(\.first).map(String.init).joined().uppercased()
         Text(letters).font(Theme.caption.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
             .foregroundStyle(worker.helping ? Theme.ink : Theme.onAccent)
             .frame(width: size, height: size)
@@ -55,7 +55,7 @@ struct Faces: View {
     }
 
     static func words(_ people: [ProductWork.Worker]) -> String {
-        people.map { $0.helping ? "\($0.name), helping" : $0.name }.joined(separator: "; ")
+        people.map { $0.helping ? "\(GoesBy.shown($0.name)), helping" : GoesBy.shown($0.name) }.joined(separator: "; ")
     }
 }
 
@@ -646,7 +646,7 @@ struct ProductAreaView: View {
                     HStack(spacing: 12) {
                         Face(worker: p)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(p.name).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
+                            Text(GoesBy.shown(p.name)).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                             Text(about(p, a)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                         }
                         Spacer(minLength: 0)

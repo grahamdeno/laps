@@ -136,7 +136,7 @@ final class ReportWriter: ObservableObject {
             let reply = try await deep.send(ReportPrompt.write(plan, ask: ask, records: r.text + jira(ask, plan.projects, store: store, now: now), standing: store.standingText(about: ask, projects: plan.projects, action: nil, area: nil)))
             store.used("reports", calls: 2)
             let names = people
-            guard let sections = ReportPrompt.read(reply, plan: plan, full: { t in names.reduce(t) { $1.key.hasSuffix(".") ? $0.replacingOccurrences(of: $1.key, with: $1.value) : $0 } }) else { return .failure(.init(words: "The report didn\u{2019}t come back right. Try again.")) }
+            guard let sections = ReportPrompt.read(reply, plan: plan, full: { t in names.reduce(t) { $1.key.hasSuffix(".") && GoesBy.called($1.value) == nil ? $0.replacingOccurrences(of: $1.key, with: $1.value) : $0 } }) else { return .failure(.init(words: "The report didn\u{2019}t come back right. Try again.")) }
             return .success(WrittenReport(plan: plan, sections: sections, quiet: ReportPrompt.quiet(plan, said: r.said, done: r.done) + plan.unknown.map { "I don\u{2019}t know \u{201C}\($0)\u{201D}." }))
         } catch { return .failure(.init(words: ClaudeClient.message(for: error))) }
     }

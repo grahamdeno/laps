@@ -132,6 +132,7 @@ struct PlacesView: View {
                 if selection == "work" { selection = Place.projects.rawValue } else if selection == "meetings" { selection = Place.reports.rawValue }
                 jira.open = { key in push(.jiraItem(key)) }
                 openDemo()
+                TalkFiles.clearLeft(store.discussions)
             }
             .onDisappear { jira.decide(false) }
             // Reports that are due are written while the app is open (0.77).
@@ -618,6 +619,7 @@ struct PlacesView: View {
 
     private func openDemo() {
         guard Demo.isOn, paths.isEmpty else { return }
+        if let n = UserDefaults.standard.string(forKey: "demoPerson") { open(.person(n)); return }
         switch Demo.screen {
         case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .reports) }
         case "p-projects", "p-ranked", "p-ordering", "p-push", "p-push-ask", "p-push-sent": selection = "projects"
@@ -645,7 +647,7 @@ struct PlacesView: View {
         case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
         case "p-front": open(.work, in: .projects)
         case "p-between": if phone { open(.people) } else { selection = Self.people }
-        case "p-everyone": open(.everyone)
+        case "p-everyone", "p-goesby": open(.everyone)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
         case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); open(.work, in: .projects)
         case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); open(.work, in: .projects)
