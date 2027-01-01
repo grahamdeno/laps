@@ -453,6 +453,17 @@ struct PersonView: View {
     var beside = false
     /// Opens who is wanted in two places.
     var sort: (() -> Void)? = nil
+    /// A new name stays on this page (0.77.1).
+    @State private var renamed: String?
+
+    var body: some View { let n = renamed ?? name; PersonPage(name: n, beside: beside, sort: sort, renamed: { renamed = $0 }).id(n) }
+}
+
+private struct PersonPage: View {
+    let name: String
+    var beside = false
+    var sort: (() -> Void)? = nil
+    let renamed: (String) -> Void
     @Environment(\.openURL) private var openURL
     @State private var giving = false
     @State private var all = false
@@ -460,8 +471,8 @@ struct PersonView: View {
     @State private var showMet = false
     /// Not now, on this one.
     @State private var quiet: UUID?
-    /// Teams, what they cover and addresses start folded (0.33).
-    @State private var more = false
+    /// Name, role, addresses, teams, what they cover and their photo, in one place (0.77.1): the two rows that said "Role, team, address, photo" opened a fold at the end of the page, and neither could change a name.
+    @State private var editing: PersonEntry?
     @State private var opened: Opened?
     @EnvironmentObject private var store: MeetingStore
     @State private var addressing = false
@@ -471,13 +482,11 @@ struct PersonView: View {
     var body: some View {
         let areas = store.knowHow.area(of: name)
         let plain = KnowHow.plain(name)
-        let covers = store.knowHow.covers.filter { $0.yes && KnowHow.plain($0.person) == plain }
         let open = store.keptMeetings.flatMap { m in
             (m.actions ?? []).filter { a in !a.done && !a.isDismissed && !a.isMaybe && a.owner.map { o in
                 KnowHow.plain(MeetingFocus.matchPerson(o, people: store.people)?.name ?? o) == plain } == true }.map { (meeting: m, item: $0) }
         }
         let address = store.knowHow.address(for: name)
-        let others = address == nil ? [] : store.knowHow.addresses(for: name).filter { $0 != address }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 top(areas, address)
@@ -487,60 +496,6 @@ struct PersonView: View {
                 if !store.isMe(name) { nextTime }
                 pulled.padding(.top, 14)
                 between(open)
-                if more { Group {
-                HStack { Spacer(); PersonPhotoButton(name: name); Spacer() }
-                DeskCard(title: "TEAMS") { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
-                FactsCard(name: name)
-                DeskCard(title: "COVERS") {
-                    ForEach(covers, id: \.key) { c in
-                        HStack {
-                            Text("\(c.area) on \(c.project ?? "every project")").font(Theme.callout).foregroundStyle(Theme.ink)
-                            Spacer()
-                            Button("Remove") { store.removeCover(c) }.font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
-                                .accessibilityLabel("Remove \(c.area) on \(c.project ?? "every project")")
-                        }
-                    }
-                    if covers.isEmpty { Text("Nothing in particular yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-                    if !store.knowHow.areas.isEmpty {
-                        Menu("Add what they cover") {
-                            ForEach(store.knowHow.areas) { a in
-                                Menu(a.name) {
-                                    Button("Every project") { store.setCover(name, area: a.name, project: nil, true) }
-                                    ForEach(store.projects.map(\.name).sorted(), id: \.self) { p in
-                                        Button(p) { store.setCover(name, area: a.name, project: p, true) }
-                                    }
-                                }
-                            }
-                        }
-                        .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
-                    }
-                }
-                DeskCard(title: "EMAIL") {
-                    if let address {
-                        Text(address).font(Theme.callout).foregroundStyle(Theme.ink).textSelection(.enabled)
-                        ForEach(others, id: \.self) { e in
-                            HStack {
-                                Text(e).font(Theme.callout).foregroundStyle(Theme.inkSecondary).textSelection(.enabled)
-                                Spacer(minLength: 8)
-                                Button("Email this one") { mail = OutgoingMail(to: [e], subject: "", body: "") }.font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
-                            }
-                        }
-                        FlowButtons {
-                            Button("Email them") { mail = OutgoingMail(to: [address], subject: "", body: "") }.buttonStyle(SmallButtonStyle(primary: true))
-                            Button("Copy") { Platform.pasteboardString = address; Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false))
-                        }
-                    } else { Text("Not on a calendar invite Jonas can read.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-                    Button(address == nil ? "Add an address" : "Change or add another") { addressing = true }
-                        .font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
-                }
-                Button("Remove \(name)", role: .destructive) {
-                    // Another spelling of someone goes by itself; the person stays (0.75).
-                    let e = store.peopleBook().person(name)
-                    store.removePerson(e.flatMap { $0.id == PersonName.key(name) ? $0 : nil } ?? PersonEntry(name: name, detail: "", emails: [], known: true))
-                    notice = "Removed. Undo puts them back."
-                }
-                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.warning).frame(minHeight: 44)
-                } }
             }
             .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14)
             .frame(maxWidth: 760, alignment: .leading)
@@ -552,6 +507,9 @@ struct PersonView: View {
         .sheet(isPresented: $giving) { NewActionView(person: name, handing: true).environmentObject(store).sheetStyle() }
         .task { await store.refreshAddresses() }
         .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
+        .sheet(item: $editing) { e in
+            PersonEditSheet(entry: e, saved: { if $0 != name { renamed($0) } }, removed: { notice = "Removed. Undo puts them back." }).environmentObject(store).sheetStyle()
+        }
         .sheet(isPresented: $addressing) {
             AddressSheet(entry: store.peopleBook().person(name) ?? PersonEntry(name: name, detail: "", emails: store.knowHow.everyAddress(for: name), known: true)).environmentObject(store).sheetStyle()
         }
@@ -572,13 +530,16 @@ struct PersonView: View {
                 if let s = store.knowHow.facts(name)?.says, !s.isEmpty { Text(s).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             }
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            Button("Edit") { editing = entry }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Edit \(MeetingBrief.first(name)): name, role, teams, addresses and photo")
             MoreButton(spoken: "More with \(MeetingBrief.first(name)): give something, Teams, email") {
                 Button { giving = true } label: { Label("Give \(MeetingBrief.first(name)) something", systemImage: "plus") }
                 Button {
                     if let address, let u = TeamsLink.chat(to: address, message: "") { openURL(u) } else { notice = "Teams needs their work address."; addressing = true }
                 } label: { Label("Teams", systemImage: "bubble.left.and.bubble.right") }
-                Button { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") } label: { Label("Email", systemImage: "envelope") }
-                Button { withAnimation(.easeOut(duration: 0.2)) { more = true } } label: { Label("Role, team, address and photo", systemImage: "person.text.rectangle") }
+                let all = address == nil ? [] : store.knowHow.addresses(for: name)
+                if all.count > 1 { Menu { ForEach(all, id: \.self) { e in Button(e) { mail = OutgoingMail(to: [e], subject: "", body: "") } } } label: { Label("Email", systemImage: "envelope") } }
+                else { Button { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: "", body: "") } label: { Label("Email", systemImage: "envelope") } }
+                if let address { Button { Platform.pasteboardString = address; Platform.announce("Copied"); notice = "Copied \(address)" } label: { Label("Copy their address", systemImage: "doc.on.doc") } }
             }
         }
     }
@@ -647,7 +608,6 @@ struct PersonView: View {
             if showHas, !open.isEmpty { has(open).padding(.bottom, 12) }
             FrontRow(title: "Meetings with \(first)", under: met.isEmpty ? "None this month" : met.count == 1 ? "1 in the last month" : "\(met.count) in the last month", open: { withAnimation(.easeOut(duration: 0.2)) { showMet.toggle() } })
             if showMet { ForEach(met.prefix(12)) { m in FrontRow(title: m.title, under: "\(ShelfView.day(m.startedAt)). \(FrontLines.cameOut(m))", open: { AskAnywhere.shared.go = .meeting(m.id) }).padding(.leading, 14) } }
-            FrontRow(title: "Role, team, address, photo", open: { withAnimation(.easeOut(duration: 0.2)) { more.toggle() } })
         }
     }
 
@@ -700,6 +660,12 @@ struct PersonView: View {
     }
 
     private struct Opened: Identifiable { let id: UUID; let meetingID: UUID }
+
+    /// Them as they're kept, or the name alone when it's only been heard.
+    private var entry: PersonEntry {
+        let e = store.peopleBook().person(name)
+        return e.flatMap { $0.id == PersonName.key(name) ? $0 : nil } ?? PersonEntry(name: name, detail: store.people.first { PersonName.key($0.name) == PersonName.key(name) }?.role ?? "", emails: store.knowHow.everyAddress(for: name), known: true)
+    }
 
     private func about(_ areas: [FunctionalArea]) -> String {
         guard let a = areas.first else {
@@ -933,6 +899,40 @@ struct InviteCheck: Identifiable, Equatable {
             // One of them there is enough.
             guard !who.isEmpty, !who.contains(where: { here($0.name) }) else { return nil }
             return InviteCheck(meeting: m.title, start: m.start, area: area.name, missing: who.map(\.name))
+        }
+    }
+}
+
+/// What someone looks after, on every project or on one: who Jonas suggests asking.
+struct CoversCard: View {
+    let name: String
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        let plain = KnowHow.plain(name), covers = store.knowHow.covers.filter { $0.yes && KnowHow.plain($0.person) == plain }
+        DeskCard(title: "COVERS") {
+            ForEach(covers, id: \.key) { c in
+                HStack {
+                    Text("\(c.area) on \(c.project ?? "every project")").font(Theme.callout).foregroundStyle(Theme.ink)
+                    Spacer()
+                    Button("Remove") { store.removeCover(c) }.font(Theme.callout).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+                        .accessibilityLabel("Remove \(c.area) on \(c.project ?? "every project")")
+                }
+            }
+            if covers.isEmpty { Text("Nothing in particular yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
+            if !store.knowHow.areas.isEmpty {
+                Menu("Add what they cover") {
+                    ForEach(store.knowHow.areas) { a in
+                        Menu(a.name) {
+                            Button("Every project") { store.setCover(name, area: a.name, project: nil, true) }
+                            ForEach(store.projects.map(\.name).sorted(), id: \.self) { p in
+                                Button(p) { store.setCover(name, area: a.name, project: p, true) }
+                            }
+                        }
+                    }
+                }
+                .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44)
+            }
         }
     }
 }

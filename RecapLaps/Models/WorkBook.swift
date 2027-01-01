@@ -207,7 +207,7 @@ struct WorkBook: Codable, Equatable {
             // First seen is the earlier one; a switch is the later one.
             m.key.hasPrefix("since:") ? (m.at <= t.at ? m : t) : (m.at >= t.at ? m : t)
         })
-        out.reports = SyncMerge.list(mine.reports, theirs.reports, base?.reports, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
+        out.reports = SyncMerge.list(mine.reports, theirs.reports, base?.reports, preferMine: p, key: { $0.id }, both: { m, t, _ in KeptReport.both(m, t) })
         out.started = SyncMerge.list(mine.started, theirs.started, base?.started, preferMine: p, key: { $0.id }, both: { m, t, _ in m.changedAt >= t.changedAt ? m : t })
         out.sprints = SyncMerge.list(mine.sprints, theirs.sprints, base?.sprints, preferMine: p, key: { $0.id }, both: { m, t, _ in SprintList.both(m, t) })
         out.sprintSetup = [mine.sprintSetup, theirs.sprintSetup].compactMap { $0 }.max { $0.changedAt < $1.changedAt }

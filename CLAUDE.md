@@ -817,7 +817,8 @@ Merging anything else to `main` uploads and deploys nothing.
   scrolling down (`TabSink`). Data (approved 2026-12-31; older files load; tested): optional fields on `KeptReport`, `Matter` and `DayStory`, `WorkBook.filed`, and "known:" marks, all in jobs.json. An older version
   that saves jobs.json drops them. Filed reports never go to Drive.
 - **After the fresh review (0.77.1):** a report about a sprint, a PI or Jira reads the sprint's tickets; failed tries are spaced (10 minutes, then an hour); the evening recap comes back with only what's new; Ask finds old reports
-  (`search_discussions`); "big change" means a worse status or a moved milestone; Settings says what reports send.
+  (`search_discussions`); "big change" means a worse status or a moved milestone; Settings says what reports send. A person is edited in one place (`PersonEditSheet`, from Edit on their page). The tabs glide with the Ask bar (`BarRoom.sink`), nothing stands in for them. After Grok's review:
+  a recipe's menu keeps its rules, an edit and "it came" merge (`KeptReport.both`), the iPad and Mac wait 5 and 10 minutes, a sprint that ended unseen still gets its report, and a due one says why it waits.
 - **Today is a loop (0.76, drawing 90, approved 2026-12-31):** Jonas prepares one finished thing, the user takes it outside the app, Jonas listens for what became of it. `Handed` (`Models/Handed.swift`, `Services/HandOver.swift`,
   `Views/HandedViews.swift`): a ticket, change request, meeting or Jira list emailed to the user, or a message opened in Teams or Mail. It leaves Today until it's done or the day the user says; "out with you" opens the list. It closes when the user says so
   (Did it, a chat's `handed` change, the evening's question), when a meeting or something given says it happened with a quote, or when a later Jira export shows it; each has Undo. The action behind it is never closed by that, only asked about.

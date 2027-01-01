@@ -15,9 +15,9 @@ struct DayRecap {
 
     var saved: String {
         guard held > 0 else { return "No meetings recorded today" }
-        return (held == 1 ? "1 meeting" : "\(held) meetings") + (unwritten == 0 ? (held == 1 ? ", saved" : ", all saved") : ", all saved. \(unwritten) still being written up")
+        return (held == 1 ? "1 meeting" : "\(held) meetings") + (unwritten == 0 ? (held == 1 ? ", saved" : ", all saved") : ", all recorded. \(unwritten) still being written up")
     }
-    static func title(_ n: Int) -> String { n == 0 ? "Before you stop: nothing new is on you." : n == 1 ? "Before you stop: 1 thing is new on you." : "Before you stop: \(n) things are new on you." }
+    static func title(_ n: Int) -> String { n == 0 ? "From today\u{2019}s meetings. Nothing new is on you." : n == 1 ? "Before you stop: 1 thing is new on you." : "Before you stop: \(n) things are new on you." }
 }
 
 extension MeetingStore {

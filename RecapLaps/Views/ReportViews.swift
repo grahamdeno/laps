@@ -97,8 +97,10 @@ struct ReportDesk: View {
     static func often(_ w: Int) -> String { w == 0 ? "Only when I ask" : w == 1 ? "Every week" : "Every \(w) weeks" }
 
     private func change(_ r: KeptReport, _ w: Int) {
-        var n = KeptReport(title: r.title, ask: r.ask, everyWeeks: w == 0 ? nil : w)
-        n.id = r.id
+        // The rest of its recipe stays: who it's for, what it never says (0.77.1).
+        let plain = KeptReport(title: r.title, ask: r.ask, everyWeeks: w == 0 ? nil : w)
+        var n = r
+        n.everyWeeks = plain.everyWeeks; n.nextAt = plain.nextAt; n.when = nil
         func put(_ x: KeptReport) { store.changeWork { b in if let i = b.reports.firstIndex(where: { $0.id == x.id }) { b.reports[i] = x; b.reports[i].changedAt = Date() } } }
         put(n)
         UndoCenter.shared.record("\(ReportDesk.often(w)): \(r.title)") { put(r) }

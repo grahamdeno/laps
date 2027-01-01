@@ -72,13 +72,13 @@ struct ReportsPlace: View {
 
     private func recipe(_ r: KeptReport) -> Line {
         var under = r.detail
-        if runner.writing == r.id { under = "Writing it now" } else if let p = runner.problem[r.id] { under = p }
+        if runner.writing == r.id { under = "Writing it now" } else if let w = store.whyNotYet(r) { under = w } else if let p = runner.problem[r.id] { under = "\(p) I\u{2019}ll try again" }
         else if let n = store.nextTime(r), let w = r.when, w.days.isEmpty { under += ". Next: \(n.formatted(.dateTime.month(.wide).day()))" }
         return Line(title: r.title, under: under) { push(.recipe(r.id)) }
     }
 
     private var cabinet: some View {
-        let old = store.work.filed.count, given = store.keptMeetings.filter { $0.given != nil }.count, n = store.activeMeetings.count
+        let old = store.work.filed.count, given = store.keptMeetings.filter { $0.given != nil }.count, n = store.activeMeetings.filter { $0.given == nil }.count
         return VStack(alignment: .leading, spacing: 24) {
             part("FILING CABINET", [
                 Line(title: "Meetings", under: n == 0 ? "None yet" : "\(n), by day or by project") { push(.meetings) },

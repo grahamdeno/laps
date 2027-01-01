@@ -194,3 +194,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New: what you agreed to today, what others did, what's worth knowing | Today, in the evening, first |
 | New: what one thing sets free | Today, "What it sets free" |
 | New: on iPhone the tabs glide away while you scroll down | Every place; scrolling up brings them back |
+| 0.77.1: a person's "Role, team, address, photo" (twice), and names only in Names, roles and addresses | Edit, at the top of their page: name, role, addresses, teams, who they help, what they cover, photo, remove. Email and Copy their address are in the menu beside it |
