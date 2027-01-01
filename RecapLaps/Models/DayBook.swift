@@ -152,6 +152,8 @@ struct HeardAnswer: Codable, Equatable, Identifiable {
     /// Dealt with: "yes", "ask" or "dropped".
     var state = ""
     var at = Date()
+    /// The user's own action this says is finished, waiting for their yes (0.76).
+    var action: UUID? = nil
 }
 
 /// What Today is about right now.

@@ -147,7 +147,7 @@ extension MeetingStore {
         }
     }
     func isOn(_ k: JobKind) -> Bool { isOn(.jobs) && work.isOn(k.key) }
-    func isOn(_ r: Did.Rule) -> Bool { !work.paused && (r == .calendar || r == .repeats || isOn(.alone)) && work.isOn(r.key, usually: r.usually) }
+    func isOn(_ r: Did.Rule) -> Bool { !work.paused && (r == .calendar || r == .repeats || r == .placed || isOn(.alone)) && work.isOn(r.key, usually: r.usually) }
 
     func setFeature(_ f: Feature, _ on: Bool) {
         guard isOn(f) != on else { return }
@@ -281,6 +281,7 @@ extension MeetingStore {
     /// From the list, any time later.
     func undoDid(_ d: Did) {
         guard d.undoneAt == nil else { return }
+        if d.rule == .placed, let n = d.person, let t = d.team { unplace(n, t) }
         if let name = d.project, d.itemID != nil, let p = project(named: name) { saveProject(Alone.undo(d, on: p)) }
         else if let m = d.meetingID, let a = d.actionID, var mt = meeting(m), let i = mt.actions?.firstIndex(where: { $0.id == a }) {
             if d.rule == .calendar { mt.actions?[i].done = false; DoneLog.set(a, false) } else if mt.actions?[i].dismissed == "duplicate" { mt.actions?[i].dismissed = nil }

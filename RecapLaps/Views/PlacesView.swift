@@ -330,7 +330,7 @@ struct PlacesView: View {
             // The place it's already on, pressed again: back to its first page, with a new stack for the same reason as above.
             if p.isEmpty { let at = selection; Task { try? await Task.sleep(nanoseconds: 150_000_000); if at == selection, live.isEmpty { rounds += 1 } } }
         }
-        .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
+        .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil || beside.page != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; beside.close(); if ask.open { ask.putDown(store) } } })) {
             sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
         }
         #endif

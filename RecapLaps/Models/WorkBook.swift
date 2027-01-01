@@ -87,7 +87,7 @@ struct JobRun: Codable, Equatable, Identifiable {
 
 /// Something Jonas did without asking, with what it takes to undo it, even after the app was closed.
 struct Did: Codable, Equatable, Identifiable {
-    enum Rule: String, Codable, CaseIterable { case date, line, calendar, repeats
+    enum Rule: String, Codable, CaseIterable { case date, line, calendar, repeats, placed
         init(from d: Decoder) throws { self = Rule(rawValue: (try? d.singleValueContainer().decode(String.self)) ?? "") ?? .line }
         var title: String {
             switch self {
@@ -95,6 +95,7 @@ struct Did: Codable, Equatable, Identifiable {
             case .line: return "Confirm a risk, decision or ask heard in 2 meetings"
             case .calendar: return "Mark a meeting action done when it's on my calendar"
             case .repeats: return "Join an action that's the same job as a newer one"
+            case .placed: return "Put someone on a team, or join two names, when two things agree"
             }
         }
         var key: String { "alone:" + rawValue }
@@ -113,6 +114,9 @@ struct Did: Codable, Equatable, Identifiable {
     var proposals: [ProjectStatus.Proposal] = []
     var previousText: String?
     var undoneAt: Date?
+    /// Who was put on which team (0.76).
+    var person: String?
+    var team: String?
 }
 
 /// Uses and AI calls of one feature, on one device on one day, so two devices never count over each other.

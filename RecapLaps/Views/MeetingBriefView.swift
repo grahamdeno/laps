@@ -192,6 +192,9 @@ struct MeetingBriefView: View {
                 if !b.between.isEmpty || !b.missing.isEmpty { VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard() }
                 if let p = b.projects.first { practice(p).buttonStyle(SecondaryButtonStyle()); prepare(p) }
             }
+            if let n = store.unexplained(meeting) { WhoIsThis(name: n).id(n) }
+            let say = store.standUpWords(meeting.title, now: now)
+            if !say.isEmpty { StandUpWords(title: b.title, words: say, voice: voice) }
             agendaCard(b)
             if everything { rest(b, lead) }
             Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: { Text(everything ? "Less" : "The plan, who\u{2019}s coming, and listen").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)

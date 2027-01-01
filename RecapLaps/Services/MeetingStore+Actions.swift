@@ -247,14 +247,22 @@ extension MeetingStore {
     func setAction(meetingID: UUID, actionID: UUID, done: Bool) {
         // Finished is finished everywhere: other copies of the same job go with it, listed, as one Undo (0.75).
         if done, let a = meeting(meetingID)?.actions?.first(where: { $0.id == actionID }) {
-            let copies = SameJob.copies(of: a, in: keptMeetings)
-            if !copies.isEmpty {
-                UndoCenter.shared.together("Marked done, with \(copies.count == 1 ? "1 copy" : "\(copies.count) copies"): \(a.text)") {
-                    setOneAction(meetingID: meetingID, actionID: actionID, done: true)
-                    for c in copies { setOneAction(meetingID: c.meeting, actionID: c.action.id, done: true) }
-                }
-                return
+            let copies = SameJob.copies(of: a, in: keptMeetings), all = Set([actionID] + copies.map(\.action.id))
+            // What was written for it and not sent, and the questions that only asked whether it was done (0.76).
+            let unsent = waitingStarted.filter { $0.actionID.map(all.contains) ?? false }
+            let asked = a.mine == true ? projects.flatMap { p in p.openGaps.filter { SameJob.asksIfDone($0, a.text) }.map { (page: p.name, text: $0) } } : []
+            let waiting = a.mine == true ? followedRows.first { $0.id == actionID }?.input.waitingOn : nil
+            let on = meeting(meetingID).flatMap { a.projects(in: $0).first } ?? ""
+            let with = [copies.isEmpty ? nil : copies.count == 1 ? "1 copy" : "\(copies.count) copies", unsent.isEmpty ? nil : unsent.count == 1 ? "an unsent draft" : "\(unsent.count) unsent drafts", asked.isEmpty ? nil : asked.count == 1 ? "1 question" : "\(asked.count) questions"].compactMap { $0 }
+            UndoCenter.shared.together("Marked done" + (with.isEmpty ? "" : ", with \(NextStep.list(with))") + ": \(a.text)") {
+                setOneAction(meetingID: meetingID, actionID: actionID, done: true)
+                for c in copies { setOneAction(meetingID: c.meeting, actionID: c.action.id, done: true) }
+                for s in unsent { dropStarted(s.id) }
+                for q in asked { setGap(q.text, .answered, answer: "Done", in: q.page) }
             }
+            // Someone was waiting for it: the words are there, never sent.
+            if let waiting, isKnown(waiting) { UndoCenter.shared.offer(.finished(a.text, who: waiting, project: on)) }
+            return
         }
         setOneAction(meetingID: meetingID, actionID: actionID, done: done)
     }

@@ -96,7 +96,9 @@ final class DayWorker: ObservableObject {
     /// What a meeting answered of what the user wanted to know. Then, late in the day, everything.
     func afterMeeting(_ id: UUID, store: MeetingStore) async {
         guard !Demo.isOn, !Features.paused, store.workReady, let m = store.meeting(id), m.summary != nil, !m.isDeleted, !m.isOwn else { return }
-        let asked = store.questionsFor(m)
+        // What they wanted to know, then which of their own jobs were said to be finished (0.76).
+        let wanted = store.questionsFor(m), jobs = store.jobsToHear(m)
+        let asked = wanted + jobs.map { (text: "Is this finished: \($0.text)", project: $0.project) }
         if !asked.isEmpty, !listening.contains(id), !store.work.answers.contains(where: { $0.meetingID == id }), let client = ClaudeClient.current() {
             listening.insert(id)
             let names = store.fullNames
@@ -107,7 +109,15 @@ final class DayWorker: ObservableObject {
                                        ask: "THE QUESTIONS:\n" + store.shortNames(list), maxTokens: 2000, mustBeComplete: true)
             if let reply = try? await client.send(request, job: .after, meeting: id) {
                 store.used("day", calls: 1)
-                let found = DayPrompt.readAnswers(reply, questions: asked, meeting: m, full: { names.whole($0) })
+                var found = DayPrompt.readAnswers(reply, questions: asked, meeting: m, full: { names.whole($0) })
+                // One question at most about a job, and only when it was said with the words to show for it.
+                var one = false
+                found = found.compactMap { a in
+                    guard let j = jobs.first(where: { "Is this finished: \($0.text)" == a.question }) else { return a }
+                    guard a.answered, !a.quote.isEmpty, !one else { return nil }
+                    one = true
+                    var x = a; x.action = j.id; return x
+                }
                 if !found.isEmpty { store.changeWork { $0.answers += found } }
             }
             listening.remove(id)
@@ -532,10 +542,10 @@ extension MeetingStore {
 
     /// Not dealt with yet, from the last day.
     func openAnswers(_ now: Date = Date()) -> [HeardAnswer] {
-        work.answers.filter { a in a.state.isEmpty && now.timeIntervalSince(a.at) < 24 * 3600 && meeting(a.meetingID).map { !$0.isDeleted } ?? false && (a.project.isEmpty || follow.level(a.project) != .nothing) }
+        work.answers.filter { a in a.state.isEmpty && (a.action.map { openAction($0) != nil } ?? true) && now.timeIntervalSince(a.at) < 24 * 3600 && meeting(a.meetingID).map { !$0.isDeleted } ?? false && (a.project.isEmpty || follow.level(a.project) != .nothing) }
             .sorted { $0.answered != $1.answered ? $0.answered : $0.at > $1.at }
     }
-    private func markAnswer(_ a: HeardAnswer, _ state: String, _ label: String) {
+    func markAnswer(_ a: HeardAnswer, _ state: String, _ label: String) {
         changeWork { b in if let i = b.answers.firstIndex(where: { $0.id == a.id }) { b.answers[i].state = state } }
         UndoCenter.shared.record(label) { [weak self] in self?.changeWork { b in if let i = b.answers.firstIndex(where: { $0.id == a.id }) { b.answers[i].state = "" } } }
     }

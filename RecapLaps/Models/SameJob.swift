@@ -12,6 +12,13 @@ enum SameJob {
         return Double(x.intersection(y).count) / Double(x.union(y).count) >= 0.75
     }
 
+    /// "Did the vendor list go to Priya?" asks only whether "Send Priya the vendor list" is done. A question that wants more (who, when, why) stays.
+    static func asksIfDone(_ question: String, _ job: String) -> Bool {
+        guard let w = question.lowercased().split(whereSeparator: { !$0.isLetter }).first, ["did", "has", "have", "is", "was", "were"].contains(String(w)), !question.lowercased().contains(" or ") else { return false }
+        let q = GapMatch.words(question).subtracting(["did", "has", "have", "was", "were", "been", "done", "yet", "finished", "sent"]), j = GapMatch.words(job)
+        return q.count >= 3 && q.isSubset(of: j) && StoryPrompt.numbers(question) == StoryPrompt.numbers(job)
+    }
+
     static func owner(_ a: ActionItem) -> String { a.mine == true ? "me" : KnowHow.plain(a.owner ?? "") }
     static func isOpen(_ a: ActionItem) -> Bool { !a.done && !a.isDismissed && !a.isMaybe }
 

@@ -65,6 +65,12 @@ struct Tell: Equatable, Identifiable {
         Tell(who: who, project: project, words: "\(first(who)), can you take this one on \(project)? \(risk ? "It's a risk nobody has yet: " : "")\(MeetingBrief.ended(title))", subject: "\(project): \(title)")
     }
 
+    /// The user's own job, done, to whoever was waiting for it (0.76).
+    static func finished(_ title: String, who: String, project: String) -> Tell {
+        let t = title.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+        return Tell(who: who, project: project, words: "\(first(who)), this is done: \(lower(t)).", subject: project.isEmpty ? String(t.prefix(80)) : "\(project): \(t.prefix(60))")
+    }
+
     static func invite(_ who: String, meeting: String, at start: Date, why: String) -> Tell {
         let when = start.formatted(.dateTime.weekday(.wide).hour().minute())
         return Tell(who: who, project: meeting, words: "\(first(who)), can you join \(meeting), \(when)? \(MeetingBrief.ended(why))", subject: "\(meeting), \(when)")

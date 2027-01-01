@@ -78,9 +78,11 @@ struct KnowHow: Codable, Equatable {
     var gone: [String] = []
     /// The people whose work the user follows (0.37). Nil: everyone in their own team.
     var myPeople: [String]? = nil
+    /// More about a person than their team (0.76).
+    var facts: [PersonFacts] = []
     var updatedAt: Date = .distantPast
 
-    var isEmpty: Bool { notes.isEmpty && contacts.isEmpty && areas.isEmpty && covers.isEmpty && gone.isEmpty && myPeople == nil }
+    var isEmpty: Bool { notes.isEmpty && contacts.isEmpty && areas.isEmpty && covers.isEmpty && gone.isEmpty && myPeople == nil && facts.isEmpty }
 
     init() {}
 
@@ -92,6 +94,7 @@ struct KnowHow: Codable, Equatable {
         covers = ((try? c.decodeIfPresent([Lossy<Cover>].self, forKey: .covers)) ?? []).compactMap(\.value)
         gone = (try? c.decodeIfPresent([String].self, forKey: .gone)) ?? []
         myPeople = try? c.decodeIfPresent([String].self, forKey: .myPeople)
+        facts = ((try? c.decodeIfPresent([Lossy<PersonFacts>].self, forKey: .facts)) ?? []).compactMap(\.value)
         updatedAt = (try? c.decodeIfPresent(Date.self, forKey: .updatedAt)) ?? .distantPast
     }
 
@@ -112,6 +115,7 @@ struct KnowHow: Codable, Equatable {
                                     both: { m, t, b in SyncMerge.pick(m, t, b, preferMine: preferMine) { $0 } })
         out.gone = SyncMerge.list(mine.gone, theirs.gone, base?.gone, preferMine: preferMine, key: { $0 }, both: { m, _, _ in m })
         out.myPeople = SyncMerge.pick(mine, theirs, base, preferMine: preferMine) { $0.myPeople }
+        out.facts = SyncMerge.list(mine.facts, theirs.facts, base?.facts, preferMine: preferMine, key: { $0.id }, both: { m, t, _ in m.at >= t.at ? m : t })
         out.updatedAt = max(mine.updatedAt, theirs.updatedAt)
         return out
     }

@@ -182,10 +182,13 @@ struct FindPlace: View {
             ForEach(recent.prefix(3)) { d in Button { push(.discussion(d.id)) } label: { PlaceRow(title: d.title, detail: d.scopeValue.words(store.keptMeetings)) }.buttonStyle(.plain) }
             if recent.count > 3 { go("Everything you asked", "\(recent.count) conversations", nil, .discussions) }
         }
+        WhoForWhat(push: push)
         Text("YOUR ORGANIZATION").sectionLabel().padding(.top, 8)
         go("How we\u{2019}re organized", "The chart: who works for whom, drawn as you talk", "point.3.connected.trianglepath.dotted", .explain)
         go("Everyone", store.everyone.count == 1 ? "1 person, by team" : "\(store.everyone.count) people, by team", "person.2", .everyone)
         go("Who is on what", "Every team on every project", "person.3", .whoOnWhat)
+        let unknown = store.peopleWithNoTeam.count
+        if unknown > 0, !store.knowHow.areas.isEmpty { PageLink { TeamSortPage(wide: wide).roomForBar() } label: { PlaceRow(title: "Not known yet", detail: "\(unknown) \(unknown == 1 ? "person" : "people") without a team", symbol: "person.fill.questionmark") }.buttonStyle(.plain) }
         Button { people = true } label: { PlaceRow(title: "Add or update people", detail: "Type, paste, or give me a chart", symbol: "person.badge.plus") }.buttonStyle(.plain)
             .sheet(isPresented: $people) { OrgSetupView().environmentObject(store).sheetStyle() }
         Text("GO TO").sectionLabel().padding(.top, 8)

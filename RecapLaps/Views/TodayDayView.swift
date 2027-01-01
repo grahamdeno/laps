@@ -163,6 +163,7 @@ extension TodayTalkView {
         } else if let ended {
             EndedChanges(meeting: ended.meeting, steps: ended.steps, look: { Give.shared.checking = .init(id: ended.meeting.id) }, later: { UserDefaults.standard.set(ended.meeting.id.uuidString, forKey: "endedLater"); store.objectWillChange.send() }, summary: { push(.meeting(ended.meeting.id)) })
                 .padding(.bottom, 14)
+            if let f = v.list.answers.first(where: { $0.action != nil }) { SoundsFinished(answer: f).padding(.bottom, 14) }
         } else if let t = usage.passed(now) {
             UsageTold(amount: t) { push(.usage) }.padding(.bottom, 14)
         } else if v.moment == .evening {
@@ -264,6 +265,7 @@ extension TodayTalkView {
                 WordButton("See the day \u{203A}", quiet: true) { seeDay = MeetingBrief.id(soon.title, soon.start) }
             }
         } else if ended != nil || v.moment != .evening { quiet(v, now) }
+        if !v.isDone { PlacedLine(now: now) }
         asOf(store.dayRun).padding(.top, 10)
     }
 
@@ -869,7 +871,9 @@ extension TodayTalkView {
         }
     }
 
-    private func answerRow(_ a: HeardAnswer, _ now: Date) -> some View {
+    @ViewBuilder private func answerRow(_ a: HeardAnswer, _ now: Date) -> some View { if a.action != nil { SoundsFinished(answer: a) } else { heardRow(a, now) } }
+
+    private func heardRow(_ a: HeardAnswer, _ now: Date) -> some View {
         let next = a.answered ? nil : store.nextChance(a, now: now)
         return VStack(alignment: .leading, spacing: 7) {
             VStack(alignment: .leading, spacing: 2) {

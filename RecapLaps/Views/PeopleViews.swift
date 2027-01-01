@@ -286,7 +286,7 @@ struct OrgView: View {
                         let left = store.peopleWithNoTeam.count
                         if left > 1 {
                             PageLink { TeamSortPage(wide: beside).roomForBar() } label: {
-                                PicRow(title: "Sort \(left) people into teams", detail: "Pick a team, then tap everyone on it") {
+                                PicRow(title: "Not known yet, \(left) people", detail: "Pick a team, then tap everyone on it") {
                                     Image(systemName: "person.2.badge.plus").font(Theme.callout).foregroundStyle(Theme.link).frame(width: 26)
                                 } end: { Image(systemName: "chevron.right").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary) }
                                 .contentShape(Rectangle())
@@ -402,8 +402,8 @@ struct AreaView: View {
                 Spacer()
                 Button("Edit") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
             }
-            TeamWorkCards(area: a, wide: wide, push: push)
-            DeskCard(title: "WHO") {
+            TeamAndYou(area: a, push: push)
+            DeskCard(title: "WHO\u{2019}S ON IT") {
                 if a.everyone.isEmpty { Text("No one listed. Jonas won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
                 ForEach(a.everyone, id: \.self) { n in
                     Button { openPerson(n) } label: {
@@ -417,7 +417,10 @@ struct AreaView: View {
                     .buttonStyle(.plain)
                 }
             }
+            TeamHelpers(area: a, openPerson: openPerson)
             NoticedCards(area: a.id)
+            Text("ALL THEIR WORK").sectionLabel().padding(.top, 8)
+            TeamWorkCards(area: a, wide: wide, push: push)
             DeskCard(title: "HOW YOU DO IT") {
                 ForEach(notes) { NoteRow(note: $0) }
                 if notes.isEmpty { Text("Nothing written down yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
@@ -439,7 +442,7 @@ struct AreaView: View {
     private func line(_ n: String, _ a: FunctionalArea) -> String {
         let covers = store.knowHow.covers.filter { $0.yes && Subject.key($0.area) == a.id && KnowHow.plain($0.person) == KnowHow.plain(n) }
             .map { $0.project ?? "every project" }
-        let parts = [n == a.lead ? "Leads" : nil, covers.isEmpty ? nil : "Covers " + covers.joined(separator: ", ")].compactMap { $0 }
+        let parts = [n == a.lead ? "Leads. Go to them first" : nil, covers.isEmpty ? nil : "Covers " + covers.joined(separator: ", ")].compactMap { $0 }
         return parts.isEmpty ? store.people.first { KnowHow.plain($0.name) == KnowHow.plain(n) }?.role ?? "In \(a.name)" : parts.joined(separator: ". ")
     }
 }
@@ -479,12 +482,15 @@ struct PersonView: View {
             VStack(alignment: .leading, spacing: 14) {
                 top(areas, address)
                 if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink) }
-                if !store.isMe(name) { lead(open); nextTime }
+                if !store.isMe(name) { lead(open) }
+                theirProjects
+                if !store.isMe(name) { nextTime }
                 pulled.padding(.top, 14)
                 between(open)
                 if more { Group {
                 HStack { Spacer(); PersonPhotoButton(name: name); Spacer() }
                 DeskCard(title: "TEAMS") { TeamPicks(teams: Binding(get: { areas.map(\.name) }, set: { store.setTeams($0, for: name) })) }
+                FactsCard(name: name)
                 DeskCard(title: "COVERS") {
                     ForEach(covers, id: \.key) { c in
                         HStack {
@@ -557,7 +563,13 @@ struct PersonView: View {
             PicFace(name: name, large: true).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                if areas.isEmpty { Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else {
+                    WrapRow(gap: 8, between: 0) {
+                        ForEach(areas) { TeamLink(name: $0.name) }
+                        ForEach(store.knowHow.facts(name)?.helps ?? [], id: \.self) { h in HStack(spacing: 4) { Text(h.much ?? "helps").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary); TeamLink(name: h.team) } }
+                    }
+                }
+                if let s = store.knowHow.facts(name)?.says, !s.isEmpty { Text(s).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             }
             .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             MoreButton(spoken: "More with \(MeetingBrief.first(name)): give something, Teams, email") {
@@ -599,6 +611,16 @@ struct PersonView: View {
         .padding(.top, 10)
     }
     private func say(_ t: String) -> some View { Text(store.named(t)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+
+    /// How they connect to the user's projects (0.76).
+    @ViewBuilder private var theirProjects: some View {
+        let list = store.onProjects(name)
+        if !list.isEmpty {
+            FrontSection(title: "\(store.isMe(name) ? "You" : MeetingBrief.first(name)) and your projects") {
+                ForEach(list) { p in FrontRow(title: p.project, under: p.words, warn: p.late, open: { AskAnywhere.shared.go = .project(p.project) }) }
+            }
+        }
+    }
 
     /// What to raise with them, and the next meeting they're in today.
     @ViewBuilder private var nextTime: some View {
