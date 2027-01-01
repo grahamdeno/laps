@@ -200,3 +200,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | 0.78: the + that gave Jonas an email, photo or file to read like a meeting | Still under the +: Read it like a meeting, and Someone told me. The + now also puts a photo or file in the box with your words; "Keep what's in it" under the answer gives it the same check |
 | Talk to Jonas: hold the box, let go to send (0.82; the microphone in the box is gone) | Every page's box | The same; also in the + menu, and Shift Command T |
 | A page and its conversation under it, by the page's name (0.82); iPad and Mac beside it | iPhone: every page with a name | Up arrow at the right edge, down arrow over the box, from two thumb swipes away |
+| An action, risk, date, decision or ticket as a page with its own conversation (0.83) | A tap on it (iPhone); Ask or find on every device | On iPhone the pop-up of an action became this page; everything it had is on it, the row's own menu under More |
