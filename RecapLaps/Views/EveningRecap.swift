@@ -105,7 +105,10 @@ struct EveningRecap: View {
     private func worth(_ w: DayStory.Worth) -> some View {
         card {
             VStack(alignment: .leading, spacing: 6) {
-                Text(w.kind == "term" ? "\u{201C}\(w.title.trimmingCharacters(in: CharacterSet(charactersIn: " \u{201C}\u{201D}\"")))\u{201D}" : store.named(w.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                Group {
+                    if w.kind == "term" { Text("\u{201C}" + w.title.trimmingCharacters(in: CharacterSet(charactersIn: " \u{201C}\u{201D}\"")) + "\u{201D}") } else { Text(store.named(w.title)) }
+                }
+                .font(Theme.Pic.text).foregroundStyle(Theme.ink)
                 Text(store.named(w.text)).font(Theme.Pic.plain).foregroundStyle(Theme.ink)
                 if w.kind == "term" { WordButton("I know this one") { withAnimation(.easeOut(duration: 0.2)) { store.knowTerm(w) } }.accessibilityHint("It isn\u{2019}t explained again") }
                 else if !w.who.isEmpty, !w.ask.isEmpty { Button("Ask \(Tell.first(w.who)) which is right") { UndoCenter.shared.telling = .question(w.ask, who: w.who, project: nil) }.buttonStyle(SmallButtonStyle(primary: false)).padding(.top, 4) }

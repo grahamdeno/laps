@@ -352,7 +352,7 @@ struct FiledWords: View {
                     VStack(alignment: .leading, spacing: 8) {
                         if n > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
                         Text(store.named(o.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                        Text((o.best && a.options.count > 1 ? "I\u{2019}d pick this. " : "") + store.named(o.why)).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary)
+                        Text(store.named((o.best && a.options.count > 1 ? "I\u{2019}d pick this. " : "") + o.why)).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary)
                         if let tell, !o.who.isEmpty, !o.words.isEmpty { Button("Write to \(Tell.first(o.who))") { tell(o) }.buttonStyle(SmallButtonStyle(primary: o.best)) }
                     }
                 }
