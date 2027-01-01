@@ -25,6 +25,8 @@ enum OneTalk {
         /// From one of the days, or about one action. Not: an older conversation, shown only with its own subject.
         var always = true
         var id: UUID { turn.id }
+        /// Kept under the one thing that was on top of Today when it was said.
+        var onTop: Bool { turn.aboutKey.map { k in !["project:", "page:", "title:", "meeting:", "all"].contains { k.hasPrefix($0) } } ?? false }
     }
 
     /// Which conversations are part of it: each day's, and the ones about a single action. The rest, from before, stay in Everything you asked and join when
@@ -43,7 +45,11 @@ enum OneTalk {
     /// What's shown: everything, or one subject.
     static func shown(_ parts: [Part], only: String?, projects: [String] = []) -> [Part] {
         guard let only else { return parts.filter(\.always) }
-        return parts.filter { p in p.subject?.key == only || only.hasPrefix("project:") && p.subject.map { !$0.key.hasPrefix("project:") } ?? true && p.always && Self.also(p.turn, projects).map { "project:" + MeetingLibrary.key($0) } == only }
+        return parts.filter { p in
+            // Said on Today under the thing on top: that it was about that is only a guess, so a project's page shows it once the words, or what changed, say so (0.82).
+            if p.onTop, only.hasPrefix("project:"), (p.turn.changes ?? []).isEmpty { return Self.also(p.turn, projects).map { "project:" + MeetingLibrary.key($0) } == only }
+            return p.subject?.key == only || only.hasPrefix("project:") && p.subject.map { !$0.key.hasPrefix("project:") } ?? true && p.always && Self.also(p.turn, projects).map { "project:" + MeetingLibrary.key($0) } == only
+        }
     }
 
     /// The one project something asked elsewhere is really about (0.82): named in the question, or else in how the answer starts. Two or more, or none: nil.

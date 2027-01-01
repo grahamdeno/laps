@@ -188,7 +188,7 @@ struct DiscussionView: View {
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named { nameRow(lifted && !today.title.isEmpty ? today.title : "Today") } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
+        .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named { nameRow("Today") } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Group { if let today, let anywhere { if boxShows { todayBar(today, anywhere) } } else if under != nil, let anywhere { if boxShows { pageBar(anywhere) } } else { replyBar } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxHeight = $0 }

@@ -31,6 +31,15 @@ final class TalkPageTests: XCTestCase {
         XCTAssertEqual(OneTalk.shown(parts, only: nil).count, 3, "everything is still one conversation")
     }
 
+    func testWhatWasSaidUnderTodaysTopThingIsOnlyAGuess() {
+        var d = Discussion(id: TodayThread.shared(TodayLog.day(Date())))
+        let off = turn("I was off today", "Nothing was due.", key: "M1", title: "Rerun the copy test", scope: DiscussionScope.project("Orion").raw)
+        let about = turn("The Orion test runs Monday", "Got it.", key: "M1", title: "Rerun the copy test", scope: DiscussionScope.project("Orion").raw)
+        d.turns = [off, about]
+        let orion = AskAbout(scope: .project("Orion"), title: "Orion").subject?.key
+        XCTAssertEqual(OneTalk.shown(OneTalk.parts([], today: d), only: orion, projects: ["Orion", "Vega"]).map(\.id), [about.id])
+    }
+
     func testAlsoNamesOnlyOneProject() {
         XCTAssertEqual(OneTalk.also(turn("When is the Orion test?"), ["Orion", "Vega"]), "Orion")
         XCTAssertNil(OneTalk.also(turn("Is Orion before Vega?"), ["Orion", "Vega"]))
