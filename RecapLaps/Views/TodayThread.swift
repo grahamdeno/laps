@@ -54,8 +54,10 @@ enum TodayThread {
     /// The same from the questions themselves, which say what they were about on every device (0.75).
     static func groups(_ turns: [Discussion.Turn], _ d: UserDefaults = .standard) -> [Group] {
         var out: [Group] = []
+        let here = d.dictionary(forKey: aboutKey) as? [String: String] ?? [:]
         for t in turns {
-            let g = t.aboutKey.map { Group(key: $0, title: t.aboutTitle ?? "", turns: [t.id]) } ?? groups([t.id], d)[0]
+            // It stays where it was said, also when its answer turned out to be about something else (0.83).
+            let g = here[t.id.uuidString] != nil ? groups([t.id], d)[0] : t.aboutKey.map { Group(key: $0, title: t.aboutTitle ?? "", turns: [t.id]) } ?? groups([t.id], d)[0]
             if let last = out.last, last.key == g.key { out[out.count - 1].turns.append(t.id) } else { out.append(g) }
         }
         return out

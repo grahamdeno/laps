@@ -476,7 +476,7 @@ struct SpokenStream {
     /// From here on nothing is said.
     private static let stops = #"^((?i:follow[- ]ups:)|DRAFT EMAIL|DRAFT MEETING)"#
     /// This line isn't said.
-    private static let skips = #"^((?i:action:)|CHANGE\W{0,4}\{)"#
+    private static let skips = #"^((?i:action:)|CHANGE\W{0,4}\{|ITEM:|MAYBE:)"#
 
     mutating func add(_ text: String) -> [String] {
         buffer += text

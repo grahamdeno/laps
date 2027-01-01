@@ -68,8 +68,11 @@ struct PlaceRow: View {
     var detail: String?
     var symbol: String?
     var count: Int?
+    /// In a list that mixes them: what kind of thing it is (0.83).
+    var kind: ThingKind?
     var body: some View {
         HStack(spacing: 12) {
+            if let kind { KindMark(kind: kind, size: 24).accessibilityHidden(false).accessibilityLabel(kind.word) }
             if let symbol { Image(systemName: symbol).font(Theme.icon).foregroundStyle(Theme.accentText).frame(width: 26).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)

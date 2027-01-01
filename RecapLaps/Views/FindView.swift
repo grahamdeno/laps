@@ -127,7 +127,7 @@ struct FindPlace: View {
             let list = hits.filter { $0.kind == k }
             if !list.isEmpty {
                 Text(k.rawValue).sectionLabel().padding(.top, 8).accessibilityAddTraits(.isHeader)
-                ForEach(list) { h in Button { open(h) } label: { PlaceRow(title: h.title, detail: h.detail) }.buttonStyle(.plain) }
+                ForEach(list) { h in Button { open(h) } label: { PlaceRow(title: h.title, detail: h.detail, kind: mark(h)) }.buttonStyle(.plain) }
             }
         }
         if hits.isEmpty, found.isEmpty { Text("Nothing on this \(Platform.deviceWord) says that. Ask Jonas to look by meaning.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(.top, 6) }
@@ -160,12 +160,27 @@ struct FindPlace: View {
         return out
     }
 
+    private func mark(_ h: Finder.Hit) -> ThingKind {
+        switch h.kind {
+        case .project: return .project
+        case .person: return .person
+        case .action: return .action
+        case .question, .talk: return .question
+        case .risk: return store.top(ThingRef(kind: "line", id: String(h.id.dropFirst(2))))?.kind ?? .risk
+        case .meeting: return .meeting
+        case .jira: return .ticket
+        }
+    }
+
     private func open(_ h: Finder.Hit) {
         switch h.kind {
-        case .project, .risk: push(.project(h.name))
+        case .project: push(.project(h.name))
+        // Its own page, with its conversation (0.83).
+        case .risk: push(.thing("line", String(h.id.dropFirst(2))))
+        case .action: push(.thing("action", String(h.id.dropFirst(2))))
         case .person: push(.person(h.name))
         case .question: push(.project(h.name))
-        case .action, .meeting:
+        case .meeting:
             guard let id = h.meetingID else { return }
             LookedFor.words[id] = h.said
             push(.meeting(id))

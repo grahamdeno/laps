@@ -14,6 +14,7 @@ struct AskAbout: Equatable {
     var isEverything: Bool { title.isEmpty }
     /// What a question asked here is kept as being about (0.75). Nil on Today and the lists, which aren't about one thing.
     var subject: OneTalk.Subject? {
+        if let thing { return thing }
         if let place { return .init(key: "page:" + place.lowercased(), title: place) }
         if case .project(let p) = scope { return .init(key: "project:" + MeetingLibrary.key(p), title: p) }
         return isEverything || screen != nil || tells || explains ? nil : .init(key: scope == .all ? "title:" + title.lowercased() : scope.raw, title: title)
@@ -36,6 +37,8 @@ struct AskAbout: Equatable {
     var place: String? = nil
     /// What the top of the page says it is (0.83). Nil where the page is a place or a list.
     var top: PageTop? = nil
+    /// The one thing the page is about, which has a conversation of its own (0.83).
+    var thing: OneTalk.Subject? = nil
     var field: String { tells ? "Tell me what\u{2019}s different" : says ?? (meetings ? "Ask about any meeting" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)") }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
@@ -66,7 +69,7 @@ struct AskAbout: Equatable {
         case .askPerson(let n): return AskAbout(title: GoesBy.shown(n), viewing: "everything to ask \(TeamName.owner(n))", short: MeetingBrief.first(n))
         case .matter(let id):
             guard let m = store.matter(id) else { return AskAbout() }
-            return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)")
+            return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)", top: m.lead?.thing.flatMap { store.top($0) }, thing: m.lead?.thing.flatMap { store.subject($0) })
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
             return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
@@ -74,9 +77,8 @@ struct AskAbout: Equatable {
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
             return AskAbout(title: a.name, viewing: "the page about the \(a.name) team", top: PageTop(kind: .team, name: a.name))
-        case .jiraItem(let k):
-            guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
-            return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")
+        case .jiraItem(let k): return thing(.jira(k), store)
+        case .thing(let k, let id): return thing(ThingRef(kind: k, id: id), store)
         case .people, .everyone: return people
         case .work: return work(UserDefaults.standard.object(forKey: "workFront") as? Bool ?? true ? "" : UserDefaults.standard.string(forKey: "workPart") ?? "")
         case .meetings, .given: return AskAbout(meetings: true)
@@ -94,6 +96,12 @@ struct AskAbout: Equatable {
         case .whyPush: return store.pushing().matter.map { AskAbout(scope: .project($0.project), title: $0.project, viewing: "why \u{201C}\($0.title)\u{201D} is what to push: \($0.line)") } ?? AskAbout()
         default: return AskAbout()
         }
+    }
+
+    /// One thing's own page.
+    @MainActor static func thing(_ r: ThingRef, _ store: MeetingStore) -> AskAbout {
+        guard let t = store.top(r) else { return AskAbout() }
+        return AskAbout(scope: t.project.isEmpty ? .all : .project(t.project), title: t.name, viewing: store.thingWords(r), short: "this", says: "Ask or tell me about this", top: t, thing: store.subject(r))
     }
 
     /// Today: about the one thing on top, else about everything.
@@ -329,7 +337,7 @@ struct AskPanel: View {
         NavigationStack {
             if let t = ask.talk {
                 // The newest copy: it may have been answered after it was put down.
-                DiscussionView(anywhere: t.about, discussion: store.discussions.first { $0.id == t.discussion.id } ?? t.discussion)
+                DiscussionView(anywhere: t.about, only: true, discussion: store.discussions.first { $0.id == t.discussion.id } ?? t.discussion)
                     .id(t.discussion.id)
             } else { Color.clear.screenBackground() }
         }

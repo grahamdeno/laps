@@ -4,7 +4,7 @@ import Foundation
 /// and so does the start of a line that may turn into one.
 enum LiveAnswer {
     private static let stops = ["FOLLOW-UPS:", "FOLLOW UPS:", "DRAFT EMAIL", "DRAFT MEETING"]
-    private static let held = stops + ["ACTION:", "CHANGE"]
+    private static let held = stops + ["ACTION:", "CHANGE", "ITEM:", "MAYBE:"]
     private static let marks = CharacterSet(charactersIn: " \t\r*`#-•")
 
     static func shown(_ raw: String) -> String {
@@ -13,6 +13,7 @@ enum LiveAnswer {
         for (n, line) in lines.enumerated() {
             let t = line.trimmingCharacters(in: marks).uppercased()
             if stops.contains(where: { t.hasPrefix($0) }) { break }
+            if TalkItem.isLine(line) { continue }
             if t.hasPrefix("ACTION:") || t.range(of: #"^CHANGE\W{0,4}(\{|$)"#, options: .regularExpression) != nil { continue }
             if n == lines.count - 1, t.isEmpty || held.contains(where: { $0.hasPrefix(t) }) { continue }
             out.append(line)

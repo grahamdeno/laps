@@ -70,6 +70,9 @@ struct ActionRow: View {
     var since: Date? = nil
     /// Moves for the ranked list: top, up, down (0.8.4). Nil outside it.
     var moves: RankMoves? = nil
+    /// On its own page (0.83): only the menu, with everything a row can do.
+    var onlyMenu = false
+    @Environment(\.openPerson) private var openPerson
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var pendingDone = PendingDone.shared
     @State private var opened = Demo.isOn && Demo.screen == "p-tojira"
@@ -100,48 +103,13 @@ struct ActionRow: View {
     }
     private var isMaybe: Bool { ActionLearning.showsAsMaybe(item) }
 
+    /// On iPhone it opens a page with its own conversation (0.83, drawing 104). In a sheet there's nowhere to put one.
+    private func open() {
+        if Platform.isPhone, openPerson != nil { AskAnywhere.shared.go = .thing("action", item.id.uuidString) } else { opened = true }
+    }
+
     var body: some View {
-        HStack(spacing: 12) {
-            Button(action: toggleDone) { PicBox(done: showsDone).padding(10).contentShape(Rectangle()) }
-                .buttonStyle(.plain).padding(-10)
-                .accessibilityLabel(showsDone ? "Done" : "Not done")
-                .accessibilityHint(showsDone ? "Marks it open" : "Marks it done")
-            Button { opened = true } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(item.text).font(Theme.Pic.text).foregroundStyle(item.done || item.isDismissed ? Theme.inkSecondary : Theme.ink)
-                            .strikethrough(showsDone, color: Theme.link).animation(.easeOut(duration: 0.2), value: showsDone)
-                        let u = under
-                        if !u.words.isEmpty { Text(u.words).font(u.warn ? Theme.Pic.subStrong : Theme.Pic.sub).foregroundStyle(u.warn ? Theme.warning : Theme.inkSecondary) }
-                    }
-                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Opens it")
-            if item.mine == true || nobody {
-                Button { opened = true } label: { PicFace(name: item.mine == true ? "Me" : nil).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHidden(true)
-            } else { PersonFace(name: item.owner) }
-        }
-        .frame(minHeight: 46)
-        .contentShape(Rectangle())
-        .contextMenu { menu }
-        .accessibilityAction(named: showsDone ? "Mark not done" : "Mark done") { toggleDone() }
-        .accessibilityAction(named: "Not an action") { dismiss("discussion") }
-        .accessibilityAction(named: "Edit") { editing = true }
-        .accessibilityAction(named: "Ask about this") { chatting = true }
-        .accessibilityAction(named: "Add a note") { noting = true }
-        .accessibilityAction(named: "Schedule a meeting") { scheduling = true }
-        .accessibilityAction(named: "Add to Jira") { toJira = true }
-        .accessibilityActions {
-            if let moves {
-                Button("Move to the top") { moves.top() }
-                Button("Move up") { moves.up() }
-                Button("Move down") { moves.down() }
-            }
-        }
+        Group { if onlyMenu { Menu { menu } label: { Text("More") }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false)) } else { row } }
         .detail(isPresented: $opened) { ActionPage(actionID: item.id, meetingID: meeting.id, reason: reason, menu: AnyView(menu)).environmentObject(store) }
         .sheet(isPresented: $editing) { ActionEditSheet(item: item, meetingID: meeting.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $noting) { NoteSheet(action: item, meetingID: meeting.id, moves: isMaybe).environmentObject(store).sheetStyle() }
@@ -161,6 +129,50 @@ struct ActionRow: View {
             ActionChatView(actionID: item.id, meetingID: meeting.id,
                            existing: store.discussions.first { $0.actionID == item.id })
                 .environmentObject(store).sheetStyle()
+        }
+    }
+
+    private var row: some View {
+        HStack(spacing: 12) {
+            Button(action: toggleDone) { PicBox(done: showsDone).padding(10).contentShape(Rectangle()) }
+                .buttonStyle(.plain).padding(-10)
+                .accessibilityLabel(showsDone ? "Done" : "Not done")
+                .accessibilityHint(showsDone ? "Marks it open" : "Marks it done")
+            Button { open() } label: {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(item.text).font(Theme.Pic.text).foregroundStyle(item.done || item.isDismissed ? Theme.inkSecondary : Theme.ink)
+                            .strikethrough(showsDone, color: Theme.link).animation(.easeOut(duration: 0.2), value: showsDone)
+                        let u = under
+                        if !u.words.isEmpty { Text(u.words).font(u.warn ? Theme.Pic.subStrong : Theme.Pic.sub).foregroundStyle(u.warn ? Theme.warning : Theme.inkSecondary) }
+                    }
+                    .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens it")
+            if item.mine == true || nobody {
+                Button { open() } label: { PicFace(name: item.mine == true ? "Me" : nil).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHidden(true)
+            } else { PersonFace(name: item.owner) }
+        }
+        .frame(minHeight: 46)
+        .contentShape(Rectangle())
+        .contextMenu { menu }
+        .accessibilityAction(named: showsDone ? "Mark not done" : "Mark done") { toggleDone() }
+        .accessibilityAction(named: "Not an action") { dismiss("discussion") }
+        .accessibilityAction(named: "Edit") { editing = true }
+        .accessibilityAction(named: "Ask about this") { chatting = true }
+        .accessibilityAction(named: "Add a note") { noting = true }
+        .accessibilityAction(named: "Schedule a meeting") { scheduling = true }
+        .accessibilityAction(named: "Add to Jira") { toJira = true }
+        .accessibilityActions {
+            if let moves {
+                Button("Move to the top") { moves.top() }
+                Button("Move up") { moves.up() }
+                Button("Move down") { moves.down() }
+            }
         }
     }
 
@@ -228,6 +240,8 @@ struct ActionPage: View {
     var hasMenu = true
     /// Beside the list on Work (0.63): nothing to close.
     var bare = false
+    /// A page of its own, its conversation under it (0.83).
+    var full = false
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var leave
     @Environment(\.closeDetail) private var closeDetail
@@ -241,10 +255,10 @@ struct ActionPage: View {
     struct Chat: Identifiable { let id = UUID(); var start: String? }
 
     /// In the panel beside the page there's nothing to dismiss: the panel closes (0.33).
-    private func dismiss() { if bare { return }; if let closeDetail { closeDetail() } else { leave() } }
+    private func dismiss() { if bare || full { return }; if let closeDetail { closeDetail() } else { leave() } }
 
     var body: some View {
-        if bare { if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } } else { NavigationStack {
+        if full { whole } else if bare { if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } } else { NavigationStack {
             Group {
                 if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } else { Color.clear.onAppear { dismiss() } }
             }
@@ -254,19 +268,34 @@ struct ActionPage: View {
         } }
     }
 
+    private var whole: some View {
+        Group {
+            if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } else { Text("This isn\u{2019}t kept any more.").font(Theme.Pic.answer).foregroundStyle(Theme.inkSecondary).padding(18) }
+        }
+        .screenBackground().navigationTitle("").inlineTitle()
+        .toolbar {
+            if let a = store.meeting(meetingID)?.actions?.first(where: { $0.id == actionID }) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(a.done ? "Not done" : "Done") { if !a.done { TubeDrums.play(.done) }; store.setAction(meetingID: meetingID, actionID: a.id, done: !a.done) }.font(Theme.Pic.button)
+                }
+            }
+        }
+    }
+
     /// Its own page, in place of this one.
     private func talkThrough(_ a: ActionItem) { AskAnywhere.shared.go = .sheet(a.id); dismiss() }
 
     private func page(_ a: ActionItem, _ m: Meeting) -> some View {
         let due = ActionDue.date(from: a.due, meetingDate: m.startedAt)
         let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "No owner heard yet" : "\(a.owner ?? "") \(Tell.several(a.owner ?? "") ? "have" : "has") it"
-        return ScrollView {
+        return TalkScroll { _ in
             VStack(alignment: .leading, spacing: 14) {
-                BigTitle(a.text)
+                if full { Text(store.named(a.text)).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) } else { BigTitle(a.text) }
                 Text(a.done ? "Done. \(whose)" : a.projects(in: m).first ?? m.title).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 if !a.done, !a.isDismissed {
                     ActionLead(item: a, meeting: m, due: due, talk: { talkThrough(a) }, done: { TubeDrums.play(.done); store.setAction(meetingID: m.id, actionID: a.id, done: true); dismiss() }).padding(.bottom, 16)
                 }
+                if full { said(a, m) }
                 HappenedList(id: a.id) { id in AskAnywhere.shared.go = .meeting(id); dismiss() }
                 // Where it came from, once: its date and project are at the top (0.75). Opens what was said.
                 Rectangle().fill(Theme.hairline).frame(height: 1)
@@ -308,9 +337,9 @@ struct ActionPage: View {
                     Button("Email") { chat = Chat(start: a.mine == true ? "Draft the email for this." : "Draft a short, friendly email about this to whoever has it.") }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Add to Jira") { toJira = true }.buttonStyle(SmallButtonStyle(primary: false))
                     Button("Change") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
-                    if hasMenu { Menu { menu } label: { Text("More") }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false)) }
+                    if full { ActionRow(item: a, meeting: m, onlyMenu: true) } else if hasMenu { Menu { menu } label: { Text("More") }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false)) }
                 }
-                AskField(text: "Ask about this action") { chat = Chat() } talk: { chat = Chat() }.padding(.top, 6)
+                if !full { AskField(text: "Ask about this action") { chat = Chat() } talk: { chat = Chat() }.padding(.top, 6) }
             }
             .padding(18)
         }
@@ -322,6 +351,19 @@ struct ActionPage: View {
         .sheet(isPresented: $scheduling) { ScheduleSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $toJira) { ToJiraSheet(actionID: a.id, meetingID: m.id).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $editing) { ActionEditSheet(item: a, meetingID: m.id).environmentObject(store).sheetStyle() }
+    }
+}
+
+extension ActionPage {
+    /// The line from the meeting, word for word.
+    @ViewBuilder fileprivate func said(_ a: ActionItem, _ m: Meeting) -> some View {
+        if let l = HeardContext.window(m, heard: a.originalText ?? a.text, before: 0, after: 0).lines.first(where: \.isHeard) {
+            VStack(alignment: .leading, spacing: 4) {
+                PicLabel("WHAT WAS SAID")
+                Text("\u{201C}\(String(l.text.prefix(280)))\(l.text.count > 280 ? "\u{2026}" : "")\u{201D}").font(Theme.Pic.plain).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                if !l.speakers.isEmpty { Text(l.speakers.joined(separator: ", ")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+            }
+        }
     }
 }
 

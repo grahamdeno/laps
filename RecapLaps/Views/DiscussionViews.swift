@@ -28,6 +28,11 @@ struct DiscussionView: View {
     private var under: PageAbove? = nil
     private var inPage: Bool { today != nil || under != nil }
     @State private var me = UUID()
+    /// Asked here, but the answer was about one other thing (0.83, drawing 105): what it was taken to be about before. Only while this is open: after that each page shows its own part.
+    @State private var moved: [UUID: OneTalk.Subject?] = [:]
+    /// What a question could be about, for the user to say. And what they said.
+    @State private var maybes: [UUID: [ThingRef]] = [:]
+    @State private var picked: [UUID: ThingRef] = [:]
     /// How far the page is scrolled, as far as the buttons and the name need to know.
     @State private var spot = TalkSpot()
     /// The page is up and off the screen while something is typed.
@@ -119,7 +124,19 @@ struct DiscussionView: View {
     }
     /// The one conversation, not one from before or beside the risks (0.75).
     private var one: Bool { anywhere != nil && today == nil }
-    private var shown: [OneTalk.Part] { OneTalk.shown(parts, only: only, projects: store.projects.map(\.name)) }
+    private var shown: [OneTalk.Part] {
+        let own = OneTalk.shown(parts, only: only, projects: store.projects.map(\.name))
+        guard only != nil, !moved.isEmpty else { return own }
+        let ids = Set(own.map(\.id))
+        return parts.filter { ids.contains($0.id) || moved[$0.id] != nil }
+    }
+    /// The one other thing the last answer was about. Nil: still what the page is about.
+    private var nowAbout: PageTop? {
+        guard !moved.isEmpty, let t = discussion.turns.last, moved[t.id] != nil, let r = t.subject(in: discussion.scope)?.thing else { return nil }
+        return store.top(r)
+    }
+    /// At the top of the conversation beside a page: what it's about.
+    private var panelName: String { nowAbout?.name ?? (only != nil && only == anywhere?.subject?.key ? anywhere?.subject?.title : nil) ?? "You and Jonas" }
     private func isHere(_ t: Discussion.Turn) -> Bool { discussion.turns.contains { $0.id == t.id } }
     private func gather() { if anywhere != nil { parts = OneTalk.parts(store.discussions, today: discussion) } }
     /// An answer is coming, asked here or before this conversation was put down.
@@ -188,8 +205,8 @@ struct DiscussionView: View {
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
-        .toolbar { ToolbarItem(placement: .principal) { if let top = under?.top, spot.named { PageTopSmall(top: top).transition(.opacity) } } }
-        .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named { nameRow("Today") } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
+        .toolbar { ToolbarItem(placement: .principal) { if let top = nowAbout ?? under?.top, under != nil, spot.named || lifted { PageTopSmall(top: top).transition(.opacity) } } }
+        .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named || nowAbout != nil && lifted { if let t = nowAbout { PageTopSmall(top: t).frame(maxWidth: .infinity, minHeight: 44).background { Theme.ground.ignoresSafeArea(edges: .top) } } else { nameRow("Today") } } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Group { if let today, let anywhere { if boxShows { todayBar(today, anywhere) } } else if under != nil, let anywhere { if boxShows { pageBar(anywhere) } } else { replyBar } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxHeight = $0 }
@@ -244,13 +261,14 @@ struct DiscussionView: View {
         #if os(iOS)
         .toolbar(anywhere == nil || page || today?.side != nil || under?.root == false ? .automatic : .hidden, for: .navigationBar)
         #endif
-        .navigationTitle(under.map { !$0.root && spot.named ? $0.name : "" } ?? (today != nil ? "" : anywhere != nil ? "You and Jonas" : (discussion.turns.isEmpty ? "Ask" : "Discussion")))
+        .navigationTitle(under.map { !$0.root && spot.named && $0.top == nil && nowAbout == nil ? $0.name : "" } ?? (today != nil ? "" : anywhere != nil ? "You and Jonas" : (discussion.turns.isEmpty ? "Ask" : "Discussion")))
         .inlineTitle()
         .toolbar {
             if inPage { ToolbarItem(placement: .automatic) { EmptyView() } } else if page { ToolbarItem(placement: .automatic) { EmptyView() } } else if anywhere == nil { ToolbarItem(placement: .primaryAction) { scopeMenu } } else {
                 ToolbarItem(placement: .primaryAction) { Button("Close") { AskAnywhere.shared.putDown(store) }.accessibilityHint("Keeps it, to go on with later") }
             }
         }
+        .onChange(of: anywhere?.subject?.key) { _, k in if beside { only = k; moved = [:] } }
         .onAppear {
             if one { gather(); if under == nil { sinceAsked() } }
             if let q = startQuestion {
@@ -537,13 +555,14 @@ struct DiscussionView: View {
 
     @ViewBuilder private var turnList: some View {
         if one {
-            let all = shown, from = max(0, all.count - most), device = Platform.deviceWord
+            let all = shown, from = max(0, all.count - most), first = from, device = Platform.deviceWord
             if from > 0 {
                 Button(under == nil ? "Show earlier" : "Earlier, \(from) \u{203A}") { most += under == nil ? 20 : 10 }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(maxWidth: .infinity, minHeight: 44)
             }
             ForEach(Array(all.enumerated()).dropFirst(from), id: \.element.id) { n, p in
                 VStack(alignment: .leading, spacing: 8) {
-                    if let m = OneTalk.mark(p, after: n > from ? all[n - 1] : nil, on: device) { Text(store.named(m)).sectionLabel().padding(.top, n > from ? 10 : 0) }
+                    if let from = moved[p.id], let t = p.subject, n == 0 || n == first || all[n - 1].subject?.key != t.key { subjectLine(t, was: from, p.id) }
+                    else if let m = OneTalk.mark(p, after: n > from ? all[n - 1] : nil, on: device) { Text(store.named(m)).sectionLabel().padding(.top, n > from ? 10 : 0) }
                     turnView(p.turn, before: nil)
                     // Asked here, but about one project: it's in that project's conversation too.
                     if under != nil, p.subject.map({ !$0.key.hasPrefix("project:") }) ?? true, let n = OneTalk.also(p.turn, store.projects.map(\.name)) { WordButton("Also in \(n)\u{2019}s conversation \u{203A}", quiet: true) { AskAnywhere.shared.go = .project(n) } }
@@ -567,7 +586,7 @@ struct DiscussionView: View {
     /// Always at the top, however far down the conversation is (0.41). Closing keeps it: it opens again where it was left, on any device (0.75).
     private var closeRow: some View {
         HStack(spacing: 0) {
-            Text("You and Jonas").font(Theme.heading()).foregroundStyle(Theme.ink).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+            Text(panelName).font(Theme.heading()).foregroundStyle(Theme.ink).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
             Button { AskAnywhere.shared.putDown(store) } label: { Image(systemName: "xmark").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
                 .buttonStyle(.plain).keyboardShortcut(.cancelAction).accessibilityLabel("Close").accessibilityHint("It opens again where you left it").help("Close. It opens again where you left it")
         }
@@ -665,6 +684,7 @@ struct DiscussionView: View {
                     showing = before.id
                 }
             }
+            if today != nil, let from = moved[t.id], let s = t.subject(in: discussion.scope) { subjectLine(s, was: from, t.id) }
             if let list = t.attached, !list.isEmpty { AttachedRow(list: list) }
             QuestionBubble(text: t.question).id(Self.said(t.id))
             // Said when it changes: what the question looked at.
@@ -674,6 +694,8 @@ struct DiscussionView: View {
             if let a = t.answer {
                 VStack(alignment: .leading, spacing: 12) {
                     AnswerText(a)
+                    if let list = maybes[t.id] { MaybeCards(list: list, pick: { meant($0, t) }, none: { maybes[t.id] = nil; draft = ""; typing = true }) }
+                    else if let r = t.subject(in: discussion.scope)?.thing, r.name != anywhere?.subject?.key, r.name != today?.key, let n = store.top(r) { WordButton("Open \(n.name) \u{203A}") { AskAnywhere.shared.go = r.isJira ? .jiraItem(r.id) : .thing(r.kind, r.id) } }
                     if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { store.keepChange($0); answeredHere = true }, onEdit: { showing = t.id }) }
                     if let action = t.action { actionRow(action, turn: t) }
                     if let list = t.attached, !list.isEmpty, today != nil || one { keepIt(list, t) }
@@ -681,7 +703,7 @@ struct DiscussionView: View {
                     ThumbBar(kind: "answer", target: t.id.uuidString, text: a, project: { if case .project(let p) = scope { return p } else { return nil } }(),
                              meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: busy ? nil : { send($0) }, before: AnyView(turnMenu(t)))
                 }
-                if let f = t.followUps, !f.isEmpty, t.id == discussion.turns.last?.id {
+                if let f = t.followUps, !f.isEmpty, maybes[t.id] == nil, t.id == discussion.turns.last?.id {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("ASK NEXT").sectionLabel()
                         ForEach(f, id: \.self) { q in chip(q) { send(q) } }
@@ -950,7 +972,7 @@ struct DiscussionView: View {
 
     // MARK: Asking
 
-    private func send(_ text: String, spoken: Bool = false) {
+    private func send(_ text: String, spoken: Bool = false, about thing: ThingRef? = nil) {
         var q = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if q.isEmpty, !tray.isEmpty, !busy { q = tray.count == 1 ? "What does this tell us?" : "What do these tell us?" }
         guard !q.isEmpty else { return }
@@ -991,6 +1013,7 @@ struct DiscussionView: View {
         }
         if !sent.isEmpty { turn.attached = sent }
         discussion.turns.append(turn)
+        if let thing { picked[turn.id] = thing; follows(thing, discussion.turns.count - 1) }
         // The question goes to the top everywhere, Today too (0.78).
         if let today { TodayThread.tag(turn.id, key: today.key, title: today.title); AskAnywhere.shared.unsent = "" }
         stage = turn.id
@@ -1003,6 +1026,48 @@ struct DiscussionView: View {
         // What was confirmed or undone since goes with the question.
         if let d = store.discussions.first(where: { $0.id == discussion.id }) { discussion = d }
         run(turn.id, spoken: spoken)
+    }
+
+    /// "Is this what you're talking about?" Yes: the same question, about that.
+    private func meant(_ r: ThingRef, _ t: Discussion.Turn) {
+        guard let n = store.thingName(r), !busy else { return }
+        maybes[t.id] = nil
+        send("It\u{2019}s about \u{201C}\(n.title)\u{201D}", about: r)
+    }
+
+    /// The answer was about one thing: the conversation goes by its name from here, and that thing's page has it too.
+    private func follows(_ r: ThingRef, _ j: Int) {
+        guard anywhere != nil, let s = store.subject(r) else { return }
+        let t = discussion.turns[j], was = t.subject(in: discussion.scope)
+        guard was?.key != s.key, t.aboutKey.flatMap({ OneTalk.Subject.fromToday($0) }) != s.key else { return }
+        moved[t.id] = .some(was)
+        discussion.turns[j].aboutKey = s.key
+        discussion.turns[j].aboutTitle = s.title
+        discussion.turns[j].aboutScope = store.top(r).flatMap { $0.project.isEmpty ? nil : DiscussionScope.project($0.project).raw }
+    }
+
+    private func changeBack(_ id: UUID) {
+        guard let j = discussion.turns.firstIndex(where: { $0.id == id }), let was = moved[id] else { return }
+        moved[id] = nil
+        let a = anywhere?.subject
+        discussion.turns[j].aboutKey = was?.key ?? a?.key
+        discussion.turns[j].aboutTitle = was?.title ?? a?.title
+        discussion.turns[j].aboutScope = anywhere.flatMap { $0.scope == .all ? nil : $0.scope.raw }
+        store.saveDiscussion(discussion)
+        gather()
+    }
+
+    /// Where the subject changed (drawing 105).
+    private func subjectLine(_ s: OneTalk.Subject, was: OneTalk.Subject?, _ id: UUID) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 10) {
+                Rectangle().fill(Theme.outline).frame(height: 1)
+                Text(store.named(s.title)).font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1).layoutPriority(1)
+                Rectangle().fill(Theme.outline).frame(height: 1)
+            }
+            WordButton((was ?? anywhere?.subject).map { "Still about \($0.title)? Change it back" } ?? "Not about that? Change it back", quiet: true) { changeBack(id) }
+        }
+        .padding(.top, 8)
     }
 
     private func retry(_ t: Discussion.Turn) {
@@ -1036,7 +1101,7 @@ struct DiscussionView: View {
         working = true
         let voice = self.voice
         let aloud: Int? = spoken ? voice.startReply() : nil
-        let attached = discussion.turns[i].attached ?? []
+        let attached = discussion.turns[i].attached ?? [], chosen = picked[id]
         let progress = TurnAttachment.reading(attached).map { AskProgress(id, now: $0) } ?? AskProgress(id)
         if aloud == nil { Platform.announce("Working on it") }
         let heard: @MainActor @Sendable (String) -> Void = { more in
@@ -1048,14 +1113,29 @@ struct DiscussionView: View {
             var failure: String?
             do {
                 // Ask across all app data with lookups on the device (0.9.2).
-                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: about == nil ? scope : .all, store: store, client: client, about: about, attached: attached, viewing: AskAnywhere.shared.viewing(anywhere).map { store.shortNames($0) }, spoken: spoken,
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: about == nil ? scope : .all, store: store, client: client, about: about, attached: attached, viewing: (chosen.map { store.thingWords($0) } ?? AskAnywhere.shared.viewing(anywhere)).map { store.shortNames($0) }, spoken: spoken,
                                                    onText: heard, onLooked: { progress.looked($0) })
             } catch { failure = ClaudeClient.message(for: error) }
             // Stopped, or asked again meanwhile: this one is over.
             guard progress.isGoing else { return }
             progress.finish()
             if let j = discussion.turns.firstIndex(where: { $0.id == id }) {
-                if let reply {
+                if let whole = reply {
+                    let said = TalkItem.read(whole), could = said.maybe.compactMap { store.thing($0) }, reply = said.text
+                    if !could.isEmpty {
+                        // Asked before it's answered: which one.
+                        maybes[id] = could
+                        discussion.turns[j].answer = could.count == 1 ? "Is this what you\u{2019}re talking about?" : "Which one?"
+                        // Kept as words too, so they can still be picked after the app was closed.
+                        discussion.turns[j].followUps = could.compactMap { store.thingName($0).map { "It\u{2019}s about \u{201C}\($0.title)\u{201D}" } }
+                        store.saveDiscussion(discussion)
+                        if let aloud { voice.finish(aloud, extra: could.count == 1 ? "Do you mean \(store.thingName(could[0])?.title ?? "this")?" : "Which one do you mean?") }
+                        if aloud == nil { Platform.announce("Which one do you mean?") }
+                        working = false
+                        askQueued()
+                        return
+                    }
+                    if let r = said.item.flatMap({ store.thing($0) }) { follows(r, j) }
                     let r = ChatProposal.read(reply, in: store.chatRecords(addTo: meetingForAction()?.id), receipt: discussion.turns.prefix(j).suffix(2).contains { ($0.changes ?? []).contains { store.chatChange($0).state == "done" } })
                     let m = ActionChatReply.parseAll(r.text)
                     let p = DiscussionReply.parse(m.answer)

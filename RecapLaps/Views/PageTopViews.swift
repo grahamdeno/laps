@@ -79,3 +79,37 @@ struct TodayPicture: View {
         }
     }
 }
+
+/// What a question could be about: one, to say yes to, or a few to pick from (drawing 105).
+struct MaybeCards: View {
+    let list: [ThingRef]
+    let pick: (ThingRef) -> Void
+    let none: () -> Void
+    @EnvironmentObject private var store: MeetingStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(list, id: \.self) { r in
+                if list.count == 1 { card(r) } else { Button { pick(r) } label: { card(r) }.buttonStyle(.plain).accessibilityHint("It\u{2019}s about this one") }
+            }
+            if list.count == 1, let r = list.first {
+                FlowButtons {
+                    Button("Yes") { pick(r) }.buttonStyle(SmallButtonStyle(primary: true))
+                    Button("No, something else", action: none).buttonStyle(SmallButtonStyle(primary: false))
+                }
+            } else { WordButton("Something else", none) }
+        }
+    }
+
+    private func card(_ r: ThingRef) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            KindMark(kind: store.top(r)?.kind ?? .action, size: 24)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(store.thingName(r)?.title ?? "").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                Text(store.thingLine(r)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            }
+            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .glassCard().contentShape(Rectangle()).accessibilityElement(children: .combine)
+    }
+}

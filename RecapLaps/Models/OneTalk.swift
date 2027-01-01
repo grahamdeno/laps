@@ -6,6 +6,8 @@ import Foundation
 extension Discussion.Turn {
     /// What it was about, for showing only that. Nil: nothing in particular.
     func subject(in scope: String) -> OneTalk.Subject? {
+        // One thing has a conversation of its own (0.83).
+        if let k = aboutKey, OneTalk.Subject.thing(k) != nil { return .init(key: k, title: aboutTitle ?? "") }
         for s in [aboutScope ?? "", scope] {
             if case .project(let p) = DiscussionScope(raw: s) { return .init(key: "project:" + MeetingLibrary.key(p), title: p) }
         }
@@ -26,7 +28,7 @@ enum OneTalk {
         var always = true
         var id: UUID { turn.id }
         /// Kept under the one thing that was on top of Today when it was said.
-        var onTop: Bool { turn.aboutKey.map { k in !["project:", "page:", "title:", "meeting:", "all"].contains { k.hasPrefix($0) } } ?? false }
+        var onTop: Bool { turn.aboutKey.map { k in !["project:", "page:", "title:", "meeting:", "all", "action:", "line:", "jira:"].contains { k.hasPrefix($0) } } ?? false }
     }
 
     /// Which conversations are part of it: each day's, and the ones about a single action. The rest, from before, stay in Everything you asked and join when
@@ -46,8 +48,12 @@ enum OneTalk {
     static func shown(_ parts: [Part], only: String?, projects: [String] = []) -> [Part] {
         guard let only else { return parts.filter(\.always) }
         return parts.filter { p in
+            // Said on Today while this very thing was on top.
+            if let k = p.turn.aboutKey, k.hasPrefix("m-"), Subject.fromToday(k) == only { return true }
             // Said on Today under the thing on top: that it was about that is only a guess, so a project's page shows it once the words, or what changed, say so (0.82).
             if p.onTop, only.hasPrefix("project:"), (p.turn.changes ?? []).isEmpty { return Self.also(p.turn, projects).map { "project:" + MeetingLibrary.key($0) } == only }
+            // Said about one thing on this project: the project's page has it too.
+            if only.hasPrefix("project:"), p.subject?.thing != nil, case .project(let n) = DiscussionScope(raw: p.turn.aboutScope ?? "all") { return "project:" + MeetingLibrary.key(n) == only }
             return p.subject?.key == only || only.hasPrefix("project:") && p.subject.map { !$0.key.hasPrefix("project:") } ?? true && p.always && Self.also(p.turn, projects).map { "project:" + MeetingLibrary.key($0) } == only
         }
     }

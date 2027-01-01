@@ -270,10 +270,11 @@ struct JiraItemView: View {
     @State private var drafts: [String: String] = [:]
     @State private var drafting = false
     @State private var draftError: String?
+    @Environment(\.talkAbout) private var talkAbout
 
     var body: some View {
         let b = store.jira
-        ScrollView {
+        TalkScroll { _ in
             VStack(alignment: .leading, spacing: 16) {
                 if let it = b.item(key) {
                     header(it, b)
@@ -288,7 +289,7 @@ struct JiraItemView: View {
             .frame(maxWidth: 820, alignment: .leading)
         }
         .screenBackground()
-        .navigationTitle(key)
+        .navigationTitle(talkAbout == nil ? key : "")
         .inlineTitle()
         .onAppear { chat.focus = key }
         .toolbar {

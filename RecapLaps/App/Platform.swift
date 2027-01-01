@@ -12,6 +12,11 @@ enum Platform {
     #else
     static let isMac = false
     #endif
+    #if os(iOS)
+    @MainActor static var isPhone: Bool { UIDevice.current.userInterfaceIdiom == .phone }
+    #else
+    @MainActor static var isPhone: Bool { false }
+    #endif
 
     /// A PNG on the clipboard (0.21).
     @MainActor static func copyPicture(_ png: Data) {

@@ -560,7 +560,9 @@ extension TodayTalkView {
         VStack(alignment: .leading, spacing: 13) {
             placeLine(m, v, now)
             Text(store.named(headline(first, told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them")): \(Tell.lower(m.title))" : m.title))).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.4)
-                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                // A tap opens it, with its own conversation (0.83, drawing 104); a name in it still opens the person.
+                .onTapGesture { openMatter(m) }.accessibilityAddTraits([.isHeader, .isButton]).accessibilityHint("Opens it").accessibilityAction { openMatter(m) }
             if first != nil { (Text("After that: ").font(Theme.Pic.text) + Text(store.named(MeetingBrief.ended(m.title))).font(Theme.Pic.plain)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             sentence(told ? "You decided this, and they haven\u{2019}t heard." : then(m, written: ready != nil || words != nil))
             if first == nil, !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
@@ -649,6 +651,11 @@ extension TodayTalkView {
         case .ask(let who, let q, let p): UndoCenter.shared.telling = .question(q, who: who, project: p.isEmpty ? nil : p)
         case .nudge: store.nudge(x, about: m)
         }
+    }
+
+    /// The thing itself where it's one action, with everything about it; else the matter's own page.
+    private func openMatter(_ m: Matter) {
+        if let t = m.lead?.thing, t.kind == "action", store.action(t) != nil { push(.thing(t.kind, t.id)) } else { push(.matter(m.id)) }
     }
 
     private func show(_ m: Matter) { if wide { withAnimation(.easeOut(duration: 0.2)) { picked = m.id } } else { push(.matter(m.id)) } }

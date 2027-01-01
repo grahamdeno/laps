@@ -1021,6 +1021,7 @@ private struct PlaceRoutes: ViewModifier {
         case .voices: UnnamedVoicesPage(wide: !phone)
         case .jiraReview: JiraReviewView(wide: !phone, push: push)
         case .jiraImport: JiraImportPage(wide: !phone, push: push)
+        case .thing("action", let id): if let a = store.action(ThingRef(kind: "action", id: id)) { ActionPage(actionID: a.action.id, meetingID: a.meeting.id, menu: AnyView(EmptyView()), hasMenu: false, full: true) } else { Text("This isn\u{2019}t kept any more.").foregroundStyle(Theme.inkSecondary).screenBackground() }
         case .thing(let k, let id): ThingPage(thing: ThingRef(kind: k, id: id), wide: !phone, push: push)
         case .matter(let id): MatterRoute(id: id, push: push)
         case .usage: UsagePage(wide: !phone)
