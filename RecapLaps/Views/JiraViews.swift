@@ -277,6 +277,7 @@ struct JiraItemView: View {
         TalkScroll { _ in
             VStack(alignment: .leading, spacing: 16) {
                 if let it = b.item(key) {
+                    TicketChanges(item: it, push: push)
                     header(it, b)
                     if it.isEpic { stories(it, b) }
                     if it.isInitiative { epics(it, b) }
@@ -303,12 +304,8 @@ struct JiraItemView: View {
         DeskCard(title: "\(it.type.uppercased()) · \(it.status.uppercased())\(it.sprint.map { " · " + $0.uppercased() } ?? "")",
                  trailing: AnyView(it.keyText.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink))) {
             ReadingText(it.summary, .title)
-            FlowButtons {
-                Text(it.components.isEmpty ? "No component" : it.components.joined(separator: ", ")).font(Theme.caption.weight(.bold))
-                    .foregroundStyle(it.components.isEmpty ? Theme.warning : Theme.inkSecondary)
-                Text(it.assignee ?? "No owner").font(Theme.caption.weight(.bold)).foregroundStyle(it.assignee == nil ? Theme.warning : Theme.inkSecondary)
-                if it.proposed { Text("Proposed").font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText) }
-            }
+            if it.proposed { Text("Proposed. Not in Jira yet.").font(Theme.Pic.subStrong).foregroundStyle(Theme.accentText) }
+            TicketFacts(item: it, asOf: it.proposed ? nil : b.importedAt)
             if let p = it.parent, let parent = b.item(p) {
                 Button { push(.jiraItem(p)) } label: { Text("Under \(p) · \(parent.summary)").font(Theme.callout).foregroundStyle(Theme.accentText).multilineTextAlignment(.leading) }
                     .buttonStyle(.plain).frame(minHeight: 44)

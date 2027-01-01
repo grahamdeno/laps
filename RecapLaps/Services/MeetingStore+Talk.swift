@@ -47,7 +47,15 @@ extension MeetingStore {
             if let d = a.action.due, !d.isEmpty { out += " Due: \(d)." }
             out += " From the meeting \u{201C}\(a.meeting.title)\u{201D}."
         }
-        if let i = r.isJira ? jira.item(r.id) : nil { out += " Status: \(i.status)." }
+        if let i = r.isJira ? jira.item(r.id) : nil {
+            out += " " + TicketFact.list(i, now: Date()).map { "\($0.name): \($0.words)" }.joined(separator: ". ") + "."
+            let moved = TicketFact.moved(i.key, in: jira.lastDiff, due: i.targetEnd, was: nil)
+            if !moved.isEmpty { out += " Changed in the last import: \(moved.joined(separator: "; "))." }
+            let mine = jira.changes.filter { $0.key == i.key && $0.kind != .create }
+            if !mine.isEmpty { out += " Changed here by the reader, not in Jira yet: " + mine.prefix(8).map { "\($0.field.isEmpty ? "Link" : $0.field): \($0.to.prefix(200))" }.joined(separator: "; ") + "." }
+            if !i.description.isEmpty { out += " Description: \(String(i.description.prefix(1500)))" }
+            if !i.acceptance.isEmpty { out += " Acceptance criteria: \(i.acceptanceLines.prefix(12).joined(separator: "; "))" }
+        }
         let before = waitsOn(r).compactMap { thingName($0)?.title }, after = waiting(for: r).compactMap { thingName($0)?.title }
         if !before.isEmpty { out += " Waits on: \(before.prefix(4).joined(separator: "; "))." }
         if !after.isEmpty { out += " Waiting on it: \(after.prefix(4).joined(separator: "; "))." }

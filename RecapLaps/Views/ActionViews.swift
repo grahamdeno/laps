@@ -316,6 +316,7 @@ struct ActionPage: View {
                     let words = t.key != nil && t.started.state == .done ? "In Jira as \(t.key ?? "")" : t.started.state == .done ? "Jira ticket written. \(t.started.outcome ?? "")" : "A Jira ticket is ready to look at"
                     Button { toJira = true } label: { Label(words, systemImage: "list.bullet.rectangle").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
                 }
+                if full { GoesWithTickets(thing: .action(a.id)) }
                 ForEach(store.notes(on: a.id)) { NoteRow(note: $0) }
                 if !a.done, let s = store.sheet(a.id) {
                     Button { talkThrough(a) } label: { Label(s.words, systemImage: "list.bullet.clipboard").font(Theme.Pic.subStrong).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain).accessibilityHint("Opens what we know about it")

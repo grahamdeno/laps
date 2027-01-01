@@ -16,6 +16,28 @@ final class TalkItemTests: XCTestCase {
         XCTAssertEqual(LiveAnswer.shown("It waits on Ravi.\nITE"), "It waits on Ravi.")
     }
 
+    func testATicketSaysAllItHas() {
+        var i = JiraItem(key: "ORN-12", summary: "Access to the test database", type: "Story", status: "In Progress")
+        let day = Calendar.current.date(byAdding: .day, value: -2, to: Date())!
+        XCTAssertEqual(TicketFact.list(i, now: Date()).map(\.name), ["Status", "With", "Due", "Component"])
+        XCTAssertTrue(TicketFact.list(i, now: Date()).contains { $0.name == "With" && $0.words == "Nobody yet" && $0.warn })
+        i.assignee = "Ravi Shah"; i.targetEnd = day; i.priority = "High"; i.points = "3"; i.sprint = "Sprint 4"; i.labels = ["access"]; i.components = ["Data"]
+        let all = TicketFact.list(i, now: Date())
+        XCTAssertEqual(all.map(\.name), ["Status", "With", "Due", "Sprint", "Priority", "Points", "Component", "Labels"])
+        XCTAssertTrue(all[2].warn && all[2].words.hasSuffix(", late"))
+        i.status = "Done"
+        XCTAssertFalse(TicketFact.list(i, now: Date()).contains(where: \.warn), "nothing to worry about once it's done")
+    }
+
+    func testATicketSaysWhatChanged() {
+        var d = JiraDiff()
+        XCTAssertEqual(TicketFact.moved("ORN-12", in: d, due: nil, was: nil), [])
+        d.slipped = ["ORN-12"]; d.moved = ["ORN-12", "ORN-9"]
+        XCTAssertEqual(TicketFact.moved("ORN-12", in: d, due: nil, was: nil), ["Due date moved later", "Moved under something else"])
+        XCTAssertEqual(TicketFact.moved("ORN-9", in: d, due: nil, was: nil), ["Moved under something else"])
+        XCTAssertEqual(TicketFact.moved("ORN-1", in: d, due: nil, was: nil), [])
+    }
+
     func testAShortNameForTheTop() {
         XCTAssertEqual(TalkItem.short("Work with Dana R. to flesh out the tickets for the new team"), "Work with Dana R.")
         XCTAssertEqual(TalkItem.short("Send Priya the vendor list."), "Send Priya the vendor list")
