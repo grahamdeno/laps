@@ -211,6 +211,9 @@ struct ProjectsPlace: View {
     @State private var typed = ""
     @State private var naming = false
     @State private var unfollowed = false
+    /// Folded to four while there's a conversation under them (0.82).
+    @State private var allShown = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var ordering = Demo.isOn && Demo.screen == "p-ordering"
 
     /// With the conversation open beside it there's less room (0.74): the words go under each other, as on iPhone, never a letter to a line.
@@ -227,7 +230,7 @@ struct ProjectsPlace: View {
         // The ones that need the user first, each half in their own order; the one to push leads.
         let lead = order.filter { $0.name == p.matter?.project }, pages = lead + order.filter { $0.name != lead.first?.name && wants($0) } + order.filter { $0.name != lead.first?.name && !wants($0) }
         let shown = pages.filter { store.follow.level($0.name) != .nothing }, rest = pages.count - shown.count
-        return ScrollView {
+        return TalkScroll { talked in
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -238,8 +241,10 @@ struct ProjectsPlace: View {
                     tools(order)
                 }
                 if order.isEmpty || p.matter == nil && (!p.waiting.isEmpty || store.maybeStuck() != nil) { main(p) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: roomy ? 330 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                    ForEach(unfollowed ? pages : shown) { x in card(x, need: need[x.name], mine: mine[x.name] ?? 0) }
+                let list = unfollowed ? pages : shown, fold = talked && !allShown && list.count > 4
+                LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: roomy ? 230 : 150), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
+                    ForEach(fold ? Array(list.prefix(3)) : list) { x in card(x, need: need[x.name], mine: mine[x.name] ?? 0) }
+                    if fold { PlainTile(title: "\(list.count - 3) more", under: "All your projects") { withAnimation(.easeOut(duration: 0.2)) { allShown = true } } }
                 }
                 if rest > 0 { word(unfollowed ? "Hide the \(rest) you don\u{2019}t follow" : "\(rest) you don\u{2019}t follow \u{203A}") { withAnimation(.easeOut(duration: 0.2)) { unfollowed.toggle() } } }
                 asked(order)

@@ -14,6 +14,7 @@ struct AskAbout: Equatable {
     var isEverything: Bool { title.isEmpty }
     /// What a question asked here is kept as being about (0.75). Nil on Today and the lists, which aren't about one thing.
     var subject: OneTalk.Subject? {
+        if let place { return .init(key: "page:" + place.lowercased(), title: place) }
         if case .project(let p) = scope { return .init(key: "project:" + MeetingLibrary.key(p), title: p) }
         return isEverything || screen != nil || tells || explains ? nil : .init(key: scope == .all ? "title:" + title.lowercased() : scope.raw, title: title)
     }
@@ -30,7 +31,9 @@ struct AskAbout: Equatable {
     /// Today, with one thing on top (0.62): what's said here is about that.
     var tells = false
     /// Its own words in the bar (0.63).
-    var says: String?
+    var says: String? = nil
+    /// The page's own conversation goes by this name (0.82): "Reports".
+    var place: String? = nil
     var field: String { tells ? "Tell me what\u{2019}s different" : says ?? (meetings ? "Ask about any meeting" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)") }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
@@ -97,8 +100,8 @@ struct AskAbout: Equatable {
     @MainActor static func place(_ p: Place, _ store: MeetingStore) -> AskAbout {
         switch p {
         case .today: return today(store)
-        case .projects: return AskAbout(viewing: "the page with every project: how each is doing, what's on the reader and the next date. A question may be about what runs across them, or what happens if something slips", says: "Ask about your projects")
-        case .reports: return AskAbout(viewing: "the Reports page: the reports that come to the reader and the filing cabinet of meetings and old reports", says: "Ask about a report")
+        case .projects: return AskAbout(viewing: "the page with every project: how each is doing, what's on the reader and the next date. A question may be about what runs across them, or what happens if something slips", says: "Ask about your projects", place: "Projects")
+        case .reports: return AskAbout(viewing: "the Reports page: the reports that come to the reader and the filing cabinet of meetings and old reports", says: "Ask about a report", place: "Reports")
         }
     }
 
@@ -113,7 +116,7 @@ struct AskAbout: Equatable {
         }
     }
 
-    static var people: AskAbout { AskAbout(viewing: "the People page: who owes what to whom", says: "Ask about anyone") }
+    static var people: AskAbout { AskAbout(viewing: "the People page: who owes what to whom", says: "Ask about anyone", place: "People") }
 
     static func isFull(_ r: DeskRoute) -> Bool {
         switch r { case .share, .jiraReview, .jiraSend, .settle: return true; default: return false }
@@ -178,8 +181,12 @@ final class AskAnywhere: ObservableObject {
         attach = k.map { .pick($0) } ?? .paste
     }
 
-    /// Today is on screen and is a conversation itself (0.65): what's asked about it is asked there, not in a sheet.
-    @Published var inline = false
+    /// The page on screen is a conversation itself (Today since 0.65, the others on iPhone since 0.82): what's asked is asked there, not in a sheet. Which one, since a page
+    /// that's coming is there before the one it covers has gone.
+    @Published private(set) var owner: UUID?
+    var inline: Bool { owner != nil }
+    func takes(_ id: UUID) { if owner != id { owner = id; unsent = "" } }
+    func leaves(_ id: UUID) { if owner == id { owner = nil; boxOpen = false } }
     enum Want { case type, listen }
     @Published var want: Want?
     /// Today's own box is in use, so the bar under the page makes way for it.
@@ -219,6 +226,7 @@ final class AskAnywhere: ObservableObject {
     func ask(_ words: String, about: AskAbout, _ store: MeetingStore) {
         guard let q = AskQuote(words, from: about.source(store)) else { return }
         listening = false
+        if inline, about == here { quote = q; want = .type; return }
         if talk?.about != about { begin(about, store) }
         quote = q
         open = true
@@ -266,6 +274,7 @@ struct AskSpot: ViewModifier {
                 }
             }
             .modifier(AskInBar(on: inRow && !phone && !ask.open, bar: about.map { AnyView(bar($0)) }))
+            .environment(\.talkAbout, phone ? about : nil)
             .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
             .onAppear { ask.arrived(about, full: full) }
             .onChange(of: about) { _, now in ask.arrived(now, full: full) }

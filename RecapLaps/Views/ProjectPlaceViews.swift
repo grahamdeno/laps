@@ -133,7 +133,7 @@ struct ProjectPlace: View {
 
     var body: some View {
         let meetings = store.projectMeetings(name)
-        ScrollView {
+        TalkScroll { _ in
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 12) {
                     BigTitle(title, wide: wide)

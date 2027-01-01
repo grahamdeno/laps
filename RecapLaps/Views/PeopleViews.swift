@@ -390,7 +390,7 @@ struct AreaView: View {
     @State private var writing = false
 
     var body: some View {
-        ScrollView {
+        TalkScroll { _ in
             if let a = store.knowHow.areas.first(where: { $0.id == id }) { page(a) }
             else { Text("This team was deleted.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
         }
@@ -491,7 +491,7 @@ private struct PersonPage: View {
                 KnowHow.plain(MeetingFocus.matchPerson(o, people: store.people)?.name ?? o) == plain } == true }.map { (meeting: m, item: $0) }
         }
         let address = store.knowHow.address(for: name)
-        ScrollView {
+        TalkScroll { _ in
             VStack(alignment: .leading, spacing: 14) {
                 top(areas, address)
                 if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink) }

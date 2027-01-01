@@ -41,9 +41,24 @@ enum OneTalk {
     }
 
     /// What's shown: everything, or one subject.
-    static func shown(_ parts: [Part], only: String?) -> [Part] {
+    static func shown(_ parts: [Part], only: String?, projects: [String] = []) -> [Part] {
         guard let only else { return parts.filter(\.always) }
-        return parts.filter { $0.subject?.key == only }
+        return parts.filter { p in p.subject?.key == only || only.hasPrefix("project:") && p.subject.map { !$0.key.hasPrefix("project:") } ?? true && p.always && Self.also(p.turn, projects).map { "project:" + MeetingLibrary.key($0) } == only }
+    }
+
+    /// The one project something asked elsewhere is really about (0.82): named in the question, or else in how the answer starts. Two or more, or none: nil.
+    static func also(_ t: Discussion.Turn, _ projects: [String]) -> String? {
+        func named(_ text: String) -> [String] {
+            let words = " " + text.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : " " }.joined().split(separator: " ").joined(separator: " ") + " "
+            return projects.filter { p in
+                let n = p.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : " " }.joined().split(separator: " ").joined(separator: " ")
+                return n.count > 1 && words.contains(" " + n + " ")
+            }
+        }
+        let asked = named(t.question)
+        if !asked.isEmpty { return asked.count == 1 ? asked[0] : nil }
+        let start = t.answer.map { String($0.prefix { !".!?\n".contains($0) }) } ?? "", said = named(start)
+        return said.count == 1 ? said[0] : nil
     }
 
     /// The names at the top: what was talked about lately, newest first, with the page's own first.

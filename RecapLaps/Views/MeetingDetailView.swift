@@ -44,7 +44,7 @@ struct MeetingDetailView: View {
             if let m = store.meeting(meetingID), m.isOwn {
                 ScrollView { actionsSection(m).padding() }.navigationTitle("")
             } else if let m = store.meeting(meetingID) {
-                ScrollView {
+                TalkScroll { _ in
                     VStack(alignment: .leading, spacing: 12) {
                         if beside {
                             HStack(spacing: 4) {
