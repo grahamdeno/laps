@@ -490,13 +490,13 @@ extension TodayTalkView {
     private func aloud(_ v: Shown, _ now: Date) -> String {
         var said: [String] = store.sayable(now).map { "\($0.project) is \($0.state). \($0.words)" }
         if said.isEmpty { said = [v.headline] + under(v.coming, now) }
-        if !v.live.isEmpty { said.append("What needs you.") }
-        for m in v.live {
+        for (n, m) in v.live.enumerated() {
             var t = MeetingBrief.ended(m.title) + " " + MeetingBrief.ended(m.line)
             if let b = m.best { t += " I would pick \(b.label). \(MeetingBrief.ended(b.why))" }
-            said.append(t)
+            said.append((n == 0 ? "What needs you. " : "") + t)
         }
-        return said.joined(separator: " ")
+        // A blank line is a new topic: Alfred stops for a moment (0.81).
+        return said.joined(separator: "\n\n")
     }
 
     /// iPhone: its own page. iPad and Mac: the right side, and the same row puts it back.

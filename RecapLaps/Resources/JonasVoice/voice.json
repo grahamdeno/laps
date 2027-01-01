@@ -29,7 +29,7 @@
     "afterComma": 0.3,
     "afterOpeningPhrase": 0.15,
     "afterGreeting": 0.2,
-    "betweenSections": 0.65,
+    "betweenSections": 1.0,
     "varyBy": 0.06,
     "mostSoundsPerPiece": 508
   }

@@ -159,8 +159,9 @@ struct MeetingBrief: Equatable {
         func part(_ intro: String, _ lines: [Line], _ n: Int) -> String? {
             lines.isEmpty ? nil : intro + " " + lines.prefix(n).map { Self.ended($0.text) + " " + $0.detail }.joined(separator: " ")
         }
-        return [Self.ended(title), Self.ended(lead), part("To ask.", asks, 3), part("Between you and the people coming.", between, 3), part("On the plan.", plan, 3),
-                part("Since last time.", since, 2), missing.first.map { $0.text + ". " + $0.detail }].compactMap { $0 }.joined(separator: " ")
+        // A blank line is a new topic: Alfred stops for a moment (0.81).
+        return [Self.ended(title) + " " + Self.ended(lead), part("To ask.", asks, 3), part("Between you and the people coming.", between, 3), part("On the plan.", plan, 3),
+                part("Since last time.", since, 2), missing.first.map { $0.text + ". " + $0.detail }].compactMap { $0 }.joined(separator: "\n\n")
     }
 
     static func ended(_ s: String) -> String {
