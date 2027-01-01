@@ -543,6 +543,7 @@ struct FiledReportPage: View {
             .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 24).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
         }
         .screenBackground().navigationTitle("").inlineTitle()
+        .toolbar { if let f = store.work.filed.first(where: { $0.id == id }) { ToolbarItem(placement: .primaryAction) { ShareLink(item: f.text, subject: Text(f.title)) { Text("Share").font(Theme.Pic.button) } } } }
         .onAppear { store.sawReport(id) }
         .mailing($mail, notice: { notice = $0 }, outcome: { notice = $0 })
     }

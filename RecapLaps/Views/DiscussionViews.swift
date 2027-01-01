@@ -1173,6 +1173,15 @@ struct DiscussionView: View {
         if Demo.screen == "asking" || Demo.answering == "working" { return }
         if Demo.screen == "asking-answer" { p.hear(String(Demo.askingReply.prefix(230))); return }
         p.finish()
+        // The pictures of a subject that changes, and of "Is this what you're talking about?" (0.83).
+        if ["item", "maybe", "which"].contains(Demo.answering), let j = discussion.turns.firstIndex(where: { $0.id == id }) {
+            let risks = (store.project(named: "Orion")?.open(.risk) ?? []).prefix(2).map { ThingRef.line($0.id) }
+            guard let one = risks.first else { return }
+            if Demo.answering == "item" { discussion.turns[j].answer = "Nobody has it yet. Ravi raised it on Monday, and he is the one who could say how likely it is."; follows(one, j) }
+            else { let could = Demo.answering == "maybe" ? [one] : Array(risks); maybes[id] = could; discussion.turns[j].answer = could.count == 1 ? "Is this what you\u{2019}re talking about?" : "Which one?" }
+            store.saveDiscussion(discussion)
+            return
+        }
         let r = ChatProposal.read(Demo.askingReply, in: store.chatRecords())
         guard let j = discussion.turns.firstIndex(where: { $0.id == id }) else { return }
         discussion.turns[j].answer = DiscussionReply.parse(r.text).answer
