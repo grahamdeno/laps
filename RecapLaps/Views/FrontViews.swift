@@ -147,6 +147,7 @@ struct WorkFront: View {
     @State private var shown: Picked?
     @State private var adding = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
     private struct Picked: Identifiable { let id: UUID; let meeting: UUID }
 
     var body: some View {
@@ -166,6 +167,7 @@ struct WorkFront: View {
                     if follow.items.count > 0 { Button { push(.quiet) } label: { Label("\(follow.items.count) gone quiet", systemImage: "clock") } }
                 }
             }
+            cards(now).padding(.top, 14)
             FrontSection(title: "Yours next", link: yours.isEmpty ? nil : "All \(yours.count)", go: { part(.actions, true) }) {
                 let count = store.onToday(yours.map(\.id), now: now)
                 if yours.isEmpty { none("Nothing of yours is open.") } else { none(count == 0 ? "None of them is on Today" : count == 1 ? "The first is on Today" : "\(count) are on Today, in the same order") }
@@ -192,15 +194,6 @@ struct WorkFront: View {
                     }
                 }
             }
-            FrontSection(title: "Also") {
-                let risks = store.projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && store.follows($0, on: p) } }, bare = risks.filter { $0.holder == nil }.count, questions = store.openQuestions.count
-                FrontRow(title: "Risks", under: risks.isEmpty ? "None open" : bare == 0 ? "\(risks.count) open, all with someone" : bare == 1 ? "1 needs an owner" : "\(bare) need an owner", open: { part(.risks, nil) })
-                FrontRow(title: "Questions", under: questions == 0 ? "None open" : questions == 1 ? "1 to ask" : "\(questions) to ask", open: { part(.questions, nil) })
-                FrontRow(title: "Jira", under: store.jira.isEmpty ? "Bring in your export" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", open: { part(.jira, nil) })
-                // iPhone has no place of its own for people; iPad and Mac have it in the sidebar.
-                if !wide { FrontRow(title: "People", under: "What\u{2019}s between you, and who you\u{2019}ll see today", open: { push(.people) }) }
-                FrontRow(title: "What can we close?", under: follow.items.count > 0 ? "\(follow.items.count) \(follow.items.count == 1 ? "has" : "have") gone quiet" : "I\u{2019}ll go through everything open", open: { push(.closeOut) })
-            }
         } side: {
             if let r = first { ActionPage(actionID: r.id, meetingID: r.meeting.id, reason: ActionRank.reason(r.input), menu: AnyView(EmptyView()), hasMenu: false, bare: true).id(r.id) } else { Color.clear }
         }
@@ -208,6 +201,34 @@ struct WorkFront: View {
         .sheet(isPresented: $adding) { NewActionView().environmentObject(store).sheetStyle() }
         .background { Button("") { adding = true }.keyboardShortcut("n", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true) }
         .task(id: store.quietStamp) { await follow.find(store) }
+    }
+
+    /// The other lists, always in the same place (0.76, drawing 89, approved 2026-12-31): each says what needs the user, orange only when something does.
+    private func cards(_ now: Date) -> some View {
+        let risks = store.projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && store.follows($0, on: p) } }, bare = risks.filter { $0.holder == nil }.count, asks = store.openQuestions, quiet = follow.items.count
+        let list: [(title: String, under: String, symbol: String, warn: Bool, go: () -> Void)] = [
+            ("Risks", bare > 0 ? "\(bare) no owner" : risks.isEmpty ? "None open" : "\(risks.count) open", "exclamationmark.triangle", bare > 0, { part(.risks, nil) }),
+            ("Questions", asks == 0 ? "None open" : "\(asks) to ask", "questionmark.circle", false, { part(.questions, nil) }),
+            ("Jira", store.jira.isEmpty ? "Bring it in" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", "rectangle.split.2x1", false, { part(.jira, nil) }),
+            ("To close", quiet == 0 ? "Go through it" : "\(quiet) quiet", "checkmark.circle", false, { push(.closeOut) }),
+        ]
+        // Two and two at the largest text sizes, so the words keep their room.
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4), spacing: 9) {
+            ForEach(list, id: \.title) { c in
+                Button(action: c.go) {
+                    VStack(spacing: 5) {
+                        Image(systemName: c.symbol).font(Theme.iconLarge).foregroundStyle(Theme.link).accessibilityHidden(true)
+                        Text(c.title).font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.75)
+                        Text(c.under).font(Theme.caption).foregroundStyle(c.warn ? Theme.warning : Theme.inkSecondary).lineLimit(2).minimumScaleFactor(0.8)
+                    }
+                    .multilineTextAlignment(.center).padding(.horizontal, 5).padding(.vertical, 12).frame(maxWidth: .infinity, minHeight: 92, alignment: .top)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 1))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).accessibilityLabel("\(c.title), \(c.under)")
+            }
+        }
     }
 
     private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
