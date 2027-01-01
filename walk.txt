@@ -1,0 +1,15 @@
+Test Case '-[RecapLapsUITests.WalkTests testC1]' started.
+Test Case '-[RecapLapsUITests.WalkTests testC1]' passed (79.605 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC2]' started.
+WALK|s2|2|DEAD END|Ask or find
+Test Case '-[RecapLapsUITests.WalkTests testC2]' passed (30.003 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC3]' started.
+Test Case '-[RecapLapsUITests.WalkTests testC3]' passed (35.854 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC4]' started.
+Test Case '-[RecapLapsUITests.WalkTests testC4]' passed (28.419 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC5]' started.
+WALK|s5|2|tapped|Did it|44pt
+Test Case '-[RecapLapsUITests.WalkTests testC5]' passed (32.207 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testC6]' started.
+Test Case '-[RecapLapsUITests.WalkTests testC6]' passed (23.341 seconds).
+** TEST SUCCEEDED **
