@@ -81,6 +81,48 @@ struct TalkButton: View {
     }
 }
 
+/// Over an empty box that isn't being typed in: a tap types, a hold talks (0.82, drawing 103).
+struct HoldBox: View {
+    @ObservedObject var voice: VoiceTalk
+    let terms: () -> [String]
+    let tap: () -> Void
+    let send: (String) -> Void
+    @GestureState private var pressed = false
+    @State private var slidUp = false
+    @State private var down: Date?
+    @State private var held = false
+
+    var body: some View {
+        ZStack {
+            if held { Capsule().fill(Theme.accent); TalkWave(voice: voice).padding(.horizontal, 18) } else { Color.clear }
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 0).updating($pressed) { _, now, _ in now = true }.onChanged { slidUp = $0.translation.height < -80 })
+        .onChange(of: pressed) { _, on in if on { press() } else { release() } }
+        .accessibilityHidden(true)
+        .background {
+            Button("") { Task { await voice.begin(terms: terms()); voice.latch() } }.keyboardShortcut("t", modifiers: [.command, .shift]).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+        }
+    }
+
+    private func press() {
+        let at = Date()
+        (down, slidUp) = (at, false)
+        Task {
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            guard down == at else { return }
+            held = true
+            await voice.begin(terms: terms())
+        }
+    }
+    private func release() {
+        down = nil
+        guard held else { tap(); return }
+        held = false
+        if slidUp { voice.cancel() } else { Task { if let said = await voice.end() { send(said) } } }
+    }
+}
+
 /// What the voice is doing, above the reply bar. Nothing shows when it's quiet.
 struct VoiceStatus: View {
     @ObservedObject var voice: VoiceTalk

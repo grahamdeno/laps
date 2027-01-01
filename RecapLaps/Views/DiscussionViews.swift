@@ -824,11 +824,12 @@ struct DiscussionView: View {
             VStack(alignment: .leading, spacing: 0) {
             if !tray.isEmpty { AttachTray(tray: $tray) }
             HStack(spacing: 10) {
-            if today != nil || one { GivePlus(about: a, attach: attach, keep: { keepKind($0, a) }).padding(.leading, 4) } else { Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18) }
+            if today != nil || one { GivePlus(about: a, attach: attach, keep: { keepKind($0, a) }, talk: talk).padding(.leading, 4) } else { Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18) }
             let hint = one && under == nil && !busy && quote == nil ? "Reply, or ask me anything" : busy ? "You can ask the next one" : inPage && quote == nil ? (shown.isEmpty || today != nil ? a.field : "Reply or ask") : quote != nil ? "Ask about this" : a.isEverything ? "Ask anything" : "Ask about \(a.title)"
             TextField(hint, text: $draft, prompt: Text(hint).foregroundStyle(Theme.inkSecondary), axis: .vertical)
                 .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...10).focused($typing).submitLabel(.send).returnSends($draft) { send(draft) }.padding(.vertical, 14)
-            if empty, !busy { TalkButton(voice: voice, terms: heardTerms, send: spoke, plain: true) } else {
+            // No microphone here (0.82, drawing 103). While it listens by itself, the way to send what was said.
+            if voice.isHearing, voice.latched { TalkButton(voice: voice, terms: heardTerms, send: spoke) } else if !(empty && !busy) {
                 SendOrStop(busy: busy, empty: empty, label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop).scaleEffect(0.86).padding(.trailing, 2)
             }
             }
@@ -836,6 +837,7 @@ struct DiscussionView: View {
         // As tall as its words: the + fills whatever height it's given, and took the whole page (0.67).
         .fixedSize(horizontal: false, vertical: true)
         .frame(minHeight: 54)
+        .overlay { if empty, !typing, !busy, !voice.latched { HoldBox(voice: voice, terms: heardTerms, tap: { typing = true }, send: spoke).padding(.leading, 50) } }
         .background(RoundedRectangle(cornerRadius: Theme.Radius.bar, style: .continuous).fill(Theme.surface))
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.bar, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
         }
@@ -876,6 +878,8 @@ struct DiscussionView: View {
     // MARK: Talking (0.9.7)
 
     private func heardTerms() -> [String] { store.projects.map(\.name) + store.people.map(\.name) + store.glossary.map(\.term) }
+
+    private func talk() { Task { await voice.begin(terms: heardTerms()); voice.latch() } }
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {

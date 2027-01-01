@@ -237,6 +237,7 @@ struct AskField: View {
     @StateObject private var ear = VoiceTalk()
     @GestureState private var pressed = false
     @State private var slidUp = false
+    @State private var strayed = false
     @State private var down: Date?
 
     private var hearing: Bool { ear.isHearing || ear.phase == .finishing }
@@ -247,27 +248,24 @@ struct AskField: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if let gives, !hearing { GivePlus(about: gives, attach: { AskAnywhere.shared.attaching($0, store, about: gives) }).padding(.leading, 4) }
-            Button(action: open) {
-                HStack(spacing: 10) {
-                    if gives != nil, !hearing { EmptyView() } else if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }
-                    Text(line).font(Theme.Pic.plain).foregroundStyle(hearing ? Theme.ink : Theme.inkSecondary).lineLimit(1).truncationMode(hearing ? .head : .tail).frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.leading, gives == nil || hearing ? 18 : 6).frame(maxHeight: .infinity).contentShape(Rectangle())
+            if let gives, !hearing { GivePlus(about: gives, attach: { AskAnywhere.shared.attaching($0, store, about: gives) }, talk: talk).padding(.leading, 4) }
+            // No microphone in the box (0.82, drawing 103): a tap types, a hold talks, and the + menu has it too.
+            HStack(spacing: 10) {
+                if hearing { TalkWave(voice: ear) } else if gives == nil { Pic(.find, 20, color: Theme.inkSecondary) }
+                if !hearing || ear.phase == .finishing || slidUp { Text(line).font(Theme.Pic.plain).foregroundStyle(hearing ? Theme.onAccent : Theme.inkSecondary).lineLimit(1).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .leading) }
             }
-            .buttonStyle(.plain).disabled(hearing)
-            .accessibilityHint("Opens a conversation")
-            Pic(.mic, 20, color: hearing ? Theme.onButton : Theme.inkSecondary).frame(width: 50).frame(maxHeight: .infinity)
-                .background { if hearing { Circle().fill(Theme.button).padding(3) } }
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 0).updating($pressed) { _, now, _ in now = true }.onChanged { slidUp = $0.translation.height < -80 || $0.translation.height > 80 })
-                .onChange(of: pressed) { _, on in if on { press() } else { release() } }
-                .accessibilityElement().accessibilityAddTraits(.isButton).accessibilityLabel("Ask Jonas out loud").accessibilityHint("Opens a conversation, listening")
-                .accessibilityAction { talk() }
-                .help("Hold to talk, let go to send")
+            .padding(.leading, gives == nil || hearing ? 18 : 6).padding(.trailing, 16).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).updating($pressed) { _, now, _ in now = true }.onChanged { slidUp = $0.translation.height < -80 || $0.translation.height > 80; if abs($0.translation.height) > 16 || abs($0.translation.width) > 24 { strayed = true } })
+            .onChange(of: pressed) { _, on in if on { press() } else { release() } }
+            .accessibilityElement().accessibilityAddTraits(.isButton).accessibilityLabel(text).accessibilityHint("Opens a conversation")
+            .accessibilityAction { open() }.accessibilityAction(named: "Talk to Jonas") { talk() }
+            .help("Tap to type. Hold to talk, let go to send")
         }
         .frame(height: small ? 46 : 54)
+        .background { if hearing { Capsule().fill(Theme.accent) } }
         .floating(Capsule())
+        .overlay(alignment: .top) { if hearing { TalkHint(slidUp: slidUp).offset(y: -30) } }
+        .animation(.easeOut(duration: 0.15), value: hearing)
     }
 
     /// A quarter of a second tells a hold from a tap, which opens the conversation as before.
@@ -275,6 +273,7 @@ struct AskField: View {
         let at = Date()
         down = at
         slidUp = false
+        strayed = false
         guard say != nil else { return }
         Task {
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -286,7 +285,8 @@ struct AskField: View {
     private func release() {
         guard let at = down else { return }
         down = nil
-        if say == nil || Date().timeIntervalSince(at) < 0.25 { talk(); return }
+        // A finger that was on its way somewhere else doesn't open anything.
+        if say == nil || Date().timeIntervalSince(at) < 0.25 { if !strayed { open() }; return }
         if slidUp { slidUp = false; ear.cancel(); return }
         // After `begin` has started.
         Task { if let said = await ear.end() { say?(said) } }
@@ -360,5 +360,28 @@ struct MiniLine: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name), \(level.words)" + (line.ahead.first.map { ". \($0.late ? "Was due" : "Next:") \($0.text), \($0.date.formatted(.dateTime.month(.wide).day()))" } ?? ""))
+    }
+}
+
+/// The live line of what's heard, on plum, while the box is held.
+struct TalkWave: View {
+    @ObservedObject var voice: VoiceTalk
+    @State private var heights: [CGFloat] = Array(repeating: 0.15, count: 22)
+    private let beat = Timer.publish(every: 0.07, on: .main, in: .common).autoconnect()
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(heights.indices, id: \.self) { i in Capsule().fill(Theme.onAccent).frame(width: 4, height: 6 + 26 * heights[i]) }
+        }
+        .frame(maxWidth: .infinity).animation(.linear(duration: 0.07), value: heights)
+        .onReceive(beat) { _ in heights.removeFirst(); heights.append(min(1, max(0.05, CGFloat(voice.loudness)))) }
+        .accessibilityLabel("Listening")
+    }
+}
+
+struct TalkHint: View {
+    let slidUp: Bool
+    var body: some View {
+        Text(slidUp ? "Let go to cancel" : "Let go to send. Slide up to cancel").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            .padding(.horizontal, 12).padding(.vertical, 3).background(Capsule().fill(Theme.ground)).fixedSize()
     }
 }
