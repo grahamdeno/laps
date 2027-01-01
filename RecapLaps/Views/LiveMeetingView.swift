@@ -269,7 +269,7 @@ struct LiveMeetingView: View {
                 case "topic": openTopic = TopicRef(name: "Database cutover")
                 case "p-note-open", "p-note-standup": noteOpen = true
                 case "p-note-after": endedID = session.meeting.id
-                case "summary": endedID = Demo.pastID
+                case "summary", "p-on-mac": endedID = Demo.pastID
                 default: break
                 }
             }

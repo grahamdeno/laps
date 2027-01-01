@@ -7,6 +7,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 |---|---|---|
 | Today as a conversation, answers that do the work, Undo, Listen | Today | Today |
 | New (0.76): All projects, Why? on a question, the wrap-up while following | none | In a meeting: Project and My questions in the ••• page; Wrap-up in the ••• page of a following iPad or Mac |
+| New (0.76): "It's on your Mac" after a meeting an iPad or Mac followed, with Do it here | none | The iPhone that recorded, right after End |
 | New (0.76): Someone told me | none | The + in any bar |
 | New (0.76): what's out with you, what came back, and the evening's question about it | none | Today: "out with you" on iPhone, beside the page on iPad and Mac; after a meeting; in the evening |
 | Say it your way, by typing or voice | Bar at the bottom of Today | On the card it's about ("Say it your way") |

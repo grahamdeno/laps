@@ -211,6 +211,14 @@ final class DeviceLink: NSObject, ObservableObject {
         var left = false
     }
     @Published var ended: Ended?
+    /// The meeting that just ended here, and the larger device that was following it: its after-meeting steps opened there (0.76).
+    private(set) var wentTo: (meeting: UUID, device: String)?
+
+    /// An iPhone hands the steps to an iPad or Mac only when its summary can reach that device, which takes iCloud.
+    nonisolated static func takesOver(from here: String, followers: [String], synced: Bool) -> String? {
+        guard synced, here == "iPhone" else { return nil }
+        return followers.first { $0 == "Mac" } ?? followers.first { $0 == "iPad" }
+    }
     /// The link dropped and couldn't come back by itself: the code is asked for again, and what waited is kept.
     @Published private(set) var needsCode = false
     /// The device being followed. Others following the same recording are linked to this one too, and don't count.
@@ -261,6 +269,7 @@ final class DeviceLink: NSObject, ObservableObject {
         guard role == .hosting, hostSession === session else { return }
         if let mc, !mc.connectedPeers.isEmpty, let data = LinkMessage.encode(.ended(meeting)) { try? mc.send(data, toPeers: mc.connectedPeers, with: .reliable) }
         let old = mc
+        wentTo = meeting.flatMap { id in Self.takesOver(from: Platform.deviceWord, followers: old?.connectedPeers.map(\.displayName) ?? [], synced: CloudSync.isOn).map { (id, $0) } }
         mc = nil
         old?.delegate = nil
         stop()

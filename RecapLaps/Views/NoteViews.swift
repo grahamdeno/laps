@@ -462,7 +462,25 @@ struct AfterMeeting: View {
     let done: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var seen = false
+    /// The steps are open on the iPad or Mac that was following (0.76). "Do it here" brings them back to this iPhone.
+    @State private var here = false
+    private var elsewhere: String? { Demo.isOn && Demo.screen == "p-on-mac" ? "Mac" : DeviceLink.shared.wentTo.flatMap { $0.meeting == meetingID ? $0.device : nil } }
     var body: some View {
+        if !here, let d = elsewhere {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(store.meeting(meetingID)?.title ?? "The meeting").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Text("It\u{2019}s on your \(d)").font(Theme.Pic.question).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                Text("What changed opens there when the summary is ready. It will be on Today too.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button { here = true } label: { Text("Do it here").frame(maxWidth: .infinity) }.buttonStyle(SmallButtonStyle(primary: false))
+                Button(action: done) { Text("Close").frame(maxWidth: .infinity) }.buttonStyle(SmallButtonStyle(primary: true))
+            }
+            .padding(28).frame(maxWidth: 640, maxHeight: .infinity, alignment: .topLeading).frame(maxWidth: .infinity)
+            .screenBackground().environment(\.colorScheme, .dark)
+        } else { steps }
+    }
+
+    @ViewBuilder private var steps: some View {
         // Only when the meeting got to one of them: a list nobody talked about has no notes to show (0.74).
         if !seen, (store.meeting(meetingID)?.items ?? []).contains(where: { $0.note != nil || $0.talked != nil }) {
             ItemNotesView(meetingID: meetingID, next: { seen = true }).screenBackground().environment(\.colorScheme, .dark)
