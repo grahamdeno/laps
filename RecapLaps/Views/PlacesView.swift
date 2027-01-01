@@ -619,6 +619,7 @@ struct PlacesView: View {
 
     private func openDemo() {
         guard Demo.isOn, paths.isEmpty else { return }
+        if let n = UserDefaults.standard.string(forKey: "demoPerson") { open(.person(n)); return }
         switch Demo.screen {
         case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .reports) }
         case "p-projects", "p-ranked", "p-ordering", "p-push", "p-push-ask", "p-push-sent": selection = "projects"

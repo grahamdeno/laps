@@ -564,7 +564,7 @@ extension TodayTalkView {
                 else { WordButton("Neither") { noting = "neither" + m.id } }
             } else if let x = moves.first {
                 WideButton(x.button) { act(x, m) }
-                if first != nil, let to = moves[1].sent { WordButton("Don\u{2019}t ask first. Write to \(MeetingBrief.first(to.who))") { act(moves[1], m) } }
+                if first != nil { WordButton(moves[1].sent.map { "Don\u{2019}t ask first. Write to \(MeetingBrief.first($0.who))" } ?? "Don\u{2019}t ask first. Choose now") { if moves[1].sent != nil { act(moves[1], m) } else { show(m) } } }
             }
             clockLine(v, now)
             HStack(spacing: 14) {

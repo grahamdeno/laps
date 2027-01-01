@@ -51,7 +51,7 @@ final class AskProgress: ObservableObject {
         raw = ""
         text = ""
         for s in steps where !done.contains(s) { done.append(s) }
-        now = "Reading what it found"
+        now = "Reading what I found"
     }
 }
 

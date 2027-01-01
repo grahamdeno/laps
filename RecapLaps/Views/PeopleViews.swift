@@ -283,6 +283,7 @@ struct OrgView: View {
                         if beside, let bar { bar }
                         Button("Add") { setup = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Add or update people")
                     }
+                    WordButton("What people go by \u{203A}") { calls = true }
                     if store.knowHow.areas.isEmpty { intro } else {
                         let left = store.peopleWithNoTeam.count
                         if left > 1 {
