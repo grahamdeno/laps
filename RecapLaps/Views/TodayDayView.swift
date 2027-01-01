@@ -387,16 +387,25 @@ extension TodayTalkView {
     private func topBar(_ v: Shown, _ now: Date) -> some View {
         // In the evening, only what's asked for tonight.
         let two = v.list.isEvening && !v.list.isStopped
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide)
-                if worker.working { busy } else if let plan = planWords(v, now) { small(plan) } else if v.moment == .evening, !v.isDone, case let r = store.dayRecap(now), r.held > 0 { small(r.saved) } else { small(NeedLine.words(v.isDone ? 0 : two ? v.list.onPage.count + v.list.checks.count + v.list.handAsks : v.list.count, due: two ? v.list.onPage.count + v.list.checks.filter { v.list.dueMatters.contains($0.id) }.count : v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
-                // iPad and Mac have them beside the page.
-                if !wide, let words = handedLink(now) { WordButton(words + " \u{203A}", quiet: true) { openPart(.hands) } }
+        let says = VStack(alignment: wide ? .leading : .center, spacing: 2) {
+            if wide { BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide) }
+            if worker.working { busy } else if let plan = planWords(v, now) { small(plan) } else if v.moment == .evening, !v.isDone, case let r = store.dayRecap(now), r.held > 0 { small(r.saved) } else { small(NeedLine.words(v.isDone ? 0 : two ? v.list.onPage.count + v.list.checks.count + v.list.handAsks : v.list.count, due: two ? v.list.onPage.count + v.list.checks.filter { v.list.dueMatters.contains($0.id) }.count : v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
+            // iPad and Mac have them beside the page.
+            if !wide, let words = handedLink(now) { WordButton(words + " \u{203A}", quiet: true) { openPart(.hands) } }
+        }
+        return Group {
+            if wide {
+                HStack(alignment: .top, spacing: 12) { says; listen(v, now) }
+            } else {
+                // The app's own picture, which moves while Jonas works or talks (0.83).
+                VStack(spacing: 6) {
+                    ZStack(alignment: .top) {
+                        PicturedName(name: "Today", words: now.formatted(.dateTime.weekday(.wide))) { TodayPicture(mood: voice.phase == .listening ? .listening : voice.phase == .speaking ? .speaking : worker.working || voice.phase == .thinking ? .thinking : .resting, loudness: { voice.loudness }) }
+                        HStack(alignment: .top) { listen(v, now); Spacer(minLength: 0); InitialButton(go: settings) }
+                    }
+                    says.frame(maxWidth: .infinity)
+                }
             }
-            listen(v, now)
-            // iPad and Mac have Settings beside the sidebar's button (0.74).
-            if !wide { InitialButton(go: settings) }
         }
         .padding(.bottom, 18)
     }

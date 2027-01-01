@@ -14,33 +14,42 @@ struct KindMark: View {
     }
 }
 
-/// The picture, its foot fading into the name.
-struct PageTopBig: View {
-    let top: PageTop
-    private let side: CGFloat = 64
+/// A round picture, its foot fading into the name under it.
+struct PicturedName<Picture: View>: View {
+    let name: String
+    let words: String
+    @ViewBuilder let picture: Picture
 
     var body: some View {
         VStack(spacing: -10) {
-            picture.mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .black.opacity(0.1), location: 0.9)], startPoint: .top, endPoint: .bottom))
+            picture.frame(width: 64, height: 64).clipShape(Circle())
+                .mask(LinearGradient(stops: [.init(color: .black, location: 0.6), .init(color: .black.opacity(0.1), location: 0.9)], startPoint: .top, endPoint: .bottom))
                 .accessibilityHidden(true)
             VStack(spacing: 1) {
-                Text(top.name).font(Theme.Pic.plain.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(2).multilineTextAlignment(.center)
-                Text(top.words).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                Text(name).font(Theme.Pic.plain.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(3).multilineTextAlignment(.center)
+                if !words.isEmpty { Text(words).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             }
             .padding(.horizontal, 18).padding(.vertical, 7)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.surface))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1))
         }
-        .frame(maxWidth: .infinity).padding(.horizontal, 18).padding(.top, 4)
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(top.name), \(top.words)").accessibilityAddTraits(.isHeader)
+        .accessibilityElement(children: .ignore).accessibilityLabel(words.isEmpty ? name : "\(name), \(words)").accessibilityAddTraits(.isHeader)
     }
+}
 
-    private var picture: some View {
-        ZStack {
-            Circle().fill(Theme.button)
-            KindMark(kind: top.kind, size: 30, color: Theme.onButton).offset(y: -6)
+/// The top of a thing's own page. A person shows their photo, or initials.
+struct PageTopBig: View {
+    let top: PageTop
+    var body: some View {
+        PicturedName(name: top.name, words: top.words) {
+            if let p = top.person { PicFace(name: p, large: true) } else {
+                ZStack {
+                    Circle().fill(Theme.button)
+                    KindMark(kind: top.kind, size: 30, color: Theme.onButton).offset(y: -6)
+                }
+            }
         }
-        .frame(width: side, height: side)
+        .frame(maxWidth: .infinity).padding(.horizontal, 18).padding(.top, 4)
     }
 }
 
@@ -56,5 +65,17 @@ struct PageTopSmall: View {
             }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel("\(top.name), \(top.words)")
+    }
+}
+
+/// Today's picture: the app's own wave, moving while Jonas listens, thinks or talks. The same in light and dark, as on the icon.
+struct TodayPicture: View {
+    var mood: JonasWave.Mood = .resting
+    var loudness: @MainActor () -> Double = { 0 }
+    var body: some View {
+        ZStack {
+            Circle().fill(Theme.button)
+            JonasWave(mood: mood, loudness: loudness).environment(\.colorScheme, .dark).frame(width: 64, height: 44).offset(y: -4)
+        }
     }
 }

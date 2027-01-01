@@ -58,7 +58,7 @@ struct AskAbout: Equatable {
             return project(p, team.map { "the \($0) team's part of it" })
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
-            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given == nil ? .meeting : .mail, name: m.title, project: MeetingLibrary.projects(of: m).first ?? "", big: false))
+            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given == nil ? .meeting : .mail, name: m.title, project: MeetingLibrary.projects(of: m).first ?? ""))
         case .sheet(let id):
             guard let a = store.openAction(id) else { return AskAbout() }
             let p = store.sheet(id)?.project ?? ""
@@ -70,10 +70,10 @@ struct AskAbout: Equatable {
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
             return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
-        case .person(let n): return AskAbout(title: GoesBy.shown(n), viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said", top: PageTop(kind: .person, name: GoesBy.shown(n), big: false))
+        case .person(let n): return AskAbout(title: GoesBy.shown(n), viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said", top: PageTop(kind: .person, name: GoesBy.shown(n), person: n))
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
-            return AskAbout(title: a.name, viewing: "the page about the \(a.name) team", top: PageTop(kind: .team, name: a.name, big: false))
+            return AskAbout(title: a.name, viewing: "the page about the \(a.name) team", top: PageTop(kind: .team, name: a.name))
         case .jiraItem(let k):
             guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
             return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")

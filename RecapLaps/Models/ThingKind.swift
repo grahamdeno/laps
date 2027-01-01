@@ -61,6 +61,9 @@ struct PageTop: Equatable {
     /// False where the page has its own picture or title on top already: only the small one shows, once that has gone up.
     var big = true
 
+    /// Whose photo it is: their full name.
+    var person: String? = nil
+
     /// "Action in Orion".
     var words: String { project.isEmpty || kind == .project ? kind.word : "\(kind.word) in \(project)" }
 }

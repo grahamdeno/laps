@@ -210,7 +210,7 @@ struct WrapRow: Layout {
 
 func deskTitle(_ title: String, _ sub: String? = nil) -> some View {
     VStack(alignment: .leading, spacing: 2) {
-        BigTitle(title)
+        if !title.isEmpty { BigTitle(title) }
         if let sub { Text(sub).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
     }
 }
