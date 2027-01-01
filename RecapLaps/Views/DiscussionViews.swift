@@ -30,6 +30,9 @@ struct DiscussionView: View {
     @State private var me = UUID()
     /// How far the page is scrolled, as far as the buttons and the name need to know.
     @State private var spot = TalkSpot()
+    /// The page is up and off the screen while something is typed.
+    @State private var lifted = false
+    @State private var saidBefore = 0
     /// Its box is in use, and how tall it is now.
     @State private var writing = false
     @State private var boxHeight: CGFloat = 0
@@ -142,10 +145,11 @@ struct DiscussionView: View {
                 }
             }
             // The box grew a line, or its suggestions went: the conversation moves with it.
-            .onChange(of: boxHeight) { was, now in if typing, was > 0, abs(now - was) > 1, today != nil || under == nil && !discussion.turns.isEmpty || under != nil && !shown.isEmpty { follow(proxy) } }
+            .onChange(of: boxHeight) { was, now in if typing, was > 0, abs(now - was) > 1, !inPage, !discussion.turns.isEmpty { follow(proxy) } }
             .onChange(of: typing) { _, on in
                 guard inPage else { return }
-                if on { if today != nil || !shown.isEmpty { follow(proxy, after: 300) } } else { AskAnywhere.shared.unsent = draft.trimmingCharacters(in: .whitespacesAndNewlines); writing = false }
+                lift(proxy, on)
+                if !on { AskAnywhere.shared.unsent = draft.trimmingCharacters(in: .whitespacesAndNewlines); writing = false }
             }
             // The next thing comes after what was just settled.
             .onChange(of: today?.key) { was, _ in
@@ -184,7 +188,7 @@ struct DiscussionView: View {
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
+        .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named { nameRow(lifted && !today.title.isEmpty ? today.title : "Today") } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Group { if let today, let anywhere { if boxShows { todayBar(today, anywhere) } } else if under != nil, let anywhere { if boxShows { pageBar(anywhere) } } else { replyBar } }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { boxHeight = $0 }
@@ -279,13 +283,15 @@ struct DiscussionView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     under.content(!shown.isEmpty).frame(maxWidth: .infinity, alignment: .leading)
-                    if !shown.isEmpty {
-                        VStack(alignment: .leading, spacing: 18) {
-                            Rectangle().fill(Theme.hairline).frame(height: 1)
+                    VStack(alignment: .leading, spacing: 18) {
+                        if !shown.isEmpty {
+                            if !lifted { Rectangle().fill(Theme.hairline).frame(height: 1) }
                             turnList
                         }
-                        .padding(.horizontal, 18).padding(.top, 8)
                     }
+                    .padding(.horizontal, 18).padding(.top, 8)
+                    .frame(maxWidth: .infinity, minHeight: lifted ? room : nil, alignment: .topLeading)
+                    .id(Self.talkTop)
                     Color.clear.frame(height: 1).id(Self.tail).accessibilityHidden(true)
                 }
                 .id(Self.head)
@@ -323,7 +329,28 @@ struct DiscussionView: View {
 
     // MARK: A page and its conversation (0.82)
 
-    private static let head = "head"
+    private static let head = "head", talkTop = "talkTop"
+
+    /// A tap in the box sends the page up and off the screen, so it starts with the conversation (0.82, his words 2027-01-01). Put away with nothing typed or said, the page comes back.
+    private func lift(_ proxy: ScrollViewProxy, _ on: Bool) {
+        if on {
+            guard !lifted else { return }
+            lifted = true
+            saidBefore = discussion.turns.count
+            Task {
+                // Once the conversation has the room, and again when the keyboard is up.
+                for wait in [60, 380] as [UInt64] {
+                    try? await Task.sleep(nanoseconds: wait * 1_000_000)
+                    guard lifted, typing || writing else { return }
+                    withAnimation(still ? nil : .snappy(duration: 0.3)) { proxy.scrollTo(Self.talkTop, anchor: .top) }
+                }
+            }
+        } else if lifted {
+            let nothing = discussion.turns.count == saidBefore && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.isEmpty && !busy
+            if nothing { withAnimation(still ? nil : .snappy(duration: 0.3)) { proxy.scrollTo(today == nil ? Self.head : "todayItem", anchor: .top) } }
+            Task { try? await Task.sleep(nanoseconds: 350_000_000); if !typing { lifted = false } }
+        }
+    }
 
     /// Shown from two thumb swipes away: back to the top, or to the newest words.
     private func farButton(_ symbol: String, _ words: String, _ go: @escaping () -> Void) -> some View {
@@ -381,7 +408,8 @@ struct DiscussionView: View {
                 .padding(.bottom, 30)
             }
             t.item.id("todayItem")
-            if !current.isEmpty { VStack(alignment: .leading, spacing: 18) { todayTurns(current) }.padding(.top, 6) }
+            VStack(alignment: .leading, spacing: 18) { if !current.isEmpty { todayTurns(current) } }.padding(.top, 6)
+                .frame(maxWidth: .infinity, minHeight: lifted && t.side == nil ? room : nil, alignment: .topLeading).id(Self.talkTop)
             Color.clear.frame(height: 1).id(Self.tail).accessibilityHidden(true)
             if discussion.turns.isEmpty { t.links }
         }
