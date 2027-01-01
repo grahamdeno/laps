@@ -188,7 +188,7 @@ struct PlacesView: View {
         })) {
             ForEach(Place.allCases) { p in
                 NavigationStack(path: path(p.rawValue)) {
-                    root(p)
+                    StillPage(key: p.rawValue + (hasKey ? "" : "|nokey")) { root(p) }.equatable()
                         .modifier(RoomForBar(on: true))
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
@@ -864,6 +864,14 @@ private struct SinkWatch: UIViewRepresentable {
     func updateUIView(_ v: Finder, context: Context) {}
 }
 #endif
+
+/// A place's first page, drawn again only when what it shows changes. A tap on another tab used to draw all three again, and iOS held the tab bar's glass mid-stretch while it waited (0.80).
+private struct StillPage<Page: View>: View, Equatable {
+    let key: String
+    @ViewBuilder let page: () -> Page
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+    var body: some View { page() }
+}
 
 /// Holds the bar just above the tab bar, wherever iOS says the page ends.
 private struct AboveTabs<Bar: View>: View {
