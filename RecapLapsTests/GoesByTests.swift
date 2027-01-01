@@ -59,6 +59,18 @@ final class GoesByTests: XCTestCase {
         XCTAssertEqual(WorkingLine.time(-1), "0s")
     }
 
+    /// The moving picture stays inside its box, whatever the moment, and starts and ends each round as one dot.
+    func testTheStatusPictureStaysInItsBox() {
+        for i in 0..<1200 {
+            let t = Double(i) * 0.01
+            for n in ThoughtWeb.nodes(at: t) {
+                XCTAssertTrue(n.r >= 1.5 && n.r < 9, "\(t)")
+                XCTAssertTrue(n.x - n.r > -3 && n.x + n.r < 47 && n.y - n.r > -3 && n.y + n.r < 47, "\(t)")
+            }
+        }
+        for n in ThoughtWeb.nodes(at: ThoughtWeb.round - 0.05) { XCTAssertEqual(hypot(n.x - 22, n.y - 22), 0, accuracy: 0.6) }
+    }
+
     func testReadingAList() {
         let l = GoesBy.read("Rowan Ellis = MAJ Ellis; Ro, R. Ellis\n\u{2022} Lee, Marcus: Mack\nPriya Shah = ?\nnot a line\nRowan Ellis = twice")
         XCTAssertEqual(l.map(\.name), ["Rowan Ellis", "Marcus Lee", "Priya Shah"])
