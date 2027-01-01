@@ -152,6 +152,7 @@ struct MapPage: View {
     @StateObject private var voice = VoiceTalk()
     @State private var text = ""
     @State private var working = false
+    @State private var room: CGFloat = 0
     @State private var problem: String?
     @State private var queued: String?
     @State private var editing: WorkMap.Box?
