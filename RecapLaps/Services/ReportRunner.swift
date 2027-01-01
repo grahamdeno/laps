@@ -189,7 +189,13 @@ extension MeetingStore {
         guard w.event == "change" else { return false }
         // Something big: a project's status got worse, or a meeting moved the plan. At most one a day.
         guard now.timeIntervalSince(since) > 20 * 3600 else { return false }
-        return followedPages.contains { p in p.levelChangedAt.map { $0 > since } ?? false && (p.level == .atRisk || p.level == .offTrack) } || (dayRun.map { !$0.plan.isEmpty && $0.asOf > since } ?? false)
+let worse: Bool = followedPages.contains { (p: ProjectStatus) -> Bool in
+            guard let at = p.levelChangedAt, at > since else { return false }
+            return p.level == .atRisk || p.level == .offTrack
+        }
+        if worse { return true }
+        guard let run = dayRun else { return false }
+        return !run.plan.isEmpty && run.asOf > since
     }
 
     /// Written and not opened yet, newest first.
@@ -235,17 +241,23 @@ extension MeetingStore {
         if let s = sprint { f += "THIS SPRINT: \(s.name), ends \(day(s.end))\n" }
         f += jira.isEmpty ? "JIRA: none brought in\n" : "JIRA: as of \(jira.importedAt.map(day) ?? "an earlier export")\n"
         f += "\nWHO HAS WHAT\n"
-        for who in Set(open.keys).union(load.keys).sorted(by: { (open[$0]?.count ?? 0) + (load[$0]?.count ?? 0) > (open[$1]?.count ?? 0) + (load[$1]?.count ?? 0) }).prefix(24) {
-            let a = open[who] ?? [], j = load[who] ?? [], soon = a.filter { $0.due.map { $0 >= today && $0 < week } ?? false }.count, late = a.filter { $0.due.map { $0 < today } ?? false }.count
-            f += "\(who): \(a.count) open from meetings, \(soon) due in the next 7 days, \(late) late; \(j.count) open tickets this sprint, \(j.filter { ($0.points ?? "").isEmpty }.count) with no size\n"
-            for x in a.sorted(by: { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }).prefix(6) { f += "  - \(x.text)\(x.due.map { ", due \(day($0))" } ?? ", no date")\(x.project.isEmpty ? "" : " (\(x.project))")\n" }
-            for t in j.prefix(6) { f += "  - \(t.key) \(t.summary), \(t.status)\(t.targetEnd.map { ", ends \(day($0))" } ?? "")\n" }
+        func weight(_ who: String) -> Int { (open[who]?.count ?? 0) + (load[who]?.count ?? 0) }
+        let names: [String] = Set(open.keys).union(load.keys).sorted { (x: String, y: String) -> Bool in let a = weight(x), b = weight(y); return a == b ? x < y : a > b }
+        for who in names.prefix(24) {
+            let a = open[who] ?? [], j = load[who] ?? [], dues: [Date] = a.compactMap(\.due)
+            let soon = dues.filter { $0 >= today && $0 < week }.count, late = dues.filter { $0 < today }.count, unsized = j.filter { ($0.points ?? "").isEmpty }.count
+            f += "\(who): \(a.count) open from meetings, \(soon) due in the next 7 days, \(late) late; \(j.count) open tickets this sprint, \(unsized) with no size\n"
+            for x in a.sorted(by: { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }).prefix(6) {
+                let on = x.due.map { ", due " + day($0) } ?? ", no date", part = x.project.isEmpty ? "" : " (" + x.project + ")"
+                f += "  - " + x.text + on + part + "\n"
+            }
+            for t in j.prefix(6) { let on = t.targetEnd.map { ", ends " + day($0) } ?? ""; f += "  - \(t.key) \(t.summary), \(t.status)" + on + "\n" }
         }
         f += "\nTHE PROJECTS, IN THE READER'S ORDER\n"
         for p in followedPages.prefix(10) {
             f += "\(p.name): \(p.level.words). \(p.note)\n"
-            for r in MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }).prefix(6) { f += "  - Date: \(r.item.text)\(r.due.map { ", \(day($0))" } ?? ", no date")\(r.item.isFirm ? "" : ", not confirmed")\n" }
-            for r in p.open(.risk).filter({ $0.outOfPlan != true && $0.column != .resolved }).prefix(5) { f += "  - Risk: \(r.text). \(r.holder.map { TeamName.owner($0) + " has it" } ?? "Nobody has it")\n" }
+            for r in MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }).prefix(6) { let on = r.due.map { ", " + day($0) } ?? ", no date"; f += "  - Date: " + r.item.text + on + (r.item.isFirm ? "" : ", not confirmed") + "\n" }
+            for r in p.open(.risk).filter({ $0.outOfPlan != true && $0.column != .resolved }).prefix(5) { let who = r.holder.map { TeamName.owner($0) + " has it" } ?? "Nobody has it"; f += "  - Risk: " + r.text + ". " + who + "\n" }
             for w in p.needs where w.state == .yes {
                 guard let a = p.items.first(where: { "item:" + $0.id.uuidString == w.from }), let b = p.items.first(where: { "item:" + $0.id.uuidString == w.to }) else { continue }
                 f += "  - \(w.words(from: ProjectLine.title(a.text), to: ProjectLine.title(b.text)))\n"
