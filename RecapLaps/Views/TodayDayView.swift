@@ -552,9 +552,9 @@ extension TodayTalkView {
             placeLine(m, v, now)
             Text(store.named(headline(first, told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them")): \(Tell.lower(m.title))" : m.title))).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.4)
                 .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+            if first != nil { (Text("After that: ").font(Theme.Pic.text) + Text(store.named(MeetingBrief.ended(m.title))).font(Theme.Pic.plain)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             sentence(told ? "You decided this, and they haven\u{2019}t heard." : then(m, written: ready != nil || words != nil))
-            if first != nil { (Text("Then: ").font(Theme.Pic.text) + Text(store.named(m.title)).font(Theme.Pic.plain)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-            else if !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
+            if first == nil, !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
             if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times. Do it, give it to someone, or drop it.").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             if let ready {
                 StartedCard(item: ready, onToday: true, open: wide).id(ready.id)

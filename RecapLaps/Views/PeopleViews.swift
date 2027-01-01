@@ -558,8 +558,9 @@ private struct PersonPage: View {
         VStack(alignment: .leading, spacing: 11) {
             if let m = today.first {
                 NewsLabel(today.count == 1 ? "On Today" : "On Today: \(today.count) things", .clock)
-                say(MeetingBrief.ended(m.title))
-                if !m.unknown.isEmpty { Text(store.named("Not known yet: \(m.unknown)")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+                let ask = NextMove.askFirst(store.moves(m, now: now))
+                say(MeetingBrief.ended(ask ?? m.title))
+                if ask == nil, !m.unknown.isEmpty { Text(store.named("Not known yet: \(m.unknown)")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
                 WideButton("Open it") { AskAnywhere.shared.go = .matter(m.id) }
                 ForEach(today.dropFirst().prefix(3)) { n in FrontRow(title: n.title, under: n.project, open: { AskAnywhere.shared.go = .matter(n.id) }) }
             } else if let l = rows.first, FrontLines.daysLate(l.due, now: now) > 0, quiet != l.o.item.id {

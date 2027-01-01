@@ -245,7 +245,13 @@ struct DiscussionView: View {
 
     @ViewBuilder private var scroller: some View {
         if let today {
-            PullToRefresh(refresh: today.refresh) { todayContent(today) }.scrollDismissesKeyboard(.interactively)
+            // The day's other half scrolls by itself: it stays when a message goes to the top (0.78).
+            HStack(alignment: .top, spacing: 0) {
+                PullToRefresh(refresh: today.refresh) { todayContent(today) }.scrollDismissesKeyboard(.interactively)
+                if let side = today.side {
+                    ScrollView { side.frame(maxWidth: .infinity, alignment: .topLeading).padding(.leading, 13).padding(.trailing, 28).padding(.top, 16).padding(.bottom, 24) }.frame(maxWidth: .infinity)
+                }
+            }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
@@ -277,14 +283,9 @@ struct DiscussionView: View {
 
     @ViewBuilder private func todayContent(_ t: TodayPage) -> some View {
         Group {
-            if let side = t.side {
-                HStack(alignment: .top, spacing: 26) {
-                    todayTalk(t).frame(maxWidth: .infinity, alignment: .topLeading)
-                    side.frame(maxWidth: .infinity, alignment: .topLeading)
-                }
-            } else { todayTalk(t) }
+            todayTalk(t)
         }
-        .padding(.horizontal, t.side == nil ? 18 : 28).padding(.top, t.side == nil ? 6 : 16).padding(.bottom, t.side == nil ? 14 : 24)
+        .padding(.leading, t.side == nil ? 18 : 28).padding(.trailing, t.side == nil ? 18 : 13).padding(.top, t.side == nil ? 6 : 16).padding(.bottom, t.side == nil ? 14 : 24)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
