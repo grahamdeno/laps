@@ -109,7 +109,7 @@ struct ReportsPlace: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { n, l in
                     if n > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                    FrontRow(title: l.title, under: l.under, step: l.step, open: l.go, act: l.step == nil ? nil : l.go)
+                    FrontRow(title: l.title, under: l.under, step: l.step, plain: true, open: l.go, act: l.step == nil ? nil : l.go)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 4)
@@ -464,7 +464,7 @@ struct OldReportsPage: View {
                         PicLabel(x.id.uppercased()).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                         ForEach(Array(x.list.enumerated()), id: \.element.id) { n, f in
                             if n > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                            FrontRow(title: f.title, under: ReportDay.words(f.at) + (f.seenAt == nil ? ". Not read yet" : ""), open: { push(.filed(f.id)) })
+                            FrontRow(title: f.title, under: ReportDay.words(f.at) + (f.seenAt == nil ? ". Not read yet" : ""), plain: true, open: { push(.filed(f.id)) })
                         }
                     }
                 }
@@ -488,7 +488,7 @@ struct ReportsReady: View {
                 PicLabel(new.isEmpty ? "BEING WRITTEN" : new.count == 1 ? "1 REPORT IS READY" : "\(new.count) REPORTS ARE READY").padding(.bottom, 4).accessibilityAddTraits(.isHeader)
                 ForEach(new.prefix(3)) { f in
                     Rectangle().fill(Theme.hairline).frame(height: 1)
-                    FrontRow(title: f.advice?.headline ?? f.title, under: f.advice == nil ? ReportDay.words(f.at) : f.title, step: "Read", open: { push(.filed(f.id)) }, act: { push(.filed(f.id)) })
+                    FrontRow(title: f.advice?.headline ?? f.title, under: f.advice == nil ? ReportDay.words(f.at) : f.title, step: "Read", plain: true, open: { push(.filed(f.id)) }, act: { push(.filed(f.id)) })
                 }
                 if new.count > 3 { WordButton("\(new.count - 3) more \u{203A}", quiet: true) { push(.oldReports) } }
                 if let w = runner.writing, let r = store.work.reports.first(where: { $0.id == w }) { HStack(spacing: 10) { ProgressView(); Text("Writing \(r.title)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.padding(.vertical, 10) }

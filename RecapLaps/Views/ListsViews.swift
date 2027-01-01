@@ -42,7 +42,7 @@ struct MeetingListView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle(kind == .archived ? "Archived" : "Recently deleted").inlineTitle()
+        .navigationTitle(!Platform.isMac ? "" : kind == .archived ? "Archived" : "Recently deleted").inlineTitle()
         .toolbar {
             if kind == .deleted && !meetings.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
