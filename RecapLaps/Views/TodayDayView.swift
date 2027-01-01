@@ -310,6 +310,9 @@ extension TodayTalkView {
                         HStack(alignment: .top, spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(store.named(m.title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                                if let x = nextMove(m, now) {
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) { Image(systemName: x.symbol).font(Theme.caption.weight(.semibold)).accessibilityHidden(true); Text(x.words).font(Theme.Pic.subStrong) }.foregroundStyle(Theme.ink)
+                                }
                                 small(([m.minutes.map { "\($0) \($0 == 1 ? "minute" : "minutes")" }, store.toYou(why(m, now))].compactMap { $0 }.filter { !$0.isEmpty }.map { MeetingBrief.ended($0) }.joined(separator: " ")).trimmingCharacters(in: CharacterSet(charactersIn: ".")))
                             }
                             .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
@@ -580,6 +583,16 @@ extension TodayTalkView {
         .frame(maxWidth: wide ? 640 : 760, alignment: .leading)
         .onChange(of: m.title + m.line, initial: true) { _, _ in AskAnywhere.shared.shows("today", "On top: \u{201C}\(m.title)\u{201D}. \(m.line)\(m.project.isEmpty ? "" : " Project: \(m.project).")" + (moves.first?.draft(date).map { " Words written, not sent: \u{201C}\($0)\u{201D}" } ?? "")) }
         .onDisappear { AskAnywhere.shared.left("today") }
+    }
+
+    /// Who has the next move on a line of the plan (0.77, asked for 2026-12-31): Jonas wrote it and it only needs sending, or it waits on an answer from the user. Nil: it's simply the user's to do. Told apart by the words and a shape.
+    private func nextMove(_ m: Matter, _ now: Date) -> (words: String, symbol: String)? {
+        let mark = store.work.matterMark(m.id)
+        if mark?.state == "settled" { return ("You decided. They haven\u{2019}t heard", "bubble.left") }
+        if readyWork(m) != nil { return ("I wrote it", "checkmark.circle.fill") }
+        let first = store.moves(m, now: now).first
+        if m.choices.count > 1, isChoice(first) { return ("Needs an answer from you", "questionmark.circle") }
+        return first?.draft(JiraBook.day(mark?.date ?? "") ?? m.best?.day) == nil ? nil : ("I wrote it", "checkmark.circle.fill")
     }
 
     /// What happens once it's done, how long it takes, and whether it's written.
