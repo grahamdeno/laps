@@ -147,9 +147,13 @@ extension TodayTalkView {
                 .id(TodayThread.id(now))
             .onChange(of: list.topID, initial: true) { _, id in
                 TodayTop.id = id
-                // The day's plan as it was first seen, so what's done can be told from what's left.
-                let day = TodayLog.day(now)
-                if !list.isEvening, dayStarted != day, !list.live.isEmpty { dayStarted = day; if DayOrder.ids(day).isEmpty { DayOrder.set(Array(list.live.map(\.id).prefix(DayOrder.most)), day) } }
+            }
+            // The day's plan as it was first seen, so what's done can be told from what's left. Yesterday's run never sets today's order.
+            .onChange(of: "\(list.topID ?? "")\(store.dayRun?.madeAt.timeIntervalSince1970 ?? 0)", initial: true) { _, _ in
+                let day = TodayLog.day(now), fresh = store.dayRun.map { Calendar.current.isDate($0.madeAt, inSameDayAs: now) } ?? false
+                guard !list.isEvening, !list.live.isEmpty else { return }
+                if dayStarted != day { dayStarted = day }
+                if fresh, DayOrder.ids(day).isEmpty { DayOrder.set(Array(list.live.map(\.id).prefix(DayOrder.most)), day) }
             }
             .onAppear { store.countedOnce(.opened); if list.isEvening { store.countedOnce(.evenings) } }
             .onChange(of: list.isEvening) { _, on in if on { store.countedOnce(.evenings) } }
@@ -193,7 +197,9 @@ extension TodayTalkView {
                 let near = nearMeeting(v, now)
                 if let near, near.start.timeIntervalSince(now) <= 1800 { meetingLine(near, now).padding(.bottom, 22) }
                 top(v, now)
-                if !wide || picked != nil { thenList(v, now); if let near, near.start.timeIntervalSince(now) > 1800 { meetingLine(near, now).padding(.top, 24) } }
+                if !wide || picked != nil { thenList(v, now) }
+                ReportsReady(push: push)
+                if !wide || picked != nil { if let near, near.start.timeIntervalSince(now) > 1800 { meetingLine(near, now).padding(.top, 24) } }
             }
             .padding(.bottom, 14)
         }
@@ -270,21 +276,9 @@ extension TodayTalkView {
                 if let o = store.dayRun?.opening, store.dayRun.map({ Calendar.current.isDate($0.madeAt, inSameDayAs: now) }) ?? false { Text(store.named(o)).font(Theme.Pic.answer).foregroundStyle(Theme.ink) }
             }
             .fixedSize(horizontal: false, vertical: true)
-            DayOrderList(rows: shown, move: ordering == nil ? nil : { id, by in withAnimation(.easeOut(duration: 0.2)) { ordering = DayOrder.moved(shown.map(\.id), id, by: by) } })
-            if ordering != nil {
-                WideButton("That\u{2019}s my order") { DayOrder.set(shown.map(\.id), TodayLog.day(now)); withAnimation(.easeOut(duration: 0.2)) { ordering = nil; orders += 1 } }
-                WordButton("Leave it as it was") { withAnimation(.easeOut(duration: 0.2)) { ordering = nil } }
-            } else {
-                if !notYet { Text("Ready to start on the first one?").font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-                WideButton(notYet ? "Start when you\u{2019}re ready" : "Yes, start") {
-                    DayOrder.set(Array(shown.map(\.id).prefix(DayOrder.most)), TodayLog.day(now))
-                    withAnimation(.easeOut(duration: 0.2)) { dayStarted = TodayLog.day(now); notYet = false }
-                }
-                FlowButtons {
-                    Button("Change the order") { withAnimation(.easeOut(duration: 0.2)) { ordering = shown.map(\.id) } }.buttonStyle(SmallButtonStyle(primary: false))
-                    if !notYet { Button("Not yet") { withAnimation(.easeOut(duration: 0.2)) { notYet = true } }.buttonStyle(SmallButtonStyle(primary: false)) }
-                }
-            }
+            DayOrderList(rows: shown, move: { id, by in withAnimation(.easeOut(duration: 0.2)) { ordering = DayOrder.moved(shown.map(\.id), id, by: by) } })
+            WideButton("That\u{2019}s my order") { DayOrder.set(shown.map(\.id), TodayLog.day(now)); withAnimation(.easeOut(duration: 0.2)) { ordering = nil; orders += 1 } }
+            WordButton("Leave it as it was") { withAnimation(.easeOut(duration: 0.2)) { ordering = nil } }
         }
         .frame(maxWidth: 760, alignment: .leading)
     }
@@ -706,6 +700,7 @@ extension TodayTalkView {
             }
             .frame(maxWidth: 760, alignment: .leading).padding(.bottom, 30)
         }
+        ReportsReady(push: push).padding(.top, -26).padding(.bottom, store.unreadReports.isEmpty ? 0 : 24)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 11) {
                 if n == 0, clear { NewsMark(mark: .ready) }

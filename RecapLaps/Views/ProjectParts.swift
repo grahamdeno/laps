@@ -248,8 +248,8 @@ struct GroupBlocks: View {
         if l.count > 1 {
             HStack(spacing: 4) {
                 ForEach(Array(l.enumerated()), id: \.offset) { _, k in
-                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(k == .mine ? Theme.name : Color.clear)
-                        .overlay(RoundedRectangle(cornerRadius: 3, style: .continuous).strokeBorder(k == .mine ? Theme.name : Theme.inkSecondary, style: StrokeStyle(lineWidth: 1.2, dash: k == .later ? [3, 3] : [])))
+                    Capsule().fill(k == .mine ? Theme.name : Color.clear)
+                        .overlay(Capsule().strokeBorder(k == .mine ? Theme.name : Theme.inkSecondary, style: StrokeStyle(lineWidth: 1.2, dash: k == .later ? [3, 3] : [])))
                         .overlay { if k == .mine { Circle().fill(Theme.ground).frame(width: 4, height: 4) } }
                         .frame(height: 11)
                 }

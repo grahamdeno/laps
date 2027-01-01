@@ -150,6 +150,13 @@ final class ReportRunner: ObservableObject {
         return await ReportWriter.compose(r.request, store: store, now: now).map { FiledReport(recipe: r.id, title: r.title, text: $0.text, at: now) }
     }
 
+    /// Asked once, when a report with a time is kept.
+    static func askForNotices() async {
+        guard !Demo.isOn else { return }
+        let c = UNUserNotificationCenter.current()
+        if await c.notificationSettings().authorizationStatus == .notDetermined { _ = try? await c.requestAuthorization(options: [.alert, .sound]) }
+    }
+
     /// A quiet notice when one is due, so opening the app then has it written. Only a title, on this device.
     static func plan(_ store: MeetingStore, now: Date = Date()) {
         guard !Demo.isOn else { return }

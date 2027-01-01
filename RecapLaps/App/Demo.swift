@@ -617,6 +617,22 @@ enum Demo {
                 questions: [.init(step: "L3", text: "How long does the approval take?", choices: ["3 days", "1 week", "2 weeks"], ask: "Marcus Lee")]), "Orion")
             return
         }
+        if ["p-reports", "p-recipe", "p-filed", "p-day-reports"].contains(screen) {
+            var kept = Array(ReportStarters.all.prefix(5))
+            kept[1].title = "Weekly for Dana"; kept[1].who = "Dana Reyes"; kept[1].never = ["Dates that aren\u{2019}t confirmed"]
+            for i in kept.indices { kept[i].changedAt = now }
+            var weekly = FiledReport(recipe: kept[1].id, title: "Weekly for Dana", text: "Weekly for Dana\n\nMoved\n- Orion\u{2019}s test database is open.\n- Vega has a short list of what it needs.\n\nStuck\n- Nobody can plan Orion\u{2019}s cutover until a copy test passes.\n\nFrom you\n- Who leads the security review, so it has an owner.", at: now.addingTimeInterval(-3600))
+            weekly.seenAt = now
+            var a = Advice(headline: "Ravi has too much this sprint. Move one thing off him.", line: "Three things wait on him this week, and two of them wait on the same day.")
+            a.options = [.init(title: "Give Priya the access request", why: "She has room, and Vega\u{2019}s date holds.", who: "Priya Patel", words: "Priya, can you take the access request for Vega? Ravi has three things due this week, and it would keep Vega on its date.", best: true),
+                         .init(title: "Move Vega back a week", why: "Ravi keeps both, and Vega starts later.")]
+            a.rests = [.init(title: "Ravi Shah", detail: "7 open items, 3 due this week", warn: true), .init(title: "Priya Patel", detail: "2 open items, none due this week")]
+            a.unknown = "I don\u{2019}t know who\u{2019}s on leave, or how big 3 of Ravi\u{2019}s items are."
+            var old = FiledReport(recipe: kept[0].id, title: "Morning brief", text: "Morning brief\n\nSince yesterday\n- The copy test failed.", at: now.addingTimeInterval(-86_400))
+            old.seenAt = now
+            store.changeWork { $0.started = []; $0.reports = kept; $0.filed = [old, weekly, FiledReport(recipe: kept[4].id, title: "Who has too much", text: a.text, advice: a, at: now.addingTimeInterval(-600))] }
+            return
+        }
         if screen.hasPrefix("p-report") {
             var due = KeptReport(title: "Orion, every 2 weeks", ask: "Orion, the last 2 weeks", everyWeeks: 2, now: now)
             due.nextAt = now.addingTimeInterval(11 * 86_400)

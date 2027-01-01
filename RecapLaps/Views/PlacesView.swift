@@ -134,6 +134,11 @@ struct PlacesView: View {
                 openDemo()
             }
             .onDisappear { jira.decide(false) }
+            // Reports that are due are written while the app is open (0.77).
+            .task {
+                ReportRunner.plan(store)
+                while !Task.isCancelled { await ReportRunner.shared.tick(store); try? await Task.sleep(nanoseconds: 60_000_000_000) }
+            }
             .onChange(of: selection) { _, now in if !now.hasPrefix(Self.projectPrefix), now != Self.across { ask.leftProjects(store) } }
             // One conversation beside the page at a time.
             .onChange(of: jira.visible) { _, on in if on { beside.close(); if ask.open { ask.putDown(store) } } }
@@ -664,7 +669,7 @@ struct PlacesView: View {
         case let s where s.hasPrefix("p-meetings"): open(.meetings, in: .reports)
         case let s where s.hasPrefix("p-part-"): if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "p-reports": selection = Place.reports.rawValue
-        case "p-recipe": open(.recipe(store.work.reports.first?.id), in: .reports)
+        case "p-recipe": open(.recipe(store.work.reports.dropFirst().first?.id), in: .reports)
         case "p-filed": if let id = store.work.filed.last?.id { open(.filed(id), in: .reports) }
         case "p-frees": if let m = store.todayList(Date()).live.first { open(.frees(m.id)) }
         case "p-matter-project": if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
