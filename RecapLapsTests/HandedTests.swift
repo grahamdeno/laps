@@ -70,3 +70,25 @@ final class HandedTests: XCTestCase {
         XCTAssertEqual(ActionDue.date(from: "Nov 30", meetingDate: day(2026, 12, 20), calendar: c), day(2026, 11, 30))
     }
 }
+
+/// 0.76: a meeting about every project, and what someone said outside one. Made-up work.
+final class AllProjectsTests: XCTestCase {
+    func testTheContextNamesEachProject() {
+        var p = ProjectStatus(name: "ORION", level: .atRisk, updatedAt: Date()); p.note = "The copy test failed."
+        let t = MeetingFocus.allText([p, ProjectStatus(name: "VEGA", updatedAt: Date())])
+        XCTAssertTrue(t.contains("ORION: At risk. The copy test failed."))
+        XCTAssertTrue(t.contains("VEGA"))
+        XCTAssertTrue(MeetingFocus.allText([]).isEmpty)
+    }
+
+    func testSomeoneToldMe() {
+        var d = GiveDraft(); d.byWord = true
+        XCTAssertTrue(d.isEmpty)
+        var photo = GiveDraft(); photo.photos = [Data([1])]
+        d.others = [photo]
+        XCTAssertFalse(d.isEmpty, "A screenshot alone is enough")
+        d.text = "The list is ready"
+        XCTAssertEqual(d.name, "What was said")
+        XCTAssertTrue(GivenPrompt.summaryIntro(Given(kind: .words, from: "Ravi Shah", told: true)).contains("TOLD THE READER"))
+    }
+}

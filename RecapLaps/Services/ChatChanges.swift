@@ -265,6 +265,16 @@ extension MeetingStore {
                              readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, inOrder: productsInOrder, hasOrder: !ranking.projects.isEmpty, terms: glossary, handed: work.handed)
     }
 
+    /// While a meeting records (0.76): its own actions can't be changed by what the AI wrote, but one can be added to it.
+    func liveRecords(_ live: Meeting) -> ChatProposal.Records {
+        var r = chatRecords(addTo: live.id, excluding: live.id)
+        var shell = live
+        // Only its name goes in, so nothing in it can be picked.
+        shell.actions = []; shell.laps = []
+        r.meetings.append(shell)
+        return r
+    }
+
     /// Open actions from the same meeting, or on the same project about the same thing, so a chat about one can finish the other (0.38).
     func actionsNear(_ a: ActionItem, in meeting: Meeting, most: Int = 20) -> String {
         let words = GapMatch.words(a.text), on = Set(a.projects(in: meeting).map(MeetingLibrary.key))

@@ -109,6 +109,12 @@ struct QuestionsView: View {
                 .accessibilityLabel(q.text)
                 .accessibilityValue(q.asked ? "Asked" : "Not asked")
                 .accessibilityHint(q.asked ? "Marks it not asked." : "Marks it asked.")
+                // Why it's worth asking: answered from the meeting so far, without stopping the recording (0.76).
+                Button {
+                    session.ask("Why is this worth asking now, in plain words, and what would a good answer sound like? The question: \(q.text)", includePast: false)
+                    sent.insert("why" + q.id)
+                } label: { Text(sent.contains("why" + q.id) ? "Asked" : "Why?").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minWidth: 44, minHeight: 44) }
+                    .buttonStyle(.plain).disabled(sent.contains("why" + q.id)).accessibilityLabel("Why ask: \(q.text)").accessibilityHint("The answer shows with your briefs")
                 Button {
                     session.addNote(q.text)
                     sent.insert(q.id)

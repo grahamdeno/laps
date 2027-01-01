@@ -335,7 +335,7 @@ struct LiveMeetingView: View {
         let now = items.firstIndex { $0.id == m.currentItem?.id }
         let about: [MoreRow] = [
             .init(title: "Name", value: session.isUnnamed ? "Add a name" : m.title) { then { showRename = true } },
-            .init(title: "Project", value: session.suggestedProject.map { "Is this \($0)?" } ?? session.focusProject ?? "Choose one", flagged: session.suggestedProject != nil) { morePage = .project },
+            .init(title: "Project", value: session.suggestedProject.map { "Is this \($0)?" } ?? session.focusProject ?? (session.coversAll ? MeetingFocus.allProjects : "Choose one"), flagged: session.suggestedProject != nil) { morePage = .project },
             .init(title: "Agenda", value: items.isEmpty ? "Add one" : now.map { "\($0 + 1) of \(items.count)" } ?? "\(items.count) items") { then { showAgenda = true } },
         ]
         var catchUp: [MoreCell] = [], say: [MoreCell] = []
@@ -370,6 +370,7 @@ struct LiveMeetingView: View {
         case .questions: QuestionsView(session: session, bare: true)
         case .later: MoreList(intro: "Kept for the next time this project meets.", lines: (shown?.data?.toSay ?? []).map { v in .init(id: v, title: v, on: session.meeting.savedForLater?.contains(v) == true) { session.toggleSaved(v) } })
         case .cue: CueSettingsForm()
+        case .wrap: EmptyView()
         }
     }
 
@@ -465,7 +466,7 @@ struct LiveMeetingView: View {
     @ViewBuilder private var openRows: some View {
         let open = session.stillOpen.filter { !session.isAnswered($0) }
         if open.isEmpty {
-            Text(session.focusProject == nil ? "Choose what this is about in the menu." : "Nothing from earlier meetings.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+            Text(session.coversAll ? "This one covers all your projects." : session.focusProject == nil ? "Choose what this is about in the menu." : "Nothing from earlier meetings.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
         }
         ForEach(open.prefix(4)) { i in
             PicRow(title: i.text, detail: openWho(i)) {

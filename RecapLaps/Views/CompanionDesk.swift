@@ -193,6 +193,7 @@ struct CompanionDesk: View {
         if !stops.isEmpty { catchUp.append(.init(title: "Go back further") { morePage = .back }) }
         if entries.count > 1 { catchUp.append(.init(title: "Earlier briefs", count: entries.count - 1) { morePage = .earlier }) }
         catchUp.append(.init(title: "What it\u{2019}s hearing") { morePage = .words })
+        say.append(.init(title: "Wrap-up", count: state.wrap.map { $0.lines.filter { !$0.isGone }.count }) { morePage = .wrap })
         if open > 0 { say.append(.init(title: "Still open", count: open) { morePage = .open }) }
         if !toSay.isEmpty { say.append(.init(title: "Save for later", count: toSay.count) { morePage = .later }) }
         return MorePanel(title: state.title, under: under(Date()), tiles: tiles, about: about, groups: [.init(title: "CATCH UP", cells: catchUp), .init(title: "FOR YOU TO SAY OR ASK", cells: say)],
@@ -211,6 +212,14 @@ struct CompanionDesk: View {
             ScrollView { ReadingText(state.hearing.isEmpty ? "Nothing heard since the last brief." : state.hearing, .body).frame(maxWidth: .infinity, alignment: .leading) }
         case .open: ScrollView { VStack(alignment: .leading, spacing: 12) { openRows(all: true) }.frame(maxWidth: .infinity, alignment: .leading) }.scrollBounceBehavior(.basedOnSize)
         case .later: MoreList(intro: "Kept for the next time this project meets.", lines: toSay.map { v in .init(id: v, title: v, on: state.saved?.contains(v) == true) { link.save(v) } })
+        case .wrap:
+            ScrollView {
+                if let w = state.wrap, !w.isEmpty {
+                    WrapLines(wrap: w)
+                    Button("Copy it") { Platform.pasteboardString = w.text(title: state.title, day: ShelfView.day(state.startedAt ?? Date())); Platform.announce("Copied") }.buttonStyle(SmallButtonStyle(primary: false)).padding(.top, 10)
+                } else { Text("What gets settled shows here after about five minutes: decisions, who does what, and what\u{2019}s still open.").font(Theme.Pic.answer).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading) }
+            }
+            .scrollBounceBehavior(.basedOnSize)
         case .topics, .questions, .cue: EmptyView()
         }
     }
@@ -363,6 +372,7 @@ struct CompanionDesk: View {
             }
             FlowButtons {
                 ForEach((state.choices ?? []).filter { $0 != state.project }, id: \.self) { c in Button(c) { link.setProject(c) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                if state.project != MeetingFocus.allProjects { Button(MeetingFocus.allProjects) { link.setProject(MeetingFocus.allProjects) }.buttonStyle(SmallButtonStyle(primary: false)) }
                 if state.project != nil { Button("No project") { link.setProject(nil) }.buttonStyle(SmallButtonStyle(primary: false)) }
             }
         }
