@@ -192,7 +192,7 @@ struct MeetingBriefView: View {
                 if !b.between.isEmpty || !b.missing.isEmpty { VStack(alignment: .leading, spacing: 10) { PicLabel("BETWEEN YOU"); between(b) }.glassCard() }
                 if let p = b.projects.first { practice(p).buttonStyle(SecondaryButtonStyle()); prepare(p) }
             }
-            if let n = store.unexplained(meeting) { WhoIsThis(name: n).id(n) }
+            if let n = store.unexplained(meeting) { SomeoneNew(name: n).id(n) }
             let say = store.standUpWords(meeting.title, now: now)
             if !say.isEmpty { StandUpWords(title: b.title, words: say, voice: voice) }
             agendaCard(b)

@@ -40,7 +40,7 @@ struct PlacedLine: View {
 }
 
 /// "What does Nina Cole do for you?", only before a meeting she's coming to.
-struct WhoIsThis: View {
+struct SomeoneNew: View {
     let name: String
     @EnvironmentObject private var store: MeetingStore
     @State private var words = ""
