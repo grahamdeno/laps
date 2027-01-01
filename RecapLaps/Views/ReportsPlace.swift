@@ -23,8 +23,14 @@ enum ReportStarters {
         ]
     }()
 
-    /// The ones not set up yet, by name.
-    static func left(_ kept: [KeptReport]) -> [KeptReport] { all.filter { s in !kept.contains { $0.title.lowercased() == s.title.lowercased() || $0.isAdvice && s.isAdvice && $0.ask == s.ask } } }
+    /// Where a ready-made one the user deleted is remembered: a mark in the same file as the reports (0.80).
+    static func key(_ s: KeptReport) -> String { "nostarter:" + s.title }
+    static func isGone(_ s: KeptReport, _ b: WorkBook) -> Bool { b.isOn(key(s), usually: false) }
+    /// The ready-made one a kept report came from.
+    static func from(_ r: KeptReport) -> KeptReport? { all.first { $0.title.lowercased() == r.title.lowercased() || $0.ask == r.ask } }
+
+    /// The ones not set up yet, by name, without the ones the user deleted.
+    static func left(_ kept: [KeptReport], _ b: WorkBook = WorkBook()) -> [KeptReport] { all.filter { s in !isGone(s, b) && !kept.contains { $0.title.lowercased() == s.title.lowercased() || $0.isAdvice && s.isAdvice && $0.ask == s.ask } } }
 }
 
 struct ReportsPlace: View {
@@ -61,20 +67,21 @@ struct ReportsPlace: View {
     @ViewBuilder private var comes: some View {
         let new = store.unreadReports, all = store.work.reports
         if !new.isEmpty { part("READY", new.map { f in Line(title: f.title, under: ReportDay.words(f.at), step: "Read") { push(.filed(f.id)) } }) }
-        let mine = all.filter { !$0.isAdvice }, advice = all.filter(\.isAdvice), left = ReportStarters.left(all)
+        let mine = all.filter { !$0.isAdvice }, advice = all.filter(\.isAdvice), left = ReportStarters.left(all, store.work), gone = ReportStarters.all.contains { ReportStarters.isGone($0, store.work) }
         if !mine.isEmpty { part("COMES TO YOU", mine.map(recipe)) }
         if !advice.isEmpty { part("ADVICE", advice.map(recipe)) }
         if !left.isEmpty {
-            if all.isEmpty || starting { part("READY TO SET UP", left.map { s in Line(title: s.title, under: s.when?.isEmpty == false ? s.when?.words ?? "" : "You say when", step: "Set up") { RecipeDraft.start = s; push(.recipe(nil)) } }) }
+            if all.isEmpty || starting { part("READY TO SET UP", left.map { s in Line(title: s.title, under: s.when?.isEmpty == false ? s.when?.words ?? "" : "You say when", step: "Set up", drop: { store.dropStarter(s) }) { RecipeDraft.start = s; push(.recipe(nil)) } }) }
             else { WordButton("\(left.count) more ready to set up \u{203A}") { withAnimation(.easeOut(duration: 0.2)) { starting = true } }.padding(.top, -14) }
         }
+        if gone, all.isEmpty || starting || left.isEmpty { WordButton("Bring back the ready-made ones I deleted \u{203A}", quiet: true) { withAnimation(.easeOut(duration: 0.2)) { starting = true }; store.bringBackStarters() }.padding(.top, -14) }
     }
 
     private func recipe(_ r: KeptReport) -> Line {
         var under = r.detail
         if runner.writing == r.id { under = "Writing it now" } else if let w = store.whyNotYet(r) { under = w } else if let p = runner.problem[r.id] { under = "\(p) I\u{2019}ll try again" }
         else if let n = store.nextTime(r), let w = r.when, w.days.isEmpty { under += ". Next: \(n.formatted(.dateTime.month(.wide).day()))" }
-        return Line(title: r.title, under: under) { push(.recipe(r.id)) }
+        return Line(title: r.title, under: under, drop: { store.dropReport(r.id); ReportRunner.plan(store) }) { push(.recipe(r.id)) }
     }
 
     private var cabinet: some View {
@@ -101,7 +108,7 @@ struct ReportsPlace: View {
         ])
     }
 
-    struct Line { var title: String; var under: String; var step: String? = nil; var go: () -> Void }
+    struct Line { var title: String; var under: String; var step: String? = nil; var drop: (() -> Void)? = nil; var go: () -> Void }
 
     private func part(_ t: String, _ lines: [Line]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -109,7 +116,16 @@ struct ReportsPlace: View {
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(lines.enumerated()), id: \.offset) { n, l in
                     if n > 0 { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                    FrontRow(title: l.title, under: l.under, step: l.step, plain: true, open: l.go, act: l.step == nil ? nil : l.go)
+                    if let drop = l.drop {
+                        HStack(alignment: .top, spacing: 4) {
+                            FrontRow(title: l.title, under: l.under, step: l.step, plain: true, open: l.go, act: l.step == nil ? nil : l.go)
+                            Menu {
+                                Button(action: l.go) { Label(l.step ?? "Open", systemImage: "doc.text") }
+                                Button(role: .destructive) { withAnimation(.easeOut(duration: 0.2)) { drop() } } label: { Label("Delete", systemImage: "trash") }
+                            } label: { Image(systemName: "ellipsis").font(Theme.icon).foregroundStyle(Theme.inkSecondary).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                                .menuOrder(.fixed).buttonStyle(.plain).fixedSize().padding(.trailing, -12).accessibilityLabel("More for \(l.title)")
+                        }
+                    } else { FrontRow(title: l.title, under: l.under, step: l.step, plain: true, open: l.go, act: l.step == nil ? nil : l.go) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 4)
@@ -212,7 +228,7 @@ struct RecipePage: View {
             else if let r = was {
                 Menu {
                     Button { Task { if let f = await runner.write(r, store: store) { push(.filed(f)) } } } label: { Label("Write one now", systemImage: "doc.text") }.disabled(runner.writing != nil)
-                    Button(role: .destructive) { store.dropReport(r.id); ReportRunner.plan(store); dismiss() } label: { Label("Stop this report", systemImage: "trash") }
+                    Button(role: .destructive) { store.dropReport(r.id); ReportRunner.plan(store); dismiss() } label: { Label("Delete this report", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 44, height: 44)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface)).overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1))

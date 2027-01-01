@@ -93,4 +93,24 @@ final class RecipeTests: XCTestCase {
             XCTAssertEqual(m.reports.first?.cameAt, at(1, 8, 15))
         }
     }
+
+    /// 0.80: any report can be deleted, the ready-made ones too, and brought back.
+    @MainActor func testAnyReportCanBeDeletedAndBroughtBack() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true), s = MeetingStore(directory: dir)
+        let all = ReportStarters.all.count, first = ReportStarters.all[0], second = ReportStarters.all[1]
+        s.dropStarter(first)
+        XCTAssertEqual(ReportStarters.left(s.work.reports, s.work).count, all - 1)
+        UndoCenter.shared.undoLatest()
+        XCTAssertEqual(ReportStarters.left(s.work.reports, s.work).count, all)
+        // A kept one that came ready-made doesn't come back to the list when it's deleted.
+        var kept = second; kept.id = UUID(); kept.title = "Weekly for Dana"
+        s.keepReport(kept)
+        s.dropReport(kept.id)
+        XCTAssertTrue(s.work.reports.isEmpty)
+        XCTAssertFalse(ReportStarters.left([], s.work).contains { $0.title == second.title })
+        let back = try JSONDecoder().decode(WorkBook.self, from: JSONEncoder().encode(s.work))
+        XCTAssertTrue(ReportStarters.isGone(second, WorkBook.merge(mine: WorkBook(), theirs: back, base: nil)), "gone on every device")
+        s.bringBackStarters()
+        XCTAssertEqual(ReportStarters.left([], s.work).count, all)
+    }
 }

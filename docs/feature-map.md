@@ -191,6 +191,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Today: the order to work in, "Ready to start?" | The plan is on the page; Change the order stays |
 | Reports from Projects | Reports; also still on Projects through Ask or find |
 | New: recipes made by talking, reports that come by themselves, advice, old reports | Reports; ready ones are on Today |
+| Delete any report, ready-made ones too; bring the ready-made ones back (0.80) | Reports, … beside each one |
 | New: what you agreed to today, what others did, what's worth knowing | Today, in the evening, first |
 | New: what one thing sets free | Today, "What it sets free" |
 | New: on iPhone the tabs glide away while you scroll down | Every place; scrolling up brings them back |

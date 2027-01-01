@@ -342,7 +342,7 @@ struct ProjectsPlace: View {
     }
 
     private func card(_ p: ProjectStatus, need: Needed?, mine: Int) -> some View {
-        let s = store.stand(p), warn = need != nil || s.mark == .warn, today = Calendar.current.startOfDay(for: Date())
+        let s = store.stand(p), warn = need != nil || s.mark == .warn, rough = s.mark == .warn || p.level == .atRisk || p.level == .offTrack, today = Calendar.current.startOfDay(for: Date())
         let next = MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }).compactMap(\.due).filter { $0 >= today }.min()
         // Not heard from in a while isn't "On track" (0.77.1), unless the user said so.
         let unsure = s.mark == .unknown && p.level == .onTrack && p.levelSetByUser != true
@@ -356,10 +356,11 @@ struct ProjectsPlace: View {
                     PlaceNumber(place: store.place(of: p.name))
                     Text(p.name).font(Theme.Pic.question).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 5) {
-                        Image(systemName: warn ? "triangle.fill" : "circle.fill").font(Theme.caption2).accessibilityHidden(true)
+                        Image(systemName: rough ? "triangle.fill" : "circle.fill").font(Theme.caption2).accessibilityHidden(true)
                         Text(state).font(Theme.Pic.subStrong)
                     }
-                    .foregroundStyle(warn ? Theme.warning : Theme.inkSecondary)
+                    // By the status alone: "On track" never carries the warning mark because something waits on the user (0.80).
+                    .foregroundStyle(rough ? Theme.warning : Theme.inkSecondary)
                 }
                 Text(store.named(MeetingBrief.ended(line))).font(Theme.Pic.plain).foregroundStyle(Theme.ink).lineLimit(3)
                 Spacer(minLength: 0)

@@ -215,8 +215,27 @@ extension MeetingStore {
     }
     func dropReport(_ id: UUID) {
         guard let was = work.reports.first(where: { $0.id == id }) else { return }
-        changeWork { $0.reports.removeAll { $0.id == id } }
-        UndoCenter.shared.record("Deleted \(was.title)") { [weak self] in self?.changeWork { b in if !b.reports.contains(where: { $0.id == id }) { b.reports.append(was) } } }
+        // One that came ready-made doesn't go back to the ready-made ones (0.80).
+        let key = ReportStarters.from(was).map(ReportStarters.key)
+        changeWork { b in b.reports.removeAll { $0.id == id }; if let key { b.set(key, true) } }
+        UndoCenter.shared.record("Deleted \(was.title)") { [weak self] in
+            self?.changeWork { b in
+                if !b.reports.contains(where: { $0.id == id }) { b.reports.append(was) }
+                if let key { b.set(key, false) }
+            }
+        }
+    }
+    /// A ready-made report the user doesn't want, on every device.
+    func dropStarter(_ s: KeptReport) {
+        let key = ReportStarters.key(s)
+        changeWork { $0.set(key, true) }
+        UndoCenter.shared.record("Deleted \(s.title)") { [weak self] in self?.changeWork { $0.set(key, false) } }
+    }
+    func bringBackStarters() {
+        let gone = ReportStarters.all.map(ReportStarters.key).filter { work.isOn($0, usually: false) }
+        guard !gone.isEmpty else { return }
+        changeWork { b in gone.forEach { b.set($0, false) } }
+        UndoCenter.shared.record("Brought back \(gone.count == 1 ? "1 report" : "\(gone.count) reports")") { [weak self] in self?.changeWork { b in gone.forEach { b.set($0, true) } } }
     }
     func ranReport(_ id: UUID, now: Date = Date()) { changeWork { b in if let i = b.reports.firstIndex(where: { $0.id == id }) { b.reports[i].ran(now) } } }
     func dueReports(_ now: Date = Date()) -> [KeptReport] { work.reports.filter { $0.isDue(now) }.sorted { ($0.nextAt ?? now) < ($1.nextAt ?? now) } }
