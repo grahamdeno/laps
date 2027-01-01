@@ -16,8 +16,8 @@ final class VoiceShapingTests: XCTestCase {
     func testItSoundsLikeTheKit() throws {
         let kit = try JSONDecoder().decode(Kit.self, from: data("kit", "json"))
         let raw = try pcm("raw").map { Float($0 * kit.scale) }, want = try pcm("finished")
-        let piece = try JSONDecoder().decode(VoicePiece.self, from: Data(contentsOf: try XCTUnwrap(JonasOwnVoice.file("brief-0.json"))))
-        let rules = try XCTUnwrap(JonasOwnVoice.rules)
+        let piece = try JSONDecoder().decode(VoicePiece.self, from: data("one", "json"))
+        let rules = try XCTUnwrap(AlfredVoice.rules)
         XCTAssertEqual(piece.ids.count + 2, kit.lasts.count)
         let got = VoiceShaping.finished(raw, lasts: kit.lasts, piece, rules)
         XCTAssertEqual(got.count, want.count, "the pauses came out a different length")
@@ -31,9 +31,28 @@ final class VoiceShapingTests: XCTestCase {
     }
 
     func testTheVoiceIsAllInOnePlace() throws {
-        let rules = try XCTUnwrap(JonasOwnVoice.rules)
-        XCTAssertEqual(rules.name, "R6b")
-        XCTAssertEqual(try Data(contentsOf: try XCTUnwrap(JonasOwnVoice.file(rules.style))).count, 1024)
+        let rules = try XCTUnwrap(AlfredVoice.rules)
+        XCTAssertEqual(rules.name, "Alfred")
+        XCTAssertEqual(rules.speed, 1.25)
+        XCTAssertEqual(rules.speech.afterSentence, 0.3)
+        XCTAssertEqual(try Data(contentsOf: try XCTUnwrap(AlfredVoice.file(rules.style))).count, AlfredVoice.rows * AlfredVoice.width * 4)
+        var d = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(rules)) as? [String: Any])
+        d["speed"] = nil
+        XCTAssertNil(try JSONDecoder().decode(VoiceRules.self, from: JSONSerialization.data(withJSONObject: d)).speed, "a file without a speed still reads")
+    }
+
+    func testEachLengthOfSentenceHasItsOwnRow() {
+        XCTAssertEqual(AlfredVoice.row(1), 0)
+        XCTAssertEqual(AlfredVoice.row(40), 39)
+        XCTAssertEqual(AlfredVoice.row(0), 0)
+        XCTAssertEqual(AlfredVoice.row(900), 509)
+    }
+
+    func testASentenceWithMoreAfterItEndsWithTheShorterPause() throws {
+        let rules = try XCTUnwrap(AlfredVoice.rules), piece = VoicePiece(ids: [1], extra: [0], pauses: [])
+        let raw = (0..<24_000).map { Float(sin(Double($0) / 20)) * ($0 < 20_000 ? 0.5 : 0) }
+        let whole = VoiceShaping.joined([(raw, [], piece)], gaps: [], rules), more = VoiceShaping.joined([(raw, [], piece)], gaps: [], more: true, rules)
+        XCTAssertGreaterThan(whole.count - more.count, 4_000)
     }
 
     func testASoundFileIsWhole() {

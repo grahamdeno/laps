@@ -81,7 +81,7 @@ enum AppSettings {
         set { UserDefaults.standard.set(newValue, forKey: "knowVoices") }
     }
 
-    /// Oliver, Apple's voice, speaks instead of Jonas's own (0.71, his ask 2026-12-31: Jonas's voice is the only one, with Oliver as an option for now). This device only.
+    /// Oliver, Apple's voice, speaks instead of Alfred (0.71, his ask 2026-12-31: Alfred is the only one, with Oliver as an option for now). This device only.
     static var oliver: Bool {
         get { UserDefaults.standard.bool(forKey: "oliverSpeaks") }
         set { UserDefaults.standard.set(newValue, forKey: "oliverSpeaks") }
@@ -93,7 +93,7 @@ enum AppSettings {
         var label: String { rawValue.capitalized }
         /// Apple's normal rate is 0.5.
         var rate: Float { self == .slower ? 0.45 : self == .faster ? 0.56 : 0.5 }
-        /// How much faster or slower than its own pace Jonas's voice speaks.
+        /// How much faster or slower than its own pace Alfred speaks.
         var times: Double { Double(rate) / 0.5 }
     }
 

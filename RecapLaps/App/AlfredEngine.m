@@ -1,8 +1,8 @@
-#import "JonasEngine.h"
+#import "AlfredEngine.h"
 
 #import <onnxruntime/onnxruntime_c_api.h>
 
-@implementation JonasEngine {
+@implementation AlfredEngine {
     const OrtApi *_api;
     OrtEnv *_env;
     OrtSession *_session;
@@ -11,7 +11,7 @@
 /// Turns the engine's own failure into an error, and frees it.
 - (BOOL)failed:(OrtStatus *)status error:(NSError **)error {
     if (!status) { return NO; }
-    if (error) { *error = [NSError errorWithDomain:@"JonasEngine" code:_api->GetErrorCode(status) userInfo:@{NSLocalizedDescriptionKey: @(_api->GetErrorMessage(status))}]; }
+    if (error) { *error = [NSError errorWithDomain:@"AlfredEngine" code:_api->GetErrorCode(status) userInfo:@{NSLocalizedDescriptionKey: @(_api->GetErrorMessage(status))}]; }
     _api->ReleaseStatus(status);
     return YES;
 }
@@ -20,7 +20,7 @@
     if (!(self = [super init])) { return nil; }
     _api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     if (!_api) {
-        if (error) { *error = [NSError errorWithDomain:@"JonasEngine" code:1 userInfo:@{NSLocalizedDescriptionKey: @"The voice engine is the wrong version."}]; }
+        if (error) { *error = [NSError errorWithDomain:@"AlfredEngine" code:1 userInfo:@{NSLocalizedDescriptionKey: @"The voice engine is the wrong version."}]; }
         return nil;
     }
     OrtSessionOptions *options = NULL;

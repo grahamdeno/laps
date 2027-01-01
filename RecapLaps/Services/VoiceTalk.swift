@@ -45,10 +45,10 @@ final class VoiceTalk: NSObject, ObservableObject {
     private var open = false
     private var stream = SpokenStream()
     private var waiting: [AVSpeechUtterance] = []
-    /// A brief in Jonas's own voice (0.69): being made, then playing.
+    /// A brief in Alfred (0.69): being made, then playing.
     private var making: Task<Void, Never>?
     private var player: AVAudioPlayer?
-    /// What's being said in Jonas's own voice, a sentence at a time (0.71): made in order, and played as soon as it's ready.
+    /// What's being said in Alfred, a sentence at a time (0.71): made in order, and played as soon as it's ready.
     private final class Sentence {
         let text: String
         /// Nil while it's being made; an empty one couldn't be made, so Apple's voice says it.
@@ -302,16 +302,16 @@ final class VoiceTalk: NSObject, ObservableObject {
         finish(id)
     }
 
-    /// A brief, in Jonas's own voice when the user picked it. While it's being made the phase is `thinking`; if it can't be made, Apple's voice reads it.
+    /// A brief, in Alfred when the user picked it. While it's being made the phase is `thinking`; if it can't be made, Apple's voice reads it.
     func sayBrief(_ words: String) {
         let text = GoesBy.aloud(words)
-        guard OwnVoiceMaker.isWanted else { say(text); return }
+        guard AlfredMaker.isWanted else { say(text); return }
         guard !Self.meetingIsRecording else { problem = Self.duringMeeting; return }
         guard !isHearing, phase != .finishing else { return }
         problem = nil
         let id = startReply()
         making = Task { [weak self] in
-            let made = try? await OwnVoiceMaker.shared.make(text)
+            let made = try? await AlfredMaker.shared.make(text)
             guard let self, !Task.isCancelled, self.reply == id, self.open else { return }
             guard !Self.meetingIsRecording, !LiveTranscriber.micOpen else { self.stopSpeaking(); return }
             self.takeSound()
@@ -346,7 +346,7 @@ final class VoiceTalk: NSObject, ObservableObject {
     private func speak(_ words: String) {
         let text = GoesBy.aloud(words)
         guard !Self.meetingIsRecording else { stopSpeaking(); return }
-        guard OwnVoiceMaker.isWanted else { apple(text); return }
+        guard AlfredMaker.isWanted else { apple(text); return }
         sentences.append(Sentence(text))
         makeSentences()
     }
@@ -355,7 +355,7 @@ final class VoiceTalk: NSObject, ObservableObject {
         guard maker == nil else { return }
         maker = Task { [weak self] in
             while let self, !Task.isCancelled, let next = self.sentences.first(where: { $0.sound == nil }) {
-                let made = try? await OwnVoiceMaker.shared.make(next.text, quick: true)
+                let made = try? await AlfredMaker.shared.make(next.text, more: true)
                 guard !Task.isCancelled else { return }
                 next.sound = made?.sound ?? Data()
                 self.sayNext()

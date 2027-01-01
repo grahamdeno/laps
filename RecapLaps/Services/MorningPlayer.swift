@@ -17,7 +17,7 @@ final class MorningPlayer: NSObject, ObservableObject {
     @Published private(set) var playing = false
     @Published private(set) var finished = false
     @Published var problem: String?
-    /// The next line is still being made in Jonas's own voice (0.71).
+    /// The next line is still being made in Alfred (0.71).
     @Published private(set) var gettingReady = false
 
     private let synth = AVSpeechSynthesizer()
@@ -25,7 +25,7 @@ final class MorningPlayer: NSObject, ObservableObject {
     private var kept: AVSpeechUtterance?
     private var turn = 0
     private var lastBeat = Date.distantPast
-    /// The lines in Jonas's own voice: made ahead while the one before is said. Nil where it couldn't be made, so Apple's voice says that one.
+    /// The lines in Alfred: made ahead while the one before is said. Nil where it couldn't be made, so Apple's voice says that one.
     private var made: [Int: Data?] = [:]
     private var making: Task<Void, Never>?
     private var own: AVAudioPlayer?
@@ -125,7 +125,7 @@ final class MorningPlayer: NSObject, ObservableObject {
     private func say() {
         guard playing, let cue = now else { return }
         guard !VoiceTalk.meetingIsRecording, !LiveTranscriber.micOpen else { pause(); return }
-        if OwnVoiceMaker.isWanted {
+        if AlfredMaker.isWanted {
             makeAhead()
             guard let ready = made[index] else { wait(for: index); return }
             if let ready, let p = try? AVAudioPlayer(data: ready) { sayOwn(p, cue); return }
@@ -133,17 +133,17 @@ final class MorningPlayer: NSObject, ObservableObject {
         apple(cue)
     }
 
-    // MARK: Jonas's own voice (0.71)
+    // MARK: Alfred (0.71)
 
     /// Opening the page starts on the first lines, so they're ready when Play is pressed.
-    func getReady() { if OwnVoiceMaker.isWanted, !cues.isEmpty { makeAhead() } }
+    func getReady() { if AlfredMaker.isWanted, !cues.isEmpty { makeAhead() } }
 
     private func makeAhead() {
         guard making == nil else { return }
         making = Task { [weak self] in
-            while let self, !Task.isCancelled, OwnVoiceMaker.isWanted, let n = self.nextToMake {
+            while let self, !Task.isCancelled, AlfredMaker.isWanted, let n = self.nextToMake {
                 let words = self.cues[n].line.text
-                let m = try? await OwnVoiceMaker.shared.make(words)
+                let m = try? await AlfredMaker.shared.make(words)
                 guard !Task.isCancelled, self.cues.indices.contains(n), self.cues[n].line.text == words else { return }
                 self.made[n] = .some(m?.sound)
                 if self.gettingReady, self.playing, self.index == n { self.gettingReady = false; self.say() }

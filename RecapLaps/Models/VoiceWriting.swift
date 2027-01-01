@@ -1,6 +1,6 @@
 import Foundation
 
-// From a brief's text to words that can be spoken (voice kit R6b, 0.69): the first half of the kit's say.py, step for step, checked against it in VoiceTextTests.
+// From a brief's text to words that can be spoken (0.69): the first half of the kit's say.py, step for step, checked against it in VoiceTextTests.
 // Every word list comes from Resources/JonasVoice; nothing here knows which voice is speaking.
 
 /// A pattern used the way the kit uses its own.

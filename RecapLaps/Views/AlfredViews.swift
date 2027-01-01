@@ -1,30 +1,27 @@
 import AVFoundation
 import SwiftUI
 
-/// The test spot for Jonas's own voice, in Settings, Voice (0.54.1): the user's latest brief (0.69), or brief 0 beside the recording it should match.
+/// The test spot for Alfred, in Settings, Voice (0.54.1): the user's latest brief (0.69), or the sample beside the approved recording it should match.
 @MainActor
-final class OwnVoiceTester: NSObject, ObservableObject, AVAudioPlayerDelegate {
+final class AlfredTester: NSObject, ObservableObject, AVAudioPlayerDelegate {
     enum Playing { case made, recording }
     @Published private(set) var working = false
     @Published private(set) var playing: Playing?
-    @Published private(set) var made: JonasOwnVoice.Made?
+    @Published private(set) var made: AlfredVoice.Made?
     @Published private(set) var problem: String?
     private var player: AVAudioPlayer?
 
-    /// `brief`: words to say. Nil: the kit's ready-made brief 0, which has a recording to compare with.
-    func make(_ brief: String? = nil) {
+    /// The words of approved.mp3, the recording the voice was approved on (2027-01-01).
+    static let sample = "Good morning, Graham. It's a quiet day. You have one meeting, and it starts at two o'clock. Nothing is late. Nobody is waiting on you. The Jira board is up to date, so leave it alone. This afternoon is clear. Use it to finish the training plan you started last week."
+
+    func make(_ brief: String) {
         guard !working else { return }
         stop()
         working = true
         problem = nil
         Task {
-            let r: Result<JonasOwnVoice.Made, Error> = await Task.detached(priority: .userInitiated) {
-                if let brief { do { return .success(try await OwnVoiceMaker.shared.make(brief)) } catch { return .failure(error) } }
-                return Result {
-                    guard let f = JonasOwnVoice.file("brief-0.json") else { throw JonasOwnVoice.Problem.missing }
-                    let p = try JSONDecoder().decode(VoicePiece.self, from: Data(contentsOf: f))
-                    return try JonasOwnVoice().say(p)
-                }
+            let r: Result<AlfredVoice.Made, Error> = await Task.detached(priority: .userInitiated) {
+                do { return .success(try await AlfredMaker.shared.make(brief)) } catch { return .failure(error) }
             }.value
             working = false
             switch r {
@@ -45,7 +42,7 @@ final class OwnVoiceTester: NSObject, ObservableObject, AVAudioPlayerDelegate {
             let p: AVAudioPlayer
             switch what {
             case .made: guard let m = made else { return }; p = try AVAudioPlayer(data: m.sound)
-            case .recording: guard let f = JonasOwnVoice.file("brief-0.mp3") else { return }; p = try AVAudioPlayer(contentsOf: f)
+            case .recording: guard let f = AlfredVoice.file("approved.mp3") else { return }; p = try AVAudioPlayer(contentsOf: f)
             }
             p.delegate = self
             player = p
@@ -58,7 +55,7 @@ final class OwnVoiceTester: NSObject, ObservableObject, AVAudioPlayerDelegate {
     nonisolated func audioPlayerDidFinishPlaying(_ p: AVAudioPlayer, successfully ok: Bool) { Task { @MainActor in self.playing = nil } }
 }
 
-/// Who speaks (0.71): Jonas's own voice, with Oliver as the only other choice for now. And how fast.
+/// Who speaks (0.71): Alfred, with Oliver as the only other choice for now. And how fast.
 struct WhoSpeaks: View {
     @State private var oliver = AppSettings.oliver
     @State private var pace = AppSettings.voicePace
@@ -66,14 +63,14 @@ struct WhoSpeaks: View {
     @StateObject private var voice = VoiceTalk()
 
     var body: some View {
-        let own = JonasOwnVoice.isHere || Demo.isOn
+        let own = AlfredVoice.isHere || Demo.isOn
         Section {
-            if own { row("Jonas", "His own voice, made on this \(Platform.deviceWord). Nothing is sent.", picked: !oliver) { pick(false) } }
+            if own { row("Alfred", "Made on this \(Platform.deviceWord). Nothing is sent.", picked: !oliver) { pick(false) } }
             row("Oliver", hasOliver ? "From Apple" : "From Apple. Download it first", picked: !own || oliver) { pick(true) }.disabled(!hasOliver)
         } header: { Text("WHO SPEAKS").sectionLabel() } footer: {
             VStack(alignment: .leading, spacing: 8) {
-                if own { Text("For everything said out loud. Now and then Jonas\u{2019}s voice can\u{2019}t be made, like when memory is short. Then Apple\u{2019}s voice says it.") }
-                else { Text("Jonas\u{2019}s own voice isn\u{2019}t in this build. This \(Platform.deviceWord) uses Oliver, or Apple\u{2019}s best voice until Oliver is here.") }
+                if own { Text("For everything said out loud. Now and then Alfred can\u{2019}t speak, like when memory is short. Then Apple\u{2019}s voice says it.") }
+                else { Text("Alfred isn\u{2019}t in this build. This \(Platform.deviceWord) uses Oliver, or Apple\u{2019}s best voice until Oliver is here.") }
                 if !hasOliver { Text("To get Oliver: in the \(Platform.deviceWord)\u{2019}s Settings, open Accessibility, then Read & Speak, then Voices, then English, and download Oliver.") }
                 if let p = voice.problem { Text(p).foregroundStyle(Theme.warning) }
             }
@@ -92,7 +89,7 @@ struct WhoSpeaks: View {
         oliver = v
         AppSettings.oliver = v
         voice.stopSpeaking()
-        voice.say("Hi, I'm Jonas. Here's where things stand.")
+        voice.say("Hi. Here's where things stand.")
     }
     private func row(_ title: String, _ line: String, picked: Bool, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {
@@ -112,23 +109,23 @@ struct WhoSpeaks: View {
     }
 }
 
-struct OwnVoiceTest: View {
-    /// The newest brief on this device, to hear in Jonas's own voice.
+struct AlfredTest: View {
+    /// The newest brief on this device, to hear in Alfred's voice.
     var latest: String?
-    @StateObject private var test = OwnVoiceTester()
+    @StateObject private var test = AlfredTester()
     @ObservedObject private var guessed = GuessedWords.shared
 
     var body: some View {
-        if JonasOwnVoice.isHere {
+        if AlfredVoice.isHere {
             Section {
                 if let latest { row(test.working ? "Making it. This can take a while" : test.playing == .made ? "Stop" : "Say my latest brief") { if test.playing == .made { test.stop() } else { test.make(latest) } }.disabled(test.working) }
-                if !test.working, test.playing != .made { row("Make brief 0, to compare") { test.make() } }
+                if !test.working, test.playing != .made { row("Make the sample, to compare") { test.make(AlfredTester.sample) } }
                 if test.made != nil, test.playing != .made { row("Play it again") { test.play(.made) } }
-                row(test.playing == .recording ? "Stop" : "Play the kit\u{2019}s recording of brief 0") { if test.playing == .recording { test.stop() } else { test.play(.recording) } }.disabled(test.working)
+                row(test.playing == .recording ? "Stop" : "Play the approved recording") { if test.playing == .recording { test.stop() } else { test.play(.recording) } }.disabled(test.working)
             } header: { Text("TRY IT ON YOUR OWN BRIEF").sectionLabel() } footer: {
                 VStack(alignment: .leading, spacing: 8) {
                     if let p = test.problem { Text(p).foregroundStyle(Theme.warning) }
-                    if let m = test.made { Text("\(one(m.seconds)) seconds of speech, said \(m.tries == 1 ? "once" : "\(m.tries) times") to get the pace right. Opening the voice took \(one(m.opening)), speaking \(one(m.speaking)), evening it out \(one(m.shaping)). \(Int(m.memory)) MB in use.") }
+                    if let m = test.made { Text("\(one(m.seconds)) seconds of speech. Opening the voice took \(one(m.opening)), speaking \(one(m.speaking)), evening it out \(one(m.shaping)). \(Int(m.memory)) MB in use.") }
                     if !guessed.words.isEmpty { Text("Words it had to guess since the app opened: \(guessed.words.joined(separator: ", ")).") }
                 }
             }

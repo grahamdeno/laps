@@ -4,10 +4,10 @@ import Foundation
 import os
 #endif
 
-/// Jonas's own voice, made on this device (voice kit R6b): Kokoro through ONNX Runtime. Nothing is sent anywhere. Which model and mix is said only in Resources/JonasVoice/voice.json.
-/// 0.54.1: one ready-made brief, to hear whether this device makes the same sound, and how fast. 0.69: any brief, from its words, the way the kit does it.
-final class JonasOwnVoice {
-    struct Made { var sound: Data; var seconds: Double; var opening: Double; var speaking: Double; var shaping: Double; var memory: Double; var tries = 1; var speed = 0.0; var guessed: [String] = [] }
+/// Alfred, made on this device: Kokoro through ONNX Runtime. Nothing is sent anywhere. Which model, pack and speed is said only in Resources/JonasVoice/voice.json.
+/// From 0.79: the stock model, a sentence at a time, each with its own row of the voice pack (g050).
+final class AlfredVoice {
+    struct Made { var sound: Data; var seconds: Double; var opening: Double; var speaking: Double; var shaping: Double; var memory: Double; var speed = 0.0; var guessed: [String] = [] }
     enum Problem: LocalizedError {
         case missing, wrong, room
         var errorDescription: String? {
@@ -34,8 +34,8 @@ final class JonasOwnVoice {
     }
 
     private let rules: VoiceRules
-    private let engine: JonasEngine
-    private let style: Data
+    private let engine: AlfredEngine
+    private let pack: Data
     private var writer: VoiceScriptWriter?
     let opening: Double
 
@@ -43,52 +43,41 @@ final class JonasOwnVoice {
         let t = Date()
         guard let r = Self.rules, let model = Self.file(r.model), let s = Self.file(r.style) else { throw Problem.missing }
         rules = r
-        style = try Data(contentsOf: s)
-        guard style.count == 256 * 4 else { throw Problem.wrong }
-        engine = try JonasEngine(model: model.path, threads: 2)
+        pack = try Data(contentsOf: s)
+        guard pack.count == Self.rows * Self.width * 4 else { throw Problem.wrong }
+        engine = try AlfredEngine(model: model.path, threads: 2)
         opening = Date().timeIntervalSince(t)
     }
 
-    /// One ready-made piece, at the speed it came with.
-    func say(_ p: VoicePiece) throws -> Made {
-        var t = Date()
-        let r = try speak(p, p.speed), speaking = Date().timeIntervalSince(t)
-        t = Date()
-        let y = VoiceShaping.finished(r.raw, lasts: r.lasts, p, rules)
-        return Made(sound: VoiceShaping.wav(y), seconds: Double(y.count) / VoiceShaping.rate, opening: opening, speaking: speaking, shaping: Date().timeIntervalSince(t), memory: Self.memory, speed: Double(p.speed))
-    }
-
-    /// Any brief, from its words. It's said, measured, and said again until it's at the kit's pace. Stops between two tries when its task is cancelled.
-    /// `quick`: a sentence in a conversation, said once at the pace that usually comes out right. `times`: the user's own pace, 1 for the voice's.
-    func say(_ brief: String, quick: Bool = false, times: Double = 1) throws -> Made {
+    /// Any brief, from its words, said once. `more`: a sentence of an answer with others after it. `times`: the user's own pace, 1 for the voice's.
+    func say(_ brief: String, more: Bool = false, times: Double = 1) throws -> Made {
         let w = try writer ?? Self.writer(rules)
         writer = w
         guard let script = w.write(VoiceWriting.plain(brief)) else { throw Problem.wrong }
-        var t = Date(), tries = 0
-        var speech = rules.speech
-        if quick { speech.mostTries = 1 }
-        let first = quick ? min(speech.fastest, max(speech.slowest, speech.usualSpeed * times)) : times == 1 ? script.firstSpeed : min(speech.fastest, script.firstSpeed * times)
-        let best = try VoicePace.find(speech, syllables: script.syllables, pace: script.pace * times, first: first) { speed -> (made: [Double], talking: Double) in
-            tries += 1
-            let said = try script.pieces.map { p -> (raw: [Float], lasts: [Float], piece: VoicePiece) in
-                try Task.checkCancellation()
-                let r = try speak(p, Float(speed))
-                return (r.raw, r.lasts, p)
-            }
-            let y = VoiceShaping.joined(said, between: script.between, rules)
-            return (y, VoiceShaping.talking(y))
+        var t = Date()
+        let speed = (rules.speed ?? 1) * times
+        let said = try script.pieces.map { p -> (raw: [Float], lasts: [Float], piece: VoicePiece) in
+            try Task.checkCancellation()
+            let r = try speak(p, Float(speed))
+            return (r.raw, r.lasts, p)
         }
-        guard let best else { throw Problem.wrong }
         let speaking = Date().timeIntervalSince(t)
         t = Date()
-        let y = VoiceShaping.polished(best.made, rules)
+        let y = VoiceShaping.polished(VoiceShaping.joined(said, gaps: script.gaps, more: more, rules), rules)
         return Made(sound: VoiceShaping.wav(y), seconds: Double(y.count) / VoiceShaping.rate, opening: opening, speaking: speaking, shaping: Date().timeIntervalSince(t), memory: Self.memory,
-                    tries: tries, speed: best.speed, guessed: script.guessed)
+                    speed: speed, guessed: script.guessed)
     }
+
+    /// The voice pack's row for a sentence of this many sounds, the way Kokoro's own packs work.
+    static func row(_ sounds: Int) -> Int { min(rows - 1, max(0, sounds - 1)) }
+    static let rows = 510, width = 256
+    /// Five more steps of 25 ms on the end of a sentence, so a last M or P is heard whole.
+    static let lastSound: Float = 5
 
     private func speak(_ p: VoicePiece, _ speed: Float) throws -> (raw: [Float], lasts: [Float]) {
         guard p.ids.count == p.extra.count, p.ids.count <= 510 else { throw Problem.wrong }
-        let ids: [Int64] = [0] + p.ids + [0], extra: [Float] = [0] + p.extra + [0]
+        let ids: [Int64] = [0] + p.ids + [0], extra: [Float] = [0] + p.extra + [Self.lastSound]
+        let from = Self.row(p.ids.count) * Self.width * 4, style = pack.subdata(in: from..<(from + Self.width * 4))
         let out = try engine.speakTokens(ids.withUnsafeBufferPointer { Data(buffer: $0) }, style: style, extra: extra.withUnsafeBufferPointer { Data(buffer: $0) },
                                          speed: speed, pitch: Float(pow(2, rules.pitchSemitones / 12)), ceiling: Float(rules.highestPitch))
         guard out.count == 2 else { throw Problem.wrong }
@@ -109,29 +98,29 @@ final class JonasOwnVoice {
     }
 }
 
-/// Makes briefs in Jonas's own voice, one at a time and off the main thread (0.69). The model is big, so it's let go of a minute after the last one.
-actor OwnVoiceMaker {
-    static let shared = OwnVoiceMaker()
-    private var voice: JonasOwnVoice?
+/// Makes briefs in Alfred, one at a time and off the main thread (0.69). The model is big, so it's let go of a minute after the last one.
+actor AlfredMaker {
+    static let shared = AlfredMaker()
+    private var voice: AlfredVoice?
     private var closing: Task<Void, Never>?
 
-    /// Everything is said in Jonas's own voice, unless the user picked Oliver or it isn't in this build (0.71).
-    static var isWanted: Bool { !AppSettings.oliver && JonasOwnVoice.isHere }
+    /// Everything is said in Alfred, unless the user picked Oliver or it isn't in this build (0.71).
+    static var isWanted: Bool { !AppSettings.oliver && AlfredVoice.isHere }
 
-    func make(_ brief: String, quick: Bool = false) throws -> JonasOwnVoice.Made {
+    func make(_ brief: String, more: Bool = false) throws -> AlfredVoice.Made {
         try Task.checkCancellation()
         closing?.cancel()
         // It needs about 1.2 GB while it speaks. With less to spare it doesn't start, so it never costs a recording; Apple's voice reads instead.
-        guard Self.hasRoom(opened: voice != nil) else { voice = nil; throw JonasOwnVoice.Problem.room }
+        guard Self.hasRoom(opened: voice != nil) else { voice = nil; throw AlfredVoice.Problem.room }
         defer {
             closing = Task { [weak self] in
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
                 if !Task.isCancelled { await self?.close() }
             }
         }
-        let v = try voice ?? JonasOwnVoice()
+        let v = try voice ?? AlfredVoice()
         voice = v
-        let m = try v.say(brief, quick: quick, times: AppSettings.voicePace.times)
+        let m = try v.say(brief, more: more, times: AppSettings.voicePace.times)
         let words = m.guessed
         Task { @MainActor in GuessedWords.shared.add(words) }
         return m
@@ -140,7 +129,7 @@ actor OwnVoiceMaker {
     private func close() { voice = nil }
 
     /// `free` in megabytes. Nothing known (the simulator says 0): it goes ahead.
-    static func hasRoom(opened: Bool, free: Double = OwnVoiceMaker.free) -> Bool { free <= 0 || free > (opened ? 1100 : 1600) }
+    static func hasRoom(opened: Bool, free: Double = AlfredMaker.free) -> Bool { free <= 0 || free > (opened ? 1100 : 1600) }
     static var free: Double {
         #if os(iOS)
         return Double(os_proc_available_memory()) / 1_048_576
@@ -150,7 +139,7 @@ actor OwnVoiceMaker {
     }
 }
 
-/// The words that were on no list, like the kit's "guessed" line. Kept only while the app is open; shown in Settings, Jonas's voice.
+/// The words that were on no list, like the kit's "guessed" line. Kept only while the app is open; shown in Settings, Alfred.
 @MainActor
 final class GuessedWords: ObservableObject {
     static let shared = GuessedWords()

@@ -53,7 +53,7 @@ jobs:
         run: |
           # The ready-made program: Homebrew builds it from source on Intel, which took six minutes.
           curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && echo "/tmp/xcodegen/bin" >> "$GITHUB_PATH" || brew install xcodegen
-      - name: Jonas's voice engine
+      - name: Alfred's engine
         run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
       - name: Generate project
         run: xcodegen generate
@@ -105,7 +105,7 @@ jobs:
         run: |
           # The ready-made program: Homebrew builds it from source on Intel, which took six minutes.
           curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && echo "/tmp/xcodegen/bin" >> "$GITHUB_PATH" || brew install xcodegen
-      - name: Jonas's voice engine
+      - name: Alfred's engine
         run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
       - name: Generate project
         run: xcodegen generate

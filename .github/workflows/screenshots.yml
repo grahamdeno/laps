@@ -45,7 +45,7 @@ jobs:
         run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain && xcrun metal --version; }
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Jonas's voice engine
+      - name: Alfred's engine
         run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
       - name: Generate project
         run: xcodegen generate

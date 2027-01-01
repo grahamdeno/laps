@@ -54,8 +54,8 @@ struct SettingsView: View {
     @State private var picked: SettingsGroup?
     // Most settings live in UserDefaults: lines are read again after a tap and on coming back.
     @State private var tick = 0
-    /// Who speaks: Jonas's own voice, Oliver, or Apple's best where neither is here.
-    private var voice: String { OwnVoiceMaker.isWanted || Demo.isOn && !AppSettings.oliver ? "Jonas" : AppSettings.oliver ? "Oliver" : "Apple\u{2019}s" }
+    /// Who speaks: Alfred, Oliver, or Apple's best where neither is here.
+    private var voice: String { AlfredMaker.isWanted || Demo.isOn && !AppSettings.oliver ? "Alfred" : AppSettings.oliver ? "Oliver" : "Apple\u{2019}s" }
     @State private var look = 0
     @ObservedObject private var reports = CrashNotes.shared
 
@@ -255,7 +255,7 @@ struct SettingsView: View {
                 Setting(title: "AI key", detail: "And how many past meetings it reads", value: Keychain.readAPIKey() != nil ? "Saved" : "Not set", page: AnyView(KeySettings()), also: "claude anthropic past meetings"),
             ])]
         case .voice:
-            var rows = [Setting(title: "Jonas\u{2019}s voice", detail: "And how fast it talks", value: voice, page: AnyView(VoicePage().environmentObject(store)), also: "speech pace siri")]
+            var rows = [Setting(title: "Voice", detail: "And how fast it talks", value: voice, page: AnyView(VoicePage().environmentObject(store)), also: "speech pace siri alfred jonas")]
             #if os(iOS)
             rows.append(Setting(title: "Read briefs aloud", detail: "Headphones only", on: flag({ AppSettings.speakBriefs }, { AppSettings.speakBriefs = $0 }), page: AnyView(ReadAloudSettings()), also: "voice listen"))
             #endif
@@ -412,7 +412,7 @@ private struct VoicePage: View {
     private var latest: String? {
         store.keptMeetings.sorted { $0.startedAt > $1.startedAt }.lazy.compactMap { m in m.laps.last { !($0.briefData?.what ?? "").isEmpty }?.briefData?.what }.first
     }
-    var body: some View { DetailPage(title: "Jonas\u{2019}s voice") { WhoSpeaks(); OwnVoiceTest(latest: latest) } }
+    var body: some View { DetailPage(title: "Voice") { WhoSpeaks(); AlfredTest(latest: latest) } }
 }
 
 private struct OnePressPage: View {

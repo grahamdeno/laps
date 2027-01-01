@@ -1,8 +1,8 @@
-Jonas's own voice, R6b (2026-12-29). Reads briefs when the user picks it (0.69); Apple's voices until then.
-voice.json      every number the sound depends on, and which model and mix to use. A new voice is new files here, not new code.
-style.bin       256 numbers: Kokoro v1.0's bm_lewis 0.65, bm_george 0.25, am_onyx 0.10, at style row 120.
-brief-0.json    one brief as sounds, ready for the model (made-up name in place of a real one).
-brief-0.mp3     the same brief from the kit, to compare with.
+Alfred (2026-12-29; this version, g050, approved 2027-01-01). Everything said out loud, made on the device.
+voice.json      every number the sound depends on, and which model and pack to use. A new voice is new files here, not new code.
+g050_pack.f32   the voice pack: 510 rows of 256 numbers, blended from Kokoro v1.0's bm_lewis 0.80 and bm_daniel 0.20. Row = the sentence's number of sounds, less one.
+                SHA-256 65327e4fa3b3531a0e35047b03e572573409895fbab5c1ec611df647297c0c2b
+approved.mp3    the recording it was approved on, to compare with.
 kokoro-jonas.onnx  not in the repo. scripts/voice/get_model.sh makes and checks it when a build is made.
 Kokoro v1.0: Apache 2.0, hexgrad/Kokoro-82M. ONNX file: thewh1teagle/kokoro-onnx. ONNX Runtime: MIT, Microsoft.
 words.json      how names, abbreviations and some words are said. Real people's and projects' names never go here: the repo is public.
