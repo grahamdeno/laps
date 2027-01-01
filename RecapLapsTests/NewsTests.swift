@@ -68,7 +68,10 @@ final class NewsTests: XCTestCase {
         func moves(_ m: Matter) -> [NextMove] { NextMove.moves(m, left: m.tell, settled: false, mine: false, knows: { _ in true }, meeting: nil) }
         XCTAssertEqual(moves(m).first?.words, "Ask Dana")
         XCTAssertEqual(moves(m).first?.draft(nil)?.hasPrefix("Dana, is January 6 right?"), true)
+        // The headline names who the button writes to.
+        XCTAssertEqual(NextMove.askFirst(moves(m)), "Ask Dana: is January 6 right?")
         m.unknown = ""
+        XCTAssertNil(NextMove.askFirst(moves(m)))
         XCTAssertEqual(moves(m).first?.button, "Open message to Kim")
         XCTAssertEqual(moves(m).first?.started, "I\u{2019}ve drafted a note to Kim.")
         XCTAssertEqual(moves(m).first?.draft(nil), "Kim, training is January 6.")

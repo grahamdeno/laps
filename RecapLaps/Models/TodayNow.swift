@@ -41,6 +41,16 @@ enum NextMove: Equatable {
         return Array(out.prefix(3))
     }
 
+    /// The headline when someone has to be asked before the message goes (0.78): it names who the button writes to. Nil: the thing's own title. Before, "Tell James…" stood over "Open message to Roc".
+    static func askFirst(_ moves: [NextMove]) -> String? {
+        guard moves.count > 1, let to = moves[1].sent else { return nil }
+        switch moves[0] {
+        case .ask(let who, let q, _) where KnowHow.plain(who) != KnowHow.plain(to.who): return "Ask \(MeetingBrief.first(who)): \(q)"
+        case .askAt(let who, _, let start, let q) where KnowHow.plain(who) != KnowHow.plain(to.who): return "Ask \(MeetingBrief.first(who)) at \(start.clock): \(q)"
+        default: return nil
+        }
+    }
+
     /// Words ready for someone.
     var sent: Matter.Say? { switch self { case .write(let s), .read(let s): return s; default: return nil } }
 
