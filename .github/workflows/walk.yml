@@ -1,0 +1,66 @@
+# Walks the real app in the iPhone and iPad simulators on sample data and keeps a picture of every step (walk branch only, never merged).
+name: Walk
+on:
+  push:
+    branches: [walk-voice-run]
+permissions:
+  contents: write
+jobs:
+  # The real voice model on a simulator, beside the kit's own sound.
+  voice-model:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: bash scripts/voice/get_model.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice/kokoro-jonas.onnx, retention-days: 1, compression-level: 0, if-no-files-found: error }
+  voice:
+    needs: voice-model
+    strategy:
+      fail-fast: false
+      matrix: { config: [Release] }
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice }
+      - name: Prepare
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp && export PATH=/tmp/xcodegen/bin:$PATH || brew install xcodegen
+          bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh && xcodegen generate
+      - name: Pick and boot a simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available -j > devices.json
+          python3 - "iPhone" <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+          names = [d["name"] for rt in json.load(open("devices.json"))["devices"].values() for d in rt]
+          kind = sys.argv[1]; bests = ["iPhone 17e", "iPhone 16e", "iPhone 14"] if kind == "iPhone" else ["iPad (A16)", "iPad (10th generation)", "iPad Air 11"]
+          mine = [n for n in names if n.startswith(kind)]
+          print("name=" + next((n for b in bests for n in mine if n.startswith(b)), mine[0]))
+          PY
+          cat "$GITHUB_OUTPUT"
+          xcrun simctl boot "$(cut -d= -f2 "$GITHUB_OUTPUT")" || true
+          xcrun simctl bootstatus "$(cut -d= -f2 "$GITHUB_OUTPUT")" -b || true
+      - name: Build
+        run: |
+          set -o pipefail
+          time xcodebuild build-for-testing -project RecapLaps.xcodeproj -scheme RecapLaps -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -configuration ${{ matrix.config }} ENABLE_TESTABILITY=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath dd 2>&1 | grep -E --line-buffered "(error:|BUILD)" 
+      - name: Speak
+        run: |
+          export TEST_RUNNER_VOICE_ONLY=guessed,test-0,test-5
+          xcodebuild test-without-building -project RecapLaps.xcodeproj -scheme RecapLaps -destination "platform=iOS Simulator,name=${{ steps.sim.outputs.name }}" \
+            -configuration ${{ matrix.config }} -derivedDataPath dd -parallel-testing-enabled NO -only-testing:RecapLapsTests/VoiceTextTests -only-testing:RecapLapsTests/VoiceShapingTests CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E --line-buffered "(WALK\||error:|Test Case|Executed|TEST )"
+      - name: Keep the sound
+        if: always()
+        run: |
+          mkdir out && cp /tmp/voice-*.wav out/ || true; du -sk dd/Build/Products/*/*.app | tee out/size.txt; du -sh dd/Build/Products/*/RecapLaps.app/JonasVoice/* >> out/size.txt || true
+          cd out && git init -q && git checkout -qb r && git add . && git -c user.name=walk -c user.email=walk@users.noreply.github.com commit -qm voice
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" r:refs/heads/walk-voice-run-h
