@@ -27,8 +27,9 @@ final class VoiceTests: XCTestCase {
     func testABlankLineStartsANewTopic() {
         var s = SpokenStream()
         XCTAssertEqual(s.add("The website is on track. Dana has the form. \nIt takes a day.\n\nThe office move is behind. Nobody sent the plan.\n"),
-                       ["The website is on track.", "Dana has the form.", "It takes a day.", "The office move is behind.", "Nobody sent the plan."])
-        XCTAssertEqual(s.topics, [3])
+                       ["The website is on track. Dana has the form.", "It takes a day.", "The office move is behind.", "Nobody sent the plan."],
+                       "A very short sentence is said with the one after it")
+        XCTAssertEqual(s.topics, [2])
         XCTAssertEqual(s.add("\nThat is everything for now today. "), ["That is everything for now today."])
         XCTAssertEqual(s.topics, [0])
     }
