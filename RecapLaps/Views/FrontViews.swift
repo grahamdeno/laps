@@ -205,7 +205,7 @@ struct WorkFront: View {
 
     /// The other lists, always in the same place (0.76, drawing 89, approved 2026-12-31): each says what needs the user, orange only when something does.
     private func cards(_ now: Date) -> some View {
-        let risks = store.projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && store.follows($0, on: p) } }, bare = risks.filter { $0.holder == nil }.count, asks = store.openQuestions, quiet = follow.items.count
+        let risks = store.projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && store.follows($0, on: p) } }, bare = risks.filter { $0.holder == nil }.count, asks = store.openQuestions.count, quiet = follow.items.count
         let list: [(title: String, under: String, symbol: String, warn: Bool, go: () -> Void)] = [
             ("Risks", bare > 0 ? "\(bare) no owner" : risks.isEmpty ? "None open" : "\(risks.count) open", "exclamationmark.triangle", bare > 0, { part(.risks, nil) }),
             ("Questions", asks == 0 ? "None open" : "\(asks) to ask", "questionmark.circle", false, { part(.questions, nil) }),
