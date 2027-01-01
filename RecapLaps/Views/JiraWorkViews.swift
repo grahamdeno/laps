@@ -310,6 +310,8 @@ struct JiraEmailPage: View {
         .mailing($mail, notice: { notice = $0; store.jiraSent() }, outcome: { said in
             if said == "Not sent" || said.hasPrefix("Mail couldn't") { notice = said + "."; return }
             store.jiraSent()
+            var h = Handed(title: "Load your Jira changes", kind: .ticket); h.jira = "*"
+            store.handOver(h)
             notice = "\(said). After you load them, export from Jira again and open it here: Jonas tells you which took."
         })
         .alert("Your work email", isPresented: $askingEmail) {

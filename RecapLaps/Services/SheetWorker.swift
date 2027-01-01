@@ -186,7 +186,7 @@ extension MeetingStore {
     /// What a meeting answered, or didn't, of what this person was to be asked.
     func answers(from person: String) -> [HeardAnswer] {
         let k = KnowHow.plain(person), asked = work.sheets.flatMap(\.open).filter { KnowHow.plain($0.who) == k }
-        return openAnswers().filter { a in asked.contains { GapMatch.similar($0.text, a.question) } }
+        return openAnswers().filter { a in a.action == nil && asked.contains { GapMatch.similar($0.text, a.question) } }
     }
 
     /// Onto the list for Jira, and off the sheet.

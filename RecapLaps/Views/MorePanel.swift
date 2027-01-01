@@ -5,7 +5,7 @@ import SwiftUI
 // far, so the brief and the notes stay in sight.
 
 enum MorePage: String {
-    case add, talking, project, back, earlier, topics, words, open, questions, later, cue
+    case add, talking, project, back, earlier, topics, words, open, questions, later, cue, wrap
     var title: String {
         switch self {
         case .add: return "Add a photo or file"
@@ -19,6 +19,7 @@ enum MorePage: String {
         case .questions: return "My questions"
         case .later: return "Save for later"
         case .cue: return "When to tap me"
+        case .wrap: return "Wrap-up"
         }
     }
 }

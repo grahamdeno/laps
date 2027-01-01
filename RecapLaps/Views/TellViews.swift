@@ -65,7 +65,7 @@ struct TellPanel: View {
             }
             if !inPage { Spacer(minLength: 0) }
             Button {
-                if teams { if let address, let u = TeamsLink.chat(to: address, message: words) { Platform.pasteboardString = words; openURL(u); tell.done?(); close() } }
+                if teams { if let address, let u = TeamsLink.chat(to: address, message: words) { Platform.pasteboardString = words; openURL(u); opened(); close() } }
                 else { mail = OutgoingMail(to: address.map { [$0] } ?? [], subject: tell.subject, body: words) }
             } label: { Text(teams ? "Open in Teams" : "Open in Mail").frame(maxWidth: .infinity) }
                 .buttonStyle(PrimaryButtonStyle()).disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || teams && address == nil)
@@ -75,7 +75,14 @@ struct TellPanel: View {
         .frame(maxWidth: .infinity, maxHeight: inPage ? nil : .infinity, alignment: .top)
         .background((beside ? Theme.surface : Theme.ground).ignoresSafeArea(edges: inPage ? [] : .all))
         .onAppear { words = tell.words; teams = TellWay.byTeams(tell.who) }
-        .mailing($mail, notice: { said = $0 }, outcome: { said = $0; if $0 == "Sent" || $0 == "Opened in Mail" { tell.done?() }; if $0 == "Sent" { close() } })
+        .mailing($mail, notice: { said = $0 }, outcome: { said = $0; if $0 == "Opened in Mail" { opened() } else if $0 == "Sent" { tell.done?() }; if $0 == "Sent" { close() } })
+    }
+
+    /// Teams or Mail has it, and only the user knows whether it was sent: it's on their list until it's known (0.76).
+    private func opened() {
+        var h = Handed(title: "Send \(Tell.first(tell.who)) the message" + (tell.subject.isEmpty ? "" : " about \(Tell.lower(tell.subject))"), kind: .message, who: tell.who, project: store.project(named: tell.project)?.name ?? "", words: words)
+        h.action = tell.about
+        UndoCenter.shared.together("Opened for \(Tell.first(tell.who))") { tell.done?(); store.handOver(h) }
     }
 
     private func pick(_ t: Bool) { teams = t; TellWay.set(tell.who, byTeams: t) }

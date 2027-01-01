@@ -87,5 +87,6 @@ enum AppStart {
         store.noteFeatures()
         store.finishScheduled()
         store.doAlone()
+        if store.isOn(Did.Rule.placed) { store.placeAlone() }
     }
 }

@@ -65,6 +65,14 @@ struct PlacesView: View {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
     }
     private var here: String { phone ? tab : selection }
+    /// A tapped name (0.76): the next page on iPhone, beside the page on iPad and Mac.
+    private func openName(_ to: NameLinks.To) {
+        if phone {
+            switch to { case .person(let n): push(.person(n)); case .team(let n): push(.area(Subject.key(n))) }
+        } else {
+            beside.show(UUID(), AnyView(NamePanel(first: to) { BesidePage.shared.close() }.environmentObject(store))) {}
+        }
+    }
     private func push(_ r: DeskRoute) {
         #if os(iOS)
         // After a meeting there's nothing beside it, as drawn (0.31).
@@ -104,6 +112,7 @@ struct PlacesView: View {
             }
         }
             .modifier(GiveHost(drops: !phone))
+            .opensNames(openName)
             .environmentObject(jira)
             #if os(iOS)
             .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
@@ -321,7 +330,7 @@ struct PlacesView: View {
             // The place it's already on, pressed again: back to its first page, with a new stack for the same reason as above.
             if p.isEmpty { let at = selection; Task { try? await Task.sleep(nanoseconds: 150_000_000); if at == selection, live.isEmpty { rounds += 1 } } }
         }
-        .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; if ask.open { ask.putDown(store) } } })) {
+        .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil || beside.page != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; beside.close(); if ask.open { ask.putDown(store) } } })) {
             sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
         }
         #endif
@@ -412,7 +421,6 @@ struct PlacesView: View {
             .padding(.top, -14)
             #endif
             ForEach(Place.allCases) { p in side(p.title, p.rawValue, count: p == .today ? waiting : 0) { Pic(p.pic, 22) } }
-            side("People", Self.people) { Pic(.people, 22) }
             if !projects.isEmpty { sideProjects }
             Spacer(minLength: 12)
             Button(action: record) {

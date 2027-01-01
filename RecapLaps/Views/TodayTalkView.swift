@@ -176,6 +176,7 @@ struct TodayTalkView: View {
     @ObservedObject var askedHere = AskedHere.shared
     @StateObject var voice = VoiceTalk()
     @ObservedObject var worker = DayWorker.shared
+    @ObservedObject var hand = HandNow.shared
     @ObservedObject var refreshing = TodayRefresh.shared
     /// iPad and Mac: the matter or part open beside the page. Nil: the next meeting.
     @State var picked: String?

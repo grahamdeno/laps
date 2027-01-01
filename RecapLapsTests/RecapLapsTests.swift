@@ -685,6 +685,12 @@ final class DeviceLinkTests: XCTestCase {
         XCTAssertTrue(DeviceLink.accepts(context: Data("0427".utf8), code: "0427"))
         XCTAssertFalse(DeviceLink.accepts(context: Data("0428".utf8), code: "0427"))
         XCTAssertFalse(DeviceLink.accepts(context: nil, code: "0427"))
+        // After a meeting, an iPhone hands its steps to the larger device following it, and only when iCloud can carry the summary there (0.76).
+        XCTAssertEqual(DeviceLink.takesOver(from: "iPhone", followers: ["iPad", "Mac"], synced: true), "Mac")
+        XCTAssertEqual(DeviceLink.takesOver(from: "iPhone", followers: ["iPad"], synced: true), "iPad")
+        XCTAssertNil(DeviceLink.takesOver(from: "iPhone", followers: ["Mac"], synced: false))
+        XCTAssertNil(DeviceLink.takesOver(from: "iPhone", followers: [], synced: true))
+        XCTAssertNil(DeviceLink.takesOver(from: "Mac", followers: ["iPad"], synced: true))
         XCTAssertFalse(DeviceLink.accepts(context: Data("".utf8), code: ""))
         XCTAssertEqual(DeviceLink.newCode().count, 4)
     }

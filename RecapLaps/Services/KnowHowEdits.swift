@@ -258,8 +258,10 @@ extension MeetingStore {
         let known = Set(peopleBook().list().map(\.id))
         let found = await Task.detached(priority: .utility) { CalendarReminders.addresses(in: watched, known: known) }.value
         UserDefaults.standard.set(Date(), forKey: key)
+        let have = Set((people.map(\.name) + knowHow.areas.flatMap(\.everyone)).map(KnowHow.plain)), twice = KnowHow.joined(knowHow.contacts, found, known: have)
         let next = knowHow.adding(found)
         if next.contacts != knowHow.contacts { changeKnowHow { $0.contacts = next.contacts } }
+        if !twice.isEmpty, isOn(Did.Rule.placed) { joinAlone(twice) }
     }
 
     // MARK: Handed off

@@ -48,4 +48,22 @@ enum ToYou {
         }
         return out
     }
+
+    /// The other way round, for words the user says about themselves (0.76): "You sent the list" is "I sent the list", "Ravi asked you to call" is "Ravi asked me to call". Quoted speech stays.
+    static func asMe(_ text: String) -> String {
+        let parts = text.split(separator: "\u{201C}", omittingEmptySubsequences: false).map(String.init)
+        return parts.enumerated().map { n, p in
+            guard n > 0, let end = p.firstIndex(of: "\u{201D}") else { return turn(p) }
+            return "\u{201C}" + p[...end] + turn(String(p[p.index(after: end)...]))
+        }.joined()
+    }
+    private static func turn(_ s: String) -> String {
+        var t = s
+        for (from, to) in [(#"\b[Yy]ou(['\u2019])re\b"#, "I$1m"), (#"\b[Yy]ou are\b"#, "I am"), (#"\b[Yy]ou were\b"#, "I was"), (#"\bYour\b"#, "My"), (#"\byour\b"#, "my"), (#"\byours\b"#, "mine"), (#"\bYou\b"#, "I"),
+                           // Done to them: at the end, after "to" or "with", or before what they're asked.
+                           (#"\b(to|for|with|from|by|at|about|on|behind|than) you\b"#, "$1 me"), (#"\byou(?=\s*([.,;:!?)]|$)|\s(to|the|a|an|for|about|when|if|whether|on|in|by|with|and|yet|today|tomorrow)\b)"#, "me"), (#"\byou\b"#, "I")] {
+            t = t.replacingOccurrences(of: from, with: to, options: .regularExpression)
+        }
+        return t
+    }
 }

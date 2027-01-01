@@ -101,6 +101,7 @@ extension MeetingStore {
             changeJira("Imported \(source)") { diff = $0.take(items, source: source) }
             followJira(items, landed: diff.landed, proposed: proposed, now: jira.importedAt ?? Date())
         }
+        handedInJira()
         return diff
     }
 

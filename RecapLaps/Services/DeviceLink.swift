@@ -35,6 +35,8 @@ struct LinkState: Codable, Equatable {
     var made: [String]? = nil
     // 0.53: the agenda and Note this.
     var items: [MeetingItem]? = nil
+    /// The wrap-up so far, to read on this device (0.76).
+    var wrap: WrapUp? = nil
     var noteOn: UUID? = nil
     var noteWriting: Bool? = nil
     var noteProblem: String? = nil
@@ -44,12 +46,12 @@ struct LinkState: Codable, Equatable {
         var s = self
         s.entries = nil; s.project = nil; s.contextLine = nil; s.suggested = nil; s.choices = nil
         s.open = nil; s.speakers = nil; s.saved = nil; s.talking = nil; s.stops = nil; s.made = nil
-        s.items = nil; s.noteOn = nil; s.noteProblem = nil
+        s.items = nil; s.noteOn = nil; s.noteProblem = nil; s.wrap = nil
         return s
     }
     var desk: LinkDesk {
         LinkDesk(entries: entries ?? [], project: project, contextLine: contextLine, suggested: suggested, choices: choices ?? [],
-                 open: open ?? [], speakers: speakers ?? [], saved: saved ?? [], talking: talking ?? [], stops: stops, made: made, items: items, noteOn: noteOn, noteProblem: noteProblem)
+                 open: open ?? [], speakers: speakers ?? [], saved: saved ?? [], talking: talking ?? [], stops: stops, made: made, items: items, noteOn: noteOn, noteProblem: noteProblem, wrap: wrap)
     }
     func with(_ d: LinkDesk?) -> LinkState {
         guard let d else { return self }
@@ -57,7 +59,7 @@ struct LinkState: Codable, Equatable {
         s.entries = d.entries; s.project = d.project; s.contextLine = d.contextLine; s.suggested = d.suggested
         s.choices = d.choices; s.open = d.open; s.speakers = d.speakers; s.saved = d.saved; s.talking = d.talking
         s.stops = d.stops; s.made = d.made
-        s.items = d.items; s.noteOn = d.noteOn; s.noteProblem = d.noteProblem
+        s.items = d.items; s.noteOn = d.noteOn; s.noteProblem = d.noteProblem; s.wrap = d.wrap
         return s
     }
 }
@@ -78,6 +80,7 @@ struct LinkDesk: Codable, Equatable {
     var items: [MeetingItem]? = nil
     var noteOn: UUID? = nil
     var noteProblem: String? = nil
+    var wrap: WrapUp? = nil
 }
 
 /// A place Brief me can reach back to.
@@ -208,6 +211,14 @@ final class DeviceLink: NSObject, ObservableObject {
         var left = false
     }
     @Published var ended: Ended?
+    /// The meeting that just ended here, and the larger device that was following it: its after-meeting steps opened there (0.76).
+    private(set) var wentTo: (meeting: UUID, device: String)?
+
+    /// An iPhone hands the steps to an iPad or Mac only when its summary can reach that device, which takes iCloud.
+    nonisolated static func takesOver(from here: String, followers: [String], synced: Bool) -> String? {
+        guard synced, here == "iPhone" else { return nil }
+        return followers.first { $0 == "Mac" } ?? followers.first { $0 == "iPad" }
+    }
     /// The link dropped and couldn't come back by itself: the code is asked for again, and what waited is kept.
     @Published private(set) var needsCode = false
     /// The device being followed. Others following the same recording are linked to this one too, and don't count.
@@ -258,6 +269,7 @@ final class DeviceLink: NSObject, ObservableObject {
         guard role == .hosting, hostSession === session else { return }
         if let mc, !mc.connectedPeers.isEmpty, let data = LinkMessage.encode(.ended(meeting)) { try? mc.send(data, toPeers: mc.connectedPeers, with: .reliable) }
         let old = mc
+        wentTo = meeting.flatMap { id in Self.takesOver(from: Platform.deviceWord, followers: old?.connectedPeers.map(\.displayName) ?? [], synced: CloudSync.isOn).map { (id, $0) } }
         mc = nil
         old?.delegate = nil
         stop()
@@ -312,7 +324,8 @@ final class DeviceLink: NSObject, ObservableObject {
         st.items = s.meeting.items
         st.noteOn = s.noteOn
         st.noteProblem = s.noteProblem
-        st.project = s.focusProject
+        st.project = s.focusProject ?? (s.coversAll ? MeetingFocus.allProjects : nil)
+        st.wrap = s.meeting.wrap
         st.contextLine = s.contextLine
         st.suggested = s.suggestedProject
         st.choices = MeetingFocus.choices(projects: s.store.projects, meetings: s.store.keptMeetings)

@@ -484,7 +484,7 @@ struct DiscussionView: View {
                     AnswerText(a)
                     if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { store.keepChange($0); answeredHere = true }, onEdit: { showing = t.id }) }
                     if let action = t.action { actionRow(action, turn: t) }
-                    ForEach(Array(t.allDrafts.enumerated()), id: \.offset) { k, d in MessageCard(draft: d, busy: busy, folded: t.allDrafts.count > 1, sent: { opened(t.id, k) }) }
+                    ForEach(Array(t.allDrafts.enumerated()), id: \.offset) { k, d in MessageCard(draft: d, busy: busy, folded: t.allDrafts.count > 1, matter: t.aboutKey, sent: { opened(t.id, k) }) }
                     ThumbBar(kind: "answer", target: t.id.uuidString, text: a, project: { if case .project(let p) = scope { return p } else { return nil } }(),
                              meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: busy ? nil : { send($0) }, before: AnyView(turnMenu(t)))
                 }

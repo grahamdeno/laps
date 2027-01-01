@@ -59,6 +59,8 @@ enum ActionDue {
             guard var d = calendar.date(from: c) else { continue }
             // A date well before the meeting means next year ("Jan 5" said in December).
             if d < calendar.date(byAdding: .day, value: -30, to: start)! { d = calendar.date(byAdding: .year, value: 1, to: d)! }
+            // And one just gone when the year turned is last year's ("Dec 28" said on January 2; 0.76).
+            else if let was = calendar.date(byAdding: .year, value: -1, to: d), was >= calendar.date(byAdding: .day, value: -30, to: start)! { d = was }
             return d
         }
         // Before "today" (0.38): "next week if not solved today" is due next week.

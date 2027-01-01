@@ -46,6 +46,16 @@ final class Give: ObservableObject {
         if let kind { adding = kind } else { paste() }
     }
 
+    /// Someone said something outside a meeting (0.76): who, and their words.
+    func someoneTold(about: AskAbout? = nil, who: String? = nil) {
+        waiting = nil; with = nil; missed = nil
+        var d = GiveDraft()
+        d.byWord = true
+        d.teller = who
+        if case .project(let p) = about?.scope { d.project = p }
+        draft = d
+    }
+
     /// From a project's own page.
     func start(_ kind: AddKind?, project name: String) {
         waiting = nil; with = nil; missed = nil
@@ -152,6 +162,7 @@ struct GivePlus: View {
         Menu {
             Section("Give Jonas something") {
                 GiveKinds { Give.shared.start($0, about: about) }
+                Button { Give.shared.someoneTold(about: about) } label: { Label("Someone told me\u{2026}", systemImage: "person.wave.2") }
             }
         } label: {
             Image(systemName: "plus").font(Theme.icon.weight(.semibold)).foregroundStyle(Theme.link)
@@ -259,8 +270,8 @@ struct GiveSheet: View {
     /// Everything that goes together, and one more.
     private var things: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PicLabel("GOES WITH THEM").padding(.bottom, 6)
-            ForEach(draft.all) { d in
+            if !draft.byWord { PicLabel("GOES WITH THEM").padding(.bottom, 6) }
+            ForEach(draft.byWord ? draft.others : draft.all) { d in
                 Rectangle().fill(Theme.hairline).frame(height: 1)
                 HStack(spacing: 12) {
                     if let p = d.photos.first, let image = PhotoThumb.image(p) { image.resizable().scaledToFill().frame(width: 38, height: 38).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.small)).accessibilityHidden(true) } else { mark(d.symbol) }
@@ -269,7 +280,7 @@ struct GiveSheet: View {
                         if !d.under.isEmpty { Text(d.under).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).lineLimit(2) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if draft.all.count > 1 {
+                    if draft.all.count > 1 || draft.byWord {
                         Button { withAnimation { draft = draft.without(d.id) } } label: { Image(systemName: "xmark").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.link).frame(width: 44, height: 44).contentShape(Rectangle()) }
                             .buttonStyle(.plain).accessibilityLabel("Take out \(d.name)")
                     }
@@ -281,8 +292,8 @@ struct GiveSheet: View {
                 HStack(spacing: 12) {
                     mark("plus")
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Add another").font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                        Text("A file, a photo or pasted words").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                        Text(draft.byWord ? "Add a picture or a file" : "Add another").font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        Text(draft.byWord ? "A screenshot of the chat works" : "A file, a photo or pasted words").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -330,17 +341,17 @@ struct GiveSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 VStack(alignment: .leading, spacing: 2) {
-                    BigTitle("Send to Jonas")
+                    BigTitle(draft.byWord ? "Someone told me" : "Send to Jonas")
                     if let w = draft.with, let m = store.meeting(w) { Text("Stays with \(m.title)").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
-                VStack(alignment: .leading, spacing: 8) {
+                if draft.byWord { told } else { VStack(alignment: .leading, spacing: 8) {
                     PicLabel("YOUR WORDS")
                     TextField("What is this, and what should he know? (optional)", text: $draft.note, axis: .vertical).textFieldStyle(.plain).lineLimit(3...10).font(Theme.Pic.plain).focused($writing)
                         .padding(14).frame(maxWidth: .infinity, minHeight: 84, alignment: .topLeading)
                         .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
                         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(writing ? Theme.link : Theme.hairline, lineWidth: 1.5))
                         .contentShape(Rectangle()).onTapGesture { writing = true }
-                }
+                } }
                 things
                 if let c = draft.short { Text(c).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
                 if let m = give.missed { Text("One wasn\u{2019}t added. \(m)").font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
@@ -352,7 +363,7 @@ struct GiveSheet: View {
         // Always in sight: under the edge of the sheet nobody knew it was there.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
-                Button(action: read) { Text("Read it").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                Button(action: read) { Text("Read it").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(draft.isEmpty || draft.byWord && draft.teller == nil)
                 Text(Keychain.readAPIKey() == nil ? "It's kept, and read once your AI key is in Settings." : "It goes to the AI, as your meetings do.")
                     .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
             }
@@ -364,6 +375,7 @@ struct GiveSheet: View {
         .onAppear {
             guard !looked else { return }
             looked = true
+            if draft.byWord { return }
             let open = store.openForGiving
             likely = GoesWith.best(draft.all.flatMap { [$0.email?.subject, $0.text] }.compactMap { $0 }.joined(separator: " "), from: draft.all.count == 1 ? draft.email?.from : nil, among: open.map { ($0.id, $0.title, $0.owner) }).compactMap { store.givenAbout($0) }
             if draft.about == nil { draft.about = likely.first }
@@ -372,6 +384,37 @@ struct GiveSheet: View {
                 draft.projects = draft.likelyAll(store.products.map { (project: $0.name, also: $0.aliases) })
                 if let p = draft.about?.project.flatMap({ store.project(named: $0)?.name }), !draft.projects.contains(p) { draft.projects.insert(p, at: 0) }
                 guessed = !draft.projects.isEmpty
+            }
+        }
+    }
+
+    /// Who it was, and what they said: typed, dictated or pasted (0.76).
+    private var told: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 8) {
+                PicLabel("WHO TOLD YOU")
+                let near = store.lately, shown = (draft.teller.map { [$0] } ?? []) + near.filter { $0 != draft.teller }
+                FlowButtons {
+                    ForEach(shown.prefix(6), id: \.self) { n in
+                        let on = draft.teller == n
+                        Button { draft.teller = on ? nil : n } label: { if on { Label(TeamName.short(n), systemImage: "checkmark") } else { Text(TeamName.short(n)) } }
+                            .buttonStyle(SmallButtonStyle(primary: on, compact: true)).accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                    Menu("Someone else") { ForEach(store.everyone.filter { !store.isMe($0) }, id: \.self) { n in Button(n) { draft.teller = n } } }
+                        .font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44)
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                PicLabel("WHAT THEY SAID")
+                TextField("In your words or theirs", text: $draft.text, axis: .vertical).textFieldStyle(.plain).lineLimit(4...14).font(Theme.Pic.plain).focused($writing)
+                    .padding(14).frame(maxWidth: .infinity, minHeight: 110, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.surface))
+                    .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(writing ? Theme.link : Theme.hairline, lineWidth: 1.5))
+                    .contentShape(Rectangle()).onTapGesture { writing = true }
+                WordButton("Paste what you copied") {
+                    guard let s = Platform.pasteboardString?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty else { return }
+                    draft.text = String((draft.text.isEmpty ? s : draft.text + "\n" + s).prefix(GiveDraft.longest))
+                }
             }
         }
     }
@@ -418,6 +461,64 @@ extension MeetingStore {
         let acts = keptMeetings.flatMap { m in (m.actions ?? []).filter { !$0.done && !$0.isDismissed && !$0.isMaybe }.map { (id: $0.id, title: $0.text, owner: $0.owner, project: $0.projects(in: m).first) } }
         let lines = followedPages.flatMap { p in p.items.filter { !$0.closed && $0.outOfPlan != true && $0.kind != .decision }.map { (id: $0.id, title: $0.text, owner: $0.holder, project: Optional(p.name)) } }
         return acts + lines
+    }
+}
+
+/// What someone told the user, and what they still didn't say (0.76, drawing 84): asked in one message, or left.
+struct StillNotAnswered: View {
+    let meeting: Meeting
+    @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var worker = DayWorker.shared
+    /// Over this page: it can be full screen, with the app's own sheet under it.
+    @State private var telling: Tell?
+    var body: some View {
+        content.sheet(item: $telling) { t in
+            TellPanel(tell: t) { telling = nil }.environmentObject(store).presentationDetents([.height(480), .large]).presentationDragIndicator(.visible).sheetStyle()
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        let list = store.work.answers.filter { $0.meetingID == meeting.id && !$0.answered && $0.state.isEmpty && $0.action == nil }
+        if meeting.given?.told == true, let who = meeting.given?.from, !list.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                PicLabel("STILL NOT ANSWERED")
+                ForEach(list) { a in Text(store.named(a.question)).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
+                FlowButtons {
+                    Button("Ask \(Tell.first(who)) \(list.count == 1 ? "this" : "these")") { ask(who, list) }.buttonStyle(SmallButtonStyle(primary: true))
+                    Button("Leave them open") { UndoCenter.shared.together("Left open") { list.forEach { store.dropAnswer($0) } } }.buttonStyle(SmallButtonStyle(primary: false))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).glassCard()
+        } else if meeting.given?.told == true, worker.listening.contains(meeting.id) {
+            HStack(spacing: 10) { ProgressView(); Text("Checking what\u{2019}s still not answered").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+        }
+    }
+
+    private func ask(_ who: String, _ list: [HeardAnswer]) {
+        let lines = list.map { a in let q = a.question.trimmingCharacters(in: .whitespaces); return q.hasSuffix("?") ? q : q + "?" }
+        let words = lines.count == 1 ? "\(Tell.first(who)), thanks for that. One more thing: \(Tell.lower(lines[0]))" : "\(Tell.first(who)), thanks for that. I still need these:\n" + lines.map { "- \($0)" }.joined(separator: "\n")
+        var t = Tell(who: who, project: list[0].project, words: words, subject: list[0].project.isEmpty ? "A few questions" : "Questions on \(list[0].project)")
+        t.done = {
+            UndoCenter.shared.together("Asked \(Tell.first(who))") {
+                for a in list {
+                    if let p = store.project(named: a.project), let g = p.gaps.first(where: { GapMatch.similar($0, a.question) }) { store.setGap(g, .asked, in: p.name) }
+                    store.markAnswer(a, "ask", "Asked")
+                }
+            }
+        }
+        telling = t
+    }
+}
+
+extension MeetingStore {
+    /// People the user was with lately, the latest first: who most likely told them something.
+    var lately: [String] {
+        var out: [String] = []
+        for m in keptMeetings.prefix(12) {
+            for n in (m.attendees ?? []).map(PersonName.clean) where !isMe(n) && n.contains(" ") && !out.contains(where: { KnowHow.plain($0) == KnowHow.plain(n) }) { out.append(n) }
+            if out.count >= 6 { break }
+        }
+        return out.isEmpty ? Array(everyone.filter { !isMe($0) }.prefix(6)) : Array(out.prefix(6))
     }
 }
 

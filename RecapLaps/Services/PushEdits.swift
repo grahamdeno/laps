@@ -7,7 +7,7 @@ extension MeetingStore {
 
     /// What Today's own reading holds, without the pick.
     func ownMatters(_ now: Date = Date()) -> [Matter] {
-        once("ownMatters") { DayRules.live(dayRun, marks: work.matters, today: TodayLog.day(now), now: now, open: { self.isOpen($0) }) }
+        once("ownMatters") { DayRules.live(dayRun, marks: work.matters, today: TodayLog.day(now), now: now, open: { self.isOpen($0) && !self.isHanded($0, now: now) }) }
     }
 
     func pushing(_ now: Date = Date()) -> Pushing { once("pushing") { workOutPushing(now) } }

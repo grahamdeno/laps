@@ -108,8 +108,8 @@ enum BriefPrompt {
     static let liveChanges: String = "\n" + ChatProposal.instructions + """
 
     Here the CHANGE lines go after the JSON object: they are the one thing allowed outside it. Say which item you mean \
-    in "what". Only the actions under ACTIONS THE READER CAN CHANGE have ids here. add_action isn't possible during a \
-    meeting; tell the reader to add a note and make it an action.
+    in "what". Only the actions under ACTIONS THE READER CAN CHANGE have ids here. When the reader asks for \
+    an action, for themself or someone else, add its add_action line: the app puts it in this meeting's actions at once, so say it's added.
     """
 
     static let summaryInstructions = """

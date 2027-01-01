@@ -23,7 +23,7 @@ struct FocusBar: View {
                     Button { session.dismissSuggestion() } label: { Image(systemName: "xmark") }
                         .frame(width: 44, height: 44).accessibilityLabel("Not now")
                 }
-            } else if session.focusProject == nil && !skipped {
+            } else if session.focusProject == nil && !session.coversAll && !skipped {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("WHAT'S THIS ABOUT?").sectionLabel()
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -31,6 +31,7 @@ struct FocusBar: View {
                             ForEach(MeetingFocus.choices(projects: store.projects, meetings: store.keptMeetings), id: \.self) { c in
                                 Button(c) { session.setProject(c) }.buttonStyle(SmallButtonStyle(primary: false))
                             }
+                            Button(MeetingFocus.allProjects) { session.setProject(MeetingFocus.allProjects) }.buttonStyle(SmallButtonStyle(primary: false))
                             Button("Skip") { skipped = true }.buttonStyle(SmallButtonStyle(primary: false))
                         }
                     }
@@ -38,7 +39,7 @@ struct FocusBar: View {
             } else {
                 HStack(spacing: 8) {
                     Menu {
-                        Section(session.focusProject.map { "About \($0)" } ?? "No project") { choices }
+                        Section(session.focusProject.map { "About \($0)" } ?? (session.coversAll ? MeetingFocus.allProjects : "No project")) { choices }
                         Section("Goes with briefs") {
                             ForEach(MeetingFocus.Part.allCases) { p in
                                 Toggle(Self.label(p), isOn: Binding(
@@ -76,7 +77,7 @@ struct FocusBar: View {
 
     private var line: String {
         let l = session.contextLine
-        let p = session.focusProject.map { "\($0) · " } ?? ""
+        let p = session.focusProject.map { "\($0) · " } ?? (session.coversAll ? "\(MeetingFocus.allProjects) · " : "")
         return p + (l.isEmpty ? "Recent meetings go with briefs" : l)
     }
 
@@ -84,7 +85,8 @@ struct FocusBar: View {
         ForEach(MeetingFocus.choices(projects: store.projects, meetings: store.keptMeetings), id: \.self) { c in
             Button(c) { session.setProject(c) }
         }
-        if session.meeting.project != nil { Button("No project") { session.setProject(nil) } }
+        Button(MeetingFocus.allProjects) { session.setProject(MeetingFocus.allProjects) }
+        if session.meeting.project != nil || session.coversAll { Button("No project") { session.setProject(nil) } }
     }
 
     static func label(_ p: MeetingFocus.Part) -> String {
@@ -114,7 +116,9 @@ struct FocusPage: View {
                         Button { session.setProject(c) } label: { HStack(spacing: 6) { if c == now { Image(systemName: "checkmark").accessibilityHidden(true) }; Text(c) } }
                             .buttonStyle(SmallButtonStyle(primary: c == now)).accessibilityAddTraits(c == now ? .isSelected : [])
                     }
-                    if session.meeting.project != nil { Button("No project") { session.setProject(nil) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                    Button { session.setProject(MeetingFocus.allProjects) } label: { HStack(spacing: 6) { if session.coversAll { Image(systemName: "checkmark").accessibilityHidden(true) }; Text(MeetingFocus.allProjects) } }
+                        .buttonStyle(SmallButtonStyle(primary: session.coversAll)).accessibilityAddTraits(session.coversAll ? .isSelected : []).accessibilityHint("Remembered for meetings with this name")
+                    if session.meeting.project != nil || session.coversAll { Button("No project") { session.setProject(nil) }.buttonStyle(SmallButtonStyle(primary: false)) }
                 }
                 PicLabel("GOES WITH YOUR BRIEFS").padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader)
                 ForEach(MeetingFocus.Part.allCases) { p in part(p) }

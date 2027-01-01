@@ -42,7 +42,7 @@ extension MeetingStore {
             let away = Set((dayRun?.matters ?? []).filter { work.matterMark($0.id)?.isAway(TodayLog.day(now), now) ?? false }.compactMap { $0.lead?.id })
             return keptMeetings.flatMap { m in
                 (m.actions ?? []).compactMap { a -> Due? in
-                    guard a.mine == true, !a.done, !a.isDismissed, !a.isMaybe, !left.contains("a-" + a.id.uuidString), !away.contains(a.id.uuidString), follows(a, in: m),
+                    guard a.mine == true, !a.done, !a.isDismissed, !a.isMaybe, !left.contains("a-" + a.id.uuidString), !away.contains(a.id.uuidString), !isHanded(action: a.id, now: now), follows(a, in: m),
                           let d = ActionDue.date(from: a.due, meetingDate: m.startedAt), Calendar.current.startOfDay(for: d) <= end else { return nil }
                     return Due(id: a.id, text: a.text, on: d)
                 }
@@ -128,6 +128,7 @@ extension MeetingStore {
     func writeTo(_ s: Matter.Say, about m: Matter) {
         let date = JiraBook.day(work.matterMark(m.id)?.date ?? "") ?? m.best?.day, words = Matter.words(s.words, date: date)
         var t = Tell(who: s.who, project: m.project, words: words, subject: m.project.isEmpty ? m.title : "\(m.project): \(m.title)")
+        if ownAction(m) != nil { t.about = m.lead.flatMap { UUID(uuidString: $0.id) } }
         t.done = { [weak self] in self?.toldThem(m, s, words: words) }
         UndoCenter.shared.telling = t
     }

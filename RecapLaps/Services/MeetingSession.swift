@@ -512,8 +512,9 @@ final class MeetingSession: ObservableObject {
                 let reply = ChatProposal.split(try await client.send(request, job: .ask, meeting: meeting.id))
                 data = Self.structured(reply.text)
                 // Not this meeting's own actions: it's still being recorded. No adding either (0.9.6).
-                let found = ChatProposal.changes(reply.raw, in: self.store.chatRecords(excluding: self.meeting.id))
-                changes = found.changes
+                let found = ChatProposal.changes(reply.raw, in: self.store.liveRecords(self.meeting))
+                // An action he asks for is added to this meeting, with Undo (0.76): there's nothing to confirm that he didn't just say.
+                changes = found.changes.map { $0.known == .addAction ? self.addAsked($0) : $0 }
                 if let answered = data, !found.problems.isEmpty {
                     let said: [String] = [answered.stands] + found.problems
                     data?.stands = said.filter { !$0.isEmpty }.joined(separator: " ")
@@ -530,6 +531,30 @@ final class MeetingSession: ObservableObject {
             self.working.remove(id)
             self.persist()
         }
+    }
+
+    private func addAsked(_ change: ChatChange) -> ChatChange {
+        var c = change
+        c.at = Date()
+        guard !(meeting.actions ?? []).contains(where: { MeetingFocus.sameText($0.text, c.item) }) else { c.state = "failed"; c.note = "It\u{2019}s already in this meeting\u{2019}s actions."; return c }
+        let mine = c.owner == nil
+        let a = ActionItem(id: UUID(), text: c.item, done: false, owner: c.owner ?? (AppSettings.userName.isEmpty ? "You" : AppSettings.userName), due: c.was, mine: mine, kind: "action", project: c.project)
+        // Once the meeting has ended its file is the store's to change.
+        if meeting.endedAt == nil { meeting.actions = (meeting.actions ?? []) + [a] } else {
+            let id = meeting.id
+            guard var m = store.meeting(id) else { c.state = "failed"; c.note = "It couldn\u{2019}t be added."; return c }
+            m.actions = (m.actions ?? []) + [a]
+            store.save(m)
+        }
+        UndoCenter.shared.record("Added: \(c.item)") { [weak self] in
+            guard let self else { return }
+            if self.meeting.endedAt == nil { self.meeting.actions?.removeAll { $0.id == a.id }; self.persist() }
+            else if var m = self.store.meeting(self.meeting.id) { m.actions?.removeAll { $0.id == a.id }; self.store.save(m) }
+            var back = c; back.state = "undone"; self.keepChange(back)
+        }
+        c.state = "done"
+        Platform.announce("Added to the actions")
+        return c
     }
 
     /// Keeps what became of a change proposed during the meeting (0.9.6). Once the meeting has ended its file is the
@@ -1346,7 +1371,7 @@ final class MeetingSession: ObservableObject {
         let lately = [meeting.title, MeetingTopics.topicsSoFar(meeting).joined(separator: " . ")] + meeting.laps.suffix(6).map(\.transcript)
         let standing = store.standingText(about: lately.joined(separator: " . "), projects: p.map { [$0] } ?? [])
         BriefPrompt.live[meeting.id] = BriefPrompt.LiveContext(
-            focus: MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff) + store.projectOrderText + standing + store.learned.styleText("brief") + store.learned.correctionsText(meeting.id),
+            focus: (coversAll ? MeetingFocus.allText(store.followedPages) : "") + MeetingFocus.focusText(project: p, page: focusPage, actions: focusActions, jira: focusJira, off: contextOff) + store.projectOrderText + standing + store.learned.styleText("brief") + store.learned.correctionsText(meeting.id),
             stillOpen: Array(stillOpen.filter { $0.kind == .question }.map(\.text).prefix(12)),
             changeable: contextOff.contains(.actions) ? "" : MeetingFocus.changeable(focusActions.filter { $0.meeting.id != meeting.id }))
         return MeetingFocus.past(for: meeting, project: p, all: store.meetings, limit: AppSettings.pastMeetingCount,
@@ -1389,14 +1414,31 @@ final class MeetingSession: ObservableObject {
     }
 
     /// "No project" was chosen: it isn't guessed again from the name, so a meeting about all of them isn't read as one (0.73). For this recording only; nothing new is saved.
-    private var aboutNone = false
+    private var aboutNone: Bool { choseNone || coversAll }
+    private var choseNone = false
+    /// All projects (0.76): chosen here, or the last time a meeting of this name was.
+    var coversAll: Bool { meeting.project == nil && (allHere ?? store.work.isOn(Self.allKey(meeting.title), usually: false)) }
+    private var allHere: Bool?
+    private static func allKey(_ title: String) -> String { "allprojects:" + MeetingLibrary.key(title) }
 
     /// Names the meeting's project (and the meeting, if it has no name yet).
     func setProject(_ name: String?) {
         let t = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Remembered for this regular meeting, either way; not for one that has no name of its own.
+        let all = t == MeetingFocus.allProjects, key = Self.allKey(meeting.title)
+        if meeting.title != Meeting.defaultTitle(for: meeting.startedAt), all != store.work.isOn(key, usually: false) { store.changeWork { $0.set(key, all) } }
+        allHere = all
+        if all {
+            meeting.project = nil
+            choseNone = false
+            suggestedProject = nil
+            suggestionDismissed = true
+            persist()
+            return
+        }
         meeting.project = (t?.isEmpty ?? true) ? nil : t
-        aboutNone = meeting.project == nil
-        if aboutNone { suggestionDismissed = true }
+        choseNone = meeting.project == nil
+        if choseNone { suggestionDismissed = true }
         if let t, !t.isEmpty, meeting.title == Meeting.defaultTitle(for: meeting.startedAt) { meeting.title = t }
         suggestedProject = nil
         persist()
@@ -1407,7 +1449,7 @@ final class MeetingSession: ObservableObject {
 
     /// After a brief: suggest a project if there isn't one, and mark still-open items it answered.
     private func afterBrief(_ data: BriefData) {
-        if meeting.project == nil, !suggestionDismissed, suggestedProject == nil {
+        if meeting.project == nil, !coversAll, !suggestionDismissed, suggestedProject == nil {
             suggestedProject = MeetingFocus.suggestion(meeting, projects: store.projects, past: store.keptMeetings)
                 ?? (MeetingFocus.project(meeting, projects: store.projects, past: store.keptMeetings))
         }

@@ -24,6 +24,8 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case mergePeople = "merge_people"
         /// 0.62: a risk or a date said out loud, and an email, call or chat to keep with what it's about.
         case addRisk = "add_risk", addDate = "add_date", log = "log"
+        /// Something with the user to do outside the app (0.76): done, tomorrow or not needed.
+        case handed
         case personName = "person_name", meetingName = "meeting_name", meetingProject = "meeting_project"
     }
 
@@ -77,6 +79,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .addRisk: return "Add this risk?"
         case .addDate: return "Add this date?"
         case .log: return "Keep this?"
+        case .handed: return value == "tomorrow" ? "Leave it for tomorrow?" : value == "drop" ? "Not needed any more?" : "You did this?"
         case .lineWording, .questionWording: return "Change the wording?"
         case .riskOwner: return "Change the owner?"
         case .riskBoard: return "Move it on the board?"
@@ -113,6 +116,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .status: return "Set status"
         case .position, .addAction, .addQuestion, .addRisk, .addDate: return "Add"
         case .log: return "Keep it"
+        case .handed: return value == "tomorrow" ? "Tomorrow" : value == "drop" ? "Not needed" : "Yes, I did"
         case .close: return "Close it"
         case .lineWording, .questionWording: return "Change wording"
         case .riskOwner: return "Change owner"
@@ -156,6 +160,7 @@ struct ChatChange: Codable, Identifiable, Equatable {
         case .addRisk: return "Risk added"
         case .addDate: return "Date added"
         case .log: return "Kept"
+        case .handed: return value == "tomorrow" ? "Left for tomorrow" : value == "drop" ? "Taken off your list" : "Done"
         case .lineWording, .questionWording: return "Wording changed"
         case .riskOwner: return "Owner changed"
         case .riskBoard, .riskMove, .questionMove, .projectOrder, .actionOrder: return "Moved"
@@ -337,6 +342,7 @@ enum ChatProposal {
     log: something the reader got or heard outside a meeting: an email, a call, a chat, a conversation. "value" (what it said, in the reader's own words, nothing added), \
     "how" (email, call, chat or talk), "owner" (who it's from), "project" when known, and "id" (the action or line it's about, when it's about one). Add the log line first, \
     then a line for each thing it changes. When they say only to log it, change nothing else
+    handed: something listed as in the reader's hands: "id" and "value" (did, tomorrow or drop)
     add_question: "project" and "value" (the question)
     line_wording: "id" and "value" (any line on a project's page)
     risk_owner: "id" and "value" (a name or "you"). risk_board: "id" and "value" (nobody, owned, mitigated, accepted or \
@@ -413,6 +419,7 @@ enum ChatProposal {
         var inOrder: [ProjectStatus] = []
         var hasOrder = false
         var terms: [GlossaryTerm] = []
+        var handed: [Handed] = []
     }
 
     static let notFound = "I couldn't tell which item that is, so there's nothing to confirm. Say which one you mean."
@@ -542,6 +549,12 @@ enum ChatProposal {
             var c = ChatChange(kind: kind.rawValue, project: p.name, item: value, from: p.name)
             c.owner = raw["owner"].map { who($0, r) }
             if kind == .addDate { c.value = raw["due"] }
+            return .change(c)
+        case .handed:
+            guard let h = raw["id"].flatMap(UUID.init(uuidString:)).flatMap({ id in r.handed.first { $0.id == id } }) else { return .problem(notFound) }
+            guard h.isOpen else { return .problem("\u{201C}\(h.title)\u{201D} isn't waiting on you any more.") }
+            var c = ChatChange(kind: kind.rawValue, itemID: h.id, item: h.title, from: h.under(Date()))
+            c.value = ["tomorrow", "drop"].contains((value ?? "").lowercased()) ? value?.lowercased() : "did"
             return .change(c)
         case .log:
             guard let value else { return .problem("Say what it said.") }

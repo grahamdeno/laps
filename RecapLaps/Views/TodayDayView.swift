@@ -22,12 +22,16 @@ struct DayList {
     /// The user's own due today, by id.
     var dueIDs: Set<String> = []
     var dueMatters: Set<String> = []
+    /// Taken to do outside the app, asked about tonight (0.76). Several messages are one question.
+    var hands: [Handed] = []
+    var messages: [Handed] = []
+    var handAsks: Int { hands.count + (messages.isEmpty ? 0 : 1) }
 
     var isEvening: Bool { moment == .evening }
     /// Matters beside what's on the page.
     var otherMatters: [Matter] { isEvening ? live.filter { m in !checks.contains { $0.id == m.id } && !onPage.contains { $0.id.uuidString == m.lead?.id } } : Array(live.dropFirst()) }
     var otherFirst: [TodayCard] { onPage.isEmpty ? Array(first.dropFirst()) : first.filter { c in !onPage.contains { "a-" + $0.id.uuidString == c.id } } }
-    private var top: Int { isEvening && !(live.isEmpty && onPage.isEmpty) ? checks.count + onPage.count : live.isEmpty && first.isEmpty ? 0 : 1 }
+    private var top: Int { isEvening && !(live.isEmpty && onPage.isEmpty && handAsks == 0) ? checks.count + onPage.count + handAsks : live.isEmpty && first.isEmpty ? 0 : 1 }
     /// Nothing is left on the page tonight.
     var isStopped: Bool { isEvening && top == 0 }
     var more: Int { otherMatters.count + otherFirst.count + due.count + ready.count + answers.count + unrecorded.count }
@@ -56,8 +60,13 @@ extension MeetingStore {
             // Two at most, chosen once: finishing one doesn't bring another, and the rest keep until morning (0.75).
             let asks = eveningChecks(now).list, asked = Set(asks.compactMap { $0.lead?.id })
             let owed = ownDue(now).filter { !asked.contains($0.id.uuidString) }.sorted { $0.on < $1.on }
-            let ids = owed.map { "due-" + $0.id.uuidString } + asks.map { "ask-" + $0.id }
+            // What the user took with them comes first (0.76): half an hour old at least, and not for another day.
+            let out = handedOpen(now).filter { !$0.waits(now) && (Demo.isOn || now.timeIntervalSince($0.at) > 1800) }, said = out.filter { $0.known == .message }
+            let single = out.filter { $0.known != .message || said.count == 1 }
+            let ids = single.map { "hand-" + $0.id.uuidString } + (said.count > 1 ? ["hand-messages"] : []) + owed.map { "due-" + $0.id.uuidString } + asks.map { "ask-" + $0.id }
             let two = Demo.isOn ? Array(ids.prefix(EveningTwo.most)) : EveningTwo.chosen(MeetingStore.storyDay(now), from: ids)
+            d.hands = single.filter { two.contains("hand-" + $0.id.uuidString) }
+            d.messages = two.contains("hand-messages") && said.count > 1 ? said : []
             d.onPage = owed.filter { two.contains("due-" + $0.id.uuidString) }
             d.checks = asks.filter { two.contains("ask-" + $0.id) }
             let shown = Set(d.onPage.map { "a-" + $0.id.uuidString })
@@ -71,7 +80,7 @@ extension MeetingStore {
         if UserDefaults.standard.string(forKey: "dayDone") == TodayLog.day(now), dayMoment(now) == .evening { return 0 }
         let d = dayList(todayStack(now: now, hasKey: hasKey, triage: 0), now: now)
         // Nothing left tonight is nothing: the rest keeps until morning, a tap away (0.75).
-        return d.isStopped ? 0 : d.isEvening ? d.onPage.count + d.checks.count : d.count
+        return d.isStopped ? 0 : d.isEvening ? d.onPage.count + d.checks.count + d.handAsks : d.count
     }
 }
 
@@ -87,7 +96,7 @@ extension TodayCard {
 }
 
 /// A folded part of Today: its own page on iPhone, the right side on iPad and Mac.
-enum DayPart: String { case say, meetings, moved, more, settled }
+enum DayPart: String { case say, meetings, moved, more, settled, hands }
 
 /// How a project stands, by shape and colour. "Not known yet" isn't a check, not even a faint one (0.54).
 struct LevelMark: View {
@@ -148,6 +157,7 @@ extension TodayTalkView {
     private func onTop(_ v: Shown, _ soon: UpcomingMeeting?, _ ended: Meeting?) -> (String, String) {
         if v.isDone { return ("done", "") }
         if let soon { return ("meeting " + MeetingBrief.id(soon.title, soon.start), soon.title) }
+        if let h = handed(v) { return ("handed " + h.id.uuidString, h.title) }
         if let ended { return ("ended " + ended.id.uuidString, ended.title) }
         if let t = usage.passed(Date()) { return ("usage \(t)", "What Jonas uses this month") }
         if v.moment == .evening { return ("evening", "Before you stop") }
@@ -160,9 +170,13 @@ extension TodayTalkView {
             ended_(now)
         } else if let soon {
             meetingUp(soon, v, now).padding(.bottom, 14)
+        } else if let h = handed(v) {
+            HandedTold(h: h, now: now, ask: ask).padding(.bottom, 14)
         } else if let ended {
+            cameBack(ended.meeting, v, now)
             EndedChanges(meeting: ended.meeting, steps: ended.steps, look: { Give.shared.checking = .init(id: ended.meeting.id) }, later: { UserDefaults.standard.set(ended.meeting.id.uuidString, forKey: "endedLater"); store.objectWillChange.send() }, summary: { push(.meeting(ended.meeting.id)) })
                 .padding(.bottom, 14)
+            if let f = v.list.answers.first(where: { $0.action != nil }) { SoundsFinished(answer: f).padding(.bottom, 14) }
         } else if let t = usage.passed(now) {
             UsageTold(amount: t) { push(.usage) }.padding(.bottom, 14)
         } else if v.moment == .evening {
@@ -173,6 +187,47 @@ extension TodayTalkView {
             VStack(alignment: .leading, spacing: 0) { top(v, now) }.padding(.bottom, 14)
         }
     }
+
+    /// What was just given, until "What's next?". In the evening it's asked about instead.
+    private func handed(_ v: Shown) -> Handed? { v.moment == .evening ? nil : hand.latest.flatMap { id in store.work.handed.first { $0.id == id && $0.isOpen } } }
+
+    /// After a meeting: what was seen to be done, what wasn't heard, and what the meeting turned around (0.76, drawing 90).
+    @ViewBuilder private func cameBack(_ m: Meeting, _ v: Shown, _ now: Date) -> some View {
+        let seen = store.handedSeen(now, by: m.id)
+        // Only what this meeting could have settled: the same project, or the person was there.
+        let on = Set(MeetingLibrary.projects(of: m).map(MeetingLibrary.key))
+        let left = store.handedOpen(now).filter { h in !h.waits(now) && h.at < m.startedAt && (on.contains(MeetingLibrary.key(h.project)) || h.who.map { MeetingBrief.isHere($0, m.attendees ?? []) } ?? false) }.prefix(2)
+        let turned = v.live.first { x in (x.at ?? .distantPast) > m.startedAt && store.dayRun?.updatedAfter == m.title }
+        if !seen.isEmpty || !left.isEmpty || turned != nil {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Here\u{2019}s what came back").font(Theme.Pic.question).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                CameBack(list: seen)
+                if !left.isEmpty {
+                    VStack(alignment: .leading, spacing: 0) {
+                        PicLabel("I DIDN\u{2019}T HEAR").padding(.bottom, 4)
+                        ForEach(Array(left)) { h in hair; HandedRow(h: h, now: now, ask: ask) }
+                    }
+                }
+                AlsoFinished()
+                if let x = turned {
+                    VStack(alignment: .leading, spacing: 10) {
+                        PicLabel("THIS CHANGES THINGS")
+                        sentence(x.line.isEmpty ? x.title : x.line)
+                        WideButton("What should I do about it?") {
+                            UserDefaults.standard.set(m.id.uuidString, forKey: "endedLater")
+                            dayStarted = TodayLog.day(now)
+                            bringUp(x.id, v, now)
+                            store.objectWillChange.send()
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 760, alignment: .leading).padding(.bottom, 22)
+        }
+    }
+
+    /// Said on Today, with what it's about: kept with the conversation under the page.
+    private func tellWhy(_ m: Matter, _ lead: String, _ t: String) { noting = nil; ask("\(lead): \u{201C}\(m.title)\u{201D}. \(t)") }
 
     // MARK: Starting the day (0.75, drawing 87)
 
@@ -264,6 +319,7 @@ extension TodayTalkView {
                 WordButton("See the day \u{203A}", quiet: true) { seeDay = MeetingBrief.id(soon.title, soon.start) }
             }
         } else if ended != nil || v.moment != .evening { quiet(v, now) }
+        if !v.isDone { PlacedLine(now: now) }
         asOf(store.dayRun).padding(.top, 10)
     }
 
@@ -280,13 +336,22 @@ extension TodayTalkView {
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide)
-                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : two ? v.list.onPage.count + v.list.checks.count : v.list.count, due: two ? v.list.onPage.count + v.list.checks.filter { v.list.dueMatters.contains($0.id) }.count : v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
+                if worker.working { busy } else { small(NeedLine.words(v.isDone ? 0 : two ? v.list.onPage.count + v.list.checks.count + v.list.handAsks : v.list.count, due: two ? v.list.onPage.count + v.list.checks.filter { v.list.dueMatters.contains($0.id) }.count : v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
+                // iPad and Mac have them beside the page.
+                if !wide, let words = handedLink(now) { WordButton(words + " \u{203A}", quiet: true) { openPart(.hands) } }
             }
             listen(v, now)
             // iPad and Mac have Settings beside the sidebar's button (0.74).
             if !wide { InitialButton(go: settings) }
         }
         .padding(.bottom, 18)
+    }
+
+    /// "2 out with you, 1 came back", or nothing.
+    private func handedLink(_ now: Date) -> String? {
+        let all = store.handedOpen(now), out = all.filter { !$0.waits(now) }.count, back = store.handedSeen(now).count
+        let parts = [out > 0 ? "\(out) out with you" : all.isEmpty ? nil : "\(all.count) for later", back > 0 ? "\(back) came back" : nil].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     private var busy: some View {
@@ -333,7 +398,7 @@ extension TodayTalkView {
             if let p = worker.problem { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 4) {
                 if let run {
-                    small((run.updatedAt.map { "Updated after \(store.named(run.updatedAfter ?? "a meeting")), \($0.clock). " } ?? "") + (Calendar.current.isDateInToday(run.madeAt) ? "" : "Worked out \(when(run.madeAt)). ") + (run.jiraAt.map { "Jira from \(TodayTalk.near($0, Date()))." } ?? "Work it through again"))
+                    small((run.updatedAt.map { "Updated after \(run.updatedAfter ?? "a meeting"), \($0.clock). " } ?? "") + (Calendar.current.isDateInToday(run.madeAt) ? "" : "Worked out \(when(run.madeAt)). ") + (run.jiraAt.map { "Jira from \(TodayTalk.near($0, Date()))." } ?? "Work it through again"))
                 } else if hasKey, !store.followedPages.isEmpty { small("I haven\u{2019}t worked through today yet.") }
                 if hasKey, !store.followedPages.isEmpty {
                     Button { Task { await worker.run(store) } } label: { Image(systemName: "arrow.clockwise").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 44, height: 34).contentShape(Rectangle().inset(by: -5)) }
@@ -421,11 +486,26 @@ extension TodayTalkView {
         VStack(alignment: .leading, spacing: 13) {
             placeLine(m, v, now)
             NewsLabel(store.news(m, now: now))
+            let ready = told ? nil : readyWork(m), chosen = !told && m.choices.count > 1 && isChoice(moves.first)
+            // What it's for comes first, when the records say it (0.76).
+            if !told, let o = m.outcome, !o.isEmpty {
+                Text(store.named(o)).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                sentence("Next step: \(Tell.lower(m.title)).")
+                if !m.line.isEmpty { sentence(m.line) }
+            } else {
             // A line that names the thing says it all; an older one needs its title.
             if told || !NewsLine.stands(m) { sentence(told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them")): \(Tell.lower(m.title))" : m.title, heading: true) }
             if told { sentence("You decided this, and they haven\u{2019}t heard.") } else if !m.line.isEmpty { sentence(m.line, heading: NewsLine.stands(m)) }
+            }
             if !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
-            if let x = moves.first {
+            if let ready {
+                StartedCard(item: ready, onToday: true).id(ready.id)
+            } else if chosen {
+                sentence("You have a decision to make.", heading: true)
+                DecisionCards(m: m, pick: { c in store.settle(m, c); TubeDrums.play(.right) }) { c in choiceWords(c, moves.first) }
+                if noting == "neither" + m.id { SayBox(prompt: "What would you do instead?", button: "Tell Jonas") { tellWhy(m, "Neither of those", $0) } }
+                else { WordButton("Neither") { noting = "neither" + m.id } }
+            } else if let x = moves.first {
                 sentence(x.started + (v.moment == .between ? m.minutes.map { " About \($0) \($0 == 1 ? "minute" : "minutes")." } ?? "" : ""))
                 if let w = x.draft(date) { DraftWords(words: w) }
                 if mark?.isStuck == true { Text("Put off \(mark?.putOff.count ?? 0) times. Do it, give it to someone, or drop it.").font(Theme.Pic.subStrong).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
@@ -442,13 +522,29 @@ extension TodayTalkView {
                 WordButton(explaining == m.id ? "Got it" : "Help me understand") { withAnimation(.easeOut(duration: 0.2)) { explaining = explaining == m.id ? nil : m.id } }.accessibilityHint("A few lines from your meetings, and where to see it")
                 if moves.count > 1 { WordButton(moves[1].words) { act(moves[1], m) } }
                 WordButton("Not now") { store.putOff(m) }.accessibilityHint("Comes back tomorrow")
-                WordButton(on ? "Close" : m.choices.count > 1 && !told ? "Other choices" : "More") { if on { withAnimation(.easeOut(duration: 0.2)) { picked = nil } } else { show(m) } }
+                if !told { WordButton("That\u{2019}s not true") { withAnimation(.easeOut(duration: 0.2)) { noting = noting == "wrong" + m.id ? nil : "wrong" + m.id } } }
+                WordButton(on ? "Close" : m.choices.count > 1 && !told && !chosen ? "Other choices" : "More") { if on { withAnimation(.easeOut(duration: 0.2)) { picked = nil } } else { show(m) } }
                     .accessibilityHint("Why, and everything else you can do with it")
             }
+            if noting == "wrong" + m.id { SayBox(prompt: "What\u{2019}s true?", button: "Tell Jonas") { tellWhy(m, "That\u{2019}s not true", $0) } }
         }
         .frame(maxWidth: 760, alignment: .leading)
         .onChange(of: m.title + m.line, initial: true) { _, _ in AskAnywhere.shared.shows("today", "On top: \u{201C}\(m.title)\u{201D}. \(m.line)\(m.project.isEmpty ? "" : " Project: \(m.project).")" + (moves.first?.draft(date).map { " Words written, not sent: \u{201C}\($0)\u{201D}" } ?? "")) }
         .onDisappear { AskAnywhere.shared.left("today") }
+    }
+
+    private func isChoice(_ x: NextMove?) -> Bool {
+        switch x { case .choose?, .jira?: return true; default: return false }
+    }
+    private func choiceWords(_ c: Matter.Choice, _ x: NextMove?) -> String {
+        if case .choose(_, let t)? = x { return NextMove.choose(c, tell: t).words }
+        return NextMove.jira(c).words
+    }
+
+    /// What Jonas finished for it and nobody has used yet.
+    private func readyWork(_ m: Matter) -> Started? {
+        guard let r = m.lead, r.kind == "action", let id = UUID(uuidString: r.id) else { return nil }
+        return store.waitingStarted.first { $0.actionID == id && $0.kind != .there }
     }
 
     private func sentence(_ t: String, heading: Bool = false) -> some View {
@@ -537,7 +633,7 @@ extension TodayTalkView {
         // What's due is on the page itself, so the line speaks only of the rest.
         let stop = StopLine.words(due: [], reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
                                   first: first.map { "\($0.start.clock) \(TodayTalk.near($0.start, now))" })
-        let n = due.count + checks.count, clear = stop.title == "You can stop", story = store.story(now)
+        let n = due.count + checks.count + v.list.handAsks, clear = stop.title == "You can stop", story = store.story(now)
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 11) {
                 if n == 0, clear { NewsMark(mark: .ready) }
@@ -545,6 +641,9 @@ extension TodayTalkView {
             }
             if n == 0 || !clear { sentence(stop.line) }
             VStack(spacing: 0) {
+                ForEach(v.list.hands) { h in hair; HandedCheck(h: h, now: now, ask: ask).padding(.vertical, 12) }
+                if !v.list.messages.isEmpty { hair; HandedMessages(list: v.list.messages, now: now, ask: ask).padding(.vertical, 12) }
+                AlsoFinished()
                 ForEach(due, id: \.id) { d in hair; dueRow(d, now).padding(.vertical, 12) }
                 ForEach(checks) { m in hair; check(m, now).padding(.vertical, 12) }
             }
@@ -686,10 +785,34 @@ extension TodayTalkView {
                         DayOrderList(rows: orderRows(v, now), at: v.live.first?.id, open: { bringUp($0, v, now) })
                     }
                 } else if let m = v.live.first, v.moment != .evening, !starts(v, now), !m.how.isEmpty, soonMeeting(v, now) == nil, store.justEnded(now) == nil { howIKnow(m) }
+                if handed(v) == nil, !store.handedOpen(now).isEmpty || hand.finishing != nil { HandedList(now: now, ask: ask) }
+                listening(now)
+                CameBack(list: store.handedSeen(now), label: "CAME BACK TODAY")
                 yourDay(v, now)
                 underWay(v, now)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// People who were written to and haven't answered.
+    @ViewBuilder private func listening(_ now: Date) -> some View {
+        let list = store.pushing(now).waiting.prefix(3)
+        if !list.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                PicLabel("I\u{2019}M LISTENING FOR").padding(.bottom, 4)
+                ForEach(Array(list.enumerated()), id: \.offset) { _, w in
+                    hair
+                    Button { push(.project(w.0.project)) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(store.named("\(MeetingBrief.first(w.1)), about \(Tell.lower(w.0.title))")).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                            small("You wrote \(TodayTalk.near(w.2, now))")
+                        }
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain).padding(.vertical, 6).accessibilityHint("Opens \(w.0.project)")
+                }
+            }
         }
     }
 
@@ -746,6 +869,12 @@ extension TodayTalkView {
                 if !said.isEmpty { ReadingDoc(said.map { ReadingPart($0, .body, before: 6) }).glassCard() }
             }
             if !v.lines.isEmpty { projectLines(v.lines) }
+        case .hands:
+            BigTitle("Yours to do out there", wide: wide)
+            small("You have these. I\u{2019}ll listen for them in your meetings and your next Jira export.")
+            HandedList(now: now, label: false, ask: ask)
+            listening(now)
+            CameBack(list: store.handedSeen(now), label: "CAME BACK TODAY")
         case .meetings:
             BigTitle("Your day", wide: wide)
             VStack(alignment: .leading, spacing: 0) { ForEach(v.coming, id: \.self) { meetingRow($0, now) } }.glassCard()
@@ -869,7 +998,9 @@ extension TodayTalkView {
         }
     }
 
-    private func answerRow(_ a: HeardAnswer, _ now: Date) -> some View {
+    @ViewBuilder private func answerRow(_ a: HeardAnswer, _ now: Date) -> some View { if a.action != nil { SoundsFinished(answer: a) } else { heardRow(a, now) } }
+
+    private func heardRow(_ a: HeardAnswer, _ now: Date) -> some View {
         let next = a.answered ? nil : store.nextChance(a, now: now)
         return VStack(alignment: .leading, spacing: 7) {
             VStack(alignment: .leading, spacing: 2) {

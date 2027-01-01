@@ -9,6 +9,8 @@ struct Tell: Equatable, Identifiable {
     var subject: String
     /// Once it's gone to Teams or Mail: a question is marked asked.
     var done: (@MainActor () -> Void)? = nil
+    /// The action it's for, so it's kept with it while it's in the user's hands (0.76).
+    var about: UUID? = nil
     var id: String { who + words }
     static func == (a: Tell, b: Tell) -> Bool { a.id == b.id && a.project == b.project && a.subject == b.subject }
 
@@ -63,6 +65,12 @@ struct Tell: Equatable, Identifiable {
 
     static func given(_ title: String, who: String, project: String, risk: Bool) -> Tell {
         Tell(who: who, project: project, words: "\(first(who)), can you take this one on \(project)? \(risk ? "It's a risk nobody has yet: " : "")\(MeetingBrief.ended(title))", subject: "\(project): \(title)")
+    }
+
+    /// The user's own job, done, to whoever was waiting for it (0.76).
+    static func finished(_ title: String, who: String, project: String) -> Tell {
+        let t = title.trimmingCharacters(in: CharacterSet(charactersIn: ". \n"))
+        return Tell(who: who, project: project, words: "\(first(who)), this is done: \(lower(t)).", subject: project.isEmpty ? String(t.prefix(80)) : "\(project): \(t.prefix(60))")
     }
 
     static func invite(_ who: String, meeting: String, at start: Date, why: String) -> Tell {
