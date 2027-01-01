@@ -40,7 +40,10 @@ extension MeetingStore {
         if !ids.isEmpty { decide(ids, label: ids.count == 1 ? "Kept 1 action" : "Kept \(ids.count) actions") }
         // What was on the page, so a meeting after it brings only what's new (0.77.1).
         let was = UserDefaults.standard.stringArray(forKey: "recapKept") ?? []
-        UserDefaults.standard.set([Self.storyDay(now)] + (was.first == Self.storyDay(now) ? Array(was.dropFirst()) : []) + (r.yours + r.theirs).map(\.id.uuidString) + r.worth.map(\.title), forKey: "recapKept")
+        var keep: [String] = was.first == Self.storyDay(now) ? was : [Self.storyDay(now)]
+        for x in r.yours + r.theirs { keep.append(x.id.uuidString) }
+        for w in r.worth { keep.append(w.title) }
+        UserDefaults.standard.set(keep, forKey: "recapKept")
         objectWillChange.send()
     }
     /// The day's, without what was already said yes to.

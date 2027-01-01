@@ -201,7 +201,7 @@ struct PlacesView: View {
                 // Over the page, not an inset on the stack: iOS doesn't pass that on to the pages in it, so the last row ended behind the bar (0.48).
                 .overlay { if !typing, !ask.boxOpen, tab == p.rawValue { AboveTabs { bottom } } }
                 #if os(iOS)
-                .toolbar(ask.full || sink.down && ask.here != nil ? .hidden : .visible, for: .tabBar)
+                .toolbar(ask.full ? .hidden : .visible, for: .tabBar)
                 #endif
                 .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
                 .tabItem { Label(p.title, systemImage: p.symbol).accessibilityLabel(p == .today && waiting > 0 ? "\(p.title), \(waiting) waiting" : p.title) }
@@ -212,8 +212,10 @@ struct PlacesView: View {
         .background(Theme.ground.ignoresSafeArea())
         #if os(iOS)
         .background(SinkWatch())
-        .animation(.snappy(duration: 0.28), value: sink.down)
+        // Only where the Ask bar is there to take their place.
+        .onChange(of: sink.down && ask.here != nil && !ask.full) { _, on in BarRoom.shared.sink(on) }
         .onChange(of: paths[tab]?.count ?? 0) { _, _ in sink.up() }
+        .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in sink.up() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true; BarRoom.shared.typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false; BarRoom.shared.typing = false }
         #endif
@@ -226,11 +228,6 @@ struct PlacesView: View {
             InlineUndo(around: true).padding(.horizontal, 14)
             if let about = ask.here, !ask.full, !ask.finding {
                 HStack(spacing: 10) {
-                    if sink.down, let p = Place(rawValue: tab) {
-                        Button { sink.up() } label: { Image(systemName: p.symbol).font(Theme.icon).foregroundStyle(Theme.link).frame(width: 54, height: 54).contentShape(Circle()) }
-                            .buttonStyle(.plain).floating(Circle()).transition(.scale(scale: 0.6).combined(with: .opacity))
-                            .accessibilityLabel(p.title).accessibilityHint("Shows the other pages")
-                    }
                     Group {
                         AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : ask.inline && !ask.unsent.isEmpty ? ask.unsent : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything, about.says == nil { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
@@ -742,9 +739,35 @@ private final class BarRoom: ObservableObject {
     /// The tab bar's own top in the window, asked of the system. iOS can lose track of the room it takes after a chat or the keyboard, and what's above it then slid down behind it (0.49).
     @Published private(set) var tabsTop: CGFloat = .infinity
 
+    /// How far the bar over the pages has gone down: into the tabs' place while they're away.
+    @Published private(set) var drop: CGFloat = 0
+    /// One slow, even move for the tabs and the bar over them (0.77.1: the first one was too sudden, and the button that stood for the tabs is gone).
+    static let move: TimeInterval = 0.55
+
+    /// The tabs glide down and fade, and the bar over them settles where they were; the page itself doesn't move.
+    func sink(_ on: Bool) {
+        #if os(iOS)
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let bar = Self.tabBar(window.rootViewController) else { return }
+        look()
+        let still = UIAccessibility.isReduceMotionEnabled, way = tabsTop == .infinity ? 49 : max(window.bounds.height - window.safeAreaInsets.bottom - tabsTop, 0)
+        // What's drawn in it moves, not the bar: iOS puts the bar itself back whenever it lays the page out.
+        let to = on && !still ? CATransform3DMakeTranslation(0, way + 24, 0) : CATransform3DIdentity
+        let a = CABasicAnimation(keyPath: "sublayerTransform")
+        a.fromValue = bar.layer.presentation()?.sublayerTransform ?? bar.layer.sublayerTransform
+        a.toValue = to
+        a.duration = Self.move
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.32, 0.72, 0.24, 1)
+        bar.layer.sublayerTransform = to
+        bar.layer.add(a, forKey: "sink")
+        bar.isUserInteractionEnabled = !on
+        UIView.animate(withDuration: Self.move * 0.8, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut]) { bar.alpha = on ? 0 : 1 }
+        withAnimation(still ? nil : .timingCurve(0.32, 0.72, 0.24, 1, duration: Self.move)) { drop = on ? way : 0 }
+        #endif
+    }
+
     func look() {
         #if os(iOS)
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let bar = Self.tabBar(window.rootViewController), !bar.isHidden, bar.window != nil else { return }
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let bar = Self.tabBar(window.rootViewController), !bar.isHidden, bar.alpha > 0.9, bar.window != nil else { return }
         let top = bar.convert(bar.bounds, to: nil).minY
         // Only a bar that's in its place: on its way in or out it says nothing.
         guard top > window.bounds.height * 0.6, top < window.bounds.height - 40, abs(top - tabsTop) > 0.5 || tabsTop == .infinity else { return }
@@ -761,18 +784,24 @@ private final class BarRoom: ObservableObject {
     #endif
 }
 
-/// The tabs sink into one round button while a page is scrolled down, with Ask or find and Record beside it, and come back when it's scrolled up (0.77, his recording,
+/// The tabs glide away while a page is scrolled down, with Ask or find and Record in their place, and come back when it's scrolled up (0.77, his recording,
 /// 2026-12-31). Apple's own version didn't shrink on these pages and coloured Record (tried for 0.76), so this is ours. iPhone only.
 @MainActor
 final class TabSink: NSObject, ObservableObject {
     static let shared = TabSink()
     @Published private(set) var down = false
-    func up() { if down { down = false } }
+    func up() {
+        #if os(iOS)
+        atTop = nil
+        #endif
+        if down { down = false }
+    }
 
     #if os(iOS)
     private weak var window: UIWindow?
     private weak var page: UIScrollView?
     private var from: CGFloat = 0
+    private var atTop: NSKeyValueObservation?
     /// Watches the finger, not each page: every list and page moves the same way, and nothing on them has to know.
     func watch(_ w: UIWindow) {
         guard window !== w else { return }
@@ -792,12 +821,20 @@ final class TabSink: NSObject, ObservableObject {
             page = Self.page(under: g.location(in: w), in: w)
             from = g.translation(in: w).y
         case .changed:
-            guard let p = page else { return }
+            // A page with no more to scroll: pulling down still brings them back.
+            guard let p = page else { if g.translation(in: w).y - from > 24 { up() }; return }
             let y = g.translation(in: w).y, top = p.contentOffset.y + p.adjustedContentInset.top
             if top < 12 { up(); from = y; return }
             // A little way the same way, so a resting thumb does nothing.
-            if y - from < -24 { if !down { down = true }; from = y } else if y - from > 24 { up(); from = y }
+            if y - from < -24 { if !down { down = true; watchTop(p) }; from = y } else if y - from > 24 { up(); from = y }
         default: break
+        }
+    }
+
+    /// Back at the top by any way, such as a tap on the clock, they're back too.
+    private func watchTop(_ p: UIScrollView) {
+        atTop = p.observe(\.contentOffset) { [weak self] p, _ in
+            MainActor.assumeIsolated { if p.contentOffset.y + p.adjustedContentInset.top < 4 { self?.up() } }
         }
     }
 
@@ -830,14 +867,14 @@ private struct SinkWatch: UIViewRepresentable {
 private struct AboveTabs<Bar: View>: View {
     @ViewBuilder let bar: Bar
     @ObservedObject private var room = BarRoom.shared
-    @ObservedObject private var sink = TabSink.shared
 
     var body: some View {
         GeometryReader { g in
-            let end = g.frame(in: .global).maxY, under = end - room.tabsTop, lift = under > 4 && !sink.down ? under : 0
+            let end = g.frame(in: .global).maxY, under = end - room.tabsTop, lift = under > 4 ? under : 0
             bar
                 .background(GeometryReader { b in Color.clear.onAppear { room.height = b.size.height + lift }.onChange(of: b.size.height + lift) { _, h in room.height = h } })
                 .padding(.bottom, lift)
+                .offset(y: room.drop)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .onAppear { room.look() }
                 .onChange(of: end) { _, _ in
