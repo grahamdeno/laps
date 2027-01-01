@@ -286,7 +286,13 @@ extension MeetingStore {
         guard var s = work.started.first(where: { $0.id == id }) else { return }
         s.state = .done
         s.outcome = outcome
-        setStarted(s, label: "\(outcome): \(s.title)")
+        // Emailed to the user: it's with them now, to do something with (0.76).
+        guard outcome == "Emailed to you" || outcome == "Opened in Mail" || outcome == "Saved as a draft", s.kind != .message, s.kind != .there else { setStarted(s, label: "\(outcome): \(s.title)"); return }
+        let m = s.isTicket ? s.ticketMail : (subject: s.title, body: s.draft?.meetingDetails ?? "")
+        var h = Handed(title: s.kind == .ticket ? "Put the ticket in Jira: \(s.title)" : s.kind == .better ? "Change \(s.key ?? "the ticket") in Jira: \(s.title)" : "Set up the meeting: \(s.title)", kind: s.isTicket ? .ticket : .meeting, project: s.project ?? "", words: m.body)
+        h.action = s.actionID
+        h.jira = s.kind == .better ? s.key : s.kind == .ticket ? s.title : nil
+        UndoCenter.shared.together("\(outcome): \(s.title)") { setStarted(s, label: "\(outcome): \(s.title)"); handOver(h) }
     }
 
     func dropStarted(_ id: UUID) {

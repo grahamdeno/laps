@@ -15,6 +15,8 @@ struct StartedCard: View {
     let item: Started
     /// Its own action's page: nothing else is around it.
     var bare = false
+    /// On Today (0.76): the finished work itself, folded, and one wide button.
+    var onToday = false
     var finished: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var starter = Starter.shared
@@ -26,22 +28,13 @@ struct StartedCard: View {
     @State private var askingEmail = false
     @State private var typed = ""
     @State private var notice: String?
+    @State private var whole = false
     @FocusState private var typing: Bool
 
     private var busy: Bool { starter.working.contains(item.id) || item.actionID.map { starter.working.contains($0) } == true }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(item.pill).font(Theme.Pic.label).foregroundStyle(Theme.link).padding(.horizontal, 10).padding(.vertical, 4).background(Capsule().fill(Theme.selected))
-            Text(item.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            let reason = [item.why, item.isTicket ? Started.proof(item.kind, exported: store.jira.isEmpty ? nil : store.jira.importedAt) : ""].filter { !$0.isEmpty }.joined(separator: " ")
-            if !reason.isEmpty { Text(reason).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
-            draft
-            if busy { HStack(spacing: 10) { ProgressView(); Text("Writing it again").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.frame(minHeight: 44) }
-            else if changing { change } else { buttons }
-            if let p = notice ?? starter.problem[item.id] { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
-        }
-        .glassCard()
+        Group { if onToday { today } else { card } }
         .mailing($mail, notice: { notice = $0 }, outcome: { said in
             if said == "Not sent" || said.hasPrefix("Mail couldn't") { notice = said + "."; return }
             store.finishStarted(item.id, said == "Sent" ? "Emailed to you" : said)
@@ -65,6 +58,45 @@ struct StartedCard: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("It goes here, to you. It\u{2019}s kept on this \(Platform.deviceWord) only.") }
+    }
+
+    /// Folded to its first lines, with the rest a tap away.
+    private var today: some View {
+        VStack(alignment: .leading, spacing: 11) {
+            Text(item.isTicket ? "I\u{2019}ve written the ticket." : item.kind == .meeting ? "I\u{2019}ve worked out the meeting." : "I\u{2019}ve written the message.").font(Theme.Pic.answer).foregroundStyle(Theme.ink)
+            VStack(alignment: .leading, spacing: 0) {
+                if whole { draft } else { draft.frame(maxHeight: 190, alignment: .top).clipped() }
+                WordButton(whole ? "Show less" : "Read all of it") { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
+            }
+            if busy { HStack(spacing: 10) { ProgressView(); Text("Writing it again").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.frame(minHeight: 44) }
+            else if changing { change } else {
+                let to = item.draft?.to.first { !store.isMe($0) }
+                if item.kind == .message, let to { WideButton("Right, open it for \(Tell.first(to))") { send(to) } }
+                else if item.kind == .message { FlowButtons { Menu("Send to") { ForEach(store.everyone.filter { !store.isMe($0) }, id: \.self) { n in Button(n) { send(n) } } }.menuStyle(.button).buttonStyle(SmallButtonStyle(primary: true)) } }
+                else { WideButton("Right, send it to me") { email() } }
+                FlowButtons {
+                    Button("Change it") { changing = true; typing = true }.buttonStyle(SmallButtonStyle(primary: false))
+                    if item.kind == .meeting, let d = item.draft { Button("Put it on my calendar") { put = CalendarPut(d, addresses: d.to.filter { !store.isMe($0) }.compactMap { store.knowHow.address(for: $0) }) }.buttonStyle(SmallButtonStyle(primary: false)) }
+                    Button("Drop it") { store.dropStarted(item.id); finished() }.buttonStyle(SmallButtonStyle(primary: false)).accessibilityHint("It isn\u{2019}t written again")
+                }
+            }
+            if let p = notice ?? starter.problem[item.id] { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(item.pill).font(Theme.Pic.label).foregroundStyle(Theme.link).padding(.horizontal, 10).padding(.vertical, 4).background(Capsule().fill(Theme.selected))
+            Text(item.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+            let reason = [item.why, item.isTicket ? Started.proof(item.kind, exported: store.jira.isEmpty ? nil : store.jira.importedAt) : ""].filter { !$0.isEmpty }.joined(separator: " ")
+            if !reason.isEmpty { Text(reason).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+            draft
+            if busy { HStack(spacing: 10) { ProgressView(); Text("Writing it again").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.frame(minHeight: 44) }
+            else if changing { change } else { buttons }
+            if let p = notice ?? starter.problem[item.id] { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
+        }
+        .glassCard()
     }
 
     // MARK: The draft
@@ -177,6 +209,7 @@ struct StartedCard: View {
         guard let d = item.draft else { return }
         var t = Tell(who: n, project: item.project ?? "", words: d.body, subject: d.subject)
         let id = item.id
+        t.about = item.actionID
         t.done = { store.finishStarted(id, "Opened for \(Tell.first(n))"); finished() }
         telling = t
     }

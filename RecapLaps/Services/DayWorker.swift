@@ -97,8 +97,8 @@ final class DayWorker: ObservableObject {
     func afterMeeting(_ id: UUID, store: MeetingStore) async {
         guard !Demo.isOn, !Features.paused, store.workReady, let m = store.meeting(id), m.summary != nil, !m.isDeleted, !m.isOwn else { return }
         // What they wanted to know, then which of their own jobs were said to be finished (0.76).
-        let wanted = store.questionsFor(m), jobs = store.jobsToHear(m)
-        let asked = wanted + jobs.map { (text: "Is this finished: \($0.text)", project: $0.project) }
+        let wanted = store.questionsFor(m), jobs = store.jobsToHear(m), outs = store.handedToHear(m)
+        let asked = wanted + jobs.map { (text: "Is this finished: \($0.text)", project: $0.project) } + outs.map { (text: $0.listenFor, project: $0.project) }
         if !asked.isEmpty, !listening.contains(id), !store.work.answers.contains(where: { $0.meetingID == id }), let client = ClaudeClient.current() {
             listening.insert(id)
             let names = store.fullNames
@@ -110,6 +110,10 @@ final class DayWorker: ObservableObject {
             if let reply = try? await client.send(request, job: .after, meeting: id) {
                 store.used("day", calls: 1)
                 var found = DayPrompt.readAnswers(reply, questions: asked, meeting: m, full: { names.whole($0) })
+                // What was with the user and was said to be done (0.76): their list is ticked, with the words and Undo.
+                let heard = found.compactMap { a in outs.first { $0.listenFor == a.question }.map { (handed: $0, answer: a) } }
+                found.removeAll { a in outs.contains { $0.listenFor == a.question } }
+                store.handedHeard(heard.filter { $0.answer.answered && !$0.answer.quote.isEmpty }, in: m)
                 // One question at most about a job, and only when it was said with the words to show for it.
                 var one = false
                 found = found.compactMap { a in
@@ -118,6 +122,8 @@ final class DayWorker: ObservableObject {
                     one = true
                     var x = a; x.action = j.id; return x
                 }
+                // Asked about already, from what was with the user.
+                found.removeAll { a in a.action != nil && store.work.answers.contains { $0.action == a.action && $0.state.isEmpty } }
                 if !found.isEmpty { store.changeWork { $0.answers += found } }
             }
             listening.remove(id)
@@ -361,6 +367,7 @@ extension MeetingStore {
         }
         let told = work.told.filter { $0.at > now.addingTimeInterval(-14 * 86_400) && ($0.projects.isEmpty || $0.projects.contains(where: isFollowed)) && touches($0.projects) }.suffix(8)
         if !told.isEmpty { t += "\nWHAT THE READER TOLD PEOPLE:\n"; for x in told { t += "- \(day(x.at)), to \(TeamName.owner(x.to)): \(String(x.words.prefix(700)))\n" } }
+        t += handedText(ids: false, now: now)
         if only == nil, let last = dayRun, !last.matters.isEmpty {
             t += "\nLAST TIME (\(last.madeAt.formatted(.dateTime.weekday(.wide).hour().minute()))), and what became of it:\n"
             for m in last.matters where isFollowed(m.project) {
@@ -437,7 +444,7 @@ extension MeetingStore {
 
     /// Cards that a matter already holds, also one put off today: it doesn't come back as a card.
     func covered(by list: [Matter], now: Date = Date()) -> Set<String> {
-        var out = Set<String>()
+        var out = Set(work.handed.filter { $0.isOpen }.compactMap { h in h.action.flatMap { isHanded(action: $0, now: now) ? "a-" + $0.uuidString : nil } })
         let away = (dayRun?.matters ?? []).filter { m in work.matterMark(m.id)?.isAway(TodayLog.day(now), now) ?? false }
         for r in (list + away).flatMap(\.refs) {
             if r.kind == "action" { out.insert("a-" + r.id) }

@@ -56,6 +56,8 @@ struct Matter: Codable, Equatable, Identifiable {
     var at: Date? = nil
     /// Why it comes where it does in today's order (0.75).
     var place: String? = nil
+    /// What is true once it's done, when the records say so (0.76): "People can see what the system is doing".
+    var outcome: String? = nil
 
     /// The same matter keeps its id from one run to the next: it goes by the weightiest thing in it.
     static func id(_ refs: [Ref]) -> String {
@@ -329,7 +331,7 @@ extension Matter {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(String.self, forKey: .id), project: c.get(.project, ""), title: c.get(.title, ""), line: c.get(.line, ""), check: c.get(.check, ""), refs: c.list(.refs), choices: c.list(.choices), unknown: c.get(.unknown, ""),
-                  askWho: c.get(.askWho, ""), minutes: c.maybe(.minutes), how: c.list(.how), tell: c.list(.tell), same: c.maybe(.same), team: c.get(.team, []), at: c.maybe(.at), place: c.maybe(.place))
+                  askWho: c.get(.askWho, ""), minutes: c.maybe(.minutes), how: c.list(.how), tell: c.list(.tell), same: c.maybe(.same), team: c.get(.team, []), at: c.maybe(.at), place: c.maybe(.place), outcome: c.maybe(.outcome))
     }
 }
 extension DayRun {

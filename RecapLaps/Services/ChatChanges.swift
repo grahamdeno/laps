@@ -33,7 +33,7 @@ enum ChatChanges {
         let saved: Bool
         switch kind {
         case .person, .personName, .mergePeople, .term: saved = true
-        case .log: saved = true
+        case .log, .handed: saved = true
         case .addAction where c.meetingID == nil: saved = true
         case .team, .note: saved = !store.knowHowWaiting
         case .projectOrder, .actionOrder: saved = store.rankingSaved
@@ -112,6 +112,7 @@ enum ChatChanges {
         }
         switch kind {
         case .person, .personName, .mergePeople, .team, .term, .note: return nil
+        case .handed: return store.work.handed.contains { $0.id == c.itemID && $0.isOpen } ? nil : gone
         case .meetingName, .meetingProject:
             guard let m = c.meetingID.flatMap({ store.meeting($0) }) else { return gone }
             return m.title == c.item ? nil : moved
@@ -174,6 +175,10 @@ enum ChatChanges {
         if kind == .log { store.logGiven(c.item, how: c.column, from: c.owner, project: c.project, about: c.with?.first); return }
         switch kind {
         case .newProject: store.addProject(c.item); return
+        case .handed:
+            guard let h = store.work.handed.first(where: { $0.id == c.itemID }) else { return }
+            if value == "tomorrow" { store.handedTomorrow(h) } else if value == "drop" { store.handedDrop(h) } else { store.handedDid(h) }
+            return
         case .person:
             store.addPeople([.init(name: c.item, email: nil, role: value)])
             return
@@ -257,7 +262,7 @@ extension MeetingStore {
     /// What proposals in a chat are matched against.
     func chatRecords(this action: UUID? = nil, addTo meeting: UUID? = nil, excluding live: UUID? = nil) -> ChatProposal.Records {
         ChatProposal.Records(meetings: keptMeetings.filter { $0.id != live }, projects: projects + knowHow.areas.filter { project(named: $0.name) == nil }.map { ProjectStatus(name: $0.name, updatedAt: .distantPast) }, people: people, known: everyone,
-                             readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, inOrder: productsInOrder, hasOrder: !ranking.projects.isEmpty, terms: glossary)
+                             readerName: AppSettings.userName, thisAction: action, newActionMeeting: meeting, teams: knowHow.areas, inOrder: productsInOrder, hasOrder: !ranking.projects.isEmpty, terms: glossary, handed: work.handed)
     }
 
     /// Open actions from the same meeting, or on the same project about the same thing, so a chat about one can finish the other (0.38).

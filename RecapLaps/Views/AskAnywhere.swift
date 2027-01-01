@@ -86,7 +86,7 @@ struct AskAbout: Equatable {
 
     /// Today: about the one thing on top, else about everything.
     @MainActor static func today(_ store: MeetingStore) -> AskAbout {
-        AskAbout(title: "Today", viewing: "today's page. What the reader says there is most likely about the one thing on top, and may be what's different about it: propose the changes", screen: "today", says: store.liveMatters().isEmpty ? "Ask me anything" : "Reply, or ask me anything")
+        AskAbout(title: "Today", viewing: "today's page. What the reader says there is most likely about the one thing on top, and may be what's different about it: propose the changes. When they say they did, sent or filed something in their hands, or can't, propose handed for it. When they say why something wasn't done, help with what has to change and write it again when its words should change" + store.handedText(ids: true), screen: "today", says: store.liveMatters().isEmpty ? "Ask me anything" : "Reply, or ask me anything")
     }
 
     /// The lists in Work: a question there is about what's on screen, by its number too (0.37).

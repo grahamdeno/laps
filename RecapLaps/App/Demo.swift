@@ -349,6 +349,41 @@ enum Demo {
                          HeardAnswer(meetingID: m.id, meetingTitle: "Orion sync", question: "Who can undo the cutover?", project: "Orion", answered: false)]
         }
         seedGroups(store, m.id, his.id, cut.id)
+        if screen.hasPrefix("p-matter-loop") { seedLoop(store, now, m.id, mine.id) }
+    }
+
+    /// Today as a loop (0.76): finished work on top, something just given, what came back, and the evening's question. All made up.
+    @MainActor private static func seedLoop(_ store: MeetingStore, _ now: Date, _ meeting: UUID, _ mine: UUID) {
+        var h = Handed(title: "Put in the change request: New boards in production", kind: .request, project: "Orion", words: "# New boards in production\n\nNobody can see whether the copy worked until the boards are in production.")
+        h.at = now.addingTimeInterval(-3 * 3600)
+        var k = Handed(title: "Send Kim the message about the spare laptops", kind: .message, who: "Kim Park", project: "Orion", words: "Kim, how many spare laptops do we have?")
+        k.at = now.addingTimeInterval(-5 * 3600)
+        var old = Handed(title: "Put the ticket in Jira: Copy step is slow", kind: .ticket, project: "Orion", words: "Summary: Copy step is slow")
+        old.at = now.addingTimeInterval(-3 * 86_400)
+        store.changeWork { w in
+            w.days[0].matters.swapAt(0, 1)
+            w.days[0].matters[0].outcome = "Priya can choose a vendor this week"
+            w.handed = [old, k, h]
+        }
+        switch screen {
+        case "p-matter-loop-ready", "p-matter-loop-given":
+            var t = Started(kind: .ticket, title: "Vendor list for the new system", why: "Priya asked for it.")
+            t.type = "Story"; t.jiraProject = "ORION"; t.actionID = mine; t.meetingID = meeting; t.project = "Orion"
+            t.story = "As the person choosing, I can see every vendor in one place with price and support, so the choice is made this week."
+            t.doneWhen = ["Every vendor has a price", "Support hours are listed", "Priya has read it"]
+            store.changeWork { $0.started = [t] }
+            if screen == "p-matter-loop-given" { store.finishStarted(t.id, "Emailed to you") }
+        case "p-matter-loop-decide":
+            store.changeWork { w in w.days[0].matters.swapAt(0, 1); w.days[0].matters[0].unknown = ""; w.days[0].matters[0].tell = [] }
+        case "p-matter-loop-back-between":
+            if var x = store.meeting(meeting) { x.startedAt = now.addingTimeInterval(-2400); x.endedAt = now.addingTimeInterval(-300); store.save(x) }
+            store.changeWork { w in
+                for i in w.handed.indices where w.handed[i].id != k.id { w.handed[i].state = "did"; w.handed[i].doneAt = now; w.handed[i].how = "Heard in Orion sync"; w.handed[i].heardIn = meeting; w.handed[i].quote = i == 0 ? "the slow copy ticket is in" : "I saw your change request this morning" }
+                w.days[0].matters.swapAt(0, 1)
+                w.days[0].matters[0].at = now; w.days[0].updatedAt = now; w.days[0].updatedAfter = "Orion sync"
+            }
+        default: break
+        }
     }
 
     /// Orion's page in groups (0.75). All made up.

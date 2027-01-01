@@ -9,6 +9,8 @@ struct Tell: Equatable, Identifiable {
     var subject: String
     /// Once it's gone to Teams or Mail: a question is marked asked.
     var done: (@MainActor () -> Void)? = nil
+    /// The action it's for, so it's kept with it while it's in the user's hands (0.76).
+    var about: UUID? = nil
     var id: String { who + words }
     static func == (a: Tell, b: Tell) -> Bool { a.id == b.id && a.project == b.project && a.subject == b.subject }
 

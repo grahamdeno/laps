@@ -7,6 +7,8 @@ struct MessageCard: View {
     var busy = false
     /// One of several: its first words, and the rest a tap away.
     var folded = false
+    /// What Today was about when it was asked for.
+    var matter: String? = nil
     let sent: () -> Void
     @EnvironmentObject private var store: MeetingStore
     @State private var telling: Tell?
@@ -49,7 +51,12 @@ struct MessageCard: View {
         .sheet(item: $telling) { t in
             TellPanel(tell: t) { telling = nil }.environmentObject(store).presentationDetents([.height(480), .large]).presentationDragIndicator(.visible).sheetStyle()
         }
-        .mailing($mail, notice: { notice = $0 }, outcome: { said in if said != "Not sent" { notice = said + "."; sent() } })
+        .mailing($mail, notice: { notice = $0 }, outcome: { said in
+            guard said != "Not sent", !said.hasPrefix("Mail couldn") else { if said != "Not sent" { notice = said + "." }; return }
+            notice = said + "."
+            sent()
+            if toMe { var h = Handed.toMe(subject: draft.subject, body: draft.body); h.matter = matter; store.handOver(h) }
+        })
         .alert("Your work email", isPresented: $asking) {
             TextField("you@work.com", text: $typed).emailContent()
             Button("Continue") {
