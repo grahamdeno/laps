@@ -174,3 +174,23 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Who speaks: Jonas's own voice, or Oliver (0.71; his ask: Apple's other voices are gone); pace; say my latest brief; words it guessed | Settings, Voice and haptics, Jonas's voice | The same place; needs the voice in the build; Mac from 0.72 |
 | Your Jira import: what moved, what waits on it, what can close, what you decide (0.70) | Opens after an import when it has something to say; Work, Jira | The same place; on iPad and Mac each question opens beside the list |
 | One thing with everything that goes with it: when and how that's known, how it got here, what changes if it's done (0.71) | A milestone, Everything about it; a row of your Jira import | The same place; on iPad and Mac its story is beside it |
+
+## 0.77: three places (drawings 94 to 97, approved 2026-12-31)
+
+| Before | Now |
+|---|---|
+| Meetings, its own place: every meeting by day, project or series; find; calendar | Reports, Filing cabinet, Meetings |
+| Meetings: meetings waiting for your yes | Today and Reports, "N meetings wait for your yes" |
+| Meetings: briefs for what's next | Today, the next meeting |
+| Meetings: bring in old ones, voices without a name, follow another device, archived, deleted, rewrite cut off summaries | Meetings, the menu with three dots; archived, deleted and follow also on Reports |
+| Emails, photos and files you gave | Reports, Filing cabinet |
+| Work, its own place: what needs you | Today; and each project's Work |
+| Work: risks, questions, Jira, To close, What can we close, Gone quiet, New action, the full list | Projects, "Across every project"; each project's own parts; Command 3 and 6 as before |
+| A project's page, top to bottom | One part at a time: Work, Risks, Questions, Jira, Dates; the rest under "Everything on" it |
+| Projects, one list with the one to push opened | Cards, the ones that need you first; why it's first, and one line for each, are one tap away |
+| Today: the order to work in, "Ready to start?" | The plan is on the page; Change the order stays |
+| Reports from Projects | Reports; also still on Projects through Ask or find |
+| New: recipes made by talking, reports that come by themselves, advice, old reports | Reports; ready ones are on Today |
+| New: what you agreed to today, what others did, what's worth knowing | Today, in the evening, first |
+| New: what one thing sets free | Today, "What it sets free" |
+| New: on iPhone the tabs sink into one button while you scroll down | Every place; scrolling up or a tap brings them back |

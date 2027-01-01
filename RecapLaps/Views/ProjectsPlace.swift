@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Projects (0.56, drawings 52 and 53 A, approved 2026-12-29). Its one job: see where work is stuck across every project, and leave knowing the one thing to push and who can move it.
-// One loud thing, then clashes, then every project in one honest line. What the page before it held moved: docs/feature-map.md says where.
+// Projects (0.77, drawing 94, approved 2026-12-31): every project at a glance, how it's doing, what's on the user and the next date, the ones that need them first; then the lists across all of them.
+// The one to push and why (0.56) is a line at the top, with everything behind it. docs/feature-map.md says where the rest went.
 
 /// How a project stands, by shape and colour, the same everywhere. "Not enough known" is never a tick.
 struct StandMark: View {
@@ -126,6 +126,8 @@ struct PushBlock: View {
     var next = false
     var wide = false
     let push: (DeskRoute) -> Void
+    /// On the page that says why: no link to itself.
+    var whole = false
     @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
@@ -182,8 +184,8 @@ struct PushBlock: View {
     }
 
     /// The chain, the words it rests on, what it beat, and "It's not stuck".
-    private var why: some View {
-        Button { push(.whyPush) } label: { Text("Why this one \u{203A}").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+    @ViewBuilder private var why: some View {
+        if !whole { Button { push(.whyPush) } label: { Text("Why this one \u{203A}").font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain) }
     }
 
     /// The same things Today does with it.
@@ -208,6 +210,7 @@ struct ProjectsPlace: View {
     @State private var adding = false
     @State private var typed = ""
     @State private var naming = false
+    @State private var unfollowed = false
     @State private var ordering = Demo.isOn && Demo.screen == "p-ordering"
 
     /// With the conversation open beside it there's less room (0.74): the words go under each other, as on iPhone, never a letter to a line.
@@ -219,21 +222,28 @@ struct ProjectsPlace: View {
     }
 
     private var page: some View {
-        let pages = store.productsInOrder, p = store.pushing(), need = store.needed()
+        let order = store.productsInOrder, p = store.pushing(), need = store.needed(), mine = onYou
+        func wants(_ x: ProjectStatus) -> Bool { need[x.name] != nil || store.stand(x).mark == .warn }
+        // The ones that need the user first, each half in their own order; the one to push leads.
+        let lead = order.filter { $0.name == p.matter?.project }, pages = lead + order.filter { $0.name != lead.first?.name && wants($0) } + order.filter { $0.name != lead.first?.name && !wants($0) }
+        let shown = pages.filter { store.follow.level($0.name) != .nothing }, rest = pages.count - shown.count
         return ScrollView {
-            Group {
-                // One list in the user's order, with the one to push opened over it (0.74, drawing 83).
-                VStack(alignment: .leading, spacing: 20) {
-                    HStack(alignment: .top, spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            BigTitle("Projects", wide: wide)
-                            if !pages.isEmpty { small(need.isEmpty ? "None needs you now" : need.count == 1 ? "1 needs you" : "\(need.count) need you") }
-                        }
-                        Spacer(minLength: 6)
-                        tools(pages)
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(alignment: .top, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        BigTitle("Projects", wide: wide)
+                        if !order.isEmpty { start(p, shown.filter(wants).count) }
                     }
-                    main(p); list(pages.filter { $0.name != p.matter?.project || p.matter == nil }, need: need); asked(pages)
+                    Spacer(minLength: 6)
+                    tools(order)
                 }
+                if order.isEmpty || p.matter == nil && (!p.waiting.isEmpty || store.maybeStuck() != nil) { main(p) }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: roomy ? 330 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+                    ForEach(unfollowed ? pages : shown) { x in card(x, need: need[x.name], mine: mine[x.name] ?? 0) }
+                }
+                if rest > 0 { word(unfollowed ? "Hide the \(rest) you don\u{2019}t follow" : "\(rest) you don\u{2019}t follow \u{203A}") { withAnimation(.easeOut(duration: 0.2)) { unfollowed.toggle() } } }
+                asked(order)
+                if !order.isEmpty { AcrossWork(push: push) }
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -259,12 +269,13 @@ struct ProjectsPlace: View {
     private func tools(_ pages: [ProjectStatus]) -> some View {
         HStack(spacing: 8) {
             if roomy, pages.count > 1 { Button("Change the order") { ordering = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize() }
-            if !pages.isEmpty { Button("Reports") { push(.tellAll) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize() }
             Menu {
                 Button("New project", systemImage: "plus") { typed = ""; adding = true }
                 if pages.count > 1 { Button("Change the order", systemImage: "arrow.up.arrow.down") { ordering = true } }
                 if !store.newProjectNames.isEmpty { Button("Names from meetings, \(store.newProjectNames.count)", systemImage: "questionmark.folder") { naming = true } }
                 if store.hasSharedMeetings { Button("Across projects", systemImage: "arrow.triangle.branch") { push(.across) } }
+                if !pages.isEmpty { Button("One line for each", systemImage: "text.quote") { push(.tellAll) } }
+                Button("People", systemImage: "person.2") { push(.people) }
             } label: {
                 Image(systemName: "ellipsis").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 48, height: 44).overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5)).contentShape(Rectangle())
             }
@@ -281,9 +292,7 @@ struct ProjectsPlace: View {
                 Button("It\u{2019}s done") { cleared(w.stuck) }.buttonStyle(SmallButtonStyle(primary: false)).padding(.top, 6).accessibilityHint("\(w.stuck.title) is finished")
             }
         }
-        if let m = p.matter {
-            PushBlock(matter: m, stuck: p.top, next: !p.waiting.isEmpty, wide: roomy, push: push)
-        } else if let q = store.maybeStuck() { maybe(q) }
+        if let q = store.maybeStuck() { maybe(q) }
         else if !store.productsInOrder.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Nothing is recorded as stuck").font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
@@ -316,31 +325,57 @@ struct ProjectsPlace: View {
         TubeDrums.play(.done)
     }
 
-    @ViewBuilder private func list(_ pages: [ProjectStatus], need: [String: Needed]) -> some View {
-        if !pages.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(pages) { p in
-                    let s = store.stand(p), place = store.place(of: p.name), n = need[p.name], line = n.map { "Needs you: " + store.toYou(Tell.lower($0.what)) } ?? s.text, warn = n != nil || s.mark == .warn
-                    Rectangle().fill(Theme.hairline).frame(height: 1)
-                    Button { push(.project(p.name)) } label: {
-                        HStack(alignment: .top, spacing: 11) {
-                            PlaceNumber(place: place)
-                            StandMark(mark: warn ? .warn : s.mark, size: 21)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).font(Theme.Pic.text).foregroundStyle(Theme.ink)
-                                Text(line).font(Theme.Pic.sub).foregroundStyle(warn ? Theme.warning : Theme.inkSecondary)
-                            }
-                            .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .padding(.vertical, 12).frame(minHeight: 52).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-                    .accessibilityLabel("\(place.map { "Number \($0), " } ?? "")\(p.name). \(n == nil ? s.mark.words + ". " : "")\(line)")
-                }
-                if !roomy, pages.count > 1 { word("Change the order \u{203A}") { ordering = true }.padding(.top, 4) }
-            }
+    /// How many of each project's open actions are the user's.
+    private var onYou: [String: Int] {
+        store.once("onYou") {
+            var out: [String: Int] = [:]
+            for r in store.followedRows where r.item.mine == true { for n in Set(r.item.projects(in: r.meeting).compactMap { store.project(named: $0)?.name }) { out[n, default: 0] += 1 } }
+            return out
         }
+    }
+
+    /// How many need the user, and the one to start with.
+    @ViewBuilder private func start(_ p: MeetingStore.Pushing, _ n: Int) -> some View {
+        let say = (n == 0 ? "None needs you now." : n == 1 ? "1 needs you." : "\(n) need you.") + (p.matter.map { " Start with \($0.project): \(Tell.lower(Push.bare($0.title, $0.project)))." } ?? "")
+        Text(store.named(say)).font(Theme.Pic.answer).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+        if p.matter != nil { word("Why this one \u{203A}") { push(.whyPush) } }
+    }
+
+    private func card(_ p: ProjectStatus, need: Needed?, mine: Int) -> some View {
+        let s = store.stand(p), warn = need != nil || s.mark == .warn, today = Calendar.current.startOfDay(for: Date())
+        let next = MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }).compactMap(\.due).filter { $0 >= today }.min()
+        let state = LevelShape.words(p.level, look: s.mark == .warn), line = need.map { store.toYou($0.what) } ?? s.text
+        let when = next.map { "Next date: \(TodayTalk.near($0, Date()))" } ?? "No date heard"
+        // One that needs the user says how, even when no action is theirs.
+        let yours = mine > 0 ? "\(mine) on you" : need?.word ?? "Nothing on you"
+        return Button { push(.project(p.name)) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 9) {
+                    PlaceNumber(place: store.place(of: p.name))
+                    Text(p.name).font(Theme.Pic.question).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 5) {
+                        Image(systemName: warn ? "triangle.fill" : "circle.fill").font(Theme.caption2).accessibilityHidden(true)
+                        Text(state).font(Theme.Pic.subStrong)
+                    }
+                    .foregroundStyle(warn ? Theme.warning : Theme.inkSecondary)
+                }
+                Text(store.named(MeetingBrief.ended(line))).font(Theme.Pic.plain).foregroundStyle(Theme.ink).lineLimit(3)
+                Spacer(minLength: 0)
+                Rectangle().fill(Theme.hairline).frame(height: 1)
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(yours).font(mine == 0 && need == nil ? Theme.Pic.sub : Theme.Pic.subStrong).foregroundStyle(mine == 0 && need == nil ? Theme.inkSecondary : Theme.link)
+                    Spacer(minLength: 4)
+                    Text(when).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.trailing)
+                }
+            }
+            .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading).padding(16)
+            .background(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).fill(Theme.surface))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius, style: .continuous).strokeBorder(warn ? Theme.warning.opacity(0.45) : Theme.hairline, lineWidth: 1))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
+        .accessibilityLabel("\(p.name). \(state). \(line). \(yours). \(when)")
     }
 
     /// Questions about the order, only when there's one.
@@ -365,8 +400,9 @@ struct WhyPushPage: View {
         let p = store.pushing()
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                BigTitle(p.top == nil ? "Nothing is recorded as stuck" : "Why push this", wide: wide)
-                if let m = p.matter { Text(m.title).font(Theme.Pic.plain).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true).padding(.top, -12) }
+                BigTitle(p.matter == nil ? "Nothing is recorded as stuck" : "Why this one", wide: wide)
+                if let w = p.waiting.first { Text("You wrote to \(MeetingBrief.first(w.who)) about \(Tell.the(w.stuck.title)). This is next.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
+                if let m = p.matter { PushBlock(matter: m, stuck: p.top, next: !p.waiting.isEmpty, wide: wide, push: push, whole: true) }
                 PushProof(pushing: p, push: push)
                 if p.top != nil { PushBeat(pushing: p, push: push) }
             }

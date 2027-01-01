@@ -16,7 +16,6 @@ struct WorkPlace: View {
     @State private var adding = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var follow = FollowUps.shared
-    @ObservedObject private var ask = AskAnywhere.shared
 
     var body: some View {
         if front {
@@ -42,7 +41,7 @@ struct WorkPlace: View {
                 }
             case .risks: RisksPlace(wide: wide, push: push, top: { AnyView(head($0)) }, add: { adding = true })
             case .jira:
-                JiraWork(wide: wide, push: push, head: AnyView(head(wide && !store.jira.isEmpty && !ask.open ? AnyView(askField) : AnyView(EmptyView()))))
+                JiraWork(wide: wide, push: push, head: AnyView(head(AnyView(EmptyView()))))
             }
         }
         .background { Button("") { adding = true }.keyboardShortcut("n", modifiers: .command).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true).disabled(partRaw == Part.jira.rawValue) }
@@ -64,14 +63,6 @@ struct WorkPlace: View {
 
 extension WorkPlace {
     private func newButton(_ t: String) -> some View { Button("New") { adding = true }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel(t) }
-
-    /// Beside "Work" on the Jira page, where the review takes the top right corner.
-    private var askField: some View {
-        Group {
-            AskField(text: "Ask or find", small: true, gives: AskAbout()) { push(.find) } talk: { ask.start(store, about: AskAbout(), listen: true) }
-        }
-        .frame(maxWidth: 230)
-    }
 
     /// "Work", what narrows the list, and the four kinds of it.
     private func head(_ end: AnyView) -> some View {

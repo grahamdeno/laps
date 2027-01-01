@@ -17,6 +17,8 @@ struct StartedCard: View {
     var bare = false
     /// On Today (0.76): the finished work itself, folded, and one wide button.
     var onToday = false
+    /// Its words are in sight from the start, where there's room (0.77).
+    var open = false
     var finished: () -> Void = {}
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var starter = Starter.shared
@@ -63,10 +65,9 @@ struct StartedCard: View {
     /// Folded to its first lines, with the rest a tap away.
     private var today: some View {
         VStack(alignment: .leading, spacing: 11) {
-            Text(item.isTicket ? "I\u{2019}ve written the ticket." : item.kind == .meeting ? "I\u{2019}ve worked out the meeting." : "I\u{2019}ve written the message.").font(Theme.Pic.answer).foregroundStyle(Theme.ink)
             VStack(alignment: .leading, spacing: 0) {
-                if whole { draft } else { draft.frame(maxHeight: 190, alignment: .top).clipped() }
-                WordButton(whole ? "Show less" : "Read all of it") { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
+                if whole { draft } else if open { draft.frame(maxHeight: 260, alignment: .top).clipped() }
+                WordButton(whole ? "Show less" : open ? "Read all of it" : "Read it first") { withAnimation(.easeOut(duration: 0.2)) { whole.toggle() } }
             }
             if busy { HStack(spacing: 10) { ProgressView(); Text("Writing it again").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.frame(minHeight: 44) }
             else if changing { change } else {

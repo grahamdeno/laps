@@ -105,6 +105,7 @@ struct ProjectPlace: View {
     @State private var notRisk: ProjectStatus.Item?
     /// The rest of the page. Each project starts folded (0.32).
     @State private var everything = false
+    @State private var part = Demo.isOn ? ProjectPart(rawValue: Demo.projectPart) ?? .work : .work
     @State private var rewording = false
     @State private var merging = false
     @State private var deleting = false
@@ -137,14 +138,15 @@ struct ProjectPlace: View {
                 HStack(alignment: .top, spacing: 12) {
                     BigTitle(title, wide: wide)
                     if page != nil {
-                        Button("Share an update") { push(.share(title)) }
-                            .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize()
+                        Button("Report") { push(.share(title)) }
+                            .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Report: share an update")
+                        MoreButton(spoken: "More: rename, merge, delete") { changes }
                     }
                 }
-                // In groups once it's sorted (0.75); the lists it had are under "Everything", as they were.
-                if let p = page, let m = map { ProjectGroups(page: p, map: m, wide: wide, push: push) } else if let p = page {
-                    head(p)
-                    if writer.writing == p.id { HStack(spacing: 9) { ProgressView().tint(Theme.accentText); Text("Sorting this page into groups").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }.accessibilityElement(children: .combine) }
+                if let p = page {
+                    ProjectStanding(page: p)
+                    ProjectTabs(page: p, part: $part)
+                    ProjectParts(page: p, part: part, wide: wide, push: push, openStep: openStep, openRisk: { said = $0 }, board: { showBoard = true }, add: { adding = true }).id(part)
                 }
                 if let o = store.oldStatus, o.project == page?.name {
                     VStack(alignment: .leading, spacing: 8) {
@@ -166,9 +168,9 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if map == nil || everything { ProjectDocuments(name: title, push: push) }
+                if everything { ProjectDocuments(name: title, push: push) }
                 if page == nil || everything { Group {
-                if map != nil, let p = page { head(p) }
+                if let p = page { head(p) }
                 if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
                     if let p = page { StatusCard(status: p) } else {
                         Text("No status yet. It builds after each meeting about \(name).").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
@@ -188,7 +190,7 @@ struct ProjectPlace: View {
                 if page != nil {
                     Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: {
                         HStack(spacing: 10) {
-                            Text(everything ? "Show less" : map != nil ? "Everything on \(title)" : "Show roadmap, decisions and meetings").font(Theme.Pic.button).multilineTextAlignment(.leading)
+                            Text(everything ? "Show less" : "Everything on \(title)").font(Theme.Pic.button).multilineTextAlignment(.leading)
                             Spacer(minLength: 8)
                             Image(systemName: everything ? "chevron.up" : "chevron.down").font(Theme.callout).accessibilityHidden(true)
                         }
@@ -345,9 +347,8 @@ struct ProjectPlace: View {
             PositionCard(status: p)
     }
 
-    /// What's done to the project itself, at the end of the page.
-    private var menu: some View {
-        Menu {
+    /// What's done to the project itself, beside its name and at the end of the page.
+    @ViewBuilder private var changes: some View {
             Section {
                 Button { newName = title; renaming = true } label: { Label("Rename", systemImage: "pencil") }
                 if store.projects.count > 1 {
@@ -356,7 +357,9 @@ struct ProjectPlace: View {
                 }
             }
             Section { Button(role: .destructive) { deleting = true } label: { Label("Delete", systemImage: "trash") } }
-        } label: {
+    }
+    private var menu: some View {
+        Menu { changes } label: {
             PlaceRow(title: "Rename, merge or delete", detail: page.flatMap { $0.aliases.isEmpty ? nil : "Also called \($0.aliases.joined(separator: ", "))" }, symbol: "ellipsis.circle")
         }
         .buttonStyle(.plain)

@@ -29,6 +29,19 @@ struct DayStory: Codable, Equatable, Identifiable {
     var changedAt = Date()
     var parts: [Part] = []
     var meetings: [UUID] = []
+    /// What went by that's worth knowing (0.77): meetings that said different things, and words the user may not know. Three at most. Nil: written before 0.77.
+    struct Worth: Codable, Equatable, Identifiable {
+        var id = UUID()
+        /// "differs" or "term".
+        var kind = ""
+        var title = ""
+        var text = ""
+        /// Who can say which is right.
+        var who = ""
+        var ask = ""
+        var sources: [Source] = []
+    }
+    var worth: [Worth]? = nil
 
     func line(_ id: UUID) -> Line? { parts.lazy.flatMap(\.lines).first { $0.id == id } }
     var corrections: [Line] { parts.flatMap(\.lines).filter { $0.corrected == true } }
@@ -92,15 +105,21 @@ enum StoryPrompt {
         - Work that belongs to several projects goes last, under the project name "Across projects".
         - At most 6 projects, in the order given.
 
+        WORTH KNOWING, at most 3, and none is fine. Two kinds only: "differs", when two of today's meetings said different things about the same date, person or decision ("from" holds a handle from each); and "term", a technical word said today that someone who leads the work without being technical \
+        may not know and that matters to a date, a risk or something they owe. Never a word listed under WORDS THE READER KNOWS. "title": at most 8 words; for a term, the word itself. "text": at most 40 words: what each meeting said, or what the word means in plain words and why it matters here. "who" and "ask": \
+        only for "differs", the person in the records who would know, and the question to ask them.
+
         Reply with one JSON object and nothing else:
-        {"stories": [{"project": "", "lead": {"text": "", "from": ["S1", "S2"]}, "paragraphs": [[{"text": "", "from": ["S3"]}]], "watch": {"text": "", "from": ["S5"]}}]}
+        {"worth": [{"kind": "", "title": "", "text": "", "who": "", "ask": "", "from": ["S2"]}], "stories": [{"project": "", "lead": {"text": "", "from": ["S1", "S2"]}, "paragraphs": [[{"text": "", "from": ["S3"]}]], "watch": {"text": "", "from": ["S5"]}}]}
         "watch" is null when there's nothing. Its text goes after the word "Watch:", so it starts in lower case unless it starts with a name.
         """
 
     private struct Wire: Decodable {
         struct L: Decodable { let text: String?; let from: [Lossy<String>]? }
         struct P: Decodable { let project: String?; let lead: L?; let paragraphs: [Lossy<[Lossy<L>]>]?; let watch: L? }
+        struct W: Decodable { let kind: String?, title: String?, text: String?, who: String?, ask: String?; let from: [Lossy<String>]? }
         let stories: [Lossy<P>]?
+        let worth: [Lossy<W>]?
     }
 
     /// Only sentences that rest on something given, and only numbers that were given.
@@ -123,7 +142,14 @@ enum StoryPrompt {
             guard !name.isEmpty, let lead else { continue }
             out.parts.append(.init(project: name, lead: lead, paragraphs: paras, watch: line(p.watch)))
         }
-        return out.parts.isEmpty ? nil : out
+        out.worth = (w.worth ?? []).compactMap(\.value).compactMap { x -> DayStory.Worth? in
+            func t(_ s: String?) -> String { (s ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+            var seen = Set<String>()
+            let from = (x.from ?? []).compactMap(\.value).map { $0.trimmingCharacters(in: .whitespaces).uppercased() }.filter { seen.insert($0).inserted }.compactMap { facts.sources[$0] }, kind = t(x.kind).lowercased()
+            guard !t(x.title).isEmpty, !t(x.text).isEmpty, numbers(t(x.text)).isSubset(of: known), kind == "term" && !from.isEmpty || kind == "differs" && Set(from.compactMap(\.meeting)).count > 1 else { return nil }
+            return .init(kind: kind, title: t(x.title), text: t(x.text), who: kind == "differs" ? t(x.who) : "", ask: kind == "differs" ? t(x.ask) : "", sources: from)
+        }.prefix(3).map { $0 }
+        return out.parts.isEmpty && out.worth?.isEmpty != false ? nil : out
     }
 
     /// "January 6" and "VIC-12" hold 6 and 12.

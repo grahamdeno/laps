@@ -14,6 +14,15 @@ extension MeetingStore {
     /// What Today lists now.
     func todayList(_ now: Date) -> DayList { dayList(todayStack(now: now, hasKey: true, triage: 0), now: now) }
 
+    /// How many meetings have changes the user hasn't said yes to (0.63; on Today from 0.77).
+    var meetingsWaiting: Int {
+        once("meetingsWaiting") {
+            var ids = Set<UUID>()
+            for s in settleSteps(.all) { ids.formUnion(s.changes.map(\.meetingID)); ids.formUnion(s.actions.map(\.meetingID)) }
+            return ids.filter { id in meeting(id).map { !$0.isDeleted && !$0.isArchived && !$0.isOwn } ?? false }.count
+        }
+    }
+
     /// Projects with something on Today, and the first of it.
     func needed(_ now: Date = Date()) -> [String: Needed] {
         once("needed|\(Int(now.timeIntervalSince1970 / 60))|" + TodayLog.shared.left(now).sorted().joined()) { workOutNeeded(now) }

@@ -45,7 +45,7 @@ extension MeetingStore {
     nonisolated static func storyDay(_ now: Date) -> String { TodayLog.day(now.addingTimeInterval(-4 * 3600)) }
     func story(_ now: Date = Date()) -> DayStory? { work.stories.first { $0.id == Self.storyDay(now) } }
 
-    private func storyMeetings(_ now: Date) -> [Meeting] {
+    func storyMeetings(_ now: Date) -> [Meeting] {
         let from = Calendar.current.startOfDay(for: now.addingTimeInterval(-4 * 3600))
         return keptMeetings.filter { $0.startedAt >= from && $0.startedAt <= now && $0.summary != nil && isFollowed($0) }.sorted { $0.startedAt < $1.startedAt }
     }
@@ -110,11 +110,21 @@ extension MeetingStore {
             }
         }
 
+        if !knownTerms.isEmpty { f.text += "\nWORDS THE READER KNOWS: \(knownTerms.joined(separator: ", "))\n" }
+
         if let last = work.stories.filter({ $0.id < Self.storyDay(now) }).max(by: { $0.id < $1.id }) {
             f.text += "\nLAST NIGHT\u{2019}S STORY (\(last.id)), to go on from. It has no handles, so nothing rests on it:\n" + shortNames(String(last.words.prefix(5000))) + "\n"
         }
         if let s = story(now), !s.corrections.isEmpty { f.text += "\nTHE READER PUT THIS RIGHT TODAY:\n"; for c in s.corrections { add(c.text, "You said so") } }
         return f
+    }
+
+    /// "I know this one" (0.77): never explained again, on any device.
+    var knownTerms: [String] { work.marks.filter { $0.on && $0.key.hasPrefix("known:") }.map { String($0.key.dropFirst(6)) } }
+    func knowTerm(_ w: DayStory.Worth) {
+        let key = "known:" + w.title.trimmingCharacters(in: CharacterSet(charactersIn: " \u{201C}\u{201D}\"")).lowercased()
+        changeWork { $0.set(key, true) }
+        UndoCenter.shared.record("You know \(w.title)") { [weak self] in self?.changeWork { $0.set(key, false) } }
     }
 
     /// Someone's day in the story: every sentence that names them, project by project.

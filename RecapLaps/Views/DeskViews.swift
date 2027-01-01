@@ -79,6 +79,12 @@ enum DeskRoute: Hashable {
     case settle
     case update(String)
     case allMeetings
+    /// The filing cabinet's meetings, what the user gave, old reports, one of them, and a report's recipe; and the lists across every project (0.77).
+    case meetings, given, oldReports, work
+    case filed(UUID)
+    /// What one thing on Today sets free, step by step (0.77).
+    case frees(String)
+    case recipe(UUID?)
     case shelf(String, String)
     case prep
     case people

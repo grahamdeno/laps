@@ -204,7 +204,7 @@ enum Demo {
         defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
         defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
-        defer { if ["p-started", "p-startedday", "p-close", "p-closing", "p-tojira", "p-report", "p-reported", "p-planned"].contains(screen) { seedStarted(store, now) } }
+        defer { if ["p-started", "p-startedday", "p-close", "p-closing", "p-tojira", "p-report", "p-reported", "p-planned", "p-reports", "p-recipe", "p-filed", "p-day-reports"].contains(screen) { seedStarted(store, now) } }
         page("Orion", .atRisk, "The copy test is late and holds up the cutover.", [milestone("Cutover", ["p-today", "p-none", "p-day", "p-day-open", "p-day-end", "p-ended", "p-projects", "p-ranked", "p-ordering", "p-rankedday", "p-ready", "p-tell"].contains(screen) ? 13 : 20), .init(action: .add, ref: nil, kind: .milestone, text: "Rerun the copy test", heard: nil),
                                                                                                 milestone("Train the sites", 24), .init(action: .add, ref: nil, kind: .risk, text: "One database admin", heard: nil)],
              gaps: ended ? [] : screen == "p-long" ? ["How much of the sign-in setup does the test copy need: only running with its database, or set up like the others but without the handover? This depends on the change request, which Marcus reviews on Monday", "Is Priya\u{2019}s access problem a missing license?", "What is in the security notice from Dana, and does it need any changes before we move?", "Should the setup scripts move into the new tool now, or should the team wait for the vendor to improve support for scripting?", "Who approves it?"] : screen == "p-live" || screen == "p-desk" || screen == "p-away" || screen == "p-asked" ? ["Who approves it?"] : ["Did the copy test pass?", "Is two hours of downtime fine?"])
@@ -288,6 +288,8 @@ enum Demo {
                   watch: l("leaders still have the old cutover date.", "Not answered: who tells leaders the date moved?")),
             .init(project: "Vega", lead: l("Vega\u{2019}s test still stands, but nobody has asked for access.", "The test needs access that nobody has asked for.", "Vega\u{2019}s page"), paragraphs: [[l("Marcus Lee approves it once someone asks.", "Marcus approves Vega\u{2019}s data.", "Vega\u{2019}s page")]], watch: nil),
         ]
+        s.worth = [.init(kind: "differs", title: "Two meetings gave different dates", text: "For Orion\u{2019}s cutover, the Orion sync said January 27. The Vega sync said January 21.", who: "Ravi Shah", ask: "is Orion\u{2019}s cutover January 27 or January 21?"),
+                   .init(kind: "term", title: "dry run", text: "Practicing the whole move without changing anything real. It matters because the cutover can\u{2019}t be planned until one works.")]
         return s
     }
 
@@ -342,6 +344,9 @@ enum Demo {
         run.matters[1].place = "Priya is waiting, and it takes a minute"
         run.matters[2].place = "Ravi can\u{2019}t do both this week"
         run.matters[0].minutes = 90
+        run.matters[1].then = "Then Priya can choose a vendor this week, and the order goes in before the cutover."
+        run.matters[1].frees = [.init(what: "Priya can choose a vendor", under: "This week. She\u{2019}s waiting"), .init(what: "Ravi can order the new system", under: "Once it\u{2019}s chosen"), .init(what: "Orion can move over", under: word(d(18)))]
+        run.matters[0].then = "Then everyone plans around the new date, and Vega\u{2019}s test stays where it is."
         store.changeWork { w in
             w.days = [run]
             guard moment == .between else { return }
@@ -612,6 +617,22 @@ enum Demo {
                 questions: [.init(step: "L3", text: "How long does the approval take?", choices: ["3 days", "1 week", "2 weeks"], ask: "Marcus Lee")]), "Orion")
             return
         }
+        if ["p-reports", "p-recipe", "p-filed", "p-day-reports"].contains(screen) {
+            var kept = Array(ReportStarters.all.prefix(5))
+            kept[1].title = "Weekly for Dana"; kept[1].who = "Dana Reyes"; kept[1].never = ["Dates that aren\u{2019}t confirmed"]
+            for i in kept.indices { kept[i].changedAt = now }
+            var weekly = FiledReport(recipe: kept[1].id, title: "Weekly for Dana", text: "Weekly for Dana\n\nMoved\n- Orion\u{2019}s test database is open.\n- Vega has a short list of what it needs.\n\nStuck\n- Nobody can plan Orion\u{2019}s cutover until a copy test passes.\n\nFrom you\n- Who leads the security review, so it has an owner.", at: now.addingTimeInterval(-3600))
+            weekly.seenAt = now
+            var a = Advice(headline: "Ravi has too much this sprint. Move one thing off him.", line: "Three things wait on him this week, and two of them wait on the same day.")
+            a.options = [.init(title: "Give Priya the access request", why: "She has room, and Vega\u{2019}s date holds.", who: "Priya Patel", words: "Priya, can you take the access request for Vega? Ravi has three things due this week, and it would keep Vega on its date.", best: true),
+                         .init(title: "Move Vega back a week", why: "Ravi keeps both, and Vega starts later.")]
+            a.rests = [.init(title: "Ravi Shah", detail: "7 open items, 3 due this week", warn: true), .init(title: "Priya Patel", detail: "2 open items, none due this week")]
+            a.unknown = "I don\u{2019}t know who\u{2019}s on leave, or how big 3 of Ravi\u{2019}s items are."
+            var old = FiledReport(recipe: kept[0].id, title: "Morning brief", text: "Morning brief\n\nSince yesterday\n- The copy test failed.", at: now.addingTimeInterval(-86_400))
+            old.seenAt = now
+            store.changeWork { $0.started = []; $0.reports = kept; $0.filed = [old, weekly, FiledReport(recipe: kept[4].id, title: "Who has too much", text: a.text, advice: a, at: now.addingTimeInterval(-600))] }
+            return
+        }
         if screen.hasPrefix("p-report") {
             var due = KeptReport(title: "Orion, every 2 weeks", ask: "Orion, the last 2 weeks", everyWeeks: 2, now: now)
             due.nextAt = now.addingTimeInterval(11 * 86_400)
@@ -641,6 +662,8 @@ enum Demo {
     // MARK: Explain my work (0.32)
 
     static var explains: Bool { screen.hasPrefix("p-explain") || screen.hasPrefix("p-my") }
+    /// "p-part-Risks": a project open on one of its parts (0.77).
+    static var projectPart: String { screen.hasPrefix("p-part-") ? String(screen.dropFirst(7)) : "Work" }
     static var workPart: String? {
         switch screen {
         case "p-myteams": return "Teams"

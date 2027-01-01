@@ -58,6 +58,13 @@ struct Matter: Codable, Equatable, Identifiable {
     var place: String? = nil
     /// What is true once it's done, when the records say so (0.76): "People can see what the system is doing".
     var outcome: String? = nil
+    /// What happens once it's done, in a sentence starting with "Then" (0.77).
+    var then: String? = nil
+    /// What it sets free, step by step, the last one what it's all for (0.77).
+    struct Free: Codable, Equatable { var what = ""; var under = "" }
+    var frees: [Free]? = nil
+    /// The user put it on today themselves.
+    var added: Date? = nil
 
     /// The same matter keeps its id from one run to the next: it goes by the weightiest thing in it.
     static func id(_ refs: [Ref]) -> String {
@@ -331,7 +338,7 @@ extension Matter {
     init(from d: Decoder) throws {
         let c = try d.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(String.self, forKey: .id), project: c.get(.project, ""), title: c.get(.title, ""), line: c.get(.line, ""), check: c.get(.check, ""), refs: c.list(.refs), choices: c.list(.choices), unknown: c.get(.unknown, ""),
-                  askWho: c.get(.askWho, ""), minutes: c.maybe(.minutes), how: c.list(.how), tell: c.list(.tell), same: c.maybe(.same), team: c.get(.team, []), at: c.maybe(.at), place: c.maybe(.place), outcome: c.maybe(.outcome))
+                  askWho: c.get(.askWho, ""), minutes: c.maybe(.minutes), how: c.list(.how), tell: c.list(.tell), same: c.maybe(.same), team: c.get(.team, []), at: c.maybe(.at), place: c.maybe(.place), outcome: c.maybe(.outcome), then: c.maybe(.then), frees: c.maybe(.frees), added: c.maybe(.added))
     }
 }
 extension DayRun {
@@ -383,7 +390,7 @@ struct DayUpdate: Equatable {
                 for i in same.dropFirst().reversed() { r.matters.remove(at: i) }
             } else { r.matters.insert(m, at: min(1, r.matters.count)) }
         }
-        r.matters = Array(r.matters.prefix(Self.most))
+        r.matters = Array(r.matters.prefix(Self.most + r.matters.filter { $0.added != nil }.count))
         r.changed = Array((changed + r.changed).prefix(3))
         r.known = Array((known + r.known).prefix(2))
         // What was said out loud about a project may no longer hold.
