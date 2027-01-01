@@ -404,8 +404,13 @@ struct PeopleView: View {
     }
 }
 
+/// Everything kept about someone, in one place (0.77.1): from their page, and from Names, roles and addresses.
 struct PersonEditSheet: View {
     let entry: PersonEntry
+    /// The name they have now.
+    var saved: (String) -> Void = { _ in }
+    var removed: () -> Void = {}
+    @State private var addressing = false
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -418,21 +423,27 @@ struct PersonEditSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
+                    HStack { Spacer(); PersonPhotoButton(name: entry.name); Spacer() }
                     DeskCard {
-                        PersonField("Name", text: $name).nameContent()
-                        PersonField("Role", text: $role)
+                        field("Name") { PersonField("Name", text: $name).nameContent() }
+                        field("Role") { PersonField("What they do", text: $role) }
+                        Text("Email").font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary)
                         ForEach(emails.indices, id: \.self) { i in PersonField(i == 0 ? "name@work.com" : "Another address", text: $emails[i]).emailContent() }
                         if emails.count < Contact.most, !(emails.last ?? "").isEmpty {
                             Button { emails.append("") } label: { Label("Add another address", systemImage: "plus") }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(minHeight: 44)
                         }
                         if emails.count > 1 { Text("The first is the main one: Jonas writes to it.").font(Theme.caption).foregroundStyle(Theme.inkSecondary) }
                     }
+                    if store.knowHow.everyAddress(for: entry.name).count > 1 { Button("Choose from their invites") { addressing = true }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).frame(minHeight: 44) }
                     DeskCard { TeamPicks(teams: $teams) }
                     if name.trimmingCharacters(in: .whitespaces) != entry.name {
                         Text("Their new name goes on every action, team and risk that has the old one.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
+                    FactsCard(name: entry.name)
+                    CoversCard(name: entry.name)
+                    Text("Who they help and what they cover are kept as you change them. The rest when you tap Save.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     if entry.known || !entry.emails.isEmpty {
-                        Button("Remove \(entry.name)", role: .destructive) { store.removePerson(entry); dismiss() }
+                        Button("Remove \(entry.name)", role: .destructive) { store.removePerson(entry); removed(); dismiss() }
                             .font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.warning).frame(minHeight: 44)
                         Text("Off the list and their teams, and a later invite won\u{2019}t bring them back. Meetings and actions keep their name.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
                     }
@@ -445,12 +456,19 @@ struct PersonEditSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), emails: emails, teams: teams); dismiss() }
+                    Button("Save") { store.editPerson(entry, name: name, role: role.trimmingCharacters(in: .whitespaces), emails: emails, teams: teams); saved(name.trimmingCharacters(in: .whitespacesAndNewlines)); dismiss() }
                         .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !fine)
                 }
             }
-            .onAppear { name = entry.name; role = entry.detail; teams = entry.teams ?? store.peopleBook().person(entry.name)?.teams ?? []; emails = entry.email == nil ? [""] : Array(entry.emails.prefix(Contact.most)) }
+            .sheet(isPresented: $addressing, onDismiss: { let e = store.knowHow.addresses(for: entry.name); if !e.isEmpty { emails = Array(e.prefix(Contact.most)) } }) { AddressSheet(entry: entry).environmentObject(store).sheetStyle() }
+            .onAppear { guard name.isEmpty else { return }; name = entry.name; role = entry.detail; teams = entry.teams ?? store.peopleBook().person(entry.name)?.teams ?? []; emails = entry.email == nil ? [""] : Array(entry.emails.prefix(Contact.most)) }
         }
+    }
+}
+
+private extension PersonEditSheet {
+    func field<F: View>(_ label: String, @ViewBuilder _ f: () -> F) -> some View {
+        VStack(alignment: .leading, spacing: 4) { Text(label).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.inkSecondary); f() }
     }
 }
 

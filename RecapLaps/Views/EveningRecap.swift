@@ -15,9 +15,9 @@ struct DayRecap {
 
     var saved: String {
         guard held > 0 else { return "No meetings recorded today" }
-        return (held == 1 ? "1 meeting" : "\(held) meetings") + (unwritten == 0 ? (held == 1 ? ", saved" : ", all saved") : ", all saved. \(unwritten) still being written up")
+        return (held == 1 ? "1 meeting" : "\(held) meetings") + (unwritten == 0 ? (held == 1 ? ", saved" : ", all saved") : ", all recorded. \(unwritten) still being written up")
     }
-    static func title(_ n: Int) -> String { n == 0 ? "Before you stop: nothing new is on you." : n == 1 ? "Before you stop: 1 thing is new on you." : "Before you stop: \(n) things are new on you." }
+    static func title(_ n: Int) -> String { n == 0 ? "From today\u{2019}s meetings. Nothing new is on you." : n == 1 ? "Before you stop: 1 thing is new on you." : "Before you stop: \(n) things are new on you." }
 }
 
 extension MeetingStore {
@@ -38,10 +38,23 @@ extension MeetingStore {
     func keepRecap(_ r: DayRecap, now: Date) {
         let ids = (r.yours + r.theirs).map(\.id).filter { !ranking.decided.contains($0) }
         if !ids.isEmpty { decide(ids, label: ids.count == 1 ? "Kept 1 action" : "Kept \(ids.count) actions") }
-        UserDefaults.standard.set(Self.storyDay(now), forKey: "recapKept")
+        // What was on the page, so a meeting after it brings only what's new (0.77.1).
+        let was = UserDefaults.standard.stringArray(forKey: "recapKept") ?? []
+        var keep: [String] = was.first == Self.storyDay(now) ? was : [Self.storyDay(now)]
+        for x in r.yours + r.theirs { keep.append(x.id.uuidString) }
+        for w in r.worth { keep.append(w.title) }
+        UserDefaults.standard.set(keep, forKey: "recapKept")
         objectWillChange.send()
     }
-    func recapKept(_ now: Date) -> Bool { UserDefaults.standard.string(forKey: "recapKept") == Self.storyDay(now) }
+    /// The day's, without what was already said yes to.
+    func newRecap(_ now: Date) -> DayRecap {
+        let was = UserDefaults.standard.stringArray(forKey: "recapKept") ?? []
+        var r = dayRecap(now)
+        guard was.first == Self.storyDay(now) else { return r }
+        let seen = Set(was.dropFirst())
+        r.yours.removeAll { seen.contains($0.id.uuidString) }; r.theirs.removeAll { seen.contains($0.id.uuidString) }; r.worth.removeAll { seen.contains($0.title) }
+        return r
+    }
 }
 
 struct EveningRecap: View {

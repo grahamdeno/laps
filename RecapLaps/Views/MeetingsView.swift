@@ -46,7 +46,7 @@ struct AllMeetingsView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .screenBackground()
-        .navigationTitle("Meetings").inlineTitle()
+        .navigationTitle(place ? "" : "Meetings").inlineTitle()
         .task {
             guard !place else { return }
             let now = Date()

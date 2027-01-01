@@ -97,6 +97,7 @@ final class ReportRunner: ObservableObject {
     @Published private(set) var writing: UUID?
     @Published private(set) var problem: [UUID: String] = [:]
 
+    private var triedAt: [UUID: Date] = [:]
     /// When each was first seen to be due here.
     private var seenDue: [UUID: Date] = [:]
     private static let triesKey = "reportTries"
@@ -104,6 +105,9 @@ final class ReportRunner: ObservableObject {
     private func mayTry(_ id: UUID) -> Bool {
         let day = TodayLog.day(), all = (UserDefaults.standard.dictionary(forKey: Self.triesKey) as? [String: Int] ?? [:]).filter { $0.key.hasPrefix(day) }, key = day + id.uuidString, n = all[key] ?? 0
         guard n < 3 else { return false }
+        // Not right again (0.77.1): without a connection all three went in three minutes, and the day's report never came.
+        if let t = triedAt[id], Date().timeIntervalSince(t) < (n == 1 ? 600 : 3600) { return false }
+        triedAt[id] = Date()
         UserDefaults.standard.set(all.merging([key: n + 1]) { $1 }, forKey: Self.triesKey)
         return true
     }
@@ -112,10 +116,10 @@ final class ReportRunner: ObservableObject {
     func tick(_ store: MeetingStore, now: Date = Date()) async {
         guard !Demo.isOn, !Features.paused, writing == nil, store.workReady, ClaudeClient.current() != nil else { return }
         for r in store.work.reports where store.hasCome(due: r, now) {
-            // With two devices open the iPhone writes it, and the others see that it came: they wait five minutes first.
+            // With two devices open the iPhone writes it, and the others see that it came: the iPad waits five minutes first and the Mac ten.
             let first = seenDue[r.id] ?? now
             seenDue[r.id] = first
-            if Platform.isMac || Platform.isPad, now.timeIntervalSince(first) < 300 { continue }
+            if now.timeIntervalSince(first) < (Platform.isMac ? 600 : Platform.isPad ? 300 : 0) { continue }
             guard mayTry(r.id) else { continue }
             await UsageNow.$byItself.withValue(true) { _ = await write(r, store: store, now: now) }
         }
@@ -133,7 +137,7 @@ final class ReportRunner: ObservableObject {
         case .success(let f):
             store.changeWork { b in
                 b.filed.append(f)
-                if let i = b.reports.firstIndex(where: { $0.id == r.id }) { b.reports[i].cameAt = now; b.reports[i].ran(now); b.reports[i].changedAt = now }
+                if let i = b.reports.firstIndex(where: { $0.id == r.id }) { b.reports[i].cameAt = now; b.reports[i].ran(now) }
             }
             Platform.announce("\(r.title) is ready")
             Self.plan(store)
@@ -186,13 +190,26 @@ final class ReportRunner: ObservableObject {
 extension MeetingStore {
     private func sprintEnd(_ now: Date) -> Date? { SprintCalendar.sprint(sprintSetup, on: now)?.end }
 
+    private func endBefore(_ now: Date) -> Date? {
+        SprintCalendar.sprint(sprintSetup, on: now).flatMap { Calendar.current.date(byAdding: .day, value: -1, to: $0.start) }.flatMap { SprintCalendar.sprint(sprintSetup, on: $0)?.end }
+    }
+
+    /// Why one that's due isn't being written, in the user's words. Nil: it is, or it isn't due.
+    func whyNotYet(_ r: KeptReport, _ now: Date = Date()) -> String? {
+        guard hasCome(due: r, now) else { return nil }
+        if Features.paused { return "Due. Jonas is paused in Settings" }
+        if ClaudeClient.current() == nil { return "Due. It needs your AI key, in Settings" }
+        return nil
+    }
+
     func nextTime(_ r: KeptReport, _ now: Date = Date()) -> Date? { r.when.map { $0.next(now, sprintEnd: sprintEnd(now)) } ?? (r.everyWeeks == nil ? nil : r.nextAt.flatMap { $0 > now ? $0 : nil }) }
 
     /// It's due and hasn't come since. One missed while the app was closed for days comes once, not once for each day.
     func hasCome(due r: KeptReport, _ now: Date) -> Bool {
         guard let w = r.when else { return r.isDue(now) }
         let since = r.cameAt ?? r.changedAt
-        if let t = w.last(now, sprintEnd: sprintEnd(now)), t > since { return true }
+        // The sprint before this one too: nothing may have been open on the days it ended (0.77.1).
+        for end in [sprintEnd(now), endBefore(now)] { if let t = w.last(now, sprintEnd: end), t > since { return true } }
         guard w.event == "change" else { return false }
         // Something big: a project's status got worse, or a meeting moved the plan. At most one a day.
         guard now.timeIntervalSince(since) > 20 * 3600 else { return false }
@@ -201,8 +218,10 @@ let worse: Bool = followedPages.contains { (p: ProjectStatus) -> Bool in
             return p.level == .atRisk || p.level == .offTrack
         }
         if worse { return true }
-        guard let run = dayRun else { return false }
-        return !run.plan.isEmpty && run.asOf > since
+        // Or a milestone's date moved.
+        return followedPages.contains { (p: ProjectStatus) -> Bool in
+            p.open(.milestone).contains { (i: ProjectStatus.Item) -> Bool in i.outOfPlan != true && (i.versions?.last?.at ?? .distantPast) > since && ItemHistory.dates(i).count > 1 }
+        }
     }
 
     /// Written and not opened yet, newest first.

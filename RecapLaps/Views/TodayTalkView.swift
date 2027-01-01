@@ -457,7 +457,7 @@ struct TodayTalkView: View {
         case .jiraFixes(let t, let m): return (t.count == 1 ? t[0] : "\(t.count) things in Jira are out of step", "\(m) changed \(t.count == 1 ? "it" : "them"). The fix is written" + (store.jira.importedAt.map { ". Jira is from \(TodayTalk.near($0, Date()))" } ?? ""))
         case .sprintStart(let n, let count, let projects): return ("Keep the starting list for \(n)?", "\(count) tickets in Jira, across \(projects) \(projects == 1 ? "project" : "projects"). I need it to say later what was planned")
         case .sprintEnd(let n, let old): return ("\(n) is ending. Draft its reports?", old > 1 ? "Bring in a fresh export first. Mine is \(old) days old" : "One for each project")
-        case .report(_, let t): return (t, "Your report is due. It\u{2019}s written when you open it")
+        case .report(_, let t): return (t, "Your report is due. It\u{2019}s written by itself in a few minutes, or now if you open it")
         }
     }
 

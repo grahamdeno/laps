@@ -80,4 +80,17 @@ final class RecipeTests: XCTestCase {
         let s = try XCTUnwrap(StoryPrompt.read(r, facts: f, day: "d"))
         XCTAssertEqual(s.worth?.map(\.title), ["Two dates", "dry run"])
     }
+
+    func testAnEditOnOneDeviceAndAReportOnAnotherBothStay() {
+        var a = KeptReport(title: "Weekly", ask: "All", everyWeeks: nil, now: at(1, 4, 9)), b = a
+        a.changedAt = at(1, 4, 9); b.changedAt = at(1, 4, 9)
+        a.title = "Weekly for Dana"; a.changedAt = at(1, 8, 16)
+        b.cameAt = at(1, 8, 15)
+        var x = WorkBook(), y = WorkBook()
+        x.reports = [a]; y.reports = [b]
+        for m in [WorkBook.merge(mine: x, theirs: y, base: nil), WorkBook.merge(mine: y, theirs: x, base: nil)] {
+            XCTAssertEqual(m.reports.map(\.title), ["Weekly for Dana"])
+            XCTAssertEqual(m.reports.first?.cameAt, at(1, 8, 15))
+        }
+    }
 }

@@ -53,10 +53,17 @@ struct KeptReport: Codable, Equatable, Identifiable {
     }
 
     /// Read just now: the next one is counted from when this one was due, so it stays on its day.
+    /// Changed on one device and written on another (0.77.1): the newer recipe, and that it came.
+    static func both(_ a: KeptReport, _ b: KeptReport) -> KeptReport {
+        var x = a.changedAt >= b.changedAt ? a : b
+        x.cameAt = [a.cameAt, b.cameAt].compactMap { $0 }.max()
+        if x.everyWeeks != nil, a.everyWeeks == b.everyWeeks { x.nextAt = [a.nextAt, b.nextAt].compactMap { $0 }.max() }
+        return x
+    }
+
     mutating func ran(_ now: Date, calendar: Calendar = .current) {
         guard let w = everyWeeks, isDue(now) else { return }
         nextAt = KeptReport.next(from: nextAt ?? now, weeks: w, now: now, calendar: calendar)
-        changedAt = now
     }
 
     var isAdvice: Bool { advice == true }

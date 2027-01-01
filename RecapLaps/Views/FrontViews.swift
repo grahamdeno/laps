@@ -32,6 +32,8 @@ struct FrontRow: View {
     /// The quick step. Nil: a chevron.
     var step: String? = nil
     var on = false
+    /// A title that names someone without being about opening them, such as a report's (0.77.1): a tap anywhere opens the line.
+    var plain = false
     let open: () -> Void
     var act: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
@@ -41,7 +43,7 @@ struct FrontRow: View {
             Button(action: open) {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(store.named(title)).font(Theme.Pic.text).foregroundStyle(Theme.ink)
+                        (plain ? Text(title) : Text(store.named(title))).font(Theme.Pic.text).foregroundStyle(Theme.ink)
                         if !under.isEmpty { Text(store.named(under)).font(Theme.Pic.sub).foregroundStyle(warn ? Theme.warning : Theme.inkSecondary).lineLimit(3) }
                     }
                     .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)

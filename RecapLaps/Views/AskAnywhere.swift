@@ -98,7 +98,7 @@ struct AskAbout: Equatable {
         switch p {
         case .today: return today(store)
         case .projects: return AskAbout(viewing: "the page with every project: how each is doing, what's on the reader and the next date. A question may be about what runs across them, or what happens if something slips", says: "Ask about your projects")
-        case .reports: return AskAbout(viewing: "the Reports page: the reports that come to the reader and the filing cabinet of meetings and old reports", says: "Ask about any meeting or report")
+        case .reports: return AskAbout(viewing: "the Reports page: the reports that come to the reader and the filing cabinet of meetings and old reports", says: "Ask about a report")
         }
     }
 
