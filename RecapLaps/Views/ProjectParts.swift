@@ -68,7 +68,7 @@ struct ProjectTabs: View {
                 let s = says(p), on = part == p
                 Button { withAnimation(.easeOut(duration: 0.15)) { part = p } } label: {
                     VStack(spacing: 2) {
-                        Text(p.rawValue).font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                        Text(p.rawValue).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                         Text(s.words).font(Theme.caption).foregroundStyle(s.warn ? Theme.warning : Theme.inkSecondary).lineLimit(1).minimumScaleFactor(0.65)
                     }
                     .padding(.horizontal, 4).padding(.vertical, 9).frame(maxWidth: .infinity, minHeight: 54)
@@ -148,7 +148,7 @@ struct ProjectParts: View {
                 card {
                     ForEach(Array(others.prefix(8).enumerated()), id: \.element.id) { n, r in
                         if n > 0 { hair }
-                        FrontRow(title: r.item.text, under: (MeetingStore.isNobodys(r.item) ? "Nobody has it" : TeamName.owner(r.item.owner ?? "")) + ". " + FrontLines.due(r.input.due, now: now), warn: MeetingStore.isNobodys(r.item), open: { push(.sheet(r.id)) })
+                        FrontRow(title: r.item.text, under: MeetingBrief.ended(MeetingStore.isNobodys(r.item) ? "Nobody has it" : TeamName.owner(r.item.owner ?? "")) + " " + FrontLines.due(r.input.due, now: now), warn: MeetingStore.isNobodys(r.item), open: { push(.sheet(r.id)) })
                     }
                 }
             }

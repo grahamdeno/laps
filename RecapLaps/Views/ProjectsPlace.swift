@@ -346,6 +346,8 @@ struct ProjectsPlace: View {
         let next = MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }).compactMap(\.due).filter { $0 >= today }.min()
         let state = LevelShape.words(p.level, look: s.mark == .warn), line = need.map { store.toYou($0.what) } ?? s.text
         let when = next.map { "Next date: \(TodayTalk.near($0, Date()))" } ?? "No date heard"
+        // One that needs the user says how, even when no action is theirs.
+        let yours = mine > 0 ? "\(mine) on you" : need?.word ?? "Nothing on you"
         return Button { push(.project(p.name)) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline, spacing: 9) {
@@ -361,7 +363,7 @@ struct ProjectsPlace: View {
                 Spacer(minLength: 0)
                 Rectangle().fill(Theme.hairline).frame(height: 1)
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(mine == 0 ? "Nothing on you" : "\(mine) on you").font(mine == 0 ? Theme.Pic.sub : Theme.Pic.subStrong).foregroundStyle(mine == 0 ? Theme.inkSecondary : Theme.link)
+                    Text(yours).font(mine == 0 && need == nil ? Theme.Pic.sub : Theme.Pic.subStrong).foregroundStyle(mine == 0 && need == nil ? Theme.inkSecondary : Theme.link)
                     Spacer(minLength: 4)
                     Text(when).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.trailing)
                 }
@@ -373,7 +375,7 @@ struct ProjectsPlace: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
-        .accessibilityLabel("\(p.name). \(state). \(line). \(mine == 0 ? "Nothing on you" : "\(mine) on you"). \(when)")
+        .accessibilityLabel("\(p.name). \(state). \(line). \(yours). \(when)")
     }
 
     /// Questions about the order, only when there's one.
