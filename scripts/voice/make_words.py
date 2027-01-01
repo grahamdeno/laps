@@ -1,4 +1,4 @@
-"""Makes the word files Jonas's own voice reads on the device, from misaki 0.7.4's British lists (Apache 2.0) and the small tagger trained by train_tagger.py.
+"""Makes the word files Alfred reads on the device, from misaki 0.7.4's British lists (Apache 2.0) and the small tagger trained by train_tagger.py.
     python3 make_words.py tagger.json out_folder
 Each file is lines sorted by their bytes, so the app looks a word up in place and never loads the whole list."""
 import json, pathlib, sys

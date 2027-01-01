@@ -16,7 +16,7 @@ enum ReadAloudNote {
 final class BriefSpeaker: NSObject, AVAudioPlayerDelegate {
     static let shared = BriefSpeaker()
     private let synth = AVSpeechSynthesizer()
-    /// Jonas's own voice (0.69): one brief being made, one playing, and at most one waiting its turn.
+    /// Alfred (0.69): one brief being made, one playing, and at most one waiting its turn.
     private var making: Task<Void, Never>?
     private var player: AVAudioPlayer?
     private var next: AVAudioPlayer?
@@ -49,11 +49,11 @@ final class BriefSpeaker: NSObject, AVAudioPlayerDelegate {
 
     func speakIfWanted(_ brief: String) {
         guard AppSettings.speakBriefs, Self.headphonesConnected else { return }
-        guard OwnVoiceMaker.isWanted else { apple(brief); return }
+        guard AlfredMaker.isWanted else { apple(brief); return }
         // A newer brief takes the place of one that's still being made.
         making?.cancel()
         making = Task { [weak self] in
-            let made = try? await OwnVoiceMaker.shared.make(brief)
+            let made = try? await AlfredMaker.shared.make(brief)
             guard let self, !Task.isCancelled, Self.headphonesConnected else { return }
             // Anything that goes wrong, and Apple's voice reads it instead.
             guard let made, let p = try? AVAudioPlayer(data: made.sound) else { self.apple(brief); return }

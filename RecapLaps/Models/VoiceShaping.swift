@@ -1,14 +1,14 @@
 import Accelerate
 import Foundation
 
-// What happens to Jonas's own voice after the model has spoken (voice kit R6b, 2026-12-29): each pause is set to its length, then loudness and tone. A port of the kit's say.py,
+// What happens to Alfred after the model has spoken (2026-12-29): each pause is set to its length, then loudness and tone. A port of the kit's say.py,
 // step for step, checked against its numbers in VoiceShapingTests. Works on plain samples, so it doesn't care which model they came from.
 
 /// The one place for the voice: which model and mix, and every number the sound depends on (Resources/JonasVoice/voice.json). Another voice is another set of files, not other code.
 struct VoiceRules: Codable, Equatable {
     var name: String
     var model: String
-    /// 256 numbers: the mix at one fixed style row.
+    /// The voice pack: 510 rows of 256 numbers. Which row is used depends on how long the sentence is.
     var style: String
     var pitchSemitones: Double
     var highestPitch: Double
@@ -22,16 +22,17 @@ struct VoiceRules: Codable, Equatable {
     var attackMS: Double
     var releaseMS: Double
     var peakRatio: Double
-    /// How words are found, and its pauses and pace (0.69).
+    /// How fast the model speaks; 1 when it isn't said.
+    var speed: Double?
+    /// How words are found, and its pauses (0.69).
     var speech: VoiceSpeech
 }
 
-/// A stretch of speech ready for the model: its sounds as numbers, the room left after each, and how long each pause is to be.
+/// A stretch of speech ready for the model: its sounds as numbers, the room left after each, and how long each pause inside it is to be.
 struct VoicePiece: Codable, Equatable {
     struct Pause: Codable, Equatable { var at: Int; var seconds: Double }
     var ids: [Int64]
     var extra: [Float]
-    var speed: Float
     var pauses: [Pause]
 }
 
@@ -134,31 +135,17 @@ enum VoiceShaping {
         return (x, Double((last + 2 - loud) * n) / rate)
     }
 
-    /// Every piece the model said, one after another with the pause between them, and the quiet at the end.
-    static func joined(_ said: [(raw: [Float], lasts: [Float], piece: VoicePiece)], between: Double, _ v: VoiceRules) -> [Double] {
+    /// Every sentence the model said, one after another with the pause before each of the later ones (`gaps`), and the quiet at the end. `more`: another sentence follows by itself, so it ends with the pause between two.
+    static func joined(_ said: [(raw: [Float], lasts: [Float], piece: VoicePiece)], gaps: [Double], more: Bool = false, _ v: VoiceRules) -> [Double] {
         var out: [Double] = [], died = 0.0
         for (i, s) in said.enumerated() {
-            if i > 0 { out += [Double](repeating: 0, count: Int(max(0, between - died) * rate)) }
+            if i > 0 { out += [Double](repeating: 0, count: Int(max(0, (i <= gaps.count ? gaps[i - 1] : v.speech.afterSentence) - died) * rate)) }
             let x = ends(paused(s.raw.map { Double($0) }, lasts: s.lasts.map { Double($0) }, s.piece, longest: v.longestHesitation))
             out += x.sound
             died = x.died
         }
-        return out + [Double](repeating: 0, count: Int(v.atTheEnd * rate))
-    }
-
-    /// Seconds of speech, leaving out every gap of 0.1 s or more below -40 dB.
-    static func talking(_ a: [Double]) -> Double {
-        let k = a.count / n, low = 0.01 * (a.map(abs).max() ?? 0)
-        var still = 0, run = 0
-        a.withUnsafeBufferPointer { p in
-            for i in 0..<k {
-                var m = 0.0
-                vDSP_measqvD(p.baseAddress! + i * n, 1, &m, vDSP_Length(n))
-                if m.squareRoot() < low { run += 1 } else { if Double(run * n) / rate >= 0.1 { still += run }; run = 0 }
-            }
-        }
-        if Double(run * n) / rate >= 0.1 { still += run }
-        return Double((k - still) * n) / rate
+        let end: Double = more ? max(0, v.speech.afterSentence - died) : v.atTheEnd
+        return out + [Double](repeating: 0, count: Int(end * rate))
     }
 
     // MARK: Loudness and tone
@@ -368,7 +355,7 @@ enum VoiceShaping {
     }
 
     /// Everything after the model, in the kit's order.
-    static func finished(_ raw: [Float], lasts: [Float], _ piece: VoicePiece, _ v: VoiceRules) -> [Double] { polished(joined([(raw, lasts, piece)], between: 0, v), v) }
+    static func finished(_ raw: [Float], lasts: [Float], _ piece: VoicePiece, _ v: VoiceRules) -> [Double] { polished(joined([(raw, lasts, piece)], gaps: [], v), v) }
 
     /// Loudness, then tone.
     static func polished(_ said: [Double], _ v: VoiceRules) -> [Double] {

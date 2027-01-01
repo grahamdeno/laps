@@ -25,7 +25,7 @@ jobs:
       - name: Guard
         run: bash scripts/privacy-guard.sh RecapLaps
 
-  # Jonas's own voice (0.54.1): made from Kokoro's file, checked, and handed to both uploads.
+  # Alfred (0.54.1): made from Kokoro's file, checked, and handed to both uploads.
   voice-model:
     needs: privacy-guard
     runs-on: ubuntu-24.04
@@ -48,11 +48,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Jonas's voice
+      - name: Alfred
         uses: actions/download-artifact@v4
         with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice }
 
-      - name: Jonas's voice engine
+      - name: Alfred's engine
         run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
 
       - name: Check secrets are set
@@ -173,7 +173,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Jonas's voice
+      - name: Alfred
         uses: actions/download-artifact@v4
         with: { name: jonas-voice, path: RecapLaps/Resources/JonasVoice }
 
@@ -193,7 +193,7 @@ jobs:
       # Xcode 26 and later install the Metal compiler apart from Xcode; the wave's shader needs it.
       - name: Metal compiler
         run: xcrun metal --version || { xcodebuild -downloadComponent MetalToolchain; for i in 1 2 3 4 5 6; do xcrun metal --version && exit 0; sleep 15; done; exit 1; }
-      - name: Jonas's voice engine
+      - name: Alfred's engine
         run: bash scripts/voice/get_engine.sh && bash scripts/voice/get_guess.sh
       - name: Install XcodeGen and generate project
         run: |

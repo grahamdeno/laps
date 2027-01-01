@@ -171,7 +171,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | "What it's hearing" and "Read the full thread" | Every word, in the ••• page; the moving lines still open what it's hearing |
 | What's late or due, on Today in the evening: Done, New date, Ask them, Open it (0.68) | The page itself, over the quick checks |
 | Project in the ••• page: the projects and what goes with briefs, as plain buttons (0.68) | The same place; nothing left out |
-| Who speaks: Jonas's own voice, or Oliver (0.71; his ask: Apple's other voices are gone); pace; say my latest brief; words it guessed | Settings, Voice and haptics, Jonas's voice | The same place; needs the voice in the build; Mac from 0.72 |
+| Who speaks: Alfred, or Oliver (0.71; his ask: Apple's other voices are gone); pace; say my latest brief; words it guessed | Settings, Voice and haptics, Voice | The same place; needs the voice in the build; Mac from 0.72 |
 | Your Jira import: what moved, what waits on it, what can close, what you decide (0.70) | Opens after an import when it has something to say; Work, Jira | The same place; on iPad and Mac each question opens beside the list |
 | One thing with everything that goes with it: when and how that's known, how it got here, what changes if it's done (0.71) | A milestone, Everything about it; a row of your Jira import | The same place; on iPad and Mac its story is beside it |
 

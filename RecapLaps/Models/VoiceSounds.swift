@@ -1,6 +1,6 @@
 import Foundation
 
-// From words to British sounds (voice kit R6b, 0.69): misaki 0.7.4's way of saying English, step for step, checked against it in VoiceTextTests. Words come from its own lists; the user's lists win;
+// From words to British sounds (0.69): misaki 0.7.4's way of saying English, step for step, checked against it in VoiceTextTests. Words come from its own lists; the user's lists win;
 // only a word on neither goes to a guess (`WordGuesser`). Where misaki asks spaCy what part of speech a word is ("read", "live", "record"), a small table trained to agree with it answers here.
 
 /// Lines of "key<tab>value", sorted by their bytes and looked up where they lie, so a list of 200,000 words costs next to no memory.

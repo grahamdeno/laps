@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Makes Jonas's own voice model from Kokoro v1.0 (Apache 2.0) and checks it. Not kept in the repo: it's 326 MB. Run from the repo's root.
+# Makes Alfred's model from Kokoro v1.0 (Apache 2.0) and checks it. Not kept in the repo: it's 326 MB. Run from the repo's root.
 set -euo pipefail
 here="$(pwd)"; out="$here/RecapLaps/Resources/JonasVoice"; work="$(mktemp -d)"
 mkdir -p "$work/jonas-voice"; cp scripts/voice/make_model.py "$work/jonas-voice/"

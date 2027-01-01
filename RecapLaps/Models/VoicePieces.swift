@@ -3,9 +3,9 @@ import CryptoKit
 #endif
 import Foundation
 
-// A brief's words made ready for the model (voice kit R6b, 0.69): which sentences go in one breath, how long each pause is, and how fast to speak. The kit's say.py, step for step, checked against it in VoiceTextTests.
+// A brief's words made ready for the model (0.69): one sentence at a time, and how long each pause is. The kit's say.py, step for step, checked against it in VoiceTextTests.
 
-/// How Jonas's own voice speaks: the files it reads words from, its pauses in seconds, and its pace. Part of voice.json, the one place for the voice.
+/// How Alfred speaks: the files it reads words from, and its pauses in seconds. Part of voice.json, the one place for the voice.
 struct VoiceSpeech: Codable, Equatable {
     var words: String
     var gold: String
@@ -14,17 +14,6 @@ struct VoiceSpeech: Codable, Equatable {
     var tags: String
     /// Each sound's number in the model.
     var sounds: String
-    var syllablesASecond: Double
-    var badNewsSyllablesASecond: Double
-    var firstSpeed: Double
-    var badNewsFirstSpeed: Double
-    var slowest: Double
-    var fastest: Double
-    /// Where the pace usually ends up: for a sentence of a conversation, which is said once and not measured (0.71).
-    var usualSpeed: Double
-    /// Close enough to the pace asked for, and how many times it may say a brief to get there.
-    var closeEnough: Double
-    var mostTries: Int
     var afterSentence: Double
     var badNewsAfterSentence: Double
     var afterShortSentence: Double
@@ -94,19 +83,15 @@ struct KitDice {
     }
 }
 
-/// One brief, worked out: what's said, and everything but the speed.
+/// One brief, worked out: what's said, and its pauses.
 struct VoiceScript {
     /// The words as they're spoken.
     var text: String
     var bad: Bool
-    var syllables: Int
-    /// Speech, silence and all: several when a brief is too long for one breath of the model.
+    /// One for each sentence: the voice pack has a row for each length of sentence.
     var pieces: [VoicePiece]
-    /// Between two pieces, in seconds.
-    var between: Double
-    /// Syllables a second, pauses not counted.
-    var pace: Double
-    var firstSpeed: Double
+    /// The pause before each sentence but the first, in seconds.
+    var gaps: [Double]
     /// Words on no list, and so guessed.
     var guessed: [String]
 }
@@ -114,7 +99,6 @@ struct VoiceScript {
 final class VoiceScriptWriter {
     private let speech: VoiceSpeech, words: VoiceWords, writing: VoiceWriting, sounds: VoiceSounds
     private let numbers: [String: Int64]
-    private static let vowel = Pattern("[AIWYQ]|[ɪeʊi]ə|[ɑɒɔəɛɜɪʊʌaæᵊiueo]")
 
     init(speech: VoiceSpeech, words: VoiceWords, sounds: VoiceSounds, numbers: [String: Int64]) {
         (self.speech, self.words, self.sounds, self.numbers) = (speech, words, sounds, numbers)
@@ -142,61 +126,32 @@ final class VoiceScriptWriter {
         let bad = words.badNews.contains { opening.contains($0.lowercased()) }
         let after = bad ? speech.badNewsAfterSentence : speech.afterSentence
 
-        // As many sentences as fit are said in one go, so the voice carries on across a new section.
-        var groups: [[(s: String, section: Int)]] = [[]], size = 0
-        for x in flat {
-            let n = length(x.s)
-            if let g = groups.last, !g.isEmpty, size + n > speech.mostSoundsPerPiece { groups.append([]); size = 0 }
-            groups[groups.count - 1].append(x)
-            size += n + 1
+        var dice = KitDice(text), pieces: [VoicePiece] = [], gaps: [Double] = []
+        for (i, x) in flat.enumerated() {
+            pieces.append(piece(x.s, &dice))
+            guard i + 1 < flat.count else { break }
+            let short = x.s.split(separator: " ").count <= speech.shortSentenceWords && !bad
+            gaps.append(vary(flat[i + 1].section != x.section ? speech.betweenSections : short ? speech.afterShortSentence : after, &dice))
         }
-        var dice = KitDice(text)
-        let count = flat.reduce(0) { $0 + Self.vowel.all(sounds.say($1.s)).count }
-        return VoiceScript(text: text, bad: bad, syllables: count, pieces: groups.map { piece($0, &dice, after) }, between: after, pace: bad ? speech.badNewsSyllablesASecond : speech.syllablesASecond,
-                           firstSpeed: bad ? speech.badNewsFirstSpeed : speech.firstSpeed, guessed: sounds.guessed)
+        return VoiceScript(text: text, bad: bad, pieces: pieces, gaps: gaps, guessed: sounds.guessed)
     }
 
-    private func piece(_ said: [(s: String, section: Int)], _ dice: inout KitDice, _ after: Double) -> VoicePiece {
-        var all: [Unicode.Scalar] = [], pauses: [VoicePiece.Pause] = []
-        func vary(_ s: Double) -> Double { Self.rounded(s + dice.roll() * min(speech.varyBy, s * 0.2)) }
+    private func vary(_ s: Double, _ dice: inout KitDice) -> Double { Self.rounded(s + dice.roll() * min(speech.varyBy, s * 0.2)) }
+
+    private func piece(_ sentence: String, _ dice: inout KitDice) -> VoicePiece {
+        let p = Array(sounds.say(sentence).unicodeScalars), first = p.firstIndex(of: ",")
         let start = { (list: [String]) in Pattern("^(?:" + list.map(Pattern.escaped).joined(separator: "|") + "),", .caseInsensitive) }
         let hello = start(words.greetings), opener = start(words.openingPhrases)
-        for (i, x) in said.enumerated() {
-            let p = Array(sounds.say(x.s).unicodeScalars), from = all.count, more = i + 1 < said.count
-            all += p
-            if more { all.append(" ") }
-            let first = p.firstIndex(of: ",")
-            for (j, c) in p.enumerated() where c == "," {
-                let kind = j == first && hello.has(x.s) ? speech.afterGreeting : j == first && opener.has(x.s) ? speech.afterOpeningPhrase : speech.afterComma
-                pauses.append(.init(at: from + j, seconds: vary(kind)))
-            }
-            guard more else { continue }
-            let short = x.s.split(separator: " ").count <= speech.shortSentenceWords && after == speech.afterSentence
-            pauses.append(.init(at: from + p.count - 1, seconds: vary(said[i + 1].section != x.section ? speech.betweenSections : short ? speech.afterShortSentence : after)))
+        var pauses: [VoicePiece.Pause] = []
+        for (j, c) in p.enumerated() where c == "," {
+            let kind = j == first && hello.has(sentence) ? speech.afterGreeting : j == first && opener.has(sentence) ? speech.afterOpeningPhrase : speech.afterComma
+            pauses.append(.init(at: j, seconds: vary(kind, &dice)))
         }
         // A sign the model doesn't know is said as a space, so every pause stays in its place.
-        let ids = all.map { numbers[String($0)] ?? numbers[" "] ?? 16 }
+        let ids = p.map { numbers[String($0)] ?? numbers[" "] ?? 16 }
         var extra = [Float](repeating: 0, count: ids.count)
         // The voice leaves room for the pause.
         for w in pauses { extra[min(w.at + 1, ids.count - 1)] = Float(max(0, (w.seconds / 0.025).rounded(.toNearestOrEven) - 5)) }
-        return VoicePiece(ids: ids, extra: extra, speed: 0, pauses: pauses)
-    }
-}
-
-/// Says a brief, measures it, and says it again until it's close enough to the pace asked for.
-enum VoicePace {
-    /// `say`: speaks at a speed, and gives back the sound and how many seconds of it are speech.
-    static func find<T>(_ speech: VoiceSpeech, syllables: Int, pace want: Double, first: Double, say: (Double) throws -> (made: T, talking: Double)) rethrows -> (made: T, speed: Double)? {
-        var tried: [(speed: Double, got: Double, made: T)] = [], speed = first
-        for _ in 0..<max(1, speech.mostTries) {
-            let r = try say(speed), got = r.talking > 0 ? Double(syllables) / r.talking : want
-            tried.append((speed, got, r.made))
-            if abs(got / want - 1) < speech.closeEnough { break }
-            let slow = tried.filter { $0.got < want }.max { $0.speed < $1.speed }, fast = tried.filter { $0.got >= want }.min { $0.speed < $1.speed }
-            if let slow, let fast { speed = slow.speed + (fast.speed - slow.speed) * (want - slow.got) / (fast.got - slow.got) } else { speed = speed * want / got }
-            speed = VoiceScriptWriter.rounded(min(speech.fastest, max(speech.slowest, speed)))
-            if tried.contains(where: { $0.speed == speed }) { break }
-        }
-        return tried.min { abs($0.got - want) < abs($1.got - want) }.map { ($0.made, $0.speed) }
+        return VoicePiece(ids: ids, extra: extra, pauses: pauses)
     }
 }
