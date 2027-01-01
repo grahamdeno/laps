@@ -556,7 +556,7 @@ private struct PersonPage: View {
         let today = store.mattersWith(name, now: now)
         VStack(alignment: .leading, spacing: 11) {
             if let m = today.first {
-                NewsLabel(today.count == 1 ? "On Today" : "On Today: \(today.count) things", .promise)
+                NewsLabel(today.count == 1 ? "On Today" : "On Today: \(today.count) things", .clock)
                 say(MeetingBrief.ended(m.title))
                 if !m.unknown.isEmpty { Text(store.named("Not known yet: \(m.unknown)")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true) }
                 WideButton("Open it") { AskAnywhere.shared.go = .matter(m.id) }

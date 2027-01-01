@@ -132,6 +132,7 @@ struct PlacesView: View {
                 if selection == "work" { selection = Place.projects.rawValue } else if selection == "meetings" { selection = Place.reports.rawValue }
                 jira.open = { key in push(.jiraItem(key)) }
                 openDemo()
+                TalkFiles.clearLeft(store.discussions)
             }
             .onDisappear { jira.decide(false) }
             // Reports that are due are written while the app is open (0.77).

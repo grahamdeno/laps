@@ -170,6 +170,13 @@ final class AskAnywhere: ObservableObject {
     }
     /// Opened by holding the button: it listens at once.
     private(set) var listening = false
+    /// Something to pick for the message as soon as the conversation is open (0.78).
+    enum Attach: Equatable { case paste, pick(AddKind) }
+    @Published var attach: Attach?
+    func attaching(_ k: AddKind?, _ store: MeetingStore, about: AskAbout?) {
+        start(store, about: about)
+        attach = k.map { .pick($0) } ?? .paste
+    }
 
     /// Today is on screen and is a conversation itself (0.65): what's asked about it is asked there, not in a sheet.
     @Published var inline = false

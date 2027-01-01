@@ -27,6 +27,8 @@ struct Discussion: Codable, Identifiable, Equatable {
         var aboutTitle: String? = nil
         var aboutScope: String? = nil
         var device: String? = nil
+        /// Photos and files sent with it (0.78). Optional; older files load.
+        var attached: [TurnAttachment]? = nil
 
         /// The day's line in what goes back to the AI: "(about ORION) ".
         var aboutWords: String { (aboutTitle ?? "").isEmpty ? "" : "(about \(aboutTitle ?? "")) " }
@@ -160,7 +162,8 @@ enum DiscussionReply {
             out += "Earlier questions, answers not repeated: " + older.suffix(40).map(\.question).joined(separator: " | ") + "\n"
         }
         for t in recent {
-            out += "\nQ: \(t.aboutWords)\(t.question)\nA: \(t.answer ?? "")\n"
+            let with = (t.attached ?? []).map(\.words).joined(separator: ", ")
+            out += "\nQ: \(t.aboutWords)\(t.question)\(with.isEmpty ? "" : " (sent with \(with))")\nA: \(t.answer ?? "")\n"
             for d in t.allDrafts where d.kind == .email { out += "(Your draft then, to \(d.to.map(TeamName.short).joined(separator: ", ")): \(String(d.body.prefix(1500))))\n" }
             for c in t.changes ?? [] { out += c.forTheAI + "\n" }
             // An answer from before 0.27 could point at a card that never came, and the next one believed it.

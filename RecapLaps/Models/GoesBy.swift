@@ -58,9 +58,15 @@ enum GoesBy {
         }
         if !b.swaps.isEmpty {
             func esc(_ s: String) -> String { NSRegularExpression.escapedPattern(for: s) }
-            let whole = b.swaps.keys.filter { !alone.contains($0) }.sorted { ($0.count, $0) > ($1.count, $1) }.map(esc), one = alone.sorted { $0.count > $1.count }.map(esc)
-            let parts = [whole.isEmpty ? nil : "(?:" + whole.joined(separator: "|") + ")(?![\\p{L}\\p{N}])", one.isEmpty ? nil : "(?:" + one.joined(separator: "|") + ")(?![\\p{L}\\p{N}]|\\s+\\p{Lu}\\p{Ll})"].compactMap { $0 }
-            b.pattern = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}@.])(?:" + parts.joined(separator: "|") + ")")
+            let long: [String] = b.swaps.keys.filter { !alone.contains($0) }.sorted { a, c in a.count != c.count ? a.count > c.count : a > c }
+            let whole: [String] = long.map(esc), one: [String] = alone.sorted { $0.count > $1.count }.map(esc)
+            var parts: [String] = []
+            let end = "(?![\\p{L}\\p{N}])"
+            if !whole.isEmpty { parts.append("(?:" + whole.joined(separator: "|") + ")" + end) }
+            // A first name with another last name after it is somebody else.
+            if !one.isEmpty { parts.append("(?:" + one.joined(separator: "|") + ")(?![\\p{L}\\p{N}]|\\s+\\p{Lu}\\p{Ll})") }
+            let all = parts.joined(separator: "|")
+            b.pattern = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}@.])(?:" + all + ")")
         }
         lock.lock(); book = b; lock.unlock()
     }
@@ -113,7 +119,10 @@ enum GoesBy {
         }
         return out
     }
-    private static let rankPattern = try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}-])(" + ranks.keys.sorted { $0.count > $1.count }.joined(separator: "|") + ")\\.?(?= \\p{Lu}\\p{Ll})")
+    private static let rankPattern: NSRegularExpression? = {
+        let list = ranks.keys.sorted { $0.count > $1.count }.joined(separator: "|")
+        return try? NSRegularExpression(pattern: "(?<![\\p{L}\\p{N}-])(" + list + ")\\.?(?= \\p{Lu}\\p{Ll})")
+    }()
 
     // MARK: A list the user pastes
 

@@ -196,3 +196,4 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | New: on iPhone the tabs glide away while you scroll down | Every place; scrolling up brings them back |
 | 0.77.1: a person's "Role, team, address, photo" (twice), and names only in Names, roles and addresses | Edit, at the top of their page: name, role, addresses, teams, who they help, what they cover, photo, remove. Email and Copy their address are in the menu beside it |
 | 0.78: what people go by | Edit on a person's page (Goes by, Also called), or a whole list at once: People, •••, What people go by. Full names stay in small type on their page |
+| 0.78: the + that gave Jonas an email, photo or file to read like a meeting | Still under the +: Read it like a meeting, and Someone told me. The + now also puts a photo or file in the box with your words; "Keep what's in it" under the answer gives it the same check |

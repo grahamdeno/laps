@@ -45,6 +45,8 @@ extension MeetingStore {
         list.insert(d, at: 0)
         let ask = list.filter { $0.actionID == nil }.prefix(200)
         let chats = list.filter { $0.actionID != nil }.prefix(200)
+        let kept = Set((Array(ask) + Array(chats)).map(\.id))
+        for d in list where !kept.contains(d.id) { TalkFiles.left(d) }
         discussions = (Array(ask) + Array(chats)).sorted { $0.updatedAt > $1.updatedAt }
         writeDiscussions()
     }
@@ -52,6 +54,7 @@ extension MeetingStore {
     func deleteDiscussion(_ id: UUID) {
         guard let d = discussions.first(where: { $0.id == id }) else { return }
         discussions.removeAll { $0.id == id }
+        TalkFiles.left(d)
         writeDiscussions()
         UndoCenter.shared.record("Deleted a discussion") { [weak self] in
             guard let self else { return }

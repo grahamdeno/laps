@@ -247,7 +247,7 @@ struct AskField: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if let gives, !hearing { GivePlus(about: gives).padding(.leading, 4) }
+            if let gives, !hearing { GivePlus(about: gives, attach: { AskAnywhere.shared.attaching($0, store, about: gives) }).padding(.leading, 4) }
             Button(action: open) {
                 HStack(spacing: 10) {
                     if gives != nil, !hearing { EmptyView() } else if hearing { Image(systemName: "waveform").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 20) } else { Pic(.find, 20, color: Theme.inkSecondary) }

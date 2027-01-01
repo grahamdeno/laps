@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 /// Demo mode, for the screenshot run only (launch argument -demo). Seeds sample meetings in a temporary folder,
@@ -1049,6 +1050,26 @@ enum Demo {
 
     /// A list to check (0.78).
     static let goesByList = "Kim Park = KP\nMarcus Lee = Mack; Mark Lee\nOwen Clark = ?"
+    /// A whiteboard in the box, made up, for a picture of a message with a photo (0.78).
+    static var attaching: Bool { isOn && UserDefaults.standard.bool(forKey: "demoAttach") }
+    static func board() -> GiveDraft? {
+        let w = 720, h = 900
+        guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        c.setFillColor(CGColor(gray: 0.96, alpha: 1)); c.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        c.setStrokeColor(CGColor(gray: 0.2, alpha: 1)); c.setLineWidth(8)
+        for r in [CGRect(x: 90, y: 640, width: 200, height: 130), CGRect(x: 430, y: 640, width: 200, height: 130), CGRect(x: 430, y: 380, width: 200, height: 130)] { c.stroke(r) }
+        c.move(to: CGPoint(x: 290, y: 705)); c.addLine(to: CGPoint(x: 430, y: 705)); c.move(to: CGPoint(x: 530, y: 640)); c.addLine(to: CGPoint(x: 530, y: 510)); c.strokePath()
+        for (y, l) in [(280, 420), (200, 340), (120, 250)] { c.move(to: CGPoint(x: 90, y: y)); c.addLine(to: CGPoint(x: 90 + l, y: y)) }
+        c.strokePath()
+        guard let image = c.makeImage() else { return nil }
+        let out = NSMutableData()
+        guard let d = CGImageDestinationCreateWithData(out, "public.png" as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(d, image, nil)
+        guard CGImageDestinationFinalize(d), let jpeg = PhotoStore.scaledJPEG(out as Data) else { return nil }
+        var g = GiveDraft()
+        g.photos = [jpeg]
+        return g
+    }
     /// What a question gets in a picture on any screen: "working" or "written" (0.78).
     static var answering: String { isOn ? UserDefaults.standard.string(forKey: "demoAnswer") ?? "" : "" }
     static let changesID = UUID()

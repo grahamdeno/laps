@@ -43,6 +43,11 @@ struct DiscussionView: View {
     @State private var stage: UUID?
     /// Selected words the next question is about (0.28).
     @State private var quote: AskQuote?
+    /// Photos and files that go with the next message (0.78).
+    @State private var tray: [GiveDraft] = []
+    @State private var picking: AddKind?
+    @State private var trayProblem: String?
+    @State private var over = false
     @State private var asked = 0
     @State private var placed = false
     @State private var room: CGFloat = 0
@@ -115,7 +120,7 @@ struct DiscussionView: View {
                     for wait in (today == nil ? [60, 400] : [60, 400, 300]) as [UInt64] {
                         try? await Task.sleep(nanoseconds: wait * 1_000_000)
                         guard stage == id else { return }
-                        withAnimation(still ? nil : .snappy) { proxy.scrollTo(id, anchor: .top) }
+                        withAnimation(still ? nil : .snappy) { toTop(proxy, id) }
                     }
                 }
             }
@@ -141,13 +146,13 @@ struct DiscussionView: View {
                 // Picked up again: the newest question at the top, its answer under it (0.78).
                 if stage == nil, let id = one ? shown.last?.id : discussion.turns.count > 1 ? discussion.turns.last?.id : nil { stage = id }
                 try? await Task.sleep(nanoseconds: 60_000_000)
-                if !placed, let id = stage { proxy.scrollTo(id, anchor: .top) }
+                if !placed, let id = stage { toTop(proxy, id) }
                 placed = true
             }
             .onChange(of: only) { _, _ in
                 guard one else { follow(proxy, after: 60); return }
                 stage = shown.last?.id
-                if let id = stage { Task { try? await Task.sleep(nanoseconds: 60_000_000); proxy.scrollTo(id, anchor: .top) } }
+                if let id = stage { Task { try? await Task.sleep(nanoseconds: 60_000_000); toTop(proxy, id) } }
             }
             .onChange(of: showing) { _, id in
                 guard let id else { return }
@@ -195,6 +200,17 @@ struct DiscussionView: View {
             guard anywhere != nil, let q, !busy, AskAnywhere.shared.readyHere == (today != nil) else { return }
             Task { let out = AskAnywhere.shared.readySpoken; AskAnywhere.shared.ready = nil; if out { spoke(q) } else { send(q) } }
         }
+        .modifier(AttachHost(picking: $picking, problem: $trayProblem, over: $over, photo: addPhoto, file: addFile, drop: dropped, drops: today != nil || one))
+        .onReceive(AskAnywhere.shared.$attach) { a in
+            guard let a, today != nil || one, (today != nil) != AskAnywhere.shared.open else { return }
+            Task {
+                AskAnywhere.shared.attach = nil
+                // The menu, or the sheet this is in, is still moving.
+                try? await Task.sleep(nanoseconds: 700_000_000)
+                if case .pick(let k) = a { attach(k) } else { attach(nil) }
+            }
+        }
+        .onAppear { if Demo.attaching, tray.isEmpty, today != nil || one, let d = Demo.board() { put(d); draft = "Here\u{2019}s the whiteboard from this morning. Does it match what we have?" } }
         .background { if beside { Theme.surface.ignoresSafeArea() } }
         .screenBackground()
         #if os(iOS)
@@ -300,7 +316,7 @@ struct DiscussionView: View {
 
     private func todayTurns(_ ids: [UUID]) -> some View {
         ForEach(discussion.turns.filter { ids.contains($0.id) }) { turn in
-            turnView(turn, before: nil).modifier(AskStage(on: turn.id == stage && turn.id == discussion.turns.last?.id, height: room)).id(turn.id)
+            turnView(turn, before: nil).modifier(AskStage(on: turn.id == stage && turn.id == discussion.turns.last?.id, height: room + AttachedRow.height(turn.attached ?? []))).id(turn.id)
         }
     }
 
@@ -308,7 +324,7 @@ struct DiscussionView: View {
     private func todayBar(_ t: TodayPage, _ a: AskAbout) -> some View {
         let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(spacing: 0) {
-            if empty, typing, !busy, quote == nil {
+            if empty, typing, !busy, quote == nil, tray.isEmpty {
                 TodaySuggestions(list: t.suggestions, send: { send($0) }, find: { closeBox(); t.find() }).padding(.top, 8)
                 if discussion.turns.isEmpty { Text("What you write goes to the AI, with the records it needs.").font(Theme.caption).foregroundStyle(Theme.inkSecondary).padding(.top, 6) }
             }
@@ -323,7 +339,7 @@ struct DiscussionView: View {
     }
 
     /// Opened from the bar under the page, or by itself while something is being said.
-    private var boxShows: Bool { today != nil && (today?.side != nil || writing || voice.phase != .idle || queued != nil || quote != nil) }
+    private var boxShows: Bool { today != nil && (today?.side != nil || writing || voice.phase != .idle || queued != nil || quote != nil || !tray.isEmpty) }
     private func openBox(listen: Bool = false) {
         writing = true
         Task {
@@ -342,6 +358,78 @@ struct DiscussionView: View {
         }
     }
 
+    // MARK: Photos and files with a message (0.78)
+
+    private static func said(_ id: UUID) -> String { "said-" + id.uuidString }
+
+    /// The newest message at the top. With a photo or file, its words are what goes there, with only the bottom edge of the picture over them.
+    private func toTop(_ proxy: ScrollViewProxy, _ id: UUID) {
+        let t = discussion.turns.first { $0.id == id } ?? shown.first { $0.id == id }?.turn
+        guard !(t?.attached ?? []).isEmpty else { proxy.scrollTo(id, anchor: .top); return }
+        proxy.scrollTo(Self.said(id), anchor: UnitPoint(x: 0.5, y: 0.1))
+    }
+
+    private func attach(_ k: AddKind?) {
+        if let k { picking = k; return }
+        if let p = Platform.pasteboardPicture { _ = addPhoto(p); return }
+        guard let s = Platform.pasteboardString, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { trayProblem = "There\u{2019}s nothing to paste. Copy a picture, an email or some words first."; return }
+        let d = GiveDraft.words(s)
+        // An email goes as one thing; plain words go where words are typed.
+        if d.email != nil || s.count > 1500 { put(d) } else { draft = draft.isEmpty ? s : draft + "\n" + s }
+    }
+
+    private func put(_ d: GiveDraft) {
+        guard tray.count < TurnAttachment.most else { trayProblem = "\(TurnAttachment.most) at a time is the most."; return }
+        if today != nil { writing = true }
+        withAnimation(still ? nil : .snappy) { tray.append(d) }
+    }
+    private func addPhoto(_ data: Data) -> Bool {
+        guard let jpeg = PhotoStore.scaledJPEG(data) else { return false }
+        var d = GiveDraft()
+        d.photos = [jpeg]
+        picking = nil
+        put(d)
+        return true
+    }
+    private func addFile(_ name: String, _ type: String, _ data: Data) -> Bool {
+        guard let got = Give.draft(name, type, data) else { return false }
+        picking = nil
+        if let p = got.problem { trayProblem = p } else { put(got.draft); if let c = got.draft.cut { trayProblem = c } }
+        return true
+    }
+    private func dropped(_ providers: [NSItemProvider]) -> Bool {
+        let known = providers.compactMap { p in GiveHost.types.first { p.hasItemConformingToTypeIdentifier($0.identifier) }.map { (p, $0) } }
+        guard !known.isEmpty else { return false }
+        Task { @MainActor in
+            for (p, type) in known.prefix(TurnAttachment.most) {
+                guard let d = await GiveHost.load(p, type) else { trayProblem = GiveHost.cant; continue }
+                if let why = d.problem { trayProblem = why } else { put(d.draft) }
+            }
+        }
+        return true
+    }
+
+    /// The conversation is a sheet on iPhone, and nothing can open over it from the page under it: it closes first.
+    private func fromPage(_ go: @escaping () -> Void) {
+        guard one, !page, !beside else { go(); return }
+        AskAnywhere.shared.putDown(store)
+        Task { try? await Task.sleep(nanoseconds: 600_000_000); go() }
+    }
+    private func keepKind(_ k: AddKind?, _ a: AskAbout) { fromPage { Give.shared.start(k, about: a) } }
+
+    /// Read and checked like anything else given: nothing on it joins a project without that.
+    private func keepIt(_ list: [TurnAttachment], _ t: Discussion.Turn) -> some View {
+        let project: String? = { if case .project(let p) = DiscussionScope(raw: t.aboutScope ?? "all") { return p } else { return nil } }()
+        return VStack(alignment: .leading, spacing: 4) {
+            Button(project.map { "Keep what\u{2019}s in it with \($0)" } ?? "Keep what\u{2019}s in it") {
+                guard let d = TalkFiles.draft(list, project: project) else { trayProblem = "It\u{2019}s still coming from iCloud. Try again in a moment."; return }
+                fromPage { Give.shared.draft = d }
+            }
+            .buttonStyle(SmallButtonStyle(primary: false))
+            Text("You check it first, like anything you give me.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
+        }
+    }
+
     // MARK: Pieces
 
     @ViewBuilder private var turnList: some View {
@@ -355,7 +443,7 @@ struct DiscussionView: View {
                     if let m = OneTalk.mark(p, after: n > from ? all[n - 1] : nil, on: device) { Text(store.named(m)).sectionLabel().padding(.top, n > from ? 10 : 0) }
                     turnView(p.turn, before: nil)
                 }
-                .modifier(AskStage(on: p.id == stage, height: room))
+                .modifier(AskStage(on: p.id == stage, height: room + AttachedRow.height(p.turn.attached ?? [])))
                 .id(p.id)
             }
         } else {
@@ -472,7 +560,8 @@ struct DiscussionView: View {
                     showing = before.id
                 }
             }
-            QuestionBubble(text: t.question)
+            if let list = t.attached, !list.isEmpty { AttachedRow(list: list) }
+            QuestionBubble(text: t.question).id(Self.said(t.id))
             // Said when it changes: what the question looked at.
             if let s = t.scopeWords, let last = before?.scopeWords, s != last {
                 Text(s).font(Theme.caption).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity, alignment: .trailing)
@@ -482,6 +571,7 @@ struct DiscussionView: View {
                     AnswerText(a)
                     if let c = t.changes, !c.isEmpty { ChatChangeCards(changes: c, keep: { store.keepChange($0); answeredHere = true }, onEdit: { showing = t.id }) }
                     if let action = t.action { actionRow(action, turn: t) }
+                    if let list = t.attached, !list.isEmpty, today != nil || one { keepIt(list, t) }
                     ForEach(Array(t.allDrafts.enumerated()), id: \.offset) { k, d in MessageCard(draft: d, busy: busy, folded: t.allDrafts.count > 1, matter: t.aboutKey, sent: { opened(t.id, k) }) }
                     ThumbBar(kind: "answer", target: t.id.uuidString, text: a, project: { if case .project(let p) = scope { return p } else { return nil } }(),
                              meetingID: { if case .meeting(let id) = scope { return id } else { return nil } }(), fix: busy ? nil : { send($0) }, before: AnyView(turnMenu(t)))
@@ -653,16 +743,19 @@ struct DiscussionView: View {
 
     /// The same bar as on every page, with the page's name in it (0.31).
     private func askBar(_ a: AskAbout) -> some View {
-        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let empty = draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && tray.isEmpty
         return VStack(alignment: .leading, spacing: 6) {
             if one, !a.isEverything, !(empty && busy) { aboutLine(a) }
+            VStack(alignment: .leading, spacing: 0) {
+            if !tray.isEmpty { AttachTray(tray: $tray) }
             HStack(spacing: 10) {
-            if today != nil || one { GivePlus(about: a).padding(.leading, 4) } else { Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18) }
+            if today != nil || one { GivePlus(about: a, attach: attach, keep: { keepKind($0, a) }).padding(.leading, 4) } else { Pic(.find, 20, color: Theme.inkSecondary).padding(.leading, 18) }
             let hint = one && !busy && quote == nil ? "Reply, or ask me anything" : busy ? "You can ask the next one" : today != nil && quote == nil ? a.field : quote != nil ? "Ask about this" : a.isEverything ? "Ask anything" : "Ask about \(a.title)"
             TextField(hint, text: $draft, prompt: Text(hint).foregroundStyle(Theme.inkSecondary), axis: .vertical)
                 .textFieldStyle(.plain).font(Theme.Pic.plain).lineLimit(1...10).focused($typing).submitLabel(.send).returnSends($draft) { send(draft) }.padding(.vertical, 14)
             if empty, !busy { TalkButton(voice: voice, terms: heardTerms, send: spoke, plain: true) } else {
                 SendOrStop(busy: busy, empty: empty, label: discussion.turns.isEmpty ? "Ask" : "Ask follow-up", send: { send(draft) }, stop: stop).scaleEffect(0.86).padding(.trailing, 2)
+            }
             }
             }
         // As tall as its words: the + fills whatever height it's given, and took the whole page (0.67).
@@ -750,7 +843,15 @@ struct DiscussionView: View {
 
     private func send(_ text: String, spoken: Bool = false) {
         var q = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty, !tray.isEmpty, !busy { q = tray.count == 1 ? "What does this tell us?" : "What do these tell us?" }
         guard !q.isEmpty else { return }
+        // Kept first: a message never goes without what was put with it.
+        var sent: [TurnAttachment] = []
+        if !busy, !tray.isEmpty {
+            guard let kept = TalkFiles.keep(tray) else { trayProblem = "That couldn\u{2019}t be kept on this \(Platform.deviceWord), so nothing was sent. Is there room left?"; return }
+            sent = kept
+            tray = []
+        }
         if let about = quote {
             quote = nil
             q = about.with(q)
@@ -779,6 +880,7 @@ struct DiscussionView: View {
             // Asked while another subject was shown: the answer has to be in sight.
             if only != nil, only != turn.subject(in: "all")?.key { only = nil }
         }
+        if !sent.isEmpty { turn.attached = sent }
         discussion.turns.append(turn)
         // The question goes to the top everywhere, Today too (0.78).
         if let today { TodayThread.tag(turn.id, key: today.key, title: today.title); AskAnywhere.shared.unsent = "" }
@@ -816,7 +918,7 @@ struct DiscussionView: View {
             store.saveDiscussion(discussion)
             return
         }
-        guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !inScope.isEmpty else {
+        guard !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !inScope.isEmpty || !(discussion.turns[i].attached ?? []).isEmpty else {
             discussion.turns[i].error = inScope.isEmpty ? "No meetings to look at here. Try All meetings." : "Nothing to ask."
             store.saveDiscussion(discussion)
             return
@@ -824,7 +926,8 @@ struct DiscussionView: View {
         working = true
         let voice = self.voice
         let aloud: Int? = spoken ? voice.startReply() : nil
-        let progress = AskProgress(id)
+        let attached = discussion.turns[i].attached ?? []
+        let progress = TurnAttachment.reading(attached).map { AskProgress(id, now: $0) } ?? AskProgress(id)
         if aloud == nil { Platform.announce("Working on it") }
         let heard: @MainActor @Sendable (String) -> Void = { more in
             progress.hear(more)
@@ -835,7 +938,7 @@ struct DiscussionView: View {
             var failure: String?
             do {
                 // Ask across all app data with lookups on the device (0.9.2).
-                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: about == nil ? scope : .all, store: store, client: client, about: about, viewing: AskAnywhere.shared.viewing(anywhere).map { store.shortNames($0) }, spoken: spoken,
+                reply = try await AppLookup.answer(question: q, earlier: earlier, scope: about == nil ? scope : .all, store: store, client: client, about: about, attached: attached, viewing: AskAnywhere.shared.viewing(anywhere).map { store.shortNames($0) }, spoken: spoken,
                                                    onText: heard, onLooked: { progress.looked($0) })
             } catch { failure = ClaudeClient.message(for: error) }
             // Stopped, or asked again meanwhile: this one is over.
