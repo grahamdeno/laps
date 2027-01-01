@@ -137,15 +137,21 @@ jobs:
           </dict>
           </plist>
           EOF
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/RecapLaps.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+          # Apple sometimes gives no answer to an upload. Only that is tried again (three times at most), so a built app is never thrown away for it.
+          for try in 1 2 3; do
+            xcodebuild -exportArchive \
+              -archivePath "$RUNNER_TEMP/RecapLaps.xcarchive" \
+              -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+              -exportPath "$RUNNER_TEMP/export" \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+              -authenticationKeyID "$ASC_KEY_ID" \
+              -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+              | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+            if grep -q "EXPORT SUCCEEDED" export.log; then break; fi
+            grep -qE "timed out|did not receive a response" export.log || break
+            echo "No answer from Apple (try $try)."; sleep 60
+          done
           grep -q "EXPORT SUCCEEDED" export.log
           echo "Uploaded build $BUILD_NUMBER. Apple processing usually takes 10 to 30 minutes."
 
@@ -253,15 +259,21 @@ jobs:
           </dict>
           </plist>
           EOF
-          xcodebuild -exportArchive \
-            -archivePath "$RUNNER_TEMP/RecapLapsMac.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
-            -exportPath "$RUNNER_TEMP/export" \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
-            -authenticationKeyID "$ASC_KEY_ID" \
-            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-            | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+          # Apple sometimes gives no answer to an upload. Only that is tried again (three times at most), so a built app is never thrown away for it.
+          for try in 1 2 3; do
+            xcodebuild -exportArchive \
+              -archivePath "$RUNNER_TEMP/RecapLapsMac.xcarchive" \
+              -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+              -exportPath "$RUNNER_TEMP/export" \
+              -allowProvisioningUpdates \
+              -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+              -authenticationKeyID "$ASC_KEY_ID" \
+              -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+              | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+            if grep -q "EXPORT SUCCEEDED" export.log; then break; fi
+            grep -qE "timed out|did not receive a response" export.log || break
+            echo "No answer from Apple (try $try)."; sleep 60
+          done
           grep -q "EXPORT SUCCEEDED" export.log
           echo "Uploaded Mac build $BUILD_NUMBER. Apple processing usually takes 10 to 30 minutes."
 
