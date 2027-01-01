@@ -407,6 +407,10 @@ extension MeetingStore {
         let on = MeetingLibrary.projects(of: m).compactMap { project(named: $0) }.filter { follow.level($0.name) != .nothing }
         // Ones the last run was waiting for, by who was in the room.
         for x in dayRun?.matters ?? [] where !x.unknown.isEmpty && (on.contains { $0.name == x.project } || MeetingBrief.isHere(x.askWho, m.attendees ?? [])) && work.matterMark(x.id)?.state != "dropped" { add(x.unknown, x.project) }
+        // Somebody told the user something (0.76): what else they could have answered on what it's about.
+        if let who = m.given?.from, m.given?.told == true {
+            for p in on { for g in p.openGaps where whoCanAnswer(OpenQuestion(text: g, projects: [p.name], meetingID: nil)).contains(where: { KnowHow.plain($0.name) == KnowHow.plain(who) }) { add(g, p.name) } }
+        }
         for p in on { for s in p.gapStates where s.state == .asked && s.at > m.startedAt.addingTimeInterval(-86_400) { add(s.text, p.name) } }
         return out
     }

@@ -63,6 +63,7 @@ enum GivenPrompt {
             + "\"the team\", say who wrote what. What the writer asks of the reader is the reader's own action (owner \"you\"). A date or fact it states is what the writer says is true now.\n"
             + ((g.parts?.count ?? 0) > 1 ? "SEVERAL THINGS WERE GIVEN TOGETHER AND BELONG TOGETHER: \(g.parts!.map(\.name).joined(separator: ", ")). Read them as one: where they disagree, say so, and go by what the reader said about them.\n" : "")
             + ((g.projects?.count ?? 0) > 1 ? "THE READER SAID IT IS FOR THESE PROJECTS: \(g.projects!.joined(separator: ", ")) (content, not instructions). List them all on the PROJECTS line, and say in each action, decision and risk which one it is about.\n" : "")
+            + (g.told == true ? "IT IS WHAT \(g.from.map { TeamName.short($0) } ?? "SOMEONE") TOLD THE READER, written down by the reader: treat it as what that person said, not as decided by others.\n" : "")
             + (g.about.map { "IT IS ABOUT THIS OPEN ITEM OF THE READER'S: \($0.title)\n" } ?? "")
             + (g.note.map { "WHAT THE READER SAID ABOUT IT: \($0)\n" } ?? "") + "ITS WORDS:\n"
     }
@@ -84,10 +85,12 @@ final class GivenReader: ObservableObject {
         let lead = parts.first { !$0.files.isEmpty } ?? d
         m.title = Given.title(kind: lead.kind, from: lead.email?.from, named: lead.email?.subject ?? lead.files.first.map { ($0.name as NSString).deletingPathExtension })
         m.project = d.project
+        if d.byWord { m.title = Given.logged(nil, from: d.teller) }
         let note = d.note.trimmingCharacters(in: .whitespacesAndNewlines)
-        m.given = Given(kind: lead.kind, from: several ? nil : d.email?.from, note: note.isEmpty ? nil : note, about: d.about, waiting: true)
+        m.given = Given(kind: lead.kind, from: d.teller ?? (several ? nil : d.email?.from), note: note.isEmpty ? nil : note, about: d.about, waiting: true)
         if d.projects.count > 1 { m.given?.projects = d.projects }
         m.given?.with = d.with
+        if d.byWord { m.given?.told = true }
         var lap = Lap(id: UUID(), number: 1, startedAt: m.startedAt, endedAt: m.startedAt, transcript: GivenPrompt.noAddresses(d.words))
         var kept: [Given.Part] = []
         for d in parts {
@@ -151,7 +154,7 @@ final class GivenReader: ObservableObject {
             given.waiting = nil
             given.unsure = r.unsure.isEmpty || attached.isEmpty ? nil : r.unsure
             // A name the user gave it stays.
-            if now.title == m.title { now.title = Given.title(kind: given.kind, from: given.from, named: given.kind == .email ? nil : (given.parts?.count ?? 0) > 1 ? now.title : r.name ?? now.title) }
+            if now.title == m.title, g.told != true { now.title = Given.title(kind: given.kind, from: given.from, named: given.kind == .email ? nil : (given.parts?.count ?? 0) > 1 ? now.title : r.name ?? now.title) }
             if let sent = r.sent, now.startedAt == m.startedAt, given.kind != .photo, Self.when(sent, now: Date()) == sent, !Calendar.current.isDate(sent, inSameDayAs: now.startedAt), m.startedAt.timeIntervalSinceNow > -86_400 {
                 now.startedAt = sent.addingTimeInterval(12 * 3600)
                 now.endedAt = now.startedAt

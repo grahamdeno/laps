@@ -112,11 +112,14 @@ struct GiveDraft: Identifiable, Equatable {
     var detail: String?
     /// The item it goes with, when it's about one (0.62).
     var about: Given.About?
+    /// "Someone told me…" (0.76, drawing 84): who it was. Their words are in `text`, written down by the user.
+    var teller: String?
+    var byWord = false
     var note = ""
     /// What to tell the user when only part of it is read.
     var cut: String?
 
-    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty && files.isEmpty }
+    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photos.isEmpty && files.isEmpty && others.allSatisfy(\.isEmpty) }
     var kind: Given.Kind { email != nil ? .email : !photos.isEmpty ? .photo : !files.isEmpty ? .file : .words }
 
     /// What it is, in one line under the title.
@@ -141,7 +144,7 @@ struct GiveDraft: Identifiable, Equatable {
         case .email: return email?.from.map { "Email from \(MeetingBrief.first($0))" } ?? "Email"
         case .photo: return photos.count == 1 ? "Photo" : "\(photos.count) photos"
         case .file: return files.first.map { ($0.name as NSString).deletingPathExtension } ?? "File"
-        case .words: return "Pasted words"
+        case .words: return byWord ? "What was said" : "Pasted words"
         }
     }
     var under: String {

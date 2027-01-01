@@ -130,6 +130,7 @@ struct SettleView: View {
                 if let meeting, let g = meeting.given { GivenHead(meeting: meeting, given: g, wide: wide) }
                 if let meeting, meeting.given == nil { WrapCard(meeting: meeting) }
                 if let step { page(step) } else { end }
+                if let meeting, meeting.given != nil { StillNotAnswered(meeting: meeting) }
                 // Who to tell stands alone, as drawn: both were on the step before.
                 if step != nil || people.isEmpty {
                     if let meeting { VoicesRow(meeting: meeting) }

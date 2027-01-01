@@ -6,6 +6,7 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Feature | Before | Now |
 |---|---|---|
 | Today as a conversation, answers that do the work, Undo, Listen | Today | Today |
+| New (0.76): Someone told me | none | The + in any bar |
 | New (0.76): what's out with you, what came back, and the evening's question about it | none | Today: "out with you" on iPhone, beside the page on iPad and Mac; after a meeting; in the evening |
 | Say it your way, by typing or voice | Bar at the bottom of Today | On the card it's about ("Say it your way") |
 | Meeting brief; any meeting still ahead | Today, by itself from 30 minutes before | Today, Get ready or any line under it; the notice before a meeting. Today no longer turns into the brief by itself (his yes, 2026-12-27) |
