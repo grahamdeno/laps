@@ -45,7 +45,9 @@ final class DayWorker: ObservableObject {
             let reply = try await client.send(request, onText: { _ in })
             store.used("day", calls: 1)
             guard let r = DayPrompt.read(reply, facts: facts, book: store.jira, known: store.dayPeople, full: { names.whole($0) }) else { problem = "It didn\u{2019}t come back right. Try again."; return }
-            store.changeWork { $0.days.append(r) }
+            // What the user put on today stays there when the day is worked through again (0.77).
+            let kept = (store.dayRun?.matters ?? []).filter { m in m.added.map { Calendar.current.isDateInToday($0) } ?? false && store.isOpen(m) && !r.matters.contains { !Set($0.refs.map(\.id)).isDisjoint(with: m.refs.map(\.id)) } }
+            store.changeWork { b in var r = r; r.matters += kept; b.days.append(r) }
             Platform.announce("Today is worked through")
         } catch { problem = ClaudeClient.message(for: error) }
     }
@@ -507,6 +509,25 @@ extension MeetingStore {
     func answer(_ m: Matter, _ q: Matter.Ref, _ text: String) {
         tookTop(m, .acted)
         UndoCenter.shared.together("Answered: \(q.id)") { setGap(q.id, .answered, answer: text, in: q.project); mark(m, "Answered") { $0.state = m.tell.isEmpty ? "done" : "settled" } }
+    }
+    /// "Add to today", on a project (0.77): one of the user's own actions joins today's plan.
+    func addToToday(_ a: ActionItem, in m: Meeting, now: Date = Date()) {
+        let p = a.projects(in: m).compactMap { project(named: $0)?.name }.first ?? ""
+        let ref = Matter.Ref(kind: "action", id: a.id.uuidString, project: p, was: a.text, meeting: m.id), id = Matter.id([ref]), was = work.matterMark(id)
+        var x = Matter(id: id, project: p, title: a.text, line: FrontLines.due(ActionDue.date(from: a.due, meetingDate: m.startedAt), now: now) + ".", refs: [ref])
+        x.place = "You added it"; x.added = now; x.at = now
+        let run = dayRun?.id
+        changeWork { b in
+            b.matters.removeAll { $0.id == id }
+            if let i = b.days.firstIndex(where: { $0.id == run }) { b.days[i].matters.removeAll { $0.id == id }; b.days[i].matters.append(x); b.days[i].updatedAt = now }
+            else { var d = DayRun(); d.madeAt = now.addingTimeInterval(-86_400); d.matters = [x]; b.days.append(d) }
+        }
+        UndoCenter.shared.record("On today: \(a.text)") { [weak self] in
+            self?.changeWork { b in
+                for i in b.days.indices { b.days[i].matters.removeAll { $0.id == id && $0.added == now } }
+                if let was { b.matters.removeAll { $0.id == id }; b.matters.append(was) }
+            }
+        }
     }
     func drop(_ m: Matter) { mark(m, "Dropped: \(m.title)") { $0.state = "dropped" } }
     func finish(_ m: Matter) { tookTop(m, .acted); mark(m, "Handled: \(m.title)") { $0.state = "done" } }

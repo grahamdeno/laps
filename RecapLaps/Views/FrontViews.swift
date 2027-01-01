@@ -160,14 +160,14 @@ struct WorkFront: View {
         let first = picked.flatMap { id in all.first { $0.id == id } } ?? yours.first ?? theirs.first ?? nobody.first
         FrontPage(wide: wide) { two in
             HStack(alignment: .top, spacing: 10) {
-                BigTitle("Work", wide: wide)
+                BigTitle("All your work", wide: wide)
                 MoreButton(spoken: "More: new action, what can we close") {
                     Button { adding = true } label: { Label("New action", systemImage: "plus") }
                     Button { part(.actions, false) } label: { Label("Every action", systemImage: "list.bullet") }
                     if follow.items.count > 0 { Button { push(.quiet) } label: { Label("\(follow.items.count) gone quiet", systemImage: "clock") } }
                 }
             }
-            cards(now).padding(.top, 14)
+            WorkCards(push: push, part: { part($0, nil) }).padding(.top, 14)
             FrontSection(title: "Yours next", link: yours.isEmpty ? nil : "All \(yours.count)", go: { part(.actions, true) }) {
                 let count = store.onToday(yours.map(\.id), now: now)
                 if yours.isEmpty { none("Nothing of yours is open.") } else { none(count == 0 ? "None of them is on Today" : count == 1 ? "The first is on Today" : "\(count) are on Today, in the same order") }
@@ -203,13 +203,31 @@ struct WorkFront: View {
         .task(id: store.quietStamp) { await follow.find(store) }
     }
 
+    private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
+    /// Which part of its project it belongs to: "VEGA, The first test. ".
+    private func part(_ r: RankedActions.Row) -> String {
+        guard let p = r.item.projects(in: r.meeting).first else { return "" }
+        return p + (store.group(ofRef: "action:" + r.id.uuidString, on: p).map { ", \($0.name)" } ?? "") + ". "
+    }
+    private func none(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
+}
+
+/// The lists across every project, each saying what needs the user.
+struct WorkCards: View {
+    let push: (DeskRoute) -> Void
+    let part: (WorkPlace.Part) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var follow = FollowUps.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     /// The other lists, always in the same place (0.76, drawing 89, approved 2026-12-31): each says what needs the user, orange only when something does.
-    private func cards(_ now: Date) -> some View {
+    var body: some View {
+        let now = Date()
         let risks = store.projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && store.follows($0, on: p) } }, bare = risks.filter { $0.holder == nil }.count, asks = store.openQuestions.count, quiet = follow.items.count
         let list: [(title: String, under: String, symbol: String, warn: Bool, go: () -> Void)] = [
-            ("Risks", bare > 0 ? "\(bare) no owner" : risks.isEmpty ? "None open" : "\(risks.count) open", "exclamationmark.triangle", bare > 0, { part(.risks, nil) }),
-            ("Questions", asks == 0 ? "None open" : "\(asks) to ask", "questionmark.circle", false, { part(.questions, nil) }),
-            ("Jira", store.jira.isEmpty ? "Bring it in" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", "rectangle.split.2x1", false, { part(.jira, nil) }),
+            ("Risks", bare > 0 ? "\(bare) no owner" : risks.isEmpty ? "None open" : "\(risks.count) open", "exclamationmark.triangle", bare > 0, { part(.risks) }),
+            ("Questions", asks == 0 ? "None open" : "\(asks) to ask", "questionmark.circle", false, { part(.questions) }),
+            ("Jira", store.jira.isEmpty ? "Bring it in" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", "rectangle.split.2x1", false, { part(.jira) }),
             ("To close", quiet == 0 ? "Go through it" : "\(quiet) quiet", "checkmark.circle", false, { push(.closeOut) }),
         ]
         // Two and two at the largest text sizes, so the words keep their room.
@@ -230,14 +248,23 @@ struct WorkFront: View {
             }
         }
     }
+}
 
-    private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
-    /// Which part of its project it belongs to: "VEGA, The first test. ".
-    private func part(_ r: RankedActions.Row) -> String {
-        guard let p = r.item.projects(in: r.meeting).first else { return "" }
-        return p + (store.group(ofRef: "action:" + r.id.uuidString, on: p).map { ", \($0.name)" } ?? "") + ". "
+/// On Projects (0.77): what runs across all of them, one tap down.
+struct AcrossWork: View {
+    let push: (DeskRoute) -> Void
+    @EnvironmentObject private var store: MeetingStore
+    @AppStorage("workPart") private var partRaw = WorkPlace.Part.actions.rawValue
+    @AppStorage("workFront") private var front = true
+
+    var body: some View {
+        let mine = store.followedRows.filter { $0.item.mine == true }.count, all = store.followedRows.count
+        FrontSection(title: "Across all of them") {
+            WorkCards(push: push) { p in partRaw = p.rawValue; front = false; push(.work) }.padding(.top, 8)
+            FrontRow(title: "All your work", under: all == 0 ? "Nothing is open" : "\(mine) on you, \(all - mine) with other people", open: { front = true; push(.work) })
+            FrontRow(title: "People", under: "Who has what, and what\u{2019}s between you", open: { push(.people) })
+        }
     }
-    private func none(_ t: String) -> some View { Text(t).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).padding(.vertical, 8) }
 }
 
 /// People (0.63): what's between the user and them, who they'll see today, then everyone.

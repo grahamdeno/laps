@@ -41,12 +41,14 @@ enum DayPrompt {
         - Matters come in the order the reader should work today: first what has to be ready for the next meeting or day that needs it, then what holds up other people, then what is only due. A short one goes before a long one when both fit before the next meeting.
 
         Reply with one JSON object and nothing else:
-        {"opening": "", "changed": [""], "known": [""], "plan": "", "say": [{"project": "", "line": ""}], "matters": [{"refs": ["M1"], "title": "", "outcome": "", "line": "", "place": "", "check": "", "choices": [{"label": "", "why": "", "date": "", "who": "", "for": "M1", "edits": [], \
+        {"opening": "", "changed": [""], "known": [""], "plan": "", "say": [{"project": "", "line": ""}], "matters": [{"refs": ["M1"], "title": "", "outcome": "", "then": "", "frees": [{"what": "", "under": ""}], "line": "", "place": "", "check": "", "choices": [{"label": "", "why": "", "date": "", "who": "", "for": "M1", "edits": [], \
         "best": true}], "unknown": "", "ask_who": "", "minutes": 5, "how": [{"label": "", "text": "", "from": "", "meeting": "N1"}], "tell": [{"who": "", "words": ""}], "same": {"ref": "", "why": ""}, "team": [""]}]}
 
         "opening": one sentence, at most 18 words, on what today is about and so why this order, only from the records and MEETINGS AHEAD ("Tomorrow has two big reviews, so today is about being ready for them."). Nothing joins them: "". \
         "place": why this matter comes where it does, at most 12 words, no title again ("The review is tomorrow, and it can't start without this").
         "outcome": what will be true for someone once this is done, at most 9 words, as a plain statement in the present ("People can see what the system is doing"). Not the task again, no names of tools. Only when the records say what it's for; not sure: "".
+        "then": what happens once the reader has done it, one sentence of at most 24 words that starts with "Then": who can go on, and what that makes possible and by when ("Then Ravi can send his request today, and the move can be planned tomorrow"). Only links the records make. Not sure: "". \
+        "frees": the steps after the reader's own, in order, at most 4, only ones the records tie together: "what" is who can do what, at most 7 words ("Ravi can send his request"); "under" is when, or "Heard once, not sure", at most 6 words. The last is what it's all for. Nothing waits on it: [].
         "changed": at most 3 sentences, what moved since last time. "known": at most 2, something that was open and now has an answer, each saying who said it. "plan": one sentence, only when a date or a sprint moved. \
         "say": one line for each project that is late, at risk or waiting on the reader, in words the reader can say out loud when someone asks how it's going, at most 22 words.
         "refs": every handle the matter is about, at least one. "title": what needs doing, starting with a verb, at most 8 words. "line": what was found and what it holds up, in one or two short sentences, at most 30 words. It names the thing it's about, so it makes sense without the title. In words someone who isn't technical would say out loud: what people can't do, not the names of tools. "check": the question to ask the \
@@ -93,11 +95,13 @@ enum DayPrompt {
         struct S: Decodable { let ref: String?, why: String? }
         struct L: Decodable { let project: String?, line: String? }
         struct M: Decodable {
-            let refs: [String]?, title: String?, outcome: String?, line: String?, place: String?, check: String?, unknown: String?, ask_who: String?
+            let refs: [String]?, title: String?, outcome: String?, then: String?, line: String?, place: String?, check: String?, unknown: String?, ask_who: String?
             let minutes: Lossy<Int>?
             let choices: [Lossy<C>]?, how: [Lossy<H>]?, tell: [Lossy<T>]?, team: [Lossy<String>]?
             let same: Lossy<S>?
+            let frees: [Lossy<F>]?
         }
+        struct F: Decodable { let what: String?, under: String? }
         let opening: String?, changed: [Lossy<String>]?, known: [Lossy<String>]?, plan: String?
         let say: [Lossy<L>]?, matters: [Lossy<M>]?
     }
@@ -143,6 +147,9 @@ enum DayPrompt {
             x.project = refs.first { !$0.project.isEmpty }?.project ?? ""
             x.place = sure(m.place)
             x.outcome = sure(m.outcome)
+            x.then = sure(m.then)
+            let free = (m.frees ?? []).compactMap(\.value).compactMap { f in sure(f.what).map { Matter.Free(what: $0, under: sure(f.under) ?? "") } }
+            x.frees = free.isEmpty ? nil : Array(free.prefix(4))
             x.line = clean(m.line); x.check = clean(m.check); x.unknown = clean(m.unknown); x.minutes = m.minutes?.value.map { min(max($0, 1), 240) }
             x.askWho = person(clean(m.ask_who)) ?? ""
             for c in (m.choices ?? []).compactMap(\.value).prefix(3) {

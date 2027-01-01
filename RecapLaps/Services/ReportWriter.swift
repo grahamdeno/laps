@@ -55,6 +55,8 @@ enum ReportPrompt {
             Write exactly the sections listed, in that order. "text" is one point in at most 20 words. "note" is who and when, short, like "Ravi S., Dec 26", or empty. At most 8 lines a section, what matters \
             most first; the same thing once. Work done is what the records say was done in those days, not what is planned. A section with nothing in the records has "lines": []. Dates ahead go soonest first, \
             and say when one moved. When people are named, keep to their work and what stands in their way.
+            When the request says who it's for, how long it is or what it must NEVER SAY, that comes before everything above: leave out whatever it rules out, without saying that you did. A date marked "not confirmed" in the records is not \
+            a confirmed date. Short means few lines, each worth reading.
             """, background: standing, meetingSoFar: records, ask: "THE REQUEST: \(ask)\nSECTIONS: \(p.sections.joined(separator: "; "))", maxTokens: 4000, mustBeComplete: true)
     }
 
@@ -100,7 +102,6 @@ final class ReportWriter: ObservableObject {
     func write(_ words: String, store: MeetingStore) async {
         let ask = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !ask.isEmpty, !working else { return }
-        guard let quick = ClaudeClient.current(), let deep = ClaudeClient.current(deep: true) else { problem = ClaudeError.noKey.userMessage; return }
         run += 1
         let mine = run
         working = true
@@ -108,29 +109,36 @@ final class ReportWriter: ObservableObject {
         out = nil
         self.ask = ask
         defer { if run == mine { working = false } }
-        let now = Date(), projects = store.products.map(\.name)
+        let r = await Self.compose(ask, store: store)
+        guard run == mine else { return }
+        switch r {
+        case .success(let w): out = w; Platform.announce("The report is ready")
+        case .failure(let e): problem = e.words
+        }
+    }
+
+    struct Failed: Error { var words: String }
+
+    /// Written from the user's words: what the page and the ones that come by themselves (0.77) both use.
+    static func compose(_ ask: String, store: MeetingStore, now: Date = Date()) async -> Result<WrittenReport, Failed> {
+        guard let quick = ClaudeClient.current(), let deep = ClaudeClient.current(deep: true) else { return .failure(.init(words: ClaudeError.noKey.userMessage)) }
+        let projects = store.products.map(\.name)
         var people: [String: String] = [:]
         for n in store.everyone { let s = TeamName.short(n); people[s] = people[s] ?? n }
         let me = AppSettings.userName
         if !me.isEmpty { people[TeamName.short(me)] = me }
         do {
             let said = try await quick.send(ReportPrompt.understand(ask, projects: projects, people: people.keys.sorted(), reader: me.isEmpty ? "not known" : TeamName.short(me), now: now))
-            guard run == mine else { return }
-            guard var plan = ReportPrompt.plan(said, projects: projects, people: people, now: now) else { problem = "I couldn\u{2019}t read that request. Try saying it another way."; return }
+            guard var plan = ReportPrompt.plan(said, projects: projects, people: people, now: now) else { return .failure(.init(words: "I couldn\u{2019}t read that request. Try saying it another way.")) }
             // A team is known, though it's no project or person.
             plan.unknown.removeAll { u in store.knowHow.areas.contains { Subject.names($0.name, in: u) } }
-            let r = Self.records(plan, store: store, now: now)
+            let r = records(plan, store: store, now: now)
             let reply = try await deep.send(ReportPrompt.write(plan, ask: ask, records: r.text, standing: store.standingText(about: ask, projects: plan.projects, action: nil, area: nil)))
             store.used("reports", calls: 2)
-            guard run == mine else { return }
             let names = people
-            guard let sections = ReportPrompt.read(reply, plan: plan, full: { t in names.reduce(t) { $1.key.hasSuffix(".") ? $0.replacingOccurrences(of: $1.key, with: $1.value) : $0 } }) else {
-                problem = "The report didn\u{2019}t come back right. Try again."
-                return
-            }
-            out = WrittenReport(plan: plan, sections: sections, quiet: ReportPrompt.quiet(plan, said: r.said, done: r.done) + plan.unknown.map { "I don\u{2019}t know \u{201C}\($0)\u{201D}." })
-            Platform.announce("The report is ready")
-        } catch { if run == mine { problem = ClaudeClient.message(for: error) } }
+            guard let sections = ReportPrompt.read(reply, plan: plan, full: { t in names.reduce(t) { $1.key.hasSuffix(".") ? $0.replacingOccurrences(of: $1.key, with: $1.value) : $0 } }) else { return .failure(.init(words: "The report didn\u{2019}t come back right. Try again.")) }
+            return .success(WrittenReport(plan: plan, sections: sections, quiet: ReportPrompt.quiet(plan, said: r.said, done: r.done) + plan.unknown.map { "I don\u{2019}t know \u{201C}\($0)\u{201D}." }))
+        } catch { return .failure(.init(words: ClaudeClient.message(for: error))) }
     }
 
     /// Everything the plan covers, in short lines. `said`: the meetings' text; `done`: who finished something.
@@ -160,6 +168,7 @@ final class ReportWriter: ObservableObject {
             for m in MilestoneOrder.rows(page.open(.milestone)) where m.due == nil || p.ahead == nil || m.due! < p.ahead! {
                 var l = "- Milestone: " + m.item.text
                 if let d = m.due { l += " [" + day(d) + (d < today ? ", passed" : "") + "]" } else { l += " [no date]" }
+                if !m.item.isFirm { l += " (not confirmed)" }
                 if let past = ItemHistory.line(m.item, day: day) { l += ". How it changed: " + past }
                 out += l + "\n"
             }

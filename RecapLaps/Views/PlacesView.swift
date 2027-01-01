@@ -3,17 +3,18 @@ import SwiftUI
 import UIKit
 #endif
 
-/// The app's frame (0.12): Today, Meetings, Projects and Work, the same four on every device (0.31). On iPhone they're along the bottom of every page, with Ask
+/// The app's frame (0.12): Today, Projects and Reports, the same three on every device (0.77, drawings 94 to 97, approved 2026-12-31). Meetings are in the filing cabinet in
+/// Reports, and the lists of work across every project open from Projects. On iPhone they're along the bottom of every page, with Ask
 /// or find and Record above them; on iPad and Mac a sidebar holds them with the projects by name and People, and Ask or find is at the top. Every other screen opens from one of these
 /// (docs/feature-map.md).
 enum Place: String, CaseIterable, Identifiable {
-    case today, meetings, projects, work
+    case today, projects, reports
     var id: String { rawValue }
     var title: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
     var symbol: String {
-        switch self { case .today: return "sun.max"; case .meetings: return "waveform"; case .work: return "checklist"; case .projects: return "square.grid.2x2" }
+        switch self { case .today: return "sun.max"; case .projects: return "square.grid.2x2"; case .reports: return "tray.full" }
     }
-    var pic: PicIcon { switch self { case .today: return .sun; case .meetings: return .wave; case .projects: return .line; case .work: return .work } }
+    var pic: PicIcon { switch self { case .today: return .sun; case .projects: return .line; case .reports: return .work } }
 }
 
 struct PlacesView: View {
@@ -31,7 +32,9 @@ struct PlacesView: View {
     @ObservedObject private var sheetTalk = SheetTalk.shared
     @ObservedObject private var undo = UndoCenter.shared
     @ObservedObject private var beside = BesidePage.shared
-    /// "today", "work", "projects", "find" (iPad and Mac) or "project:NAME".
+    /// The tabs sink as a page is scrolled (0.77).
+    @ObservedObject private var sink = TabSink.shared
+    /// "today", "projects", "reports", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
     #if os(macOS)
@@ -87,6 +90,12 @@ struct PlacesView: View {
     }
     /// A page that isn't a place, from anywhere.
     private func open(_ r: DeskRoute, in place: Place = .today) { selection = place.rawValue; paths[place.rawValue] = NavigationPath([r]) }
+    /// One of the lists across every project (0.77): they open from Projects.
+    private func openWork(_ part: WorkPlace.Part? = nil) {
+        workFront = part == nil
+        if let part { workPart = part.rawValue }
+        open(.work, in: .projects)
+    }
 
     var body: some View {
         Group {
@@ -119,6 +128,8 @@ struct PlacesView: View {
             #endif
             .onAppear {
                 if !Demo.isOn { workFront = true }
+                // The places there were before 0.77, as this device remembers them.
+                if selection == "work" { selection = Place.projects.rawValue } else if selection == "meetings" { selection = Place.reports.rawValue }
                 jira.open = { key in push(.jiraItem(key)) }
                 openDemo()
             }
@@ -152,7 +163,7 @@ struct PlacesView: View {
                 startRequest.today = false
                 // The notice before a meeting opens that meeting's brief.
                 let now = Date()
-                if let m = MeetingBrief.focus(CalendarReminders.shared.todaysMeetings(now: now), now: now) { self.open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
+                if let m = MeetingBrief.focus(CalendarReminders.shared.todaysMeetings(now: now), now: now) { self.open(.ready(MeetingBrief.id(m.title, m.start))) }
                 else { select(Place.today.rawValue) }
             }
     }
@@ -166,7 +177,7 @@ struct PlacesView: View {
     /// Record float above it, over the page.
     private var tabs: some View {
         TabView(selection: Binding(get: { tab }, set: { now in
-            if now == tab { paths[now] = NavigationPath(); if now == Place.work.rawValue { workFront = true } }
+            sink.up(); if now == tab { paths[now] = NavigationPath() }
             selection = now
         })) {
             ForEach(Place.allCases) { p in
@@ -175,7 +186,7 @@ struct PlacesView: View {
                         .modifier(RoomForBar(on: true))
                         // A scrolled page never shows through behind the clock.
                         .overlay(alignment: .top) { Color.clear.frame(height: 0).background(Theme.ground, ignoresSafeAreaEdges: .top) }
-                        .modifier(AskSpot(about: p == .work ? AskAbout.work(workFront ? "" : workPart) : p == .today ? AskAbout.today(store) : AskAbout(meetings: p == .meetings), phone: true))
+                        .modifier(AskSpot(about: AskAbout.place(p, store), phone: true))
                         .navigationTitle("").inlineTitle()
                         #if os(iOS)
                         .toolbar(.hidden, for: .navigationBar)
@@ -185,7 +196,7 @@ struct PlacesView: View {
                 // Over the page, not an inset on the stack: iOS doesn't pass that on to the pages in it, so the last row ended behind the bar (0.48).
                 .overlay { if !typing, !ask.boxOpen, tab == p.rawValue { AboveTabs { bottom } } }
                 #if os(iOS)
-                .toolbar(ask.full ? .hidden : .visible, for: .tabBar)
+                .toolbar(ask.full || sink.down ? .hidden : .visible, for: .tabBar)
                 #endif
                 .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
                 .tabItem { Label(p.title, systemImage: p.symbol).accessibilityLabel(p == .today && waiting > 0 ? "\(p.title), \(waiting) waiting" : p.title) }
@@ -195,6 +206,9 @@ struct PlacesView: View {
         .tint(Theme.link)
         .background(Theme.ground.ignoresSafeArea())
         #if os(iOS)
+        .background(SinkWatch())
+        .animation(.snappy(duration: 0.28), value: sink.down)
+        .onChange(of: paths[tab]?.count ?? 0) { _, _ in sink.up() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true; BarRoom.shared.typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false; BarRoom.shared.typing = false }
         #endif
@@ -207,8 +221,13 @@ struct PlacesView: View {
             InlineUndo(around: true).padding(.horizontal, 14)
             if let about = ask.here, !ask.full, !ask.finding {
                 HStack(spacing: 10) {
+                    if sink.down, let p = Place(rawValue: tab) {
+                        Button { sink.up() } label: { Image(systemName: p.symbol).font(Theme.icon).foregroundStyle(Theme.link).frame(width: 54, height: 54).contentShape(Circle()) }
+                            .buttonStyle(.plain).floating(Circle()).transition(.scale(scale: 0.6).combined(with: .opacity))
+                            .accessibilityLabel(p.title).accessibilityHint("Shows the other pages")
+                    }
                     Group {
-                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : ask.inline && !ask.unsent.isEmpty ? ask.unsent : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything { push(.find) } else { ask.start(store, about: about) } },
+                        AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : ask.inline && !ask.unsent.isEmpty ? ask.unsent : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything, about.says == nil { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
                                  say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
                     }
@@ -314,7 +333,7 @@ struct PlacesView: View {
 
     private var pages: some View {
         NavigationStack(path: stackPath) {
-            detail(shownPage).id(shownPage).modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.today.rawValue || selection == Place.work.rawValue && !workFront && workPart == WorkPlace.Part.jira.rawValue && !store.jira.isEmpty, find: { select(Self.find) }))
+            detail(shownPage).id(shownPage).modifier(AskSpot(about: detailAbout, phone: false, own: panelOpen || selection == Place.today.rawValue, find: { select(Self.find) }))
                 #if os(iOS)
                 .toolbar(columns == .detailOnly ? .visible : .hidden, for: .navigationBar)
                 #endif
@@ -362,12 +381,12 @@ struct PlacesView: View {
         Group {
             key("1") { select(Place.today.rawValue) }
             key("2") { open(.inbox) }
-            key("3") { UserDefaults.standard.set(WorkPlace.Part.actions.rawValue, forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); select(Place.work.rawValue) }
+            key("3") { openWork(.actions) }
             key("4") { select(Place.projects.rawValue) }
             key("5") { open(.people) }
-            key("6") { UserDefaults.standard.set(WorkPlace.Part.questions.rawValue, forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); select(Place.work.rawValue) }
+            key("6") { openWork(.questions) }
             key("7") { open(.discussions) }
-            key("8") { open(.update("")) }
+            key("8") { select(Place.reports.rawValue) }
             key("9") { open(.prep) }
             Group {
                 key("0") { open(.jira, in: .projects) }
@@ -537,7 +556,6 @@ struct PlacesView: View {
 
     private func side<Icon: View>(_ title: String, _ to: String, count: Int = 0, spoken: String? = nil, @ViewBuilder _ icon: () -> Icon) -> some View {
         Button {
-            if to == Place.work.rawValue { workFront = true }
             select(to)
             if !isWide { columns = .detailOnly }
         } label: {
@@ -560,10 +578,8 @@ struct PlacesView: View {
     /// What the first page of a place is about.
     private var detailAbout: AskAbout? {
         if selection.hasPrefix(Self.projectPrefix) { return AskAbout.page(.project(String(selection.dropFirst(Self.projectPrefix.count))), store) }
-        if selection == Place.work.rawValue { return AskAbout.work(workFront ? "" : workPart) }
-        if selection == Place.today.rawValue { return AskAbout.today(store) }
         if selection == Self.people { return AskAbout.people }
-        return selection == Self.find ? nil : AskAbout(meetings: selection == Place.meetings.rawValue)
+        return selection == Self.find ? nil : Place(rawValue: selection).map { AskAbout.place($0, store) } ?? AskAbout()
     }
 
     private var topBar: some View {
@@ -591,9 +607,8 @@ struct PlacesView: View {
         switch p {
         case .today:
             TodayTalkView(wide: !phone, ask: { push(.newDiscussion($0, "all")) }, push: push, hasKey: hasKey, settings: openSettings)
-        case .meetings: AllMeetingsView(wide: !phone, place: true, push: push, follow: follow)
-        case .work: WorkPlace(wide: !phone, push: push)
         case .projects: ProjectsPlace(wide: !phone, push: push)
+        case .reports: ReportsPlace(wide: !phone, push: push, follow: follow)
         }
     }
 
@@ -602,7 +617,7 @@ struct PlacesView: View {
     private func openDemo() {
         guard Demo.isOn, paths.isEmpty else { return }
         switch Demo.screen {
-        case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .meetings) }
+        case "p-ready", "brief", "p-note-agenda": if let m = CalendarReminders.shared.todaysMeetings().first { open(.ready(MeetingBrief.id(m.title, m.start)), in: .reports) }
         case "p-projects", "p-ranked", "p-ordering", "p-push", "p-push-ask", "p-push-sent": selection = "projects"
         case "p-push-why": if phone { open(.whyPush, in: .projects) } else { selection = "projects" }
         case "p-usage": open(.usage)
@@ -612,48 +627,53 @@ struct PlacesView: View {
         case "p-started": open(.started)
         case "p-planned", "p-planback": open(.planBack("Orion"))
         case "p-report", "p-reported": open(.update(""))
-        case "p-close", "p-closing", "p-quiet", "p-quiet-after": open(.closeOut, in: .work)
-        case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
+        case "p-close", "p-closing", "p-quiet", "p-quiet-after": open(.closeOut, in: .projects)
+        case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); open(.work, in: .projects)
         case let s where s.hasPrefix("p-thing"): if let i = store.project(named: "Orion")?.items.first(where: { $0.text.hasPrefix("Monitoring") }) { open(.thing("line", i.id.uuidString), in: .projects) }
-        case let s where s.hasPrefix("p-import"): open(.jiraImport, in: .work)
-        case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .work)
+        case let s where s.hasPrefix("p-import"): open(.jiraImport, in: .projects)
+        case let s where s.hasPrefix("p-jirafix") && s != "p-jirafix-today": open(.jiraReview, in: .projects)
         case "p-run": open(.project("Orion"))
-        case "p-sheet", "p-sheet-talk": if let id = store.work.sheets.first?.id { open(.sheet(id), in: .work) }
-        case "p-askperson", "p-askperson-after": open(.askPerson("Ravi Shah"), in: .work)
+        case "p-sheet", "p-sheet-talk": if let id = store.work.sheets.first?.id { open(.sheet(id), in: .projects) }
+        case "p-askperson", "p-askperson-after": open(.askPerson("Ravi Shah"), in: .projects)
         case "p-sprint", "p-sprint-report": open(.sprintReports)
-        case "p-voices": if let id = store.keptMeetings.first(where: { !($0.voices ?? []).isEmpty })?.id { open(.meeting(id), in: .meetings) }
-        case "p-question": open(.questions, in: .work)
-        case "p-planning": open(.meeting(Demo.planningID), in: .meetings)
+        case "p-voices": if let id = store.keptMeetings.first(where: { !($0.voices ?? []).isEmpty })?.id { open(.meeting(id), in: .reports) }
+        case "p-question": open(.questions, in: .projects)
+        case "p-planning": open(.meeting(Demo.planningID), in: .reports)
         case "p-team": open(.area(Subject.key("Database")), in: .projects)
         case "p-decisions": open(.decisions(MeetingLibrary.Kind.projects.rawValue, "Orion"), in: .projects)
-        case "p-front": selection = "work"
+        case "p-front": open(.work, in: .projects)
         case "p-between": if phone { open(.people) } else { selection = Self.people }
         case "p-everyone": open(.everyone)
         case "p-people": if phone { open(.people) } else { selection = Self.people }
-        case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); selection = "work"
-        case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); selection = "work"
+        case "p-work", "p-action", "p-tojira": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); open(.work, in: .projects)
+        case "p-jira", "p-jiraproof": UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.removeObject(forKey: "jiraProofSeen"); open(.work, in: .projects)
         case "p-jiraone", "p-jiradone", "p-jiramail":
             UserDefaults.standard.set("Jira", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set("yes", forKey: "jiraAdmin")
-            if phone { open(Demo.screen == "p-jiramail" ? .jiraSend : .jiraReview, in: .work) } else { selection = "work" }
-        case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); selection = "work"
+            if phone { open(Demo.screen == "p-jiramail" ? .jiraSend : .jiraReview, in: .projects) } else { open(.work, in: .projects) }
+        case "p-risks": UserDefaults.standard.set("Risks", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); open(.work, in: .projects)
         case "p-share": if phone { open(.share("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion"; paths[selection] = NavigationPath([DeskRoute.share("Orion")]) }
         case "p-settle", "p-settle-tell": settling = true
         case "p-give": Give.shared.draft = .words("From: Ravi Shah\nSent: Tuesday, December 29, 2026 1:12 PM\nSubject: Orion cutover moved\n\n" + Demo.giveEmail(Date()))
         case "p-give-found", "p-give-unsure": if let id = Demo.givenID { Give.shared.checking = .init(id: id) }
         case "p-teams", "p-teams-people", "p-teams-voices": open(.oldMeetings)
-        case "p-unnamed": open(.voices, in: .meetings)
+        case "p-unnamed": open(.voices, in: .reports)
         case "p-teams-meeting": if let id = Demo.givenID { open(.meeting(id)) }
         case "p-teams-person": open(.person("Kim Park"))
         case "p-give-source": open(.learned)
-        case "p-give-list": selection = "meetings"
-        case let s where s.hasPrefix("p-meetings"): selection = "meetings"
+        case "p-give-list": open(.meetings, in: .reports)
+        case let s where s.hasPrefix("p-meetings"): open(.meetings, in: .reports)
+        case let s where s.hasPrefix("p-part-"): if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
+        case "p-reports": selection = Place.reports.rawValue
+        case "p-recipe": open(.recipe(store.work.reports.first?.id), in: .reports)
+        case "p-filed": if let id = store.work.filed.last?.id { open(.filed(id), in: .reports) }
+        case "p-frees": if let m = store.todayList(Date()).live.first { open(.frees(m.id)) }
         case "p-matter-project": if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
         case "p-project", "p-ask", "p-tell":
             if Demo.screen == "p-tell" { Task { try? await Task.sleep(nanoseconds: 1_500_000_000); Demo.moveCutover(store) } }
             if phone { open(.project("Orion"), in: .projects) } else { selection = Self.projectPrefix + "Orion" }
-        case "work": selection = "work"
+        case "work": open(.work, in: .projects)
         case "projects": selection = "projects"
-        case "meetings": selection = "meetings"
+        case "meetings": open(.meetings, in: .reports)
         case "project", "status", "snapshot", "history": if phone { open(.project("ORION"), in: .projects) } else { selection = Self.projectPrefix + "ORION" }
         case "meeting": open(.meeting(Demo.pastID))
         case "report": open(.update("Weekly"))
@@ -679,7 +699,7 @@ struct PlacesView: View {
         case "jirasend": open(.jiraSend, in: .projects)
         case "team": if phone { open(.project("OPS TEAM"), in: .projects) } else { selection = Self.projectPrefix + "OPS TEAM" }
         case "find": if phone { open(.find) } else { selection = Self.find }
-        case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); selection = "work"
+        case "tasks": UserDefaults.standard.set("Questions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); open(.work, in: .projects)
         case "mergecard", "manycards": open(.discussion(Demo.changesID))
         case "checks": open(.checks)
         case "learned": open(.learned)
@@ -701,7 +721,7 @@ struct PlacesView: View {
         case "onepage": open(.make(.page, "ORION"), in: .projects)
         case "story": open(.make(.story, "ORION"), in: .projects)
         case "practice": open(.make(.practice, "ORION"), in: .projects)
-        case "risks", "risktalk", "notrisk": UserDefaults.standard.set("Risks", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); selection = "work"
+        case "risks", "risktalk", "notrisk": UserDefaults.standard.set("Risks", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); open(.work, in: .projects)
         default: selection = "today"
         }
     }
@@ -736,14 +756,80 @@ private final class BarRoom: ObservableObject {
     #endif
 }
 
+/// The tabs sink into one round button while a page is scrolled down, with Ask or find and Record beside it, and come back when it's scrolled up (0.77, his recording,
+/// 2026-12-31). Apple's own version didn't shrink on these pages and coloured Record (tried for 0.76), so this is ours. iPhone only.
+@MainActor
+final class TabSink: NSObject, ObservableObject {
+    static let shared = TabSink()
+    @Published private(set) var down = false
+    func up() { if down { down = false } }
+
+    #if os(iOS)
+    private weak var window: UIWindow?
+    private weak var page: UIScrollView?
+    private var from: CGFloat = 0
+    /// Watches the finger, not each page: every list and page moves the same way, and nothing on them has to know.
+    func watch(_ w: UIWindow) {
+        guard window !== w else { return }
+        window = w
+        let g = UIPanGestureRecognizer(target: self, action: #selector(moved))
+        g.cancelsTouchesInView = false
+        g.delaysTouchesBegan = false
+        g.delaysTouchesEnded = false
+        g.delegate = self
+        w.addGestureRecognizer(g)
+    }
+
+    @objc private func moved(_ g: UIPanGestureRecognizer) {
+        guard let w = window, !UIAccessibility.isVoiceOverRunning, UIDevice.current.userInterfaceIdiom == .phone else { up(); return }
+        switch g.state {
+        case .began:
+            page = Self.page(under: g.location(in: w), in: w)
+            from = g.translation(in: w).y
+        case .changed:
+            guard let p = page else { return }
+            let y = g.translation(in: w).y, top = p.contentOffset.y + p.adjustedContentInset.top
+            if top < 12 { up(); from = y; return }
+            // A little way the same way, so a resting thumb does nothing.
+            if y - from < -24 { if !down { down = true }; from = y } else if y - from > 24 { up(); from = y }
+        default: break
+        }
+    }
+
+    /// The page being scrolled: one that goes up and down, has more than fits, and isn't a sheet over it.
+    private static func page(under at: CGPoint, in w: UIWindow) -> UIScrollView? {
+        var v = w.hitTest(at, with: nil)
+        while let x = v {
+            if let s = x as? UIScrollView, !(s is UITextView), s.isScrollEnabled, s.bounds.height > w.bounds.height * 0.5, s.contentSize.height > s.bounds.height - s.adjustedContentInset.top - s.adjustedContentInset.bottom + 90 { return s }
+            v = x.superview
+        }
+        return nil
+    }
+    #endif
+}
+
+#if os(iOS)
+extension TabSink: UIGestureRecognizerDelegate {
+    nonisolated func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
+/// Finds the window once the page is in it.
+private struct SinkWatch: UIViewRepresentable {
+    final class Finder: UIView { override func didMoveToWindow() { super.didMoveToWindow(); if let window { TabSink.shared.watch(window) } } }
+    func makeUIView(context: Context) -> Finder { let v = Finder(); v.isUserInteractionEnabled = false; v.isHidden = true; return v }
+    func updateUIView(_ v: Finder, context: Context) {}
+}
+#endif
+
 /// Holds the bar just above the tab bar, wherever iOS says the page ends.
 private struct AboveTabs<Bar: View>: View {
     @ViewBuilder let bar: Bar
     @ObservedObject private var room = BarRoom.shared
+    @ObservedObject private var sink = TabSink.shared
 
     var body: some View {
         GeometryReader { g in
-            let end = g.frame(in: .global).maxY, under = end - room.tabsTop, lift = under > 4 ? under : 0
+            let end = g.frame(in: .global).maxY, under = end - room.tabsTop, lift = under > 4 && !sink.down ? under : 0
             bar
                 .background(GeometryReader { b in Color.clear.onAppear { room.height = b.size.height + lift }.onChange(of: b.size.height + lift) { _, h in room.height = h } })
                 .padding(.bottom, lift)
@@ -842,6 +928,13 @@ private struct PlaceRoutes: ViewModifier {
         case .report(let id): UpdateView(report: id, wide: !phone)
         case .sprintReports: UpdateView(sprint: true, wide: !phone)
         case .allMeetings: AllMeetingsView(push: push)
+        case .meetings: AllMeetingsView(wide: !phone, place: true, push: push, follow: follow)
+        case .work: WorkPlace(wide: !phone, push: push)
+        case .frees(let id): FreesPage(id: id, wide: !phone, push: push)
+        case .filed(let id): FiledReportPage(id: id, wide: !phone, push: push)
+        case .oldReports: OldReportsPage(wide: !phone, push: push)
+        case .recipe(let id): RecipePage(id: id, wide: !phone, push: push)
+        case .given: AllMeetingsView(wide: !phone, place: true, start: .given, push: push, follow: follow)
         case .shelf(let k, let name):
             ShelfView(kind: MeetingLibrary.Kind(rawValue: k) ?? .projects, name: name, wide: !phone, open: { push(.meeting($0)) },
                       status: { push(.project($0)) }, log: { push(.decisions(k, name)) })

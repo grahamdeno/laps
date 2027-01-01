@@ -70,6 +70,10 @@ struct AskAbout: Equatable {
             guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
             return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")
         case .people, .everyone: return people
+        case .work: return work(UserDefaults.standard.object(forKey: "workFront") as? Bool ?? true ? "" : UserDefaults.standard.string(forKey: "workPart") ?? "")
+        case .meetings, .given: return AskAbout(meetings: true)
+        case .recipe: return nil
+        case .filed(let id): return store.work.filed.first { $0.id == id }.map { AskAbout(title: $0.title, viewing: "the report \u{201C}\($0.title)\u{201D}: \(String($0.text.prefix(4000)))") } ?? AskAbout()
         case .myWork: return AskAbout(title: "My work", viewing: "the drawing of the reader's organization, teams and projects", explains: true)
         case .decisions(let k, let n):
             let what = "the decision log of \u{201C}\(n)\u{201D}"
@@ -87,6 +91,15 @@ struct AskAbout: Equatable {
     /// Today: about the one thing on top, else about everything.
     @MainActor static func today(_ store: MeetingStore) -> AskAbout {
         AskAbout(title: "Today", viewing: "today's page. What the reader says there is most likely about the one thing on top, and may be what's different about it: propose the changes. When they say they did, sent or filed something in their hands, or can't, propose handed for it. When they say why something wasn't done, help with what has to change and write it again when its words should change" + store.handedText(ids: true), screen: "today", says: store.liveMatters().isEmpty ? "Ask me anything" : "Reply, or ask me anything")
+    }
+
+    /// The first page of a place (0.77).
+    @MainActor static func place(_ p: Place, _ store: MeetingStore) -> AskAbout {
+        switch p {
+        case .today: return today(store)
+        case .projects: return AskAbout(viewing: "the page with every project: how each is doing, what's on the reader and the next date. A question may be about what runs across them, or what happens if something slips", says: "Ask about your projects")
+        case .reports: return AskAbout(viewing: "the Reports page: the reports that come to the reader and the filing cabinet of meetings and old reports", says: "Ask about any meeting or report")
+        }
     }
 
     /// The lists in Work: a question there is about what's on screen, by its number too (0.37).

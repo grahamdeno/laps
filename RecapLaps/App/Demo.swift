@@ -288,6 +288,8 @@ enum Demo {
                   watch: l("leaders still have the old cutover date.", "Not answered: who tells leaders the date moved?")),
             .init(project: "Vega", lead: l("Vega\u{2019}s test still stands, but nobody has asked for access.", "The test needs access that nobody has asked for.", "Vega\u{2019}s page"), paragraphs: [[l("Marcus Lee approves it once someone asks.", "Marcus approves Vega\u{2019}s data.", "Vega\u{2019}s page")]], watch: nil),
         ]
+        s.worth = [.init(kind: "differs", title: "Two meetings gave different dates", text: "For Orion\u{2019}s cutover, the Orion sync said January 27. The Vega sync said January 21.", who: "Ravi Shah", ask: "is Orion\u{2019}s cutover January 27 or January 21?"),
+                   .init(kind: "term", title: "dry run", text: "Practicing the whole move without changing anything real. It matters because the cutover can\u{2019}t be planned until one works.")]
         return s
     }
 
@@ -342,6 +344,9 @@ enum Demo {
         run.matters[1].place = "Priya is waiting, and it takes a minute"
         run.matters[2].place = "Ravi can\u{2019}t do both this week"
         run.matters[0].minutes = 90
+        run.matters[1].then = "Then Priya can choose a vendor this week, and the order goes in before the cutover."
+        run.matters[1].frees = [.init(what: "Priya can choose a vendor", under: "This week. She\u{2019}s waiting"), .init(what: "Ravi can order the new system", under: "Once it\u{2019}s chosen"), .init(what: "Orion can move over", under: word(d(18)))]
+        run.matters[0].then = "Then everyone plans around the new date, and Vega\u{2019}s test stays where it is."
         store.changeWork { w in
             w.days = [run]
             guard moment == .between else { return }
@@ -641,6 +646,8 @@ enum Demo {
     // MARK: Explain my work (0.32)
 
     static var explains: Bool { screen.hasPrefix("p-explain") || screen.hasPrefix("p-my") }
+    /// "p-part-Risks": a project open on one of its parts (0.77).
+    static var projectPart: String { screen.hasPrefix("p-part-") ? String(screen.dropFirst(7)) : "Work" }
     static var workPart: String? {
         switch screen {
         case "p-myteams": return "Teams"

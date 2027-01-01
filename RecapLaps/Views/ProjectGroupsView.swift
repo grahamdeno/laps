@@ -7,6 +7,8 @@ struct ProjectGroups: View {
     let map: ProjectMap
     let wide: Bool
     let push: (DeskRoute) -> Void
+    /// The project's sentence is already above it.
+    var bare = false
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var writer = GroupWriter.shared
     @State private var open: UUID?
@@ -15,7 +17,7 @@ struct ProjectGroups: View {
         let things = store.groupThings(page), shown = map.groups.filter { g in g.refs.contains { things[$0] != nil } }
         let loose = things.keys.filter { map.group(of: $0) == nil && !$0.hasPrefix("jira:") && things[$0]?.kind != .decision }.count
         VStack(alignment: .leading, spacing: 14) {
-            if !map.lead.isEmpty { Text(store.named(map.lead)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+            if !bare, !map.lead.isEmpty { Text(store.named(map.lead)).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(shown.enumerated()), id: \.element.id) { n, g in
                     if n > 0, open != g.id { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -49,6 +51,7 @@ struct ProjectGroups: View {
                     if warn { Pic(.warn, 16, color: Theme.warning) }
                     Text(g.name).font(Theme.Pic.text)
                 }
+                GroupBlocks(group: g, things: things).padding(.vertical, 2)
                 Text(store.named(GroupState.line(g, things))).font(Theme.Pic.plain)
             }
             .foregroundStyle(Theme.ink).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
