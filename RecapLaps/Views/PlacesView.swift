@@ -32,8 +32,8 @@ struct PlacesView: View {
     @ObservedObject private var sheetTalk = SheetTalk.shared
     @ObservedObject private var undo = UndoCenter.shared
     @ObservedObject private var beside = BesidePage.shared
-    /// The tabs sink as a page is scrolled (0.77).
-    @ObservedObject private var sink = TabSink.shared
+    /// The tabs sink as a page is scrolled (0.77). Not watched here: that drew every page again each time a thumb changed direction, and the scroll stood still for a fifth of a second (0.81). `SinkFollower` watches it.
+    private var sink: TabSink { TabSink.shared }
     /// "today", "projects", "reports", "find" (iPad and Mac) or "project:NAME".
     @AppStorage("place") private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
@@ -213,8 +213,7 @@ struct PlacesView: View {
         .background(Theme.ground.ignoresSafeArea())
         #if os(iOS)
         .background(SinkWatch())
-        // Only where the Ask bar is there to take their place.
-        .onChange(of: sink.down && ask.here != nil && !ask.full) { _, on in BarRoom.shared.sink(on) }
+        .background(SinkFollower())
         .onChange(of: paths[tab]?.count ?? 0) { _, _ in sink.up() }
         .onReceive(NotificationCenter.default.publisher(for: UIAccessibility.voiceOverStatusDidChangeNotification)) { _ in sink.up() }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true; BarRoom.shared.typing = true }
@@ -734,6 +733,12 @@ struct PlacesView: View {
 /// Every page that opens from a place.
 /// How tall the bar over the pages is on iPhone, and where the tab bar under it really starts.
 @MainActor
+private final class BarFall: ObservableObject {
+    /// How far the bar over the pages has gone down: into the tabs' place while they're away.
+    @Published var drop: CGFloat = 0
+}
+
+@MainActor
 private final class BarRoom: ObservableObject {
     static let shared = BarRoom()
     @Published var height: CGFloat = 0
@@ -741,8 +746,8 @@ private final class BarRoom: ObservableObject {
     /// The tab bar's own top in the window, asked of the system. iOS can lose track of the room it takes after a chat or the keyboard, and what's above it then slid down behind it (0.49).
     @Published private(set) var tabsTop: CGFloat = .infinity
 
-    /// How far the bar over the pages has gone down: into the tabs' place while they're away.
-    @Published private(set) var drop: CGFloat = 0
+    /// Kept apart, so only the bar over the pages is drawn again while it moves, never the pages (0.81).
+    let fall = BarFall()
     /// One slow, even move for the tabs and the bar over them (0.77.1: the first one was too sudden, and the button that stood for the tabs is gone).
     static let move: TimeInterval = 0.55
 
@@ -763,7 +768,7 @@ private final class BarRoom: ObservableObject {
         bar.layer.add(a, forKey: "sink")
         bar.isUserInteractionEnabled = !on
         UIView.animate(withDuration: Self.move * 0.8, delay: 0, options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut]) { bar.alpha = on ? 0 : 1 }
-        withAnimation(still ? nil : .timingCurve(0.32, 0.72, 0.24, 1, duration: Self.move)) { drop = on ? way : 0 }
+        withAnimation(still ? nil : .timingCurve(0.32, 0.72, 0.24, 1, duration: Self.move)) { fall.drop = on ? way : 0 }
         #endif
     }
 
@@ -873,10 +878,22 @@ private struct StillPage<Page: View>: View, Equatable {
     var body: some View { page() }
 }
 
+#if os(iOS)
+/// Moves the tabs when the thumb says so, without any page being drawn again. Only where the Ask bar is there to take their place.
+private struct SinkFollower: View {
+    @ObservedObject private var sink = TabSink.shared
+    @ObservedObject private var ask = AskAnywhere.shared
+    var body: some View {
+        Color.clear.accessibilityHidden(true).onChange(of: sink.down && ask.here != nil && !ask.full) { _, on in BarRoom.shared.sink(on) }
+    }
+}
+#endif
+
 /// Holds the bar just above the tab bar, wherever iOS says the page ends.
 private struct AboveTabs<Bar: View>: View {
     @ViewBuilder let bar: Bar
     @ObservedObject private var room = BarRoom.shared
+    @ObservedObject private var fall = BarRoom.shared.fall
 
     var body: some View {
         GeometryReader { g in
@@ -884,7 +901,7 @@ private struct AboveTabs<Bar: View>: View {
             bar
                 .background(GeometryReader { b in Color.clear.onAppear { room.height = b.size.height + lift }.onChange(of: b.size.height + lift) { _, h in room.height = h } })
                 .padding(.bottom, lift)
-                .offset(y: room.drop)
+                .offset(y: fall.drop)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                 .onAppear { room.look() }
                 .onChange(of: end) { _, _ in
