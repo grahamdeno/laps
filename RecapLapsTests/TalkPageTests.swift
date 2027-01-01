@@ -12,6 +12,14 @@ final class TalkPageTests: XCTestCase {
         XCTAssertTrue(TalkSpot.at(offset: 0, content: 4_000, height: 800).farUp)
     }
 
+    func testATopSaysWhatItIsAndWhere() {
+        XCTAssertEqual(PageTop(kind: .action, name: "Send the list", project: "Orion").words, "Action in Orion")
+        XCTAssertEqual(PageTop(kind: .project, name: "Orion", project: "Orion").words, "Project")
+        XCTAssertEqual(PageTop(kind: .person, name: "Dana R.").words, "Person")
+        XCTAssertEqual(ThingKind(.ask), .question)
+        XCTAssertEqual(Set(ThingKind.allCases.map(\.lines)).count, ThingKind.allCases.count, "no two share a shape")
+    }
+
     private func turn(_ q: String, _ a: String? = nil, key: String? = nil, title: String? = nil, scope: String? = nil) -> Discussion.Turn {
         var t = Discussion.Turn(id: UUID(), askedAt: Date(), question: q, scopeWords: nil)
         t.answer = a; t.aboutKey = key; t.aboutTitle = title; t.aboutScope = scope

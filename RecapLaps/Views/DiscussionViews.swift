@@ -188,6 +188,7 @@ struct DiscussionView: View {
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
+        .toolbar { ToolbarItem(placement: .principal) { if let top = under?.top, spot.named { PageTopSmall(top: top).transition(.opacity) } } }
         .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named { nameRow("Today") } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Group { if let today, let anywhere { if boxShows { todayBar(today, anywhere) } } else if under != nil, let anywhere { if boxShows { pageBar(anywhere) } } else { replyBar } }
@@ -282,6 +283,7 @@ struct DiscussionView: View {
         } else if let under {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if let top = under.top, top.big { PageTopBig(top: top) }
                     under.content(!shown.isEmpty).frame(maxWidth: .infinity, alignment: .leading)
                     VStack(alignment: .leading, spacing: 18) {
                         if !shown.isEmpty {

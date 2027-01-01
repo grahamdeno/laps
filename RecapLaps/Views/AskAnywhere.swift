@@ -34,6 +34,8 @@ struct AskAbout: Equatable {
     var says: String? = nil
     /// The page's own conversation goes by this name (0.82): "Reports".
     var place: String? = nil
+    /// What the top of the page says it is (0.83). Nil where the page is a place or a list.
+    var top: PageTop? = nil
     var field: String { tells ? "Tell me what\u{2019}s different" : says ?? (meetings ? "Ask about any meeting" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)") }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
@@ -46,14 +48,17 @@ struct AskAbout: Equatable {
         case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions, .usage: return nil
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
-        case .project(let n), .status(let n), .jiraProject(let n): return project(n)
+        case .project(let n), .status(let n), .jiraProject(let n):
+            var a = project(n)
+            if case .project = r, !a.isEverything { a.top = PageTop(kind: .project, name: a.title) }
+            return a
         case .projectGroup(let n, let g): return project(n, store.projectMap(n)?.groups.first { $0.id == g }.map { "the part of it called \u{201C}\($0.name)\u{201D}: \($0.line)" })
         case .productArea(let p, let a):
             let team = store.knowHow.areas.first { $0.id == a }?.name
             return project(p, team.map { "the \($0) team's part of it" })
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
-            return AskAbout(scope: .meeting(id), title: m.title)
+            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given == nil ? .meeting : .mail, name: m.title, project: MeetingLibrary.projects(of: m).first ?? "", big: false))
         case .sheet(let id):
             guard let a = store.openAction(id) else { return AskAbout() }
             let p = store.sheet(id)?.project ?? ""
@@ -65,10 +70,10 @@ struct AskAbout: Equatable {
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
             return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
-        case .person(let n): return AskAbout(title: GoesBy.shown(n), viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said")
+        case .person(let n): return AskAbout(title: GoesBy.shown(n), viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said", top: PageTop(kind: .person, name: GoesBy.shown(n), big: false))
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
-            return AskAbout(title: a.name, viewing: "the page about the \(a.name) team")
+            return AskAbout(title: a.name, viewing: "the page about the \(a.name) team", top: PageTop(kind: .team, name: a.name, big: false))
         case .jiraItem(let k):
             guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
             return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")
@@ -76,7 +81,7 @@ struct AskAbout: Equatable {
         case .work: return work(UserDefaults.standard.object(forKey: "workFront") as? Bool ?? true ? "" : UserDefaults.standard.string(forKey: "workPart") ?? "")
         case .meetings, .given: return AskAbout(meetings: true)
         case .recipe: return nil
-        case .filed(let id): return store.work.filed.first { $0.id == id }.map { AskAbout(title: $0.title, viewing: "the report \u{201C}\($0.title)\u{201D}: \(String($0.text.prefix(4000)))") } ?? AskAbout()
+        case .filed(let id): return store.work.filed.first { $0.id == id }.map { AskAbout(title: $0.title, viewing: "the report \u{201C}\($0.title)\u{201D}: \(String($0.text.prefix(4000)))", top: PageTop(kind: .report, name: $0.title)) } ?? AskAbout()
         case .myWork: return AskAbout(title: "My work", viewing: "the drawing of the reader's organization, teams and projects", explains: true)
         case .decisions(let k, let n):
             let what = "the decision log of \u{201C}\(n)\u{201D}"

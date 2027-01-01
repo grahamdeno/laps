@@ -10,6 +10,8 @@ struct PageAbove {
     var root: Bool
     /// True once something was said here, so the page can make itself shorter.
     var content: (Bool) -> AnyView
+    /// What it is, with its picture (0.83).
+    var top: PageTop? = nil
 }
 
 /// Where a page is scrolled to, in the few steps anything needs: kept small, so scrolling doesn't draw the page again.
@@ -52,7 +54,7 @@ struct TalkScroll<Page: View>: View {
     var body: some View {
         if let about, let s = about.subject {
             let id = TodayThread.id()
-            DiscussionView(under: PageAbove(name: s.title, root: about.place != nil && about.place != "People") { AnyView(page($0)) }, about: about, discussion: store.discussions.first { $0.id == id } ?? Discussion(id: id)).id(s.key)
+            DiscussionView(under: PageAbove(name: s.title, root: about.place != nil && about.place != "People", content: { AnyView(page($0)) }, top: about.top), about: about, discussion: store.discussions.first { $0.id == id } ?? Discussion(id: id)).id(s.key)
         } else { ScrollView { page(false) } }
     }
 }

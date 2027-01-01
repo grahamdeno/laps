@@ -128,6 +128,8 @@ struct ProjectPlace: View {
         openedTalk = true
         Task { talk.openedItself = true; talk.start(store, about: AskAbout.page(.project(title), store)) }
     }
+    /// On iPhone its name is under the picture on top.
+    @Environment(\.talkAbout) private var about
     private var title: String { page?.name ?? name }
     private func openStep(_ s: WorkStep) { runner.open(s, of: store.work(for: title).whole); step = s }
 
@@ -136,7 +138,7 @@ struct ProjectPlace: View {
         TalkScroll { _ in
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 12) {
-                    BigTitle(title, wide: wide)
+                    if about?.top?.big == true { Spacer(minLength: 0) } else { BigTitle(title, wide: wide) }
                     if page != nil {
                         Button("Report") { push(.share(title)) }
                             .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Report: share an update")
