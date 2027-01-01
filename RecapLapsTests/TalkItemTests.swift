@@ -38,6 +38,20 @@ final class TalkItemTests: XCTestCase {
         XCTAssertEqual(TicketFact.moved("ORN-1", in: d, due: nil, was: nil), [])
     }
 
+    func testATicketSaysWhatWasSentAndWhatIsSuggested() {
+        var b = JiraBook(), c = JiraChange(kind: .update, key: "ORN-12", field: "Priority", from: "High", to: "Highest")
+        XCTAssertEqual(TicketFact.sent(c, in: b), "")
+        c.sentAt = Date()
+        XCTAssertTrue(TicketFact.sent(c, in: b).hasSuffix("The next import will say if Jira has it."))
+        b.lastDiff = JiraDiff(); b.lastDiff?.proof = JiraProof(sent: 1, missing: [c.id])
+        XCTAssertTrue(TicketFact.sent(c, in: b).contains("doesn\u{2019}t have it"))
+        var done = JiraFix(id: "b", kind: "dates", keys: ["ORN-12"], title: "No due date"); done.state = "done"
+        b.fixes = [JiraFix(id: "a", kind: "criteria", keys: ["ORN-12"], title: "No acceptance criteria"), done, JiraFix(id: "c", kind: "dates", keys: ["ORN-9"], title: "Other")]
+        XCTAssertEqual(TicketFact.suggested("ORN-12", in: b).map(\.id), ["a"])
+        b.snoozed = ["a"]
+        XCTAssertTrue(TicketFact.suggested("ORN-12", in: b).isEmpty, "put off")
+    }
+
     func testAShortNameForTheTop() {
         XCTAssertEqual(TalkItem.short("Work with Dana R. to flesh out the tickets for the new team"), "Work with Dana R.")
         XCTAssertEqual(TalkItem.short("Send Priya the vendor list."), "Send Priya the vendor list")

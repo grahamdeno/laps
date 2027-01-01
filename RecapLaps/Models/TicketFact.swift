@@ -21,6 +21,17 @@ struct TicketFact: Equatable, Identifiable {
         return out
     }
 
+    /// Worked out for it and not decided yet.
+    static func suggested(_ key: String, in b: JiraBook) -> [JiraFix] { b.fixes.filter { $0.state == "ready" && $0.keys.contains(key) && !b.snoozed.contains($0.id) } }
+
+    /// "Sent Dec 30. Not in an import yet." A change Jira has leaves the list by itself.
+    static func sent(_ c: JiraChange, in b: JiraBook) -> String {
+        guard let at = c.sentAt else { return "" }
+        let day = "Sent \(at.formatted(.dateTime.month(.abbreviated).day()))."
+        if b.lastDiff?.proof?.missing.contains(c.id) == true { return day + " The last import doesn\u{2019}t have it." }
+        return day + " The next import will say if Jira has it."
+    }
+
     static func list(_ i: JiraItem, now: Date, calendar: Calendar = .current) -> [TicketFact] {
         func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day().year()) }
         func has(_ s: String?) -> String? { s.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }

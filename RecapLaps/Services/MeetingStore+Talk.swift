@@ -52,7 +52,9 @@ extension MeetingStore {
             let moved = TicketFact.moved(i.key, in: jira.lastDiff, due: i.targetEnd, was: nil)
             if !moved.isEmpty { out += " Changed in the last import: \(moved.joined(separator: "; "))." }
             let mine = jira.changes.filter { $0.key == i.key && $0.kind != .create }
-            if !mine.isEmpty { out += " Changed here by the reader, not in Jira yet: " + mine.prefix(8).map { "\($0.field.isEmpty ? "Link" : $0.field): \($0.to.prefix(200))" }.joined(separator: "; ") + "." }
+            if !mine.isEmpty { out += " Changed here by the reader, not in Jira yet: " + mine.prefix(8).map { "\($0.field.isEmpty ? "Link" : $0.field): \($0.to.prefix(200)) (\($0.sentAt == nil ? "not sent yet" : TicketFact.sent($0, in: jira)))" }.joined(separator: "; ") + "." }
+            let ideas = TicketFact.suggested(i.key, in: jira)
+            if !ideas.isEmpty { out += " Suggested by the app, not decided: \(ideas.prefix(5).map(\.title).joined(separator: "; "))." }
             if !i.description.isEmpty { out += " Description: \(String(i.description.prefix(1500)))" }
             if !i.acceptance.isEmpty { out += " Acceptance criteria: \(i.acceptanceLines.prefix(12).joined(separator: "; "))" }
         }

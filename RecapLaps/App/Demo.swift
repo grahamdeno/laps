@@ -496,6 +496,11 @@ enum Demo {
         t.targetEnd = day(7)
         store.importJira([e, t], source: "Sample")
         try? store.jiraUpdate("ORION-31", ["Priority": "Highest"], why: "Sample")
+        store.markJiraSent(now.addingTimeInterval(-3 * 86_400))
+        try? store.jiraUpdate("ORION-31", ["Sprint": "Sprint 5"], why: "Sample")
+        var f = JiraFix(id: "fix-status-ORION-31", kind: "status", keys: ["ORION-31"], title: "Ravi said this is waiting, and Jira says it\u{2019}s moving")
+        f.options = [.init(label: "Change the status", edits: [.init(act: "set", key: "ORION-31", field: "Status", to: "Blocked")], best: true)]
+        store.keepFixes([f])
     }
 
     /// The drawing's own answers, all made up.

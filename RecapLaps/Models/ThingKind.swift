@@ -24,7 +24,7 @@ enum ThingKind: String, CaseIterable {
     }
 
     /// Something needed from someone is a question.
-    init(_ k: ProjectStatus.Item.Kind) {
+    init(_ k: ProjectStatus.Kind) {
         switch k {
         case .milestone: self = .date
         case .risk: self = .risk

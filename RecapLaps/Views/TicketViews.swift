@@ -57,7 +57,7 @@ struct GoesWithTickets: View {
     }
 }
 
-/// What changed about a ticket (0.83): in the last import, and here, waiting to go into Jira. Nothing when neither did.
+/// What changed about a ticket, and what could (0.83): in the last import, sent in an export, on the user's list to send, and suggested. Nothing when there's none of it.
 struct TicketChanges: View {
     let item: JiraItem
     let push: (DeskRoute) -> Void
@@ -65,27 +65,63 @@ struct TicketChanges: View {
 
     var body: some View {
         let b = store.jira, mine = b.changes.filter { $0.key == item.key && $0.kind != .create }
+        let sent = mine.filter { $0.sentAt != nil }, waiting = mine.filter { $0.sentAt == nil }
         let known = b.importedAt.flatMap { at in store.threads.date(of: .jira(item.key))?.before.last.flatMap { abs($0.until.timeIntervalSince(at)) < 2 ? $0.day : nil } }
         let moved = TicketFact.moved(item.key, in: b.lastDiff, due: item.targetEnd, was: known)
-        if !moved.isEmpty || !mine.isEmpty {
-            DeskCard(title: "WHAT CHANGED") {
-                if !moved.isEmpty {
-                    Text("In Jira" + (b.importedAt.map { ", by \($0.formatted(.dateTime.month(.abbreviated).day()))" } ?? "")).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                    ForEach(moved, id: \.self) { Text($0).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
-                }
-                if !mine.isEmpty {
-                    if !moved.isEmpty { Rectangle().fill(Theme.hairline).frame(height: 1).padding(.vertical, 4) }
-                    Text("By you, not in Jira yet").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
-                    ForEach(mine) { c in
-                        HStack(alignment: .top) {
-                            NowNewView(change: c.kind == .link ? NowNew(field: "Link", now: [], new: [c.to]) : NowNew.make(c.field, from: c.from, to: c.to) { b.item($0)?.summary })
-                            Spacer(minLength: 8)
-                            Button("Undo") { store.jiraUndoChange(c.id) }.buttonStyle(SmallButtonStyle(primary: false, compact: true))
+        let ideas = TicketFact.suggested(item.key, in: b)
+        if !moved.isEmpty || !mine.isEmpty || !ideas.isEmpty {
+            DeskCard(title: "CHANGES") {
+                VStack(alignment: .leading, spacing: 18) {
+                    if !moved.isEmpty {
+                        part("In the last import" + (b.importedAt.map { ", \(day($0))" } ?? "")) {
+                            ForEach(moved, id: \.self) { Text($0).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
                         }
                     }
-                    WordButton("Send your changes \u{203A}") { push(.jiraSend) }
+                    if !sent.isEmpty {
+                        part("Sent in your export") {
+                            ForEach(sent) { c in
+                                change(c)
+                                Text(TicketFact.sent(c, in: b)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                    if !waiting.isEmpty {
+                        part("On your list, not sent yet") {
+                            ForEach(waiting) { change($0) }
+                            WordButton("Send your list \u{203A}") { push(.jiraSend) }
+                        }
+                    }
+                    if !ideas.isEmpty {
+                        part("Suggested") {
+                            ForEach(ideas) { f in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(f.title).font(Theme.Pic.text).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                                    let edits = (f.options.first(where: \.best) ?? f.options.first)?.edits.filter { $0.key == item.key && $0.act == "set" } ?? []
+                                    ForEach(Array(edits.enumerated()), id: \.offset) { _, e in NowNewView(change: NowNew.edit(e, b) { b.item($0)?.summary }) }
+                                }
+                            }
+                            WordButton("Look at what\u{2019}s suggested \u{203A}") { push(.jiraReview) }
+                        }
+                    }
                 }
             }
+        }
+    }
+
+    private func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+    private func part<C: View>(_ title: String, @ViewBuilder _ rows: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).accessibilityAddTraits(.isHeader)
+            rows()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    private func change(_ c: JiraChange) -> some View {
+        let now: NowNew = c.kind == .link ? NowNew(field: "Link", now: [], new: [c.to]) : NowNew.make(c.field, from: c.from, to: c.to) { store.jira.item($0)?.summary }
+        return HStack(alignment: .top) {
+            NowNewView(change: now)
+            Spacer(minLength: 8)
+            Button("Undo") { store.jiraUndoChange(c.id) }.buttonStyle(SmallButtonStyle(primary: false, compact: true)).accessibilityHint(c.sentAt == nil ? "" : "Changes it back here. What you sent stays sent.")
         }
     }
 }
