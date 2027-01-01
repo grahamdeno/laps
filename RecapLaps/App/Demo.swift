@@ -202,7 +202,7 @@ enum Demo {
         defer { if screen == "p-voices" { var m = pictureLive(); m.endedAt = now; m.summary = "- Orion waits on test access"; m.record = MeetingRecord(decisions: [], openQuestions: [], risks: [], projects: ["Orion"]); store.save(m) } }
         // Worked through, and nothing needs the user (0.62).
         defer { if screen == "p-none" { store.changeWork { var r = DayRun(); r.madeAt = now.addingTimeInterval(-600); $0.days = [r] } } }
-        defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) } }
+        defer { if screen.hasPrefix("p-jirafix") { seedFixes(store, now) }; if screen == "p-ticket" { seedTicket(store, now) } }
         defer { if screen.hasPrefix("p-push") { seedPush(store, now) } }
         defer { if ["p-planning", "p-team"].contains(screen) { seedPlanning(store, now) } }
         defer { if ["p-started", "p-startedday", "p-close", "p-closing", "p-tojira", "p-report", "p-reported", "p-planned", "p-reports", "p-recipe", "p-filed", "p-day-reports"].contains(screen) { seedStarted(store, now) } }
@@ -482,6 +482,21 @@ enum Demo {
     }
 
     // MARK: Jira, worked out (0.45)
+
+    /// One ticket with everything an export can say, moved by the second import, and a change of the user's own.
+    @MainActor private static func seedTicket(_ store: MeetingStore, _ now: Date) {
+        let day: (Int) -> Date? = { Calendar.current.date(byAdding: .day, value: $0, to: Calendar.current.startOfDay(for: now)) }
+        var e = JiraItem(key: "ORION-12", summary: "One sign-in", type: "Epic", status: "In Progress"); e.components = ["Operations"]
+        var t = JiraItem(key: "ORION-31", summary: "Approve access to the test database", type: "Story", status: "In Progress")
+        t.assignee = "Ravi Shah"; t.components = ["Operations"]; t.labels = ["access"]; t.sprint = "Sprint 4"; t.pi = "PI 2"; t.priority = "High"; t.points = "3"
+        t.parentLinkRaw = "ORION-12"; t.epicLinkRaw = "ORION-12"; t.parent = "ORION-12"; t.created = day(-20); t.targetStart = day(-6); t.targetEnd = day(2)
+        t.description = "The copy test needs its own database, and the people running it need to sign in to it."; t.acceptance = "[ ] Testers can sign in\n[ ] Access ends with the test"
+        t.links = [JiraLink(relation: "blocks", key: "ORION-12")]
+        store.importJira([e, t], source: "Sample")
+        t.targetEnd = day(7)
+        store.importJira([e, t], source: "Sample")
+        try? store.jiraUpdate("ORION-31", ["Priority": "Highest"], why: "Sample")
+    }
 
     /// The drawing's own answers, all made up.
     @MainActor private static func seedFixes(_ store: MeetingStore, _ now: Date) {
