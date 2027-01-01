@@ -20,7 +20,7 @@ jobs:
     needs: voice-model
     strategy:
       fail-fast: false
-      matrix: { config: [Release] }
+      matrix: { config: [Debug] }
     runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
