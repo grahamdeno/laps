@@ -97,6 +97,7 @@ final class ReportRunner: ObservableObject {
     @Published private(set) var writing: UUID?
     @Published private(set) var problem: [UUID: String] = [:]
 
+    private var triedAt: [UUID: Date] = [:]
     /// When each was first seen to be due here.
     private var seenDue: [UUID: Date] = [:]
     private static let triesKey = "reportTries"
@@ -104,6 +105,9 @@ final class ReportRunner: ObservableObject {
     private func mayTry(_ id: UUID) -> Bool {
         let day = TodayLog.day(), all = (UserDefaults.standard.dictionary(forKey: Self.triesKey) as? [String: Int] ?? [:]).filter { $0.key.hasPrefix(day) }, key = day + id.uuidString, n = all[key] ?? 0
         guard n < 3 else { return false }
+        // Not right again (0.77.1): without a connection all three went in three minutes, and the day's report never came.
+        if let t = triedAt[id], Date().timeIntervalSince(t) < (n == 1 ? 600 : 3600) { return false }
+        triedAt[id] = Date()
         UserDefaults.standard.set(all.merging([key: n + 1]) { $1 }, forKey: Self.triesKey)
         return true
     }
@@ -201,8 +205,10 @@ let worse: Bool = followedPages.contains { (p: ProjectStatus) -> Bool in
             return p.level == .atRisk || p.level == .offTrack
         }
         if worse { return true }
-        guard let run = dayRun else { return false }
-        return !run.plan.isEmpty && run.asOf > since
+        // Or a milestone's date moved.
+        return followedPages.contains { (p: ProjectStatus) -> Bool in
+            p.open(.milestone).contains { (i: ProjectStatus.Item) -> Bool in i.outOfPlan != true && (i.versions?.last?.at ?? .distantPast) > since && ItemHistory.dates(i).count > 1 }
+        }
     }
 
     /// Written and not opened yet, newest first.

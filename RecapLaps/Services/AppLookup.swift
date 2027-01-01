@@ -51,7 +51,7 @@ enum AppLookup {
           "input_schema": {"type": "object", "properties": {"when": {"type": "string", "enum": ["morning", "evening", "weekly", "two weeks"]}, "by": {"type": "string", "enum": ["project", "team", "person"]}, "team": {"type": "string", "description": "Only this team, as the screen's filter does"}}, "required": ["when", "by"]}},
          {"name": "search_jira", "description": "Find imported Jira items by words.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
-         {"name": "search_discussions", "description": "Find earlier discussions and action chats by words.",
+         {"name": "search_discussions", "description": "Find earlier discussions, action chats and the reports that were written for the reader, by words.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
          {"name": "lookup_terms", "description": "Glossary meanings and people's roles matching a word.",
           "input_schema": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
@@ -236,10 +236,16 @@ enum AppLookup {
                 .joined(separator: "\n").ifBlank(store.jira.isEmpty ? "No Jira export imported." : "No Jira items match.")
         case "search_discussions":
             let q = s("query").lowercased()
+            // Old reports too (0.77.1): every word asked for is in them.
+            func reports(_ q: String) -> String {
+                let want = Finder.words(q)
+                let found = store.work.filed.filter { r in let t = (r.title + " " + r.text).lowercased(); return !want.isEmpty && want.allSatisfy { t.contains($0) } }.sorted { $0.at > $1.at }.prefix(3)
+                return found.isEmpty ? "" : "\n\nREPORTS\n" + found.map { "\($0.title) (\(f.string(from: $0.at))):\n" + String($0.text.prefix(2500)) }.joined(separator: "\n\n")
+            }
             let hits = store.discussions.filter { d in d.turns.contains { ($0.question + " " + ($0.answer ?? "")).lowercased().contains(q) } }.prefix(5)
             return cap(hits.map { d in
                 "\(d.title) (\(f.string(from: d.createdAt))):\n" + d.turns.suffix(4).map { "Q: \($0.question)\nA: \($0.answer ?? "")" }.joined(separator: "\n")
-            }.joined(separator: "\n\n").ifBlank("No discussions match."))
+            }.joined(separator: "\n\n") + reports(q)).ifBlank("No discussions or reports match.")
         case "list_people":
             // People only met on invites follow the invite switch, as everywhere else.
             let met = AppSettings.sendInvitees ? store.everyone.filter { n in !store.people.contains { PersonName.key($0.name) == PersonName.key(n) } }.map { Person(name: $0, role: "") } : []

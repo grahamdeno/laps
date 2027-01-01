@@ -133,7 +133,7 @@ final class ReportWriter: ObservableObject {
             // A team is known, though it's no project or person.
             plan.unknown.removeAll { u in store.knowHow.areas.contains { Subject.names($0.name, in: u) } }
             let r = records(plan, store: store, now: now)
-            let reply = try await deep.send(ReportPrompt.write(plan, ask: ask, records: r.text, standing: store.standingText(about: ask, projects: plan.projects, action: nil, area: nil)))
+            let reply = try await deep.send(ReportPrompt.write(plan, ask: ask, records: r.text + jira(ask, plan.projects, store: store, now: now), standing: store.standingText(about: ask, projects: plan.projects, action: nil, area: nil)))
             store.used("reports", calls: 2)
             let names = people
             guard let sections = ReportPrompt.read(reply, plan: plan, full: { t in names.reduce(t) { $1.key.hasSuffix(".") ? $0.replacingOccurrences(of: $1.key, with: $1.value) : $0 } }) else { return .failure(.init(words: "The report didn\u{2019}t come back right. Try again.")) }
@@ -142,6 +142,27 @@ final class ReportWriter: ObservableObject {
     }
 
     /// Everything the plan covers, in short lines. `said`: the meetings' text; `done`: who finished something.
+    /// The sprint's own tickets, when the report is about a sprint, a PI or Jira (0.77.1): what was finished isn't always said in a meeting. People as first name and last initial.
+    static func jira(_ ask: String, _ projects: [String], store: MeetingStore, now: Date) -> String {
+        guard ask.range(of: #"(?i)\b(sprints?|PIs?|program increment|jira|tickets?|stories)\b"#, options: .regularExpression) != nil else { return "" }
+        guard !store.jira.isEmpty else { return "\nJIRA: none brought in, so nothing here says what was finished in it\n" }
+        let pages = projects.isEmpty ? store.followedPages.map(\.name) : projects, keys = Set(pages.compactMap { store.jiraProject(forPage: $0) })
+        let sprint = store.currentSprint(now), planned = Set((sprint?.planned ?? []).map(\.key))
+        func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
+        var f = "\nJIRA, as it was on \(store.jira.importedAt.map(day) ?? "an earlier day")" + (sprint.map { ". SPRINT: \($0.name), \(day($0.start)) to \(day($0.end))" } ?? "") + "\n"
+        for k in keys.sorted() {
+            let all = store.jira.items.filter { i in i.project == k && i.isWork && !i.proposed && (i.sprint.map { s in sprint?.names.contains(s) ?? true } ?? false) }
+            guard !all.isEmpty else { continue }
+            let done = all.filter(\.isDone), open = all.filter { !$0.isDone }
+            f += "\(store.jira.items.first { $0.project == k }?.projectName ?? k): \(done.count) finished, \(open.count) not finished\n"
+            for i in (done + open).prefix(40) {
+                let who = i.assignee.map { TeamName.owner($0) } ?? "nobody", late = planned.isEmpty || planned.contains(i.key) ? "" : ", added after the sprint started"
+                f += "  - \(i.key) \(i.summary), \(i.status), \(who)" + late + "\n"
+            }
+        }
+        return f
+    }
+
     static func records(_ p: ReportPlan, store: MeetingStore, now: Date) -> (text: String, said: String, done: [String]) {
         func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day()) }
         func on(_ names: [String]) -> Bool { p.projects.isEmpty || names.contains { n in p.projects.contains { store.project(named: n)?.name == $0 } } }

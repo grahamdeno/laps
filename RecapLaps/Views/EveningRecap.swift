@@ -38,10 +38,20 @@ extension MeetingStore {
     func keepRecap(_ r: DayRecap, now: Date) {
         let ids = (r.yours + r.theirs).map(\.id).filter { !ranking.decided.contains($0) }
         if !ids.isEmpty { decide(ids, label: ids.count == 1 ? "Kept 1 action" : "Kept \(ids.count) actions") }
-        UserDefaults.standard.set(Self.storyDay(now), forKey: "recapKept")
+        // What was on the page, so a meeting after it brings only what's new (0.77.1).
+        let was = UserDefaults.standard.stringArray(forKey: "recapKept") ?? []
+        UserDefaults.standard.set([Self.storyDay(now)] + (was.first == Self.storyDay(now) ? Array(was.dropFirst()) : []) + (r.yours + r.theirs).map(\.id.uuidString) + r.worth.map(\.title), forKey: "recapKept")
         objectWillChange.send()
     }
-    func recapKept(_ now: Date) -> Bool { UserDefaults.standard.string(forKey: "recapKept") == Self.storyDay(now) }
+    /// The day's, without what was already said yes to.
+    func newRecap(_ now: Date) -> DayRecap {
+        let was = UserDefaults.standard.stringArray(forKey: "recapKept") ?? []
+        var r = dayRecap(now)
+        guard was.first == Self.storyDay(now) else { return r }
+        let seen = Set(was.dropFirst())
+        r.yours.removeAll { seen.contains($0.id.uuidString) }; r.theirs.removeAll { seen.contains($0.id.uuidString) }; r.worth.removeAll { seen.contains($0.title) }
+        return r
+    }
 }
 
 struct EveningRecap: View {

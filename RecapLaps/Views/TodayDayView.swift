@@ -459,7 +459,7 @@ extension TodayTalkView {
             if let p = worker.problem { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 4) {
                 if let run {
-                    small((run.updatedAt.map { "Updated after \(run.updatedAfter ?? "a meeting"), \($0.clock). " } ?? "") + (Calendar.current.isDateInToday(run.madeAt) ? "" : "Worked out \(when(run.madeAt)). ") + (run.jiraAt.map { "Jira from \(TodayTalk.near($0, Date()))." } ?? "Work it through again"))
+                    small((run.updatedAfter.flatMap { t in run.updatedAt.map { "Updated after \(t), \($0.clock). " } } ?? "") + (Calendar.current.isDateInToday(run.madeAt) ? "" : "Worked out \(when(run.madeAt)). ") + (run.jiraAt.map { "Jira from \(TodayTalk.near($0, Date()))." } ?? "Work it through again"))
                 } else if hasKey, !store.followedPages.isEmpty { small("I haven\u{2019}t worked through today yet.") }
                 if hasKey, !store.followedPages.isEmpty {
                     Button { Task { await worker.run(store) } } label: { Image(systemName: "arrow.clockwise").font(Theme.icon).foregroundStyle(Theme.link).frame(width: 44, height: 34).contentShape(Rectangle().inset(by: -5)) }
@@ -704,8 +704,8 @@ extension TodayTalkView {
         let stop = StopLine.words(due: [], reportDue: v.list.ready.contains { if case .report = $0 { return true } else { return false } }, tonight: next.map { ($0.title, $0.start.clock) },
                                   first: first.map { "\($0.start.clock) \(TodayTalk.near($0.start, now))" })
         let n = due.count + checks.count + v.list.handAsks, clear = stop.title == "You can stop", story = store.story(now)
-        let recap = store.dayRecap(now)
-        if !recap.isEmpty, !store.recapKept(now) {
+        let recap = store.newRecap(now)
+        if !recap.isEmpty {
             VStack(alignment: .leading, spacing: 18) {
                 Text(DayRecap.title(recap.yours.count)).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 EveningRecap(recap: recap, now: now, push: push)

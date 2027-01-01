@@ -816,6 +816,8 @@ Merging anything else to `main` uploads and deploys nothing.
   and what isn't known, from open and due work, never hours; and the filing cabinet. Each call is the user's own recipe; none runs until they keep one. Nothing is sent by the app. On iPhone the tabs sink while
   scrolling down (`TabSink`). Data (approved 2026-12-31; older files load; tested): optional fields on `KeptReport`, `Matter` and `DayStory`, `WorkBook.filed`, and "known:" marks, all in jobs.json. An older version
   that saves jobs.json drops them. Filed reports never go to Drive.
+- **After the fresh review (0.77.1):** a report about a sprint, a PI or Jira reads the sprint's tickets; failed tries are spaced (10 minutes, then an hour); the evening recap comes back with only what's new; Ask finds old reports
+  (`search_discussions`); "big change" means a worse status or a moved milestone; Settings says what reports send.
 - **Today is a loop (0.76, drawing 90, approved 2026-12-31):** Jonas prepares one finished thing, the user takes it outside the app, Jonas listens for what became of it. `Handed` (`Models/Handed.swift`, `Services/HandOver.swift`,
   `Views/HandedViews.swift`): a ticket, change request, meeting or Jira list emailed to the user, or a message opened in Teams or Mail. It leaves Today until it's done or the day the user says; "out with you" opens the list. It closes when the user says so
   (Did it, a chat's `handed` change, the evening's question), when a meeting or something given says it happened with a quote, or when a later Jira export shows it; each has Undo. The action behind it is never closed by that, only asked about.

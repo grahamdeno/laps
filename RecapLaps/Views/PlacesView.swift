@@ -201,7 +201,7 @@ struct PlacesView: View {
                 // Over the page, not an inset on the stack: iOS doesn't pass that on to the pages in it, so the last row ended behind the bar (0.48).
                 .overlay { if !typing, !ask.boxOpen, tab == p.rawValue { AboveTabs { bottom } } }
                 #if os(iOS)
-                .toolbar(ask.full || sink.down ? .hidden : .visible, for: .tabBar)
+                .toolbar(ask.full || sink.down && ask.here != nil ? .hidden : .visible, for: .tabBar)
                 #endif
                 .inspector(isPresented: chat(for: p.rawValue)) { JiraChatPanel() }
                 .tabItem { Label(p.title, systemImage: p.symbol).accessibilityLabel(p == .today && waiting > 0 ? "\(p.title), \(waiting) waiting" : p.title) }
