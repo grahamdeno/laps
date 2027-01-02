@@ -54,10 +54,10 @@ final class PageMoveTests: XCTestCase {
     }
 
     func testTheSummaryGivesItAName() {
-        let r = BriefPrompt.parseSummary("TITLE: Orion sync\nREMEMBERED AS: \"The week the cutover moved\"\nSUMMARY:\nThe cutover moved.\nDECISIONS:\n- none")
+        let r = BriefParser.parseSummary("TITLE: Orion sync\nREMEMBERED AS: \"The week the cutover moved\"\nSUMMARY:\nThe cutover moved.\nDECISIONS:\n- none")
         XCTAssertEqual(r.record.known, "The week the cutover moved")
         XCTAssertEqual(r.summary, "The cutover moved.")
-        XCTAssertNil(BriefPrompt.parseSummary("TITLE: A\nREMEMBERED AS: none\nSUMMARY:\nB").record.known)
+        XCTAssertNil(BriefParser.parseSummary("TITLE: A\nREMEMBERED AS: none\nSUMMARY:\nB").record.known)
         XCTAssertNil(try JSONDecoder().decode(MeetingRecord.self, from: Data(#"{"decisions":[],"openQuestions":[],"risks":[],"projects":[]}"#.utf8)).known)
     }
 
