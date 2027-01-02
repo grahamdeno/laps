@@ -952,7 +952,7 @@ struct DiscussionView: View {
             let keep: (ChatChange) -> Void = { store.keepChange($0); answeredHere = true; settledAloud($0, last) }
             for c in SpokenYes.several(discussion.turns[last], now: { store.chatChange($0) }) { if answer == .yes { ChatChanges.apply(c, store: store, keep: keep) } else { ChatChanges.decline(c, keep: keep) } }
         }
-        send(said, spoken: true)
+        send(said, spoken: !voice.wasHeld)
     }
 
     /// The answer after it knows what happened, so it can go on to the next thing.
