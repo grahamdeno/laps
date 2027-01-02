@@ -27,4 +27,24 @@ final class TodayThreadTests: XCTestCase {
         XCTAssertEqual(g[1].title, "Budget")
         XCTAssertEqual(g[2].turns, [t[3]])
     }
+
+    /// Still up after midnight: the same conversation until 4, then a new one with yesterday's a tap away (0.85).
+    func testTheConversationStaysPastMidnight() throws {
+        let c = Calendar.current
+        func at(_ day: Int, _ h: Int, _ m: Int) throws -> Date { try XCTUnwrap(c.date(from: DateComponents(year: 2026, month: 6, day: day, hour: h, minute: m))) }
+        let d = try XCTUnwrap(UserDefaults(suiteName: "past-midnight-\(UUID())"))
+        let evening = TodayThread.id(try at(10, 23, 50), d)
+        XCTAssertEqual(TodayThread.id(try at(11, 0, 4), d), evening)
+        XCTAssertEqual(TodayThread.id(try at(11, 3, 59), d), evening)
+        XCTAssertNotEqual(TodayThread.id(try at(11, 4, 0), d), evening)
+
+        var said = Discussion(id: evening)
+        XCTAssertNil(TodayThread.before([said], now: try at(11, 9, 0)), "Nothing was said in it")
+        said.turns = [Discussion.Turn(id: UUID(), askedAt: try at(10, 23, 50), question: "Who has the lights?")]
+        XCTAssertNil(TodayThread.before([said], now: try at(11, 0, 4)), "It's the one that's open")
+        XCTAssertEqual(TodayThread.before([said], now: try at(11, 9, 0))?.id, evening)
+        XCTAssertEqual(TodayThread.before([said], now: try at(11, 9, 0))?.name, "Yesterday")
+        XCTAssertEqual(TodayThread.before([said], now: try at(13, 9, 0))?.name, try at(10, 12, 0).formatted(.dateTime.weekday(.wide)))
+        XCTAssertNil(TodayThread.before([said], now: try at(20, 9, 0)))
+    }
 }

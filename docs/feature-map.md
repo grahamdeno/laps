@@ -214,3 +214,10 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | On hold, finished | A quiet project's page, and its Show details |
 | Your own team, who is away | Show details on the team, and on the person |
 | A call with Jonas | + menu, Talk to Jonas |
+
+## 0.85: the conversation stays past midnight
+
+| What | Where it is now |
+|---|---|
+| Today's conversation | Starts new at 4 in the morning, not at midnight |
+| The last day's conversation | "Yesterday's conversation" under the top of Today; also in Find or ask, as before |

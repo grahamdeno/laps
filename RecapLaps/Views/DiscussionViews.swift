@@ -421,6 +421,9 @@ struct DiscussionView: View {
         let current = past.last?.key == t.key ? past.removeLast().turns : []
         return VStack(alignment: .leading, spacing: 0) {
             t.header
+            if let b = TodayThread.before(store.discussions) {
+                WordButton("\(b.name)\u{2019}s conversation \u{203A}", quiet: true) { AskAnywhere.shared.go = .discussion(b.id) }.padding(.bottom, 12)
+            }
             if !discussion.turns.isEmpty { t.links.padding(.bottom, 20) }
             if past.count > 1, !unfolded {
                 WordButton("Earlier today: \(past.dropLast().flatMap(\.turns).count) more \u{203A}", quiet: true) { unfolded = true }.padding(.bottom, 12)
@@ -1004,7 +1007,7 @@ struct DiscussionView: View {
         #if os(iOS)
         typing = false   // the keyboard makes room for the answer
         #endif
-        // Midnight passed with it open: the new day's part starts here.
+        // 4 in the morning passed with it open: the new day's part starts here.
         if one, discussion.id != TodayThread.id() { discussion = store.discussions.first { $0.id == TodayThread.id() } ?? Discussion(id: TodayThread.id()) }
         var turn = Discussion.Turn(id: UUID(), askedAt: Date(), question: q, scopeWords: one ? nil : scope.words(store.keptMeetings))
         if let a = anywhere {
