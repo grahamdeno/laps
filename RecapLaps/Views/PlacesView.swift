@@ -506,7 +506,7 @@ struct PlacesView: View {
 
     /// The ones that need the user, the ones they pinned, and the rest in one line that stays open once it's opened (0.63).
     private var sideProjects: some View {
-        let need = store.needed(), s = SideProjects.split(projects.map { p in (p.name, p.level, store.stand(p).mark == .warn, need[p.name] != nil) }, pinned: pinned)
+        let need = store.needed(), s = SideProjects.split(projects.map { p in (p.name, store.levelShown(p), store.stand(p).mark == .warn, need[p.name] != nil) }, pinned: pinned)
         return ScrollView {
             VStack(alignment: .leading, spacing: 3) {
                 if !s.need.isEmpty { sideLabel("NEED YOU, \(s.need.count)"); ForEach(s.need, id: \.self) { sideProject($0, why: need[$0]?.word) } }
@@ -533,7 +533,7 @@ struct PlacesView: View {
     private func sideLabel(_ t: String) -> some View { PicLabel(t).padding(.horizontal, 13).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
 
     private func sideProject(_ name: String, why: String? = nil) -> some View {
-        let to = Self.projectPrefix + name, level = store.project(named: name)?.level ?? .unknown, look = store.project(named: name).map { store.stand($0).mark == .warn } ?? false, on = pinned.contains(ProjectStatus.key(name))
+        let to = Self.projectPrefix + name, level = store.project(named: name).map { store.levelShown($0) } ?? .unknown, look = store.project(named: name).map { store.stand($0).mark == .warn } ?? false, on = pinned.contains(ProjectStatus.key(name))
         return Button {
             select(to)
             if !isWide { columns = .detailOnly }
