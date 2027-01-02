@@ -135,6 +135,7 @@ struct PlacesView: View {
                     switch g {
                     case "ask": ask.start(store)
                     case "putdown": ask.putDown(store)
+                    case "back": if !(paths[selection] ?? NavigationPath()).isEmpty { paths[selection]?.removeLast() }
                     case "detperson": AskAnywhere.shared.go = .details(.person("Ravi Shah"))
                     case "detproject": AskAnywhere.shared.go = .details(.project("Orion"))
                     case "person": push(.person("Ravi Shah"))
@@ -331,9 +332,10 @@ struct PlacesView: View {
     #endif
 
     #if os(macOS)
-    private var stackPath: Binding<NavigationPath> { Binding(get: { live }, set: { live = $0; if shownAt == nil || shownAt == selection { paths[selection] = $0 } }) }
+    private var way: String { ProcessInfo.processInfo.environment["FIX"] ?? "0" }
+    private var stackPath: Binding<NavigationPath> { if way == "1" { return path(selection) }; return Binding(get: { live }, set: { live = $0; if shownAt == nil || shownAt == selection { paths[selection] = $0 } }) }
     private var shownPage: String { shownAt ?? selection }
-    private var stackID: String { "\(shownPage)#\(rounds)" }
+    private var stackID: String { "\(shownPage)#\(rounds)" + (way == "4" ? "|\(live.count)" : "") }
     /// On the Mac a page opened from another stays on the screen when the place under it is swapped, below a sidebar that says otherwise (2026-12-31).
     /// So it's gone back from first, as pressing Back does; then the place changes, with a stack of its own; then what was open there opens.
     private func arrive() {
@@ -372,7 +374,12 @@ struct PlacesView: View {
         .onChange(of: selection, initial: true) { _, _ in arrive() }
         .onChange(of: paths[selection] ?? NavigationPath()) { _, p in
             guard shownAt == selection, p != live else { return }
-            live = p
+            switch way {
+            case "2": var t = Transaction(); t.disablesAnimations = true; withTransaction(t) { live = p }
+            case "3": Task { @MainActor in try? await Task.sleep(nanoseconds: 80_000_000); live = p }
+            case "5": live = NavigationPath(); Task { @MainActor in try? await Task.sleep(nanoseconds: 150_000_000); live = p }
+            default: live = p
+            }
             // The place it's already on, pressed again: back to its first page, with a new stack for the same reason as above.
             if p.isEmpty { let at = selection; Task { try? await Task.sleep(nanoseconds: 150_000_000); if at == selection, live.isEmpty { rounds += 1 } } }
         }

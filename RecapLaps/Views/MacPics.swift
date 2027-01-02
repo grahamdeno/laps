@@ -38,8 +38,8 @@ struct MacPics: ViewModifier {
         let things: [(String, String)] = [("decision", decision), ("date", date), ("action", action)]
         await at("01-start")
         go("people"); go("person"); await at("person-page"); go("detperson"); await at("person-details")
-        go("project:Orion"); await at("project-page"); go("detproject"); await at("project-details")
-        for (n, r) in things { go("projects"); await at("\(n)-before"); go("project:Orion"); await at("\(n)-project"); go("thing|" + r); await at("\(n)-page"); go("det|" + r); await at("\(n)-details") }
+        go("project:Orion"); await at("date-project"); go("thing|" + date); await at("date-page"); go("det|" + date); await at("date-details")
+        go("back"); await at("date-back"); go("back"); await at("date-back2")
         await at("over")
     }
 }
