@@ -227,7 +227,7 @@ struct WorkCards: View {
         // Each number is the one its page opens with (0.85).
         let risks = store.risksToMove, asks = store.openQuestions.count, quiet = store.quietCount
         let list: [(title: String, under: String, symbol: String, warn: Bool, go: () -> Void)] = [
-            ("Risks", risks.need > 0 ? "\(risks.need) need a step" : risks.all == 0 ? "None open" : "\(risks.all) open", "exclamationmark.triangle", risks.need > 0, { part(.risks) }),
+            ("Risks", risks.need > 0 ? risks.need == 1 ? "1 needs a step" : "\(risks.need) need a step" : risks.all == 0 ? "None open" : "\(risks.all) open", "exclamationmark.triangle", risks.need > 0, { part(.risks) }),
             ("Questions", asks == 0 ? "None open" : "\(asks) to ask", "questionmark.circle", false, { part(.questions) }),
             ("Jira", store.jira.isEmpty ? "Bring it in" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", "rectangle.split.2x1", false, { part(.jira) }),
             ("To close", quiet == 0 ? "Go through it" : "\(quiet) quiet", "checkmark.circle", false, { push(.closeOut) }),

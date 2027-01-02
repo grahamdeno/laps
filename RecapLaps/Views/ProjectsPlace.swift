@@ -349,8 +349,7 @@ struct ProjectsPlace: View {
     private func card(_ p: ProjectStatus, need: Needed?, mine: Int) -> some View {
         let s = store.stand(p), warn = need != nil || s.mark == .warn, rough = s.mark == .warn || p.level == .atRisk || p.level == .offTrack, today = Calendar.current.startOfDay(for: Date())
         let next = MilestoneOrder.rows(p.open(.milestone).filter { $0.outOfPlan != true }).compactMap(\.due).filter { $0 >= today }.min()
-        // Not heard from in a while isn't "On track" (0.77.1), unless the user said so.
-        let unsure = s.mark == .unknown && p.level == .onTrack && p.levelSetByUser != true
+        let unsure = store.levelShown(p) != p.level
         let state = unsure ? "Not sure" : LevelShape.words(p.level, look: s.mark == .warn), line = need.map { store.toYou($0.what) } ?? s.text
         let when = next.map { "Next date: \(TodayTalk.near($0, Date()))" } ?? "No date heard"
         // One that needs the user says how, even when no action is theirs.
