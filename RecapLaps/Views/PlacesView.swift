@@ -318,13 +318,13 @@ struct PlacesView: View {
     }
     #else
     private var split: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        Group { if way == "E" { HStack(spacing: 0) { sidebar.frame(width: 216); pages.id(stackID) } } else { NavigationSplitView(columnVisibility: $columns) {
             sidebar.navigationSplitViewColumnWidth(min: 216, ideal: 216, max: 300)
         } detail: {
             // In a view of its own that's made new for each place: handed straight to the split view, macOS 26 kept a page opened from another on the
             // screen after its place had changed. The panel beside it has to be inside too (tried 9 ways, 2026-12-31).
-            ZStack { Color.clear; pages }.id(stackID)
-        }
+            if way == "C" { pages } else { ZStack { Color.clear; pages }.id(stackID) }
+        } } }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
         .overlay(alignment: .bottomTrailing) { if call.on { CallBar().frame(maxWidth: 400).padding(20) } }
         .background { keys }
@@ -383,9 +383,11 @@ struct PlacesView: View {
             // The place it's already on, pressed again: back to its first page, with a new stack for the same reason as above.
             if p.isEmpty { let at = selection; Task { try? await Task.sleep(nanoseconds: 150_000_000); if at == selection, live.isEmpty { rounds += 1 } } }
         }
+        .modifier(Maybe(on: way != "B") { c in AnyView(c
         .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil || beside.page != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; beside.close(); if ask.open { ask.putDown(store) } } })) {
             sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
         }
+        ) })
         #endif
         .toolbar {
             if columns == .detailOnly {
@@ -972,6 +974,8 @@ extension View {
     func roomForBar(_ on: Bool = true) -> some View { modifier(RoomForBar(on: on)) }
 }
 
+private struct Maybe: ViewModifier { let on: Bool; let make: (Content) -> AnyView; func body(content: Content) -> some View { if on { make(content) } else { content } } }
+
 /// Test branch only.
 private struct Tried: View {
     let r: DeskRoute
@@ -982,6 +986,8 @@ private struct Tried: View {
             .onAppear { print("SEEN|\(String(describing: r).prefix(30))"); fflush(stdout) }.onDisappear { print("GONE|\(String(describing: r).prefix(30))"); fflush(stdout) }
     }
 }
+
+private struct Again: ViewModifier { let routes: PlaceRoutes; func body(content: Content) -> some View { AnyView(content.modifier(routes)) } }
 
 private struct PlaceRoutes: ViewModifier {
     let phone: Bool
@@ -995,7 +1001,7 @@ private struct PlaceRoutes: ViewModifier {
         let person: @MainActor (String) -> Void = { push(.person($0)) }
         content
             .environment(\.openPerson, person)
-            .navigationDestination(for: DeskRoute.self) { r in Tried(r: r, v: page(r)).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
+            .navigationDestination(for: DeskRoute.self) { r in Tried(r: r, v: ProcessInfo.processInfo.environment["FIX"] == "A" ? AnyView(page(r).modifier(Again(routes: self))) : page(r)).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: ShownPage.self) { $0.view.modifier(RoomForBar(on: phone)) }
             .navigationDestination(for: HomeView.Route.self) { route in
                 if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }

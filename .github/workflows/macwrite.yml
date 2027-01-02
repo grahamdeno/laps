@@ -1,7 +1,7 @@
 name: Walk
 on:
   push:
-    branches: [walk-mac-look, walk-mac-look-2, walk-mac-look-3, walk-mac-look-4, walk-mac-look-5]
+    branches: [walk-mac-look, walk-mac-look-2, walk-mac-look-3, walk-mac-look-4, walk-mac-look-5, walk-mac-look-6]
 permissions:
   contents: write
 jobs:
@@ -31,7 +31,7 @@ jobs:
           defaults write com.apple.CrashReporter DialogType none || true
           APP="$PWD/$(find dd/Build/Products -name Jonas.app -maxdepth 3 | head -1)"; codesign --force --deep --sign - "$APP" || true
           mkdir -p shots
-          for v in 0 1 2 3 4 5; do
+          for v in A B C E; do
             L="$PWD/nav-$v.log"; : > "$L"; X="--env FIX=$v"
             open -n "$APP" --env PICS=1 $X --stdout "$L" --stderr "$L.err" --args -NSTreatUnknownArgumentsAsOpen NO -ApplePersistenceIgnoreState YES -demo YES -demoScreen p-projects -setupDone YES -todayAsList NO -userName Alex -appearance dark
             for i in $(seq 1 240); do sleep 1; for n in $(grep -o "NAV|[a-z0-9-]*" "$L" | cut -d'|' -f2); do f="shots/$v-$n.png"; [ -f "$f" ] || { sleep 0.4; screencapture -x "$f"; }; done; if grep -q "NAV|over" "$L" || ! pgrep -x Jonas >/dev/null; then break; fi; done
@@ -40,4 +40,4 @@ jobs:
       - name: Keep
         if: always()
         run: |
-          cd shots && for f in *.png; do sips -Z 1400 "$f" >/dev/null; done; git init -q -b s . && git config user.email a@b.c && git config user.name w && git add -A && git commit -qm s && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/walk-mac-shots-look5-${{ matrix.arch }}
+          cd shots && for f in *.png; do sips -Z 1400 "$f" >/dev/null; done; git init -q -b s . && git config user.email a@b.c && git config user.name w && git add -A && git commit -qm s && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/walk-mac-shots-look6-${{ matrix.arch }}
