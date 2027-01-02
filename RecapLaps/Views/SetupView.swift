@@ -61,7 +61,7 @@ struct SetupView: View {
                 .contentShape(Rectangle()).onTapGesture { withAnimation { played = Self.heard.count + 1 } }
                 .task { await play() }
                 VStack(spacing: 2) {
-                    Button(action: record) { Text("Record your own").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).accessibilityHint("Starts listening at once")
+                    Button(action: record) { Text("Record your own").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).accessibilityHint("Starts listening at once")
                     // Nobody has to record to get in.
                     Button("Look around first", action: look).buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)
                 }

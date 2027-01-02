@@ -59,7 +59,7 @@ struct JiraReviewView: View {
         if n > 0, beside || cards.isEmpty {
             Group {
                 if beside { Button { push(.jiraSend) } label: { Text("Email it to me").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity, minHeight: 56) }.buttonStyle(SmallButtonStyle(primary: false)) }
-                else { Button { push(.jiraSend) } label: { Text("Email it to me").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(admin.isEmpty) }
+                else { Button { push(.jiraSend) } label: { Text("Email it to me").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).disabled(admin.isEmpty) }
             }
             .accessibilityHint("\(n) \(n == 1 ? "change" : "changes") so far. Shows the files and steps first")
             .frame(maxWidth: 560).padding(.horizontal, beside ? 20 : 18).padding(.top, 8).padding(.bottom, beside ? 22 : 10).frame(maxWidth: .infinity)

@@ -205,7 +205,7 @@ struct WorkFront: View {
         .task(id: store.quietStamp) { await follow.find(store) }
     }
 
-    private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
+    private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else if Platform.isPhone { push(.thing("action", r.id.uuidString)) } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
     /// Which part of its project it belongs to: "VEGA, The first test. ".
     private func part(_ r: RankedActions.Row) -> String {
         guard let p = r.item.projects(in: r.meeting).first else { return "" }
@@ -273,10 +273,10 @@ struct AcrossWork: View {
     @AppStorage("workFront") private var front = true
 
     var body: some View {
-        let mine = store.followedRows.filter { $0.item.mine == true }.count, all = store.followedRows.count
+        let rows = store.followedRows, all = rows.count, mine = rows.filter { $0.item.mine == true }.count, nobody = rows.filter { MeetingStore.isNobodys($0.item) }.count
         FrontSection(title: "Across all of them") {
             WorkCards(push: push) { p in partRaw = p.rawValue; front = false; push(.work) }.padding(.top, 8)
-            FrontRow(title: "All your work", under: all == 0 ? "Nothing is open" : "\(mine) on you, \(all - mine) with other people", open: { front = true; push(.work) })
+            FrontRow(title: "All your work", under: all == 0 ? "Nothing is open" : "\(mine) on you, \(all - mine - nobody) with other people" + (nobody > 0 ? ", \(nobody) with nobody" : ""), open: { front = true; push(.work) })
             FrontRow(title: "People", under: "Who has what, and what\u{2019}s between you", open: { push(.people) })
         }
     }

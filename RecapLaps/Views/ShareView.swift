@@ -138,7 +138,7 @@ struct ShareView: View {
                 .menuStyle(.button).buttonStyle(SmallButtonStyle(primary: false)).fixedSize()
                 Spacer(minLength: 0)
             } else {
-                ShareLink(item: text) { Text("Send").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                ShareLink(item: text) { Text("Send").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
             }
         }
         .padding(.horizontal, wide ? 28 : 18).padding(.top, 8).padding(.bottom, wide ? 24 : 10)

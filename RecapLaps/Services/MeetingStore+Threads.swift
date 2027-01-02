@@ -216,6 +216,11 @@ extension MeetingStore {
         guard let l = line(r), l.item.kind == .milestone else { return own }
         let day = MilestoneOrder.rows([l.item]).first?.due
         if let own, let a = own.day, let b = day, Calendar.current.isDate(a, inSameDayAs: b) { return own }
+        // Its words name no day, but every list shows the one it follows in Jira: its page said "Nobody has given a day" beside "Was due" (0.85).
+        if day == nil, let s = work(for: l.project.name).steps.first(where: { $0.itemID == l.item.id }), let d = s.date {
+            if let own, let a = own.day, Calendar.current.isDate(a, inSameDayAs: d) { return own }
+            return KnownDate(thing: r, day: d, how: s.key == nil ? .said : .jira, follows: s.key, before: own?.before ?? [], updatedAt: l.item.updatedAt)
+        }
         // A meeting or the user changed it since: that's what counts now, with what came before.
         var now = KnownDate.worked(l.item, day: day)
         now?.before = own?.before ?? []

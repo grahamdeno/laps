@@ -434,7 +434,7 @@ struct SettleView: View {
                         Button("That\u{2019}s right") { right(step) }.buttonStyle(SmallButtonStyle(primary: true)).keyboardShortcut(.return, modifiers: [])
                     }
                 } else {
-                    Button { right(step) } label: { Text("That\u{2019}s right").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.return, modifiers: [])
+                    Button { right(step) } label: { Text("That\u{2019}s right").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.return, modifiers: [])
                         .accessibilityHint(step.status == nil ? "" : "The status is answered by itself")
                 }
                 // Later skips this project; Stop here leaves the rest for Today. With one project they'd be the same, so there's one (0.31).
@@ -458,7 +458,7 @@ struct SettleView: View {
                     Button("Done", action: done).buttonStyle(SmallButtonStyle(primary: true)).keyboardShortcut(.return, modifiers: [])
                 }
             } else {
-                Button(action: done) { Text("Done").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                Button(action: done) { Text("Done").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
                 if telling, !untold.isEmpty {
                     Button("Ask me on Today") { TellLater.shared.add(untold); done() }
                         .buttonStyle(.plain).font(Theme.Pic.subStrong).foregroundStyle(Theme.inkSecondary).frame(minHeight: 44)

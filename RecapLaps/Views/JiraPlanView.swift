@@ -325,9 +325,9 @@ struct JiraFixes: View {
             }
             if fixes.contains(where: \.serious) {
                 if let file {
-                    ShareLink(item: file) { Label("Share the fix list", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                    ShareLink(item: file) { Label("Share the fix list", systemImage: "square.and.arrow.up").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
                 } else {
-                    Button { file = store.jiraFixList(project) } label: { Text("Make the fix list").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                    Button { file = store.jiraFixList(project) } label: { Text("Make the fix list").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
                         .accessibilityHint("A spreadsheet of every date to correct, with a suggestion for each")
                 }
             }

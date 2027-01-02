@@ -176,7 +176,7 @@ struct ExplainWorkPage: View {
                     row("Projects", .projects, left)
                 }
                 .glassCard()
-                Button { talk.start() } label: { Text(left.isEmpty ? "Tell me what changed" : left.count == 1 ? "Go on, 1 question left" : "Go on, \(left.count) questions left").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                Button { talk.start() } label: { Text(left.isEmpty ? "Tell me what changed" : left.count == 1 ? "Go on, 1 question left" : "Go on, \(left.count) questions left").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
                 HowWorkRunsRow(push: push)
                 Button("Start over") { store.startWorkOver() }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
                     .accessibilityHint("Asks everything again and clears who works for whom. People, teams and projects stay.")
@@ -740,7 +740,7 @@ struct WorkPersonSheet: View {
                     if let b = boss, !b.sure { f.append(.worksFor(name, b.name)) }
                     if !f.isEmpty { talk.land(f, store) }
                     dismiss()
-                } label: { Text("That\u{2019}s right").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                } label: { Text("That\u{2019}s right").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
             }
             .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 14)
         }
