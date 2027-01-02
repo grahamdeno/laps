@@ -13,6 +13,8 @@ struct TodayPage {
     var links: AnyView
     /// iPad and Mac: what sits beside it.
     var side: AnyView?
+    /// The user opened something in the side: in a narrow window it comes first.
+    var sideFirst = false
     /// What's on top, so talk about it stays under it, and moves above when the next thing comes.
     var key: String
     var title: String

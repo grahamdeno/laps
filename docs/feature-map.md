@@ -221,3 +221,6 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 |---|---|
 | Today's conversation | Starts new at 4 in the morning, not at midnight |
 | The last day's conversation | "Yesterday's conversation" under the top of Today; also in Find or ask, as before |
+| The tiles under "Across all of them" | Each shows the number its page opens with: risks that need a step, and what has gone quiet |
+| Beside a project in the sidebar | What needs you there, in words that can't be read as its status: "Action late, with Dana" |
+| Today in a narrow window | One column, with what you opened first |
