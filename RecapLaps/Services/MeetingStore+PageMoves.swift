@@ -255,6 +255,25 @@ extension MeetingStore {
         })])
     }
 
+    private static let nothingKey = "nothingCameOf"
+    /// A meeting on the calendar that's over, and nothing was recorded near it. Asked once.
+    func wasMissed(_ m: UpcomingMeeting, now: Date = Date()) -> Bool {
+        let end = m.end ?? m.start.addingTimeInterval(1800)
+        return end < now && !keptMeetings.contains { abs($0.startedAt.timeIntervalSince(m.start)) < 1800 || ($0.startedAt > m.start && $0.startedAt < end) }
+    }
+    func move(missed m: UpcomingMeeting, now: Date = Date()) -> PageMove {
+        var p = PageMove(head: "I don\u{2019}t know what happened here")
+        let id = MeetingBrief.id(m.title, m.start), with = m.attendees.filter { !isMe($0) }.map(MeetingBrief.first)
+        p.stand = "\(MoveWords.day(m.start, now: now).capitalizedFirst) at \(m.start.clock)" + (with.isEmpty ? "." : ", with \(MoveWords.list(Array(with.prefix(3))))" + (with.count > 3 ? " and others." : ".")) + " It wasn\u{2019}t recorded."
+        p.parts = [.init(title: "You were going to ask", lines: AskAt.questions(id).prefix(4).enumerated().map { .init($1, "Still not answered", id: "a\($0)") })]
+        var no = UserDefaults.standard.stringArray(forKey: Self.nothingKey) ?? []
+        if no.contains(id) { p.head = "Nothing came of this one"; return p }
+        p.ask = "Did anything come out of it?"
+        p.answers = [.init("Tell me") { Give.shared.someoneTold(about: nil) }, .init("Add the transcript") { Give.shared.start(.file, about: nil) },
+                     .init("Nothing") { [weak self] in no.append(id); UserDefaults.standard.set(Array(no.suffix(60)), forKey: Self.nothingKey); self?.objectWillChange.send() }]
+        return p
+    }
+
     // MARK: A report
 
     /// When this report went out, if the user said so.

@@ -6,6 +6,7 @@ struct PageMoveView: View {
     /// Opens everything the page knows, to read and to change.
     var details: (() -> Void)? = nil
     @EnvironmentObject private var store: MeetingStore
+    @ObservedObject private var call = JonasCall.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -61,6 +62,8 @@ struct PageMoveView: View {
         .padding(.top, 4)
     }
 
+    private func lit(_ l: PageMove.Line) -> Bool { call.on && call.lit.map { l.id.contains($0) } == true }
+
     @ViewBuilder private func line(_ l: PageMove.Line) -> some View {
         let words = VStack(alignment: .leading, spacing: 2) {
             (Text(l.title) + (l.was.isEmpty ? Text("") : Text(" ") + Text(l.was).strikethrough().foregroundColor(Theme.inkSecondary)) + (l.now.isEmpty ? Text("") : Text(" ") + Text(l.now).bold()))
@@ -78,6 +81,9 @@ struct PageMoveView: View {
             if let a = l.act { Button(a.title, action: a.go).buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("\(a.title): \(l.title)") }
         }
         .frame(minHeight: 48).padding(.vertical, 4)
+        // What a call just changed.
+        .padding(.horizontal, lit(l) ? 10 : 0)
+        .background { if lit(l) { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.warning, lineWidth: 2) } }
     }
 }
 

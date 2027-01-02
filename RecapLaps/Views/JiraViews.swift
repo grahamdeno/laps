@@ -271,6 +271,7 @@ struct JiraItemView: View {
     @State private var drafting = false
     @State private var draftError: String?
     @Environment(\.talkAbout) private var talkAbout
+    @Environment(\.pageTop) private var pageTop
 
     var body: some View {
         let b = store.jira
@@ -289,7 +290,11 @@ struct JiraItemView: View {
             .frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity)
         }
         .screenBackground()
-        .navigationTitle(talkAbout == nil ? key : "")
+        #if os(iOS)
+        .navigationTitle(talkAbout == nil && pageTop?.big != true ? key : "")
+        #else
+        .navigationTitle(key)
+        #endif
         .inlineTitle()
         .onAppear { chat.focus = key }
         .toolbar {

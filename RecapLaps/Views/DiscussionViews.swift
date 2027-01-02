@@ -57,6 +57,7 @@ struct DiscussionView: View {
     @State private var added: Set<UUID> = []
     @FocusState private var typing: Bool
     @StateObject private var voice = VoiceTalk()
+    @ObservedObject private var call = JonasCall.shared
     @State private var queued: NextQuestion?
     /// The answer whose changes were just read out loud: only those can take a spoken yes (0.62).
     @State private var readBack: UUID?
@@ -468,7 +469,7 @@ struct DiscussionView: View {
     }
 
     /// Opened from the bar under the page, or by itself while something is being said.
-    private var boxShows: Bool { inPage && (today?.side != nil || writing || voice.phase != .idle || queued != nil || quote != nil || !tray.isEmpty) }
+    private var boxShows: Bool { inPage && !call.on && (today?.side != nil || writing || voice.phase != .idle || queued != nil || quote != nil || !tray.isEmpty) }
     private func openBox(listen: Bool = false) {
         writing = true
         Task {
@@ -939,7 +940,8 @@ struct DiscussionView: View {
 
     private func heardTerms() -> [String] { store.projects.map(\.name) + store.people.map(\.name) + store.glossary.map(\.term) }
 
-    private func talk() { Task { await voice.begin(terms: heardTerms()); voice.latch() } }
+    /// The + menu's "Talk to Jonas" is the call (0.84).
+    private func talk() { closeBox(); JonasCall.shared.start(store) }
 
     /// Something said out loud. When an answer is still coming, it's asked next.
     private func spoke(_ said: String) {

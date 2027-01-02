@@ -224,6 +224,8 @@ final class AskAnywhere: ObservableObject {
 
     /// Opens the conversation where it was left, about the page.
     func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil, spoken: Bool = false) {
+        // Listening by itself is a call (0.84).
+        if listen { JonasCall.shared.start(store); return }
         if inline, about == nil || about == here {
             if let asking { readySpoken = spoken; readyHere = true; ready = asking } else { want = listen ? .listen : .type }
             return
@@ -306,7 +308,7 @@ extension AskSpot {
 
     private func bar(_ about: AskAbout) -> some View {
         Group {
-            AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, !about.meetings, about.says == nil, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
+            AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, !about.meetings, about.says == nil, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0) }
         }
         .frame(width: 290)
     }
