@@ -117,6 +117,9 @@ struct ShowDetails: View {
             .foregroundStyle(Theme.link).contentShape(Rectangle())
         }
         .buttonStyle(.plain).padding(.top, 10).accessibilityHint("Everything about this, to read and to change")
+        #if os(macOS)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { MacPics.spot = $0 }
+        #endif
     }
 }
 

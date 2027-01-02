@@ -3,6 +3,7 @@ import SwiftUI
 /// Test branch only: presses real buttons with the mouse and says what opened.
 struct MacPics: ViewModifier {
     @EnvironmentObject private var store: MeetingStore
+    static var spot = CGRect.zero
     let go: (String) -> Void
     let say: () -> String
     func body(content: Content) -> some View { content.task { await run() } }
@@ -16,8 +17,10 @@ struct MacPics: ViewModifier {
     }
     /// A mouse click in the middle of it, as a person clicks.
     private func click(_ title: String) {
-        guard let w = window, let b = find(w, title) else { print("PRESS|\(title)|not found"); fflush(stdout); return }
-        let f = b.accessibilityFrame(), at = w.convertPoint(fromScreen: NSPoint(x: f.midX, y: f.midY))
+        guard let w = window, let c = w.contentView else { return }
+        let at = NSPoint(x: Self.spot.midX, y: c.frame.height - Self.spot.midY)
+        let hit = c.hitTest(at).map { String(describing: type(of: $0)).prefix(60) } ?? "nothing"
+        print("HITS|\(hit)")
         for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             if let e = NSEvent.mouseEvent(with: t, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
         }
@@ -27,9 +30,9 @@ struct MacPics: ViewModifier {
         guard ProcessInfo.processInfo.environment["PICS"] != nil else { return }
         func at(_ n: String) async { try? await Task.sleep(nanoseconds: 1_800_000_000); print("PATH|\(n)|\(say())"); print("NAV|\(n)"); fflush(stdout); try? await Task.sleep(nanoseconds: 2_200_000_000) }
         func size(_ w: CGFloat, _ h: CGFloat) { window?.setContentSize(NSSize(width: w, height: h)); window?.center() }
-        NSApp.activate(ignoringOtherApps: true); size(1400, 860)
+        NSApp.activate(ignoringOtherApps: true); size(1000, 660)
         let orion = store.project(named: "Orion")
-        let decision = store.projects.lazy.compactMap { $0.open(.decision).last }.first.map { "line|" + $0.id.uuidString } ?? ""
+        let decision = store.projects.lazy.compactMap { $0.items.last { $0.kind == .decision && !$0.closed } }.first.map { "line|" + $0.id.uuidString } ?? ""
         let date = orion?.open(.milestone).first.map { "line|" + $0.id.uuidString } ?? ""
         let action = store.rankedActions(for: "Orion").first.map { "action|" + $0.id.uuidString } ?? ""
         let things: [(String, String)] = [("decision", decision), ("date", date), ("action", action)]
@@ -38,15 +41,11 @@ struct MacPics: ViewModifier {
             go("project:Orion"); await at("\(n)-1-project")
             go("thing|" + r); await at("\(n)-2-page")
             click("Show details"); await at("\(n)-3-details")
-            click("Back"); await at("\(n)-4-back")
         }
         go("people"); await at("person-1"); go("person"); await at("person-2-page"); click("Show details"); await at("person-3-details")
         // With the conversation open beside it.
         go("project:Orion"); go("ask"); await at("chat-1-project"); go("thing|" + decision); await at("chat-2-page"); click("Show details"); await at("chat-3-details"); go("putdown")
-        // Half a laptop's screen.
-        size(760, 820); go("today"); await at("half-1-today"); click("Why this one"); await at("half-2-why")
-        go("project:Orion"); await at("half-3-project"); go("thing|" + decision); await at("half-4-decision"); click("Show details"); await at("half-5-details")
-        size(1400, 860); go("projects"); await at("risks-1"); click("Risks"); await at("risks-2")
+        size(1000, 700); go("project:Orion"); go("thing|" + action); await at("small-1-page"); go("det|" + action); await at("small-2-asked")
         await at("over")
     }
 }

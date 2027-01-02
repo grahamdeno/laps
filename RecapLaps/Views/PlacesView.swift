@@ -124,7 +124,7 @@ struct PlacesView: View {
             .modifier(GiveHost(drops: !phone))
             #if os(macOS)
             .modifier(MacPics(go: { g in
-                if g.hasPrefix("thing|") { let b = g.split(separator: "|").map(String.init); if b.count == 3 { push(.thing(b[1], b[2])) } } else {
+                if g.hasPrefix("det|") { let b = g.split(separator: "|").map(String.init); if b.count == 3 { AskAnywhere.shared.go = .details(.thing(b[1], b[2])) } } else if g.hasPrefix("thing|") { let b = g.split(separator: "|").map(String.init); if b.count == 3 { push(.thing(b[1], b[2])) } } else {
                     switch g {
                     case "ask": ask.start(store)
                     case "putdown": ask.putDown(store)
