@@ -19,18 +19,6 @@ enum MovePick: Identifiable, Equatable {
 extension MeetingStore {
     // MARK: Who and when
 
-    /// The next meeting with someone, in the coming week. Names from the calendar stay on the device.
-    func nextWith(_ name: String, now: Date = Date()) -> UpcomingMeeting? {
-        guard !isMe(name) else { return nil }
-        let week = once("nextWeek") { () -> [UpcomingMeeting] in
-            let today = CalendarReminders.shared.todaysMeetings().filter { $0.start > now }
-            let end = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
-            return today + CalendarReminders.shared.meetings(from: end, to: end.addingTimeInterval(6 * 86_400))
-        }
-        // A meeting with a crowd isn't where one person is asked.
-        return week.filter { $0.attendees.count <= 15 && MeetingBrief.isHere(name, $0.attendees) }.min { $0.start < $1.start }
-    }
-
     /// Puts a question on a meeting's brief, with Undo.
     func askThere(_ question: String, _ m: UpcomingMeeting) {
         let id = MeetingBrief.id(m.title, m.start), had = AskAt.questions(id).contains(question)
