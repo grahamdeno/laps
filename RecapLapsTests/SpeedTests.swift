@@ -39,7 +39,7 @@ final class SpeedTests: XCTestCase {
         func time(_ what: String, _ times: Int = 5, _ f: () -> Void) {
             var t: [Double] = []
             for _ in 0..<times { let s = DispatchTime.now().uptimeNanoseconds; f(); t.append(Double(DispatchTime.now().uptimeNanoseconds - s) / 1e6) }
-            print(String(format: "SPEED|%@|first %.1f ms|typical %.1f ms", what, t[0], t.sorted()[times / 2]))
+            fflush(stdout); print(String(format: "SPEED|%@|first %.1f ms|typical %.1f ms", what, t[0], t.sorted()[times / 2]))
         }
         let a = all[0].actions![0]
         var items: [JiraItem] = []
@@ -56,7 +56,7 @@ final class SpeedTests: XCTestCase {
                 store.updateAction(meetingID: all[0].id, actionID: a.id, label: "x", offer: false) { $0.done.toggle() }
                 let s = DispatchTime.now().uptimeNanoseconds; f(); t.append(Double(DispatchTime.now().uptimeNanoseconds - s) / 1e6)
             }
-            print(String(format: "SPEED|fresh %@|first %.1f ms|typical %.1f ms", what, t[0], t.sorted()[1]))
+            fflush(stdout); print(String(format: "SPEED|fresh %@|first %.1f ms|typical %.1f ms", what, t[0], t.sorted()[1]))
         }
         let now = Date()
         fresh("todayStack") { _ = store.todayStack(now: now, hasKey: true, triage: 0) }
@@ -101,7 +101,7 @@ final class SpeedTests: XCTestCase {
                 let ms = Double(DispatchTime.now().uptimeNanoseconds - s) / 1e6
                 worst = max(worst, ms); if ms > 30 { all += ms }
             }
-            print(String(format: "SPEED|screen %@|longest %.0f ms|busy %.0f ms", what, worst, all))
+            fflush(stdout); print(String(format: "SPEED|screen %@|longest %.0f ms|busy %.0f ms", what, worst, all))
         }
         await stall("open") {}
         for round in 1...2 { for p in ["projects", "reports", "today"] { await stall("\(round) to \(p)") { set.set(p, forKey: "place") } } }
