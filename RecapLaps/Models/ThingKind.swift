@@ -2,7 +2,7 @@ import Foundation
 
 /// What kind of thing something is (0.83, drawings 106 and 107, approved by the product owner 2027-01-01). Worked out from what the app already keeps; nothing is saved.
 enum ThingKind: String, CaseIterable {
-    case action, ticket, date, risk, question, decision, meeting, note, mail, report, project, person, team
+    case action, ticket, date, risk, question, decision, meeting, note, mail, file, photo, report, project, person, team
 
     /// Said under the name, and by VoiceOver.
     var word: String {
@@ -15,13 +15,17 @@ enum ThingKind: String, CaseIterable {
         case .decision: return "Decision"
         case .meeting: return "Meeting"
         case .note: return "Note"
-        case .mail: return "Email or file"
+        case .mail: return "Email"
+        case .file: return "File"
+        case .photo: return "Photo"
         case .report: return "Report"
         case .project: return "Project"
         case .person: return "Person"
         case .team: return "Team"
         }
     }
+
+    init(_ k: Given.Kind) { switch k { case .email: self = .mail; case .photo: self = .photo; case .file: self = .file; case .words: self = .note } }
 
     /// Something needed from someone is a question.
     init(_ k: ProjectStatus.Kind) {
@@ -45,6 +49,8 @@ enum ThingKind: String, CaseIterable {
         case .meeting: return "M 4 10 L 4 14 M 8 6.5 L 8 17.5 M 12 4 L 12 20 M 16 7.5 L 16 16.5 M 20 10.5 L 20 13.5"
         case .note: return "M 5 4 L 19 4 L 19 15 L 14 20 L 5 20 L 5 4 M 14 20 L 14 15 L 19 15 M 8.5 8.5 L 15.5 8.5 M 8.5 12 L 12.5 12"
         case .mail: return "M 3.5 6 L 20.5 6 L 20.5 18.5 L 3.5 18.5 L 3.5 6 M 4 6.8 L 12 12.8 L 20 6.8"
+        case .file: return "M 7 3 L 14 3 L 19 8 L 19 21 L 7 21 L 7 3 M 14 3 L 14 8 L 19 8"
+        case .photo: return "M 3.5 5 L 20.5 5 L 20.5 19 L 3.5 19 L 3.5 5 M 4 17 L 9 12.5 L 13 16 L 16 13.5 L 20 17 M 8 8.3 L 8 9.3"
         case .report: return "M 6 3.5 L 14.5 3.5 L 19 8 L 19 20.5 L 6 20.5 L 6 3.5 M 9.5 17 L 9.5 14 M 12.5 17 L 12.5 11.5 M 15.5 17 L 15.5 15"
         case .project: return "M 5.5 4 L 9.5 4 C 9.89 4 10.28 4.16 10.56 4.44 C 10.84 4.72 11 5.11 11 5.5 L 11 9.5 C 11 9.89 10.84 10.28 10.56 10.56 C 10.28 10.84 9.89 11 9.5 11 L 5.5 11 C 5.11 11 4.72 10.84 4.44 10.56 C 4.16 10.28 4 9.89 4 9.5 L 4 5.5 C 4 5.11 4.16 4.72 4.44 4.44 C 4.72 4.16 5.11 4 5.5 4 M 14.5 4 L 18.5 4 C 18.89 4 19.28 4.16 19.56 4.44 C 19.84 4.72 20 5.11 20 5.5 L 20 9.5 C 20 9.89 19.84 10.28 19.56 10.56 C 19.28 10.84 18.89 11 18.5 11 L 14.5 11 C 14.11 11 13.72 10.84 13.44 10.56 C 13.16 10.28 13 9.89 13 9.5 L 13 5.5 C 13 5.11 13.16 4.72 13.44 4.44 C 13.72 4.16 14.11 4 14.5 4 M 5.5 13 L 9.5 13 C 9.89 13 10.28 13.16 10.56 13.44 C 10.84 13.72 11 14.11 11 14.5 L 11 18.5 C 11 18.89 10.84 19.28 10.56 19.56 C 10.28 19.84 9.89 20 9.5 20 L 5.5 20 C 5.11 20 4.72 19.84 4.44 19.56 C 4.16 19.28 4 18.89 4 18.5 L 4 14.5 C 4 14.11 4.16 13.72 4.44 13.44 C 4.72 13.16 5.11 13 5.5 13 M 14.5 13 L 18.5 13 C 18.89 13 19.28 13.16 19.56 13.44 C 19.84 13.72 20 14.11 20 14.5 L 20 18.5 C 20 18.89 19.84 19.28 19.56 19.56 C 19.28 19.84 18.89 20 18.5 20 L 14.5 20 C 14.11 20 13.72 19.84 13.44 19.56 C 13.16 19.28 13 18.89 13 18.5 L 13 14.5 C 13 14.11 13.16 13.72 13.44 13.44 C 13.72 13.16 14.11 13 14.5 13"
         case .person: return "M 8 8 C 8 6.95 8.43 5.91 9.17 5.17 C 9.91 4.43 10.95 4 12 4 C 13.05 4 14.09 4.43 14.83 5.17 C 15.57 5.91 16 6.95 16 8 C 16 9.05 15.57 10.09 14.83 10.83 C 14.09 11.57 13.05 12 12 12 C 10.95 12 9.91 11.57 9.17 10.83 C 8.43 10.09 8 9.05 8 8 M 4.5 20.5 C 5.1 16.5 8.1 14.2 12 14.2 C 15.9 14.2 18.9 16.5 19.5 20.5"

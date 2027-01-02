@@ -62,7 +62,7 @@ struct AskAbout: Equatable {
             return project(p, team.map { "the \($0) team's part of it" })
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
-            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given == nil ? .meeting : .mail, name: m.title, project: MeetingLibrary.projects(of: m).first ?? ""))
+            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given.map { ThingKind($0.kind) } ?? .meeting, name: m.title, project: MeetingLibrary.projects(of: m).first ?? ""))
         case .sheet(let id):
             guard let a = store.openAction(id) else { return AskAbout() }
             let p = store.sheet(id)?.project ?? ""
