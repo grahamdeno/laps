@@ -864,6 +864,8 @@ Merging anything else to `main` uploads and deploys nothing.
 - **Each thing is a page with its own conversation (0.83, drawings 104 to 107, approved 2027-01-01):** a tap on an action, a page line or a ticket opens its page (`.thing`, `ActionPage(full:)`, `ThingPage`, `JiraItemView`), everything about it on top and
   what's said about it under it. `ThingKind` names the kinds and has their icons (told apart by shape, drawn in `KindMark`), worked out from what's kept. The top (`PageTop`, `PageTopBig`, `PageTopSmall`): a round picture fading into the name, then one small line once it has gone up; Today shows the app's wave.
   The AI ends an answer about one thing with ITEM, or asks with MAYBE when it isn't sure which (`TalkItem`, never shown): the title follows, a line marks where it changed, "Change it back" undoes it, and `MaybeCards` asks "Is this what you're talking about?". The project's page shows what was said about its things too. No stored data changed.
+- **A ticket in the user's order, and its email (0.83, drawings 110 to 112, approved 2027-01-01):** `TicketPage` has the type and key on top, the Summary, what's checked most, Description and Acceptance Criteria on the first screen, then a "Show changes" switch (off to start, this device) and the rest, by Jira's names (`TicketFact`).
+  "Email me these" sends only what to change, each in a box with nothing but the text to paste (`TicketMail`). Settings, Email keeps Send from and Send to me at in iCloud Keychain (`AppSettings.sendFrom`, `workEmail`); never to the AI, Drive or a log.
 - Inclusive design per the playbook: Dynamic Type, 44 pt targets, every gesture also a button and a VoiceOver action
   (swiping to earlier briefs = Latest button and Earlier/Newer actions).
 

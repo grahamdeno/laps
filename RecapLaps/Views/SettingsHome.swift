@@ -188,6 +188,7 @@ struct SettingsView: View {
             }
         }
         card(spacing: 2) {
+            PageLink { EmailSettings() } label: { line("envelope", "Email", AppSettings.workEmail.isEmpty ? "Where it\u{2019}s sent from and to" : "To \(AppSettings.workEmail)") }.buttonStyle(.plain)
             PageLink { RecentChangesView() } label: { line("arrow.uturn.backward", "Recent changes", undo.recent.isEmpty ? "None yet" : "\(undo.recent.count) to undo") }.buttonStyle(.plain)
             PageLink { UsagePage(wide: wide).environmentObject(store) } label: { line("chart.bar", "What Jonas uses", usage.book.isEmpty ? "Counted from now on" : "About \(UsageWords.money(usage.book.month(UsageBook.month(Date())).cost)) this month") }.buttonStyle(.plain)
             PageLink { CleanupView() } label: { line("wand.and.stars", "Clean up", "Export, sort, import") }.buttonStyle(.plain)

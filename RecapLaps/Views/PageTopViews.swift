@@ -45,7 +45,7 @@ struct PageTopBig: View {
             if let p = top.person { PicFace(name: p, large: true) } else {
                 ZStack {
                     Circle().fill(Theme.button)
-                    KindMark(kind: top.kind, size: 30, color: Theme.onButton).offset(y: -6)
+                    if let s = top.symbol { Image(systemName: s).font(Theme.iconLarge).foregroundStyle(Theme.onButton).offset(y: -6) } else { KindMark(kind: top.kind, size: 30, color: Theme.onButton).offset(y: -6) }
                 }
             }
         }
@@ -58,13 +58,13 @@ struct PageTopSmall: View {
     let top: PageTop
     var body: some View {
         HStack(spacing: 9) {
-            KindMark(kind: top.kind, size: 22)
+            if let s = top.symbol { Image(systemName: s).font(Theme.icon).foregroundStyle(Theme.link).accessibilityHidden(true) } else { KindMark(kind: top.kind, size: 22) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(top.name).font(Theme.Pic.subStrong).foregroundStyle(Theme.ink).lineLimit(1)
-                Text(top.words).font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1)
+                if !top.words.isEmpty { Text(top.words).font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
             }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel("\(top.name), \(top.words)")
+        .accessibilityElement(children: .ignore).accessibilityLabel(top.words.isEmpty ? top.name : "\(top.name), \(top.words)")
     }
 }
 

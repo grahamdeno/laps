@@ -84,7 +84,7 @@ struct ScheduleView: View {
                 email()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("Meeting details go here. It's kept on this \(Platform.deviceWord) only.") }
+        } message: { Text("Meeting details go here. You can change it in Settings, Email.") }
         .sheet(item: $addressing) { AddressSheet(entry: $0).environmentObject(store).sheetStyle() }
         .sheet(isPresented: $adding) {
             AddPeopleSheet(invite: include, coming: Set(people.filter(\.on).map(\.id))).environmentObject(store).sheetStyle()

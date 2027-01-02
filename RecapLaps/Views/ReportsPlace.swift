@@ -517,14 +517,14 @@ struct FiledReportPage: View {
     @State private var notice: String?
     @State private var copied = false
     @State private var sentIt = false
-    @Environment(\.talkAbout) private var about
+    @Environment(\.pageTop) private var pageTop
 
     var body: some View {
         TalkScroll { _ in
             VStack(alignment: .leading, spacing: 18) {
                 if let f = store.work.filed.first(where: { $0.id == id }) {
                     VStack(alignment: .leading, spacing: 4) {
-                        if about?.top?.big != true { BigTitle(f.title, wide: wide) }
+                        if pageTop?.big != true { BigTitle(f.title, wide: wide) }
                         Text(ReportDay.words(f.at)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
                     FiledWords(report: f) { o in UndoCenter.shared.telling = Tell(who: o.who, project: "", words: o.words, subject: o.title) }

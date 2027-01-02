@@ -14,7 +14,10 @@ extension MeetingStore {
     func top(_ r: ThingRef) -> PageTop? {
         guard let n = thingName(r) else { return nil }
         let p = n.project ?? ""
-        if r.isJira { return PageTop(kind: .ticket, name: r.id, project: jiraPage(r.id)) }
+        if r.isJira {
+            let on = jiraPage(r.id), i = jira.item(r.id)
+            return PageTop(kind: .ticket, name: [i?.type ?? "", r.id].filter { !$0.isEmpty }.joined(separator: " "), project: on, symbol: i.map { JiraIcon.symbol($0.type) }, under: on.isEmpty ? "" : "in \(on)")
+        }
         if let l = line(r) { return PageTop(kind: ThingKind(l.item.kind), name: TalkItem.short(n.title), project: p) }
         if r.kind == "question" { return PageTop(kind: .question, name: TalkItem.short(n.title), project: p) }
         return PageTop(kind: .action, name: TalkItem.short(n.title), project: p)

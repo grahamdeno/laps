@@ -59,7 +59,7 @@ struct StartedCard: View {
                 email()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("It goes here, to you. It\u{2019}s kept on this \(Platform.deviceWord) only.") }
+        } message: { Text("It goes here, to you. You can change it in Settings, Email.") }
     }
 
     /// Folded to its first lines, with the rest a tap away.

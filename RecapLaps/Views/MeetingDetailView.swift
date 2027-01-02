@@ -36,7 +36,7 @@ struct MeetingDetailView: View {
     /// Everything it changed, one project at a time.
     @State private var closer = false
     @State private var looked: String?
-    @Environment(\.talkAbout) private var talkAbout
+    @Environment(\.pageTop) private var pageTop
     @State private var confirmProject: ConfirmRef?
     private struct ConfirmRef: Identifiable { let name: String; var id: String { name } }
 
@@ -213,7 +213,7 @@ struct MeetingDetailView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(MeetingRow.detailLine(m)).sectionLabel()
             // On iPhone its name is under the picture; Rename is in the menu.
-            if talkAbout?.top?.big != true { Button { nameText = m.title; showRename = true } label: {
+            if pageTop?.big != true { Button { nameText = m.title; showRename = true } label: {
                 Text(store.toYou(m.title)).font(Theme.title()).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)

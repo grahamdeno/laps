@@ -490,6 +490,8 @@ struct OutgoingMail: Identifiable, Equatable {
     let body: String
     /// Files to attach (0.30), read when Mail opens.
     var files: [URL] = []
+    /// The same words set out, with boxes to copy from (0.83). Nil: plain.
+    var html: String? = nil
 }
 
 extension View {
@@ -515,7 +517,7 @@ private struct MailOut: ViewModifier {
             }
             #if os(iOS)
             .sheet(item: $showing) { m in
-                MailComposer(to: m.to, subject: m.subject, body: m.body, files: m.files) { said in
+                MailComposer(to: m.to, subject: m.subject, body: m.body, files: m.files, html: m.html) { said in
                     showing = nil
                     outcome(said)
                 }
@@ -529,7 +531,7 @@ private struct MailOut: ViewModifier {
         #if os(iOS)
         if MFMailComposeViewController.canSendMail() { showing = m; return }
         #else
-        if MacMail.open(to: m.to, subject: m.subject, body: m.body, files: m.files) {
+        if MacMail.open(to: m.to, subject: m.subject, body: m.body, files: m.files, html: m.html) {
             outcome("Opened in Mail")
             return
         }
@@ -556,7 +558,7 @@ enum MailLink {
 /// then it's Mail, else Outlook. The web address only asks which app is the browser; nothing is opened there.
 @MainActor
 enum MacMail {
-    static func open(to: [String], subject: String, body: String, files: [URL]) -> Bool {
+    static func open(to: [String], subject: String, body: String, files: [URL], html: String? = nil) -> Bool {
         let w = NSWorkspace.shared
         func app(_ link: String) -> URL? { URL(string: link).flatMap { w.urlForApplication(toOpen: $0) } }
         let usual = app("mailto:someone")
@@ -566,7 +568,7 @@ enum MacMail {
             w.open([link], withApplicationAt: mail, configuration: NSWorkspace.OpenConfiguration())
             return true
         }
-        let service = NSSharingService(named: .composeEmail), items = ([body] as [Any]) + files
+        let service = NSSharingService(named: .composeEmail), set = html.flatMap { NSAttributedString(html: Data($0.utf8), options: [.characterEncoding: String.Encoding.utf8.rawValue], documentAttributes: nil) }, items = ([set ?? body] as [Any]) + files
         service?.recipients = to
         service?.subject = subject
         guard service?.canPerform(withItems: items) == true else { return false }
@@ -583,6 +585,7 @@ struct MailComposer: UIViewControllerRepresentable {
     let subject: String
     let body: String
     var files: [URL] = []
+    var html: String? = nil
     let done: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(done: done) }
@@ -592,7 +595,8 @@ struct MailComposer: UIViewControllerRepresentable {
         vc.mailComposeDelegate = context.coordinator
         vc.setToRecipients(to)
         vc.setSubject(subject)
-        vc.setMessageBody(body, isHTML: false)
+        vc.setMessageBody(html ?? body, isHTML: html != nil)
+        if !AppSettings.sendFrom.isEmpty { vc.setPreferredSendingEmailAddress(AppSettings.sendFrom) }
         for f in files { if let d = try? Data(contentsOf: f) { vc.addAttachmentData(d, mimeType: f.pathExtension == "ics" ? "text/calendar" : "text/csv", fileName: f.lastPathComponent) } }
         return vc
     }

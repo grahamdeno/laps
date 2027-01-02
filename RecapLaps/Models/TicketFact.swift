@@ -32,21 +32,43 @@ struct TicketFact: Equatable, Identifiable {
         return day + " The next import will say if Jira has it."
     }
 
-    static func list(_ i: JiraItem, now: Date, calendar: Calendar = .current) -> [TicketFact] {
-        func day(_ d: Date) -> String { d.formatted(.dateTime.month(.abbreviated).day().year()) }
-        func has(_ s: String?) -> String? { s.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }
-        let late = !i.isDone && i.targetEnd.map { $0 < calendar.startOfDay(for: now) } ?? false
-        var out = [TicketFact(name: "Status", words: i.status), TicketFact(name: "With", words: has(i.assignee) ?? "Nobody yet", warn: has(i.assignee) == nil && !i.isDone)]
-        out.append(TicketFact(name: "Due", words: i.targetEnd.map { day($0) + (late ? ", late" : "") } ?? "No date", warn: late || i.targetEnd == nil && !i.isDone))
-        if let d = i.targetStart { out.append(.init(name: "Starts", words: day(d))) }
-        if let s = has(i.sprint) { out.append(.init(name: "Sprint", words: s)) }
-        if let s = has(i.pi) { out.append(.init(name: "PI", words: s)) }
-        if let s = has(i.commitment) { out.append(.init(name: "Commitment", words: s)) }
-        if let s = has(i.priority) { out.append(.init(name: "Priority", words: s)) }
-        if let s = has(i.points) { out.append(.init(name: "Points", words: s)) }
-        out.append(.init(name: "Component", words: i.components.isEmpty ? "None" : i.components.joined(separator: ", "), warn: i.components.isEmpty && !i.isDone))
-        if !i.labels.isEmpty { out.append(.init(name: "Labels", words: i.labels.joined(separator: ", "))) }
-        if let d = i.created { out.append(.init(name: "Made", words: day(d))) }
+    /// Ties to another ticket worth seeing first: what it holds up, and what holds it up.
+    static func holds(_ l: JiraLink) -> Bool { let r = l.relation.lowercased(); return r.contains("block") || r.contains("depend") }
+
+    private static func day(_ d: Date) -> String { Calendar.current.isDate(d, equalTo: Date(), toGranularity: .year) ? d.formatted(.dateTime.month(.abbreviated).day()) : d.formatted(.dateTime.month(.abbreviated).day().year()) }
+    private static func has(_ s: String?) -> String? { s.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 } }
+
+    /// What's checked most, by Jira's own names. Something missing that shouldn't be moves up here and says so.
+    static func top(_ i: JiraItem, now: Date, calendar: Calendar = .current) -> [TicketFact] {
+        let open = !i.isDone, late = open && i.targetEnd.map { $0 < calendar.startOfDay(for: now) } ?? false
+        var out = [TicketFact(name: "Status", words: i.status.isEmpty ? "Unknown" : i.status),
+                   TicketFact(name: "Assignee", words: has(i.assignee) ?? "Nobody yet", warn: has(i.assignee) == nil && open),
+                   TicketFact(name: "Target end", words: i.targetEnd.map { day($0) + (late ? ", late" : "") } ?? "No date", warn: late || i.targetEnd == nil && open)]
+        if i.isWork || has(i.sprint) != nil { out.append(TicketFact(name: "Sprint", words: has(i.sprint) ?? "None")) }
+        if i.isWork, i.parent == nil, open { out.append(TicketFact(name: "Epic Link", words: "None", warn: true)) }
         return out
     }
+
+    /// Everything else the export says, left out where it's blank.
+    static func rest(_ i: JiraItem) -> [TicketFact] {
+        var out: [TicketFact] = []
+        func add(_ n: String, _ w: String?) { if let w = has(w) { out.append(.init(name: n, words: w)) } }
+        add("Priority", i.priority); add("Story Points", i.points)
+        out.append(.init(name: "Component/s", words: i.components.isEmpty ? "None" : i.components.joined(separator: ", ")))
+        add("PI", i.pi); add("Commitment", i.commitment); add("Labels", i.labels.joined(separator: ", "))
+        add("Target start", i.targetStart.map(day)); add("Created", i.created.map(day))
+        return out
+    }
+
+    /// The whole ticket as plain words, to share or copy.
+    static func words(_ i: JiraItem) -> String {
+        var out = ["\(i.type) \(i.key): \(i.summary)", list(i, now: Date()).map { "\($0.name): \($0.words)" }.joined(separator: "\n")]
+        if !i.description.isEmpty { out.append("Description\n" + i.description) }
+        if !i.acceptance.isEmpty { out.append("Acceptance Criteria\n" + i.acceptanceLines.map { "- " + $0 }.joined(separator: "\n")) }
+        if !i.links.isEmpty { out.append(i.links.map { "\($0.relation) \($0.key)" }.joined(separator: "\n")) }
+        return out.joined(separator: "\n\n")
+    }
+
+    /// All of it, for a question about the ticket.
+    static func list(_ i: JiraItem, now: Date) -> [TicketFact] { top(i, now: now) + rest(i) }
 }

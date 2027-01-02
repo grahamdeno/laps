@@ -16,17 +16,30 @@ final class TalkItemTests: XCTestCase {
         XCTAssertEqual(LiveAnswer.shown("It waits on Ravi.\nITE"), "It waits on Ravi.")
     }
 
-    func testATicketSaysAllItHas() {
+    func testATicketInTheUsersOrder() {
         var i = JiraItem(key: "ORN-12", summary: "Access to the test database", type: "Story", status: "In Progress")
-        let day = Calendar.current.date(byAdding: .day, value: -2, to: Date())!
-        XCTAssertEqual(TicketFact.list(i, now: Date()).map(\.name), ["Status", "With", "Due", "Component"])
-        XCTAssertTrue(TicketFact.list(i, now: Date()).contains { $0.name == "With" && $0.words == "Nobody yet" && $0.warn })
-        i.assignee = "Ravi Shah"; i.targetEnd = day; i.priority = "High"; i.points = "3"; i.sprint = "Sprint 4"; i.labels = ["access"]; i.components = ["Data"]
-        let all = TicketFact.list(i, now: Date())
-        XCTAssertEqual(all.map(\.name), ["Status", "With", "Due", "Sprint", "Priority", "Points", "Component", "Labels"])
-        XCTAssertTrue(all[2].warn && all[2].words.hasSuffix(", late"))
+        XCTAssertEqual(TicketFact.top(i, now: Date()).map(\.name), ["Status", "Assignee", "Target end", "Sprint", "Epic Link"], "no epic: it moves up")
+        XCTAssertEqual(TicketFact.top(i, now: Date()).filter(\.warn).map(\.words), ["Nobody yet", "No date", "None"])
+        i.assignee = "Ravi Shah"; i.targetEnd = Calendar.current.date(byAdding: .day, value: -2, to: Date()); i.priority = "High"; i.points = "3"; i.sprint = "Sprint 4"; i.labels = ["access"]; i.components = ["Data"]; i.parent = "ORN-1"
+        XCTAssertEqual(TicketFact.top(i, now: Date()).map(\.name), ["Status", "Assignee", "Target end", "Sprint"])
+        XCTAssertTrue(TicketFact.top(i, now: Date())[2].warn && TicketFact.top(i, now: Date())[2].words.hasSuffix(", late"))
+        XCTAssertEqual(TicketFact.rest(i).map(\.name), ["Priority", "Story Points", "Component/s", "Labels"])
         i.status = "Done"
-        XCTAssertFalse(TicketFact.list(i, now: Date()).contains(where: \.warn), "nothing to worry about once it's done")
+        XCTAssertFalse(TicketFact.top(i, now: Date()).contains(where: \.warn), "nothing to worry about once it's done")
+        XCTAssertTrue(TicketFact.holds(.init(relation: "is blocked by", key: "ORN-2")))
+        XCTAssertFalse(TicketFact.holds(.init(relation: "relates to", key: "ORN-2")))
+    }
+
+    func testTheEmailHoldsOnlyWhatToChange() {
+        let a = JiraChange(kind: .update, key: "ORN-12", field: "Acceptance Criteria", from: "[ ] One", to: "[ ] One\n[ ] Two <soon>")
+        let b = JiraChange(kind: .update, key: "ORN-12", field: "Status", from: "To Do", to: "Blocked")
+        XCTAssertEqual(TicketMail.steps([a, b]), [.init(what: "Status", paste: "Blocked"), .init(what: "Acceptance Criteria, replace it all", paste: "* One\n* Two <soon>")])
+        XCTAssertEqual(TicketMail.subject("ORN-12", [a, b]), "ORN-12: 2 changes to make")
+        let h = TicketMail.html([a, b]) { _ in "Access" }
+        XCTAssertTrue(h.contains(">Blocked</td>"), "nothing else in the box")
+        XCTAssertTrue(h.contains("* One<br>* Two &lt;soon&gt;</td>"))
+        XCTAssertFalse(h.contains("Access"), "one ticket: the subject names it")
+        XCTAssertTrue(TicketMail.html([b, JiraChange(kind: .update, key: "ORN-9", field: "Sprint", to: "Sprint 5")]) { _ in "Access" }.contains("<b>ORN-9</b>, Access"))
     }
 
     func testATicketSaysWhatChanged() {

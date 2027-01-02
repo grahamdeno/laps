@@ -287,7 +287,7 @@ struct AskSpot: ViewModifier {
                 }
             }
             .modifier(AskInBar(on: inRow && !phone && !ask.open, bar: about.map { AnyView(bar($0)) }))
-            .environment(\.talkAbout, phone ? about : nil)
+            .environment(\.talkAbout, phone ? about : nil).environment(\.pageTop, about?.top)
             .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
             .onAppear { ask.arrived(about, full: full) }
             .onChange(of: about) { _, now in ask.arrived(now, full: full) }

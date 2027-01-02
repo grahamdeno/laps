@@ -388,7 +388,7 @@ struct AreaView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
     @State private var writing = false
-    @Environment(\.talkAbout) private var talkAbout
+    @Environment(\.pageTop) private var pageTop
 
     var body: some View {
         TalkScroll { _ in
@@ -403,7 +403,7 @@ struct AreaView: View {
         let notes = store.knowHow.notes.filter { $0.scope == .area && Subject.key($0.about ?? "") == a.id }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                deskTitle(talkAbout?.top?.big == true ? "" : a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(count) open")
+                deskTitle(pageTop?.big == true ? "" : a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(count) open")
                 Spacer()
                 Button("Edit") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
             }
@@ -470,7 +470,7 @@ private struct PersonPage: View {
     var sort: (() -> Void)? = nil
     let renamed: (String) -> Void
     @Environment(\.openURL) private var openURL
-    @Environment(\.talkAbout) private var talkAbout
+    @Environment(\.pageTop) private var pageTop
     @State private var giving = false
     @State private var all = false
     @State private var showHas = false
@@ -523,7 +523,7 @@ private struct PersonPage: View {
 
     /// Who they are, in one line, and everything that can be done with them.
     /// On iPhone their photo and name are at the very top.
-    private var pictured: Bool { talkAbout?.top?.big == true }
+    private var pictured: Bool { pageTop?.big == true }
     private func top(_ areas: [FunctionalArea], _ address: String?) -> some View {
         HStack(alignment: .center, spacing: 14) {
             if !pictured { PicFace(name: name, large: true).accessibilityHidden(true) }

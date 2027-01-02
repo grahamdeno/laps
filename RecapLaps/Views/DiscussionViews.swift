@@ -42,6 +42,13 @@ struct DiscussionView: View {
     @State private var writing = false
     @State private var boxHeight: CGFloat = 0
     private static let tail = "tail"
+    private static var besideBack: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarLeading
+        #else
+        return .navigation
+        #endif
+    }
     @State private var since: [String] = []
     @State private var discussion: Discussion
     @State private var draft = ""
@@ -205,7 +212,7 @@ struct DiscussionView: View {
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
-        .toolbar { ToolbarItem(placement: .principal) { if let top = nowAbout ?? under?.top, under != nil, spot.named || lifted { PageTopSmall(top: top).transition(.opacity) } } }
+        .toolbar { ToolbarItem(placement: Self.besideBack) { if let top = nowAbout ?? under?.top, under != nil, spot.named || lifted { PageTopSmall(top: top).transition(.opacity) } } }
         .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named || nowAbout != nil && lifted { if let t = nowAbout { PageTopSmall(top: t).frame(maxWidth: .infinity, minHeight: 44).background { Theme.ground.ignoresSafeArea(edges: .top) } } else { nameRow("Today") } } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Group { if let today, let anywhere { if boxShows { todayBar(today, anywhere) } } else if under != nil, let anywhere { if boxShows { pageBar(anywhere) } } else { replyBar } }

@@ -45,16 +45,23 @@ extension EnvironmentValues {
     var talkAbout: AskAbout? { get { self[TalkAboutKey.self] } set { self[TalkAboutKey.self] = newValue } }
 }
 
+private struct PageTopKey: EnvironmentKey { static let defaultValue: PageTop? = nil }
+extension EnvironmentValues {
+    /// What the top of the page says it is, on every device.
+    var pageTop: PageTop? { get { self[PageTopKey.self] } set { self[PageTopKey.self] = newValue } }
+}
+
 /// In place of a page's own ScrollView. Where the page has no conversation of its own, it's just that.
 struct TalkScroll<Page: View>: View {
     @ViewBuilder let page: (Bool) -> Page
     @Environment(\.talkAbout) private var about
+    @Environment(\.pageTop) private var pageTop
     @EnvironmentObject private var store: MeetingStore
 
     var body: some View {
         if let about, let s = about.subject {
             let id = TodayThread.id()
             DiscussionView(under: PageAbove(name: s.title, root: about.place != nil && about.place != "People", content: { AnyView(page($0)) }, top: about.top), about: about, discussion: store.discussions.first { $0.id == id } ?? Discussion(id: id)).id(s.key)
-        } else { ScrollView { page(false) } }
+        } else { ScrollView { VStack(spacing: 0) { if let top = pageTop, top.big { PageTopBig(top: top).padding(.top, 8) }; page(false) } } }
     }
 }
