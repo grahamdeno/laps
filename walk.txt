@@ -1,0 +1,19 @@
+Test Case '-[RecapLapsUITests.WalkTests testCAAction]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCAAction]' passed (24.648 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCDDecision]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCDDecision]' passed (14.391 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCFPerson]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCFPerson]' passed (16.864 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCIMeeting]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCIMeeting]' passed (14.629 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCJReport]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCJReport]' passed (15.288 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCLCall]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCLCall]' passed (15.325 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCMTalk]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCMTalk]' passed (14.625 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCNChange]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCNChange]' passed (14.301 seconds).
+Test Case '-[RecapLapsUITests.WalkTests testCPTicket]' started.
+Test Case '-[RecapLapsUITests.WalkTests testCPTicket]' passed (18.079 seconds).
+** TEST SUCCEEDED **
