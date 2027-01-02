@@ -202,7 +202,7 @@ struct ImportQuestion: View {
     @ViewBuilder private var buttons: some View {
         switch news.what {
         case .differs(let mine, _):
-            Button { store.keepMyDate(news); done() } label: { Text("Keep \(ImportNews.day(mine))").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+            Button { store.keepMyDate(news); done() } label: { Text("Keep \(ImportNews.day(mine))").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
             FlowButtons {
                 Button("Follow Jira") { store.takeJiraDate(news); done() }.buttonStyle(SmallButtonStyle(primary: false))
                 another(mine)
