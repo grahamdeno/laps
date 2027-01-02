@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-15-intel]
+        machine: [macos-26]
     runs-on: ${{ matrix.machine }}
     timeout-minutes: 60
     steps:
@@ -22,8 +22,9 @@ jobs:
           sudo xcode-select -s "$XC/Contents/Developer"
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp
+          bash scripts/voice/get_engine.sh >/dev/null && bash scripts/voice/get_guess.sh >/dev/null
           /tmp/xcodegen/bin/xcodegen generate
           NAME=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+[^(]*' | head -1 | sed 's/ *$//')
           xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLaps -configuration Release ENABLE_TESTABILITY=YES -destination "platform=iOS Simulator,name=$NAME" -only-testing:RecapLapsTests/SpeedTests CODE_SIGNING_ALLOWED=NO > s.log 2>&1 || true
-          grep -E "SPEED\||error:|TEST |Executed" s.log | head -60
+          grep -E "SPEED\||error:|TEST |Executed" s.log | head -90
           grep -q "TEST SUCCEEDED" s.log
