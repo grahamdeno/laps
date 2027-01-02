@@ -56,11 +56,13 @@ final class AskAnywhereTests: XCTestCase {
         XCTAssertEqual(ask.talk?.about.isEverything, true)
     }
 
-    func testHoldingListensOnce() {
+    /// Talking is a call with Jonas; the box stays as it was.
+    func testTalkingIsACall() {
         let s = store(), ask = AskAnywhere()
         ask.start(s, listen: true)
-        XCTAssertTrue(ask.tookListening())
-        XCTAssertFalse(ask.tookListening())
+        XCTAssertFalse(ask.open)
+        XCTAssertNil(ask.talk)
+        JonasCall.shared.end()
     }
 
     func testNamingSomeoneMeansOwned() {

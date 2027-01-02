@@ -292,9 +292,6 @@ struct DiscussionView: View {
                 typing = true
             }
             if Demo.isOn, Demo.screen.hasPrefix("asking"), stage == nil { send("Who doesn't have a team yet?") }
-            if anywhere != nil, !inPage, AskAnywhere.shared.tookListening() {
-                Task { await voice.begin(terms: heardTerms()); voice.latch() }
-            }
         }
     }
 

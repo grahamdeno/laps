@@ -185,8 +185,6 @@ final class AskAnywhere: ObservableObject {
         guard let page = about?.screen, let s = screen, s.page == page else { return v }
         return v + "\n" + s.words
     }
-    /// Opened by holding the button: it listens at once.
-    private(set) var listening = false
     /// Something to pick for the message as soon as the conversation is open (0.78).
     enum Attach: Equatable { case paste, pick(AddKind) }
     @Published var attach: Attach?
@@ -227,11 +225,10 @@ final class AskAnywhere: ObservableObject {
         // Listening by itself is a call (0.84).
         if listen { JonasCall.shared.start(store); return }
         if inline, about == nil || about == here {
-            if let asking { readySpoken = spoken; readyHere = true; ready = asking } else { want = listen ? .listen : .type }
+            if let asking { readySpoken = spoken; readyHere = true; ready = asking } else { want = .type }
             return
         }
         readyHere = false
-        listening = listen
         readySpoken = spoken
         ready = asking
         begin(about ?? here ?? AskAbout(), store)
@@ -241,14 +238,12 @@ final class AskAnywhere: ObservableObject {
     /// Asks about words selected on a page. A conversation about that page goes on; one about another page is put away.
     func ask(_ words: String, about: AskAbout, _ store: MeetingStore) {
         guard let q = AskQuote(words, from: about.source(store)) else { return }
-        listening = false
         if inline, about == here { quote = q; want = .type; return }
         if talk?.about != about { begin(about, store) }
         quote = q
         open = true
     }
 
-    func tookListening() -> Bool { defer { listening = false }; return listening }
 
     /// The \u{2715} on the chip: about everything, in the same conversation.
     func everything(_ store: MeetingStore) { begin(AskAbout(), store) }

@@ -58,15 +58,24 @@ private struct CallLevel: View {
     @Environment(\.accessibilityReduceMotion) private var still
     private static let shape: [Double] = [0.35, 0.6, 1, 0.5, 0.85, 0.55, 0.3]
 
+    private func height(_ i: Int, loud: Double, now: Double) -> CGFloat {
+        let sway: Double = still || !moving ? 1 : 0.75 + 0.25 * sin(now * 9 + Double(i))
+        let full: Double = 26 * Self.shape[i] * (0.3 + 0.7 * loud)
+        return CGFloat(max(5, full * sway))
+    }
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 20, paused: still || !moving)) { t in
-            let loud = moving && !still ? JonasCall.shared.loudness : 0.35, now = t.date.timeIntervalSinceReferenceDate
-            HStack(spacing: 3) {
-                ForEach(Self.shape.indices, id: \.self) { i in
-                    Capsule().fill(color).frame(width: 3.5, height: max(5, 26 * Self.shape[i] * (0.3 + 0.7 * loud) * (still || !moving ? 1 : 0.75 + 0.25 * sin(now * 9 + Double(i)))))
-                }
-            }
+            bars(loud: moving && !still ? JonasCall.shared.loudness : 0.35, now: t.date.timeIntervalSinceReferenceDate)
         }
         .frame(width: 46, height: 28).accessibilityHidden(true)
+    }
+
+    private func bars(loud: Double, now: Double) -> some View {
+        HStack(spacing: 3) {
+            ForEach(0..<Self.shape.count, id: \.self) { i in
+                Capsule().fill(color).frame(width: 3.5, height: height(i, loud: loud, now: now))
+            }
+        }
     }
 }
