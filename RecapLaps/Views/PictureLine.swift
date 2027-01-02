@@ -81,7 +81,7 @@ struct PicLineView: View {
     var open: ((PicLine.Point) -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private static func words(_ p: PicLine.Point) -> String { p.kind == .now ? "Today" : p.count > 1 ? "\(p.count) late" : p.date.formatted(.dateTime.month(.abbreviated).day()) }
+    private static func words(_ p: PicLine.Point) -> String { p.kind == .now ? "Today" : p.count > 1 ? "\(p.count) dates late" : p.date.formatted(.dateTime.month(.abbreviated).day()) }
 
     var body: some View {
         if typeSize.isAccessibilitySize {

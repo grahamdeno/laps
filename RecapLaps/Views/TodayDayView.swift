@@ -140,7 +140,7 @@ extension TodayTalkView {
             // Today is the conversation (0.65): the page opens it, and what's said goes on under it.
             DiscussionView(today: TodayPage(header: AnyView(topBar(v, now)), item: AnyView(VStack(alignment: .leading, spacing: 0) { column(v, soon, ended, now) }.frame(maxWidth: .infinity, alignment: .leading)),
                                             links: AnyView(VStack(alignment: .leading, spacing: 0) { after(v, soon, ended, now) }),
-                                            side: wide ? AnyView(VStack(alignment: .leading, spacing: 14) { beside(v, now) }) : nil, key: key, title: title,
+                                            side: wide ? AnyView(VStack(alignment: .leading, spacing: 14) { beside(v, now) }) : nil, sideFirst: picked != nil, key: key, title: title,
                                             suggestions: key == v.live.first?.id ? TodayTalk.replies(v.live.first) : [], find: { push(.find) },
                                             refresh: { Task { await TodayRefresh.shared.run(store) } }),
                            about: AskAbout.today(store), discussion: store.discussions.first { $0.id == TodayThread.id(now) } ?? Discussion(id: TodayThread.id(now), scope: .all))

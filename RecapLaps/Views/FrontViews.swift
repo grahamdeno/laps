@@ -219,15 +219,15 @@ struct WorkCards: View {
     let push: (DeskRoute) -> Void
     let part: (WorkPlace.Part) -> Void
     @EnvironmentObject private var store: MeetingStore
-    @ObservedObject private var follow = FollowUps.shared
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The other lists, always in the same place (0.76, drawing 89, approved 2026-12-31): each says what needs the user, orange only when something does.
     var body: some View {
         let now = Date()
-        let risks = store.projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && store.follows($0, on: p) } }, bare = risks.filter { $0.holder == nil }.count, asks = store.openQuestions.count, quiet = follow.items.count
+        // Each number is the one its page opens with (0.85).
+        let risks = store.risksToMove, asks = store.openQuestions.count, quiet = store.quietCount
         let list: [(title: String, under: String, symbol: String, warn: Bool, go: () -> Void)] = [
-            ("Risks", bare > 0 ? "\(bare) no owner" : risks.isEmpty ? "None open" : "\(risks.count) open", "exclamationmark.triangle", bare > 0, { part(.risks) }),
+            ("Risks", risks.need > 0 ? "\(risks.need) need a step" : risks.all == 0 ? "None open" : "\(risks.all) open", "exclamationmark.triangle", risks.need > 0, { part(.risks) }),
             ("Questions", asks == 0 ? "None open" : "\(asks) to ask", "questionmark.circle", false, { part(.questions) }),
             ("Jira", store.jira.isEmpty ? "Bring it in" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", "rectangle.split.2x1", false, { part(.jira) }),
             ("To close", quiet == 0 ? "Go through it" : "\(quiet) quiet", "checkmark.circle", false, { push(.closeOut) }),
@@ -250,6 +250,19 @@ struct WorkCards: View {
             }
         }
     }
+}
+
+extension MeetingStore {
+    /// Open risks on what the user follows, one shared by two projects once, and how many of them nobody is moving: as the Risks page groups them.
+    var risksToMove: (need: Int, all: Int) {
+        once("risksToMove") {
+            let again = repeatedRisks(among: projects.map(\.name))
+            let list = projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.asideAt == nil && $0.column != .resolved && !again.contains($0.id) && follows($0, on: p) }.map { (item: $0, page: p) } }
+            return (list.filter { !trail($0.item, on: $0.page).moving }.count, list.count)
+        }
+    }
+    /// What "What can we close?" opens with.
+    var quietCount: Int { once("quietCount|\(GoneQuiet.days)") { goneQuiet().count } }
 }
 
 /// On Projects (0.77): what runs across all of them, one tap down.

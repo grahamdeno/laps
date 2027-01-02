@@ -35,6 +35,8 @@ struct DiscussionView: View {
     @State private var picked: [UUID: ThingRef] = [:]
     /// How far the page is scrolled, as far as the buttons and the name need to know.
     @State private var spot = TalkSpot()
+    /// Too narrow for the day and its side next to each other: half a laptop's screen (0.85).
+    @State private var narrow = false
     /// The page is up and off the screen while something is typed.
     @State private var lifted = false
     @State private var saidBefore = 0
@@ -158,6 +160,7 @@ struct DiscussionView: View {
         ScrollViewReader { proxy in
             scroller
             .modifier(ShowsWhatChanged(proxy: proxy))
+            .onChange(of: today?.sideFirst ?? false) { _, on in if on, narrow { Task { try? await Task.sleep(nanoseconds: 60_000_000); withAnimation(still ? nil : .snappy) { proxy.scrollTo(Self.head, anchor: .top) } } } }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
             .onChange(of: asked) { _, _ in
                 guard let id = stage else { return }
@@ -296,15 +299,28 @@ struct DiscussionView: View {
         }
     }
 
+    /// The day's side, above or under it in a narrow window.
+    @ViewBuilder private func beneath(_ t: TodayPage) -> some View {
+        if let side = t.side { side.frame(maxWidth: .infinity, alignment: .topLeading).padding(.leading, 28).padding(.trailing, 28).padding(.top, 16).padding(.bottom, 24) }
+    }
+
     @ViewBuilder private var scroller: some View {
         if let today {
             // The day's other half scrolls by itself: it stays when a message goes to the top (0.78).
             HStack(alignment: .top, spacing: 0) {
-                PullToRefresh(refresh: today.refresh) { todayContent(today).id(Self.head) }.scrollDismissesKeyboard(.interactively).modifier(TalkSpotWatch(spot: $spot))
-                if let side = today.side {
+                PullToRefresh(refresh: today.refresh) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if narrow, today.sideFirst { beneath(today) }
+                        todayContent(today)
+                        if narrow, !today.sideFirst { beneath(today) }
+                    }
+                    .id(Self.head)
+                }.scrollDismissesKeyboard(.interactively).modifier(TalkSpotWatch(spot: $spot))
+                if !narrow, let side = today.side {
                     ScrollView { side.frame(maxWidth: .infinity, alignment: .topLeading).padding(.leading, 13).padding(.trailing, 28).padding(.top, 16).padding(.bottom, 24) }.frame(maxWidth: .infinity)
                 }
             }
+            .onGeometryChange(for: Bool.self) { $0.size.width < 680 } action: { narrow = $0 && today.side != nil }
         } else if let under {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
