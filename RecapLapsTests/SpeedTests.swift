@@ -81,7 +81,7 @@ final class SpeedTests: XCTestCase {
         fresh("dayFacts") { _ = store.dayFacts() }
         fresh("shareAnswers") { store.shareAnswers() }
         fresh("closer.open") { _ = Closer.open(store) }
-        fresh("move project") { _ = store.move(project: store.products[0].name) }
+        fresh("move project") { _ = store.move(project: store.products[0], setStatus: {}) }
         time("load") { store.load() }
 
         // The phone's pages for real: how long the screen stands still after each tap.
