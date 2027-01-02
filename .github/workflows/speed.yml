@@ -1,0 +1,29 @@
+# Times everyday work on made-up data (speed85 branch only, never merged). Uploads nothing.
+name: Speed
+on:
+  push:
+    branches: [speed85]
+permissions:
+  contents: read
+concurrency:
+  group: speed-${{ github.sha }}
+jobs:
+  speed:
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-15-intel]
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1); [ -n "$XC" ] || XC=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XC/Contents/Developer"
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp
+          /tmp/xcodegen/bin/xcodegen generate
+          NAME=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+[^(]*' | head -1 | sed 's/ *$//')
+          xcodebuild test -project RecapLaps.xcodeproj -scheme RecapLaps -configuration Release ENABLE_TESTABILITY=YES -destination "platform=iOS Simulator,name=$NAME" -only-testing:RecapLapsTests/SpeedTests CODE_SIGNING_ALLOWED=NO > s.log 2>&1 || true
+          grep -E "SPEED\||error:|TEST |Executed" s.log | head -60
+          grep -q "TEST SUCCEEDED" s.log
