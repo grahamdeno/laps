@@ -872,7 +872,7 @@ struct InboxPrompts: View {
         .sheet(item: $changing) { NoteSheet(existing: $0).environmentObject(store).sheetStyle() }
     }
 
-    private func finish(_ id: String) { done = String((done + " " + id).suffix(4000)) }
+    private func finish(_ id: String) { done = String((done + "\n" + id).suffix(4000)) }
 
     @ViewBuilder private func said(_ s: StandingNote.Differs, _ yours: String) -> some View {
         Text("\u{201C}\(s.said)\u{201D}").font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
