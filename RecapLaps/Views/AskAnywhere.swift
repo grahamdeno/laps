@@ -14,6 +14,8 @@ struct AskAbout: Equatable {
     var isEverything: Bool { title.isEmpty }
     /// What a question asked here is kept as being about (0.75). Nil on Today and the lists, which aren't about one thing.
     var subject: OneTalk.Subject? {
+        if let thing { return thing }
+        if let place { return .init(key: "page:" + place.lowercased(), title: place) }
         if case .project(let p) = scope { return .init(key: "project:" + MeetingLibrary.key(p), title: p) }
         return isEverything || screen != nil || tells || explains ? nil : .init(key: scope == .all ? "title:" + title.lowercased() : scope.raw, title: title)
     }
@@ -30,7 +32,13 @@ struct AskAbout: Equatable {
     /// Today, with one thing on top (0.62): what's said here is about that.
     var tells = false
     /// Its own words in the bar (0.63).
-    var says: String?
+    var says: String? = nil
+    /// The page's own conversation goes by this name (0.82): "Reports".
+    var place: String? = nil
+    /// What the top of the page says it is (0.83). Nil where the page is a place or a list.
+    var top: PageTop? = nil
+    /// The one thing the page is about, which has a conversation of its own (0.83).
+    var thing: OneTalk.Subject? = nil
     var field: String { tells ? "Tell me what\u{2019}s different" : says ?? (meetings ? "Ask about any meeting" : explains ? "Change it by talking" : isEverything ? "Ask or find" : "Ask about \(short ?? title)") }
 
     /// The page a route opens. Nil: a page with a conversation, or a bar of its own where the button would be, so it isn't shown.
@@ -43,14 +51,17 @@ struct AskAbout: Equatable {
         case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions, .usage: return nil
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
-        case .project(let n), .status(let n), .jiraProject(let n): return project(n)
+        case .project(let n), .status(let n), .jiraProject(let n):
+            var a = project(n)
+            if case .project = r, !a.isEverything { a.top = PageTop(kind: .project, name: a.title) }
+            return a
         case .projectGroup(let n, let g): return project(n, store.projectMap(n)?.groups.first { $0.id == g }.map { "the part of it called \u{201C}\($0.name)\u{201D}: \($0.line)" })
         case .productArea(let p, let a):
             let team = store.knowHow.areas.first { $0.id == a }?.name
             return project(p, team.map { "the \($0) team's part of it" })
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
-            return AskAbout(scope: .meeting(id), title: m.title)
+            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given == nil ? .meeting : .mail, name: m.title, project: MeetingLibrary.projects(of: m).first ?? ""))
         case .sheet(let id):
             guard let a = store.openAction(id) else { return AskAbout() }
             let p = store.sheet(id)?.project ?? ""
@@ -58,22 +69,21 @@ struct AskAbout: Equatable {
         case .askPerson(let n): return AskAbout(title: GoesBy.shown(n), viewing: "everything to ask \(TeamName.owner(n))", short: MeetingBrief.first(n))
         case .matter(let id):
             guard let m = store.matter(id) else { return AskAbout() }
-            return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)")
+            return AskAbout(scope: m.project.isEmpty ? .all : .project(m.project), title: m.project.isEmpty ? m.title : m.project, viewing: "\u{201C}\(m.title)\u{201D}: \(m.line)", top: m.lead?.thing.flatMap { store.top($0) }, thing: m.lead?.thing.flatMap { store.subject($0) })
         case .ready(let id):
             let m = CalendarReminders.shared.todaysMeetings().first { MeetingBrief.id($0.title, $0.start) == id }
             return m.map { AskAbout(title: $0.title, viewing: "the meeting \u{201C}\($0.title)\u{201D}, coming up today") } ?? AskAbout()
-        case .person(let n): return AskAbout(title: GoesBy.shown(n), viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said")
+        case .person(let n): return AskAbout(title: GoesBy.shown(n), viewing: "the page about \(TeamName.owner(n)): their work and what they were asked for. The reader may be telling what they said: propose the changes", short: MeetingBrief.first(n), says: "Tell me what \(MeetingBrief.first(n)) said", top: PageTop(kind: .person, name: GoesBy.shown(n), person: n))
         case .area(let id):
             guard let a = store.knowHow.areas.first(where: { $0.id == id }) else { return AskAbout() }
-            return AskAbout(title: a.name, viewing: "the page about the \(a.name) team")
-        case .jiraItem(let k):
-            guard let i = store.jira.items.first(where: { $0.key == k }) else { return AskAbout() }
-            return AskAbout(title: k, viewing: "the Jira item \(k), \u{201C}\(i.summary)\u{201D}")
+            return AskAbout(title: a.name, viewing: "the page about the \(a.name) team", top: PageTop(kind: .team, name: a.name))
+        case .jiraItem(let k): return thing(.jira(k), store)
+        case .thing(let k, let id): return thing(ThingRef(kind: k, id: id), store)
         case .people, .everyone: return people
         case .work: return work(UserDefaults.standard.object(forKey: "workFront") as? Bool ?? true ? "" : UserDefaults.standard.string(forKey: "workPart") ?? "")
         case .meetings, .given: return AskAbout(meetings: true)
         case .recipe: return nil
-        case .filed(let id): return store.work.filed.first { $0.id == id }.map { AskAbout(title: $0.title, viewing: "the report \u{201C}\($0.title)\u{201D}: \(String($0.text.prefix(4000)))") } ?? AskAbout()
+        case .filed(let id): return store.work.filed.first { $0.id == id }.map { AskAbout(title: $0.title, viewing: "the report \u{201C}\($0.title)\u{201D}: \(String($0.text.prefix(4000)))", top: PageTop(kind: .report, name: $0.title)) } ?? AskAbout()
         case .myWork: return AskAbout(title: "My work", viewing: "the drawing of the reader's organization, teams and projects", explains: true)
         case .decisions(let k, let n):
             let what = "the decision log of \u{201C}\(n)\u{201D}"
@@ -88,6 +98,12 @@ struct AskAbout: Equatable {
         }
     }
 
+    /// One thing's own page.
+    @MainActor static func thing(_ r: ThingRef, _ store: MeetingStore) -> AskAbout {
+        guard let t = store.top(r) else { return AskAbout() }
+        return AskAbout(scope: t.project.isEmpty ? .all : .project(t.project), title: t.name, viewing: store.thingWords(r), short: "this", says: "Ask or tell me about this", top: t, thing: store.subject(r))
+    }
+
     /// Today: about the one thing on top, else about everything.
     @MainActor static func today(_ store: MeetingStore) -> AskAbout {
         AskAbout(title: "Today", viewing: "today's page. What the reader says there is most likely about the one thing on top, and may be what's different about it: propose the changes. When they say they did, sent or filed something in their hands, or can't, propose handed for it. When they say why something wasn't done, help with what has to change and write it again when its words should change" + store.handedText(ids: true), screen: "today", says: store.liveMatters().isEmpty ? "Ask me anything" : "Reply, or ask me anything")
@@ -97,8 +113,8 @@ struct AskAbout: Equatable {
     @MainActor static func place(_ p: Place, _ store: MeetingStore) -> AskAbout {
         switch p {
         case .today: return today(store)
-        case .projects: return AskAbout(viewing: "the page with every project: how each is doing, what's on the reader and the next date. A question may be about what runs across them, or what happens if something slips", says: "Ask about your projects")
-        case .reports: return AskAbout(viewing: "the Reports page: the reports that come to the reader and the filing cabinet of meetings and old reports", says: "Ask about a report")
+        case .projects: return AskAbout(viewing: "the page with every project: how each is doing, what's on the reader and the next date. A question may be about what runs across them, or what happens if something slips", says: "Ask about your projects", place: "Projects")
+        case .reports: return AskAbout(viewing: "the Reports page: the reports that come to the reader and the filing cabinet of meetings and old reports", says: "Ask about a report", place: "Reports")
         }
     }
 
@@ -113,7 +129,7 @@ struct AskAbout: Equatable {
         }
     }
 
-    static var people: AskAbout { AskAbout(viewing: "the People page: who owes what to whom", says: "Ask about anyone") }
+    static var people: AskAbout { AskAbout(viewing: "the People page: who owes what to whom", says: "Ask about anyone", place: "People") }
 
     static func isFull(_ r: DeskRoute) -> Bool {
         switch r { case .share, .jiraReview, .jiraSend, .settle: return true; default: return false }
@@ -178,8 +194,12 @@ final class AskAnywhere: ObservableObject {
         attach = k.map { .pick($0) } ?? .paste
     }
 
-    /// Today is on screen and is a conversation itself (0.65): what's asked about it is asked there, not in a sheet.
-    @Published var inline = false
+    /// The page on screen is a conversation itself (Today since 0.65, the others on iPhone since 0.82): what's asked is asked there, not in a sheet. Which one, since a page
+    /// that's coming is there before the one it covers has gone.
+    @Published private(set) var owner: UUID?
+    var inline: Bool { owner != nil }
+    func takes(_ id: UUID) { if owner != id { owner = id; unsent = "" } }
+    func leaves(_ id: UUID) { if owner == id { owner = nil; boxOpen = false } }
     enum Want { case type, listen }
     @Published var want: Want?
     /// Today's own box is in use, so the bar under the page makes way for it.
@@ -219,6 +239,7 @@ final class AskAnywhere: ObservableObject {
     func ask(_ words: String, about: AskAbout, _ store: MeetingStore) {
         guard let q = AskQuote(words, from: about.source(store)) else { return }
         listening = false
+        if inline, about == here { quote = q; want = .type; return }
         if talk?.about != about { begin(about, store) }
         quote = q
         open = true
@@ -266,6 +287,7 @@ struct AskSpot: ViewModifier {
                 }
             }
             .modifier(AskInBar(on: inRow && !phone && !ask.open, bar: about.map { AnyView(bar($0)) }))
+            .environment(\.talkAbout, phone ? about : nil).environment(\.pageTop, about?.top)
             .environment(\.askSelected, { words in ask.ask(words, about: about ?? AskAbout(), store) })
             .onAppear { ask.arrived(about, full: full) }
             .onChange(of: about) { _, now in ask.arrived(now, full: full) }
@@ -315,7 +337,7 @@ struct AskPanel: View {
         NavigationStack {
             if let t = ask.talk {
                 // The newest copy: it may have been answered after it was put down.
-                DiscussionView(anywhere: t.about, discussion: store.discussions.first { $0.id == t.discussion.id } ?? t.discussion)
+                DiscussionView(anywhere: t.about, only: true, discussion: store.discussions.first { $0.id == t.discussion.id } ?? t.discussion)
                     .id(t.discussion.id)
             } else { Color.clear.screenBackground() }
         }

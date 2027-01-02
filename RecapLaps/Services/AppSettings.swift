@@ -55,9 +55,25 @@ enum AppSettings {
 
     /// The reader's work email, where an action chat's meeting details go so they can schedule it (0.9.1).
     /// On this device only; never sent to Anthropic or Drive.
+    /// The account Mail sends from, when it's set up on the device (0.83). Empty: Mail's own choice.
+    static var sendFrom: String {
+        get { address("sendFrom") }
+        set { setAddress("sendFrom", newValue) }
+    }
+    /// The two addresses are typed once and follow the user's devices in iCloud Keychain, like the AI key. Never to the AI, Drive or a log.
+    private static func address(_ key: String) -> String {
+        let here = UserDefaults.standard.string(forKey: key) ?? ""
+        return Demo.isOn ? here : Keychain.readSynced(key) ?? here
+    }
+    private static func setAddress(_ key: String, _ value: String) {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        UserDefaults.standard.set(v, forKey: key)
+        guard !Demo.isOn else { return }
+        if v.isEmpty { Keychain.deleteSynced(key) } else { Keychain.saveSynced(v, account: key) }
+    }
     static var workEmail: String {
-        get { UserDefaults.standard.string(forKey: "workEmail") ?? "" }
-        set { UserDefaults.standard.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: "workEmail") }
+        get { address("workEmail") }
+        set { setAddress("workEmail", newValue) }
     }
 
     static var userName: String {

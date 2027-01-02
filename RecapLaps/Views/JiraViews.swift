@@ -270,13 +270,14 @@ struct JiraItemView: View {
     @State private var drafts: [String: String] = [:]
     @State private var drafting = false
     @State private var draftError: String?
+    @Environment(\.talkAbout) private var talkAbout
 
     var body: some View {
         let b = store.jira
-        ScrollView {
+        TalkScroll { _ in
             VStack(alignment: .leading, spacing: 16) {
                 if let it = b.item(key) {
-                    header(it, b)
+                    TicketPage(item: it, push: push)
                     if it.isEpic { stories(it, b) }
                     if it.isInitiative { epics(it, b) }
                     if !it.proposed { JiraHeardCard(item: it, open: { push(.meeting($0)) }) }
@@ -284,59 +285,22 @@ struct JiraItemView: View {
                     Text("\(key) isn't in the export any more.").foregroundStyle(Theme.inkSecondary)
                 }
             }
-            .padding(24)
-            .frame(maxWidth: 820, alignment: .leading)
+            .padding(talkAbout == nil ? 24 : 18).padding(.top, talkAbout == nil ? 0 : -6)
+            .frame(maxWidth: 820, alignment: .leading).frame(maxWidth: .infinity)
         }
         .screenBackground()
-        .navigationTitle(key)
+        .navigationTitle(talkAbout == nil ? key : "")
         .inlineTitle()
         .onAppear { chat.focus = key }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { chat.focus = key; chat.visible = true } label: { Label("Ask about this", systemImage: "bubble.left.and.bubble.right") }
-            }
-        }
-    }
-
-    private func header(_ it: JiraItem, _ b: JiraBook) -> some View {
-        DeskCard(title: "\(it.type.uppercased()) · \(it.status.uppercased())\(it.sprint.map { " · " + $0.uppercased() } ?? "")",
-                 trailing: AnyView(it.keyText.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink))) {
-            ReadingText(it.summary, .title)
-            FlowButtons {
-                Text(it.components.isEmpty ? "No component" : it.components.joined(separator: ", ")).font(Theme.caption.weight(.bold))
-                    .foregroundStyle(it.components.isEmpty ? Theme.warning : Theme.inkSecondary)
-                Text(it.assignee ?? "No owner").font(Theme.caption.weight(.bold)).foregroundStyle(it.assignee == nil ? Theme.warning : Theme.inkSecondary)
-                if it.proposed { Text("Proposed").font(Theme.caption.weight(.bold)).foregroundStyle(Theme.accentText) }
-            }
-            if let p = it.parent, let parent = b.item(p) {
-                Button { push(.jiraItem(p)) } label: { Text("Under \(p) · \(parent.summary)").font(Theme.callout).foregroundStyle(Theme.accentText).multilineTextAlignment(.leading) }
-                    .buttonStyle(.plain).frame(minHeight: 44)
-            } else if !it.isInitiative {
-                Text("No parent").font(Theme.callout).foregroundStyle(Theme.warning)
-            }
-            ReadingText(it.description.isEmpty ? "No description." : it.description, color: it.description.isEmpty ? Theme.inkSecondary : Theme.ink)
-            if !it.links.isEmpty {
-                FlowButtons {
-                    ForEach(Array(it.links.enumerated()), id: \.offset) { _, l in
-                        Button { push(.jiraItem(l.key)) } label: { Text("\(l.relation) ") + b.keyText(l.key) }.buttonStyle(SmallButtonStyle(primary: false))
+                Menu {
+                    Button { chat.focus = key; chat.visible = true } label: { Label("Talk about changing it", systemImage: "bubble.left.and.bubble.right") }
+                    if let it = store.jira.item(key) {
+                        ShareLink(item: TicketFact.words(it)) { Label("Share it", systemImage: "square.and.arrow.up") }
+                        Button { Platform.pasteboardString = TicketFact.words(it); Platform.announce("Copied") } label: { Label("Copy it", systemImage: "doc.on.doc") }
                     }
-                }
-            }
-            if it.isWork {
-                Text("ACCEPTANCE CRITERIA").sectionLabel()
-                if it.acceptance.isEmpty {
-                    Text("None yet.").font(Theme.callout).foregroundStyle(Theme.inkSecondary)
-                } else {
-                    ForEach(Array(it.acceptanceLines.enumerated()), id: \.offset) { _, l in
-                        Text("• " + l).font(Theme.callout).foregroundStyle(Theme.ink)
-                    }
-                    if it.acceptanceReadsAsTasks {
-                        Text("These read as tasks. Acceptance criteria usually say what is true when it's done.").font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                    }
-                }
-            }
-            if it.proposed, let c = b.changes.first(where: { $0.kind == .create && $0.key == it.key }) {
-                Button("Take back this proposal") { store.jiraUndoChange(c.id) }.buttonStyle(SmallButtonStyle(primary: false))
+                } label: { Label("More", systemImage: "ellipsis") }
             }
         }
     }

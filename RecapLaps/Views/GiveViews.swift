@@ -162,8 +162,11 @@ struct GivePlus: View {
     let attach: (AddKind?) -> Void
     /// Something to read and keep by itself. Nil: from here.
     var keep: ((AddKind?) -> Void)? = nil
+    /// Talking, for who doesn't know that the box can be held (0.82).
+    var talk: (() -> Void)? = nil
     var body: some View {
         Menu {
+            if let talk { Section { Button(action: talk) { Label("Talk to Jonas", systemImage: "waveform"); Text("Or hold the box") } } }
             Section("Send with your message") { GiveKinds(go: attach) }
             Section("Give Jonas something to keep") {
                 Menu { GiveKinds { k in if let keep { keep(k) } else { Give.shared.start(k, about: about) } } } label: { Label("Read it like a meeting", systemImage: "tray.and.arrow.down") }

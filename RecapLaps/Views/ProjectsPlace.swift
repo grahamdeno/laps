@@ -211,6 +211,9 @@ struct ProjectsPlace: View {
     @State private var typed = ""
     @State private var naming = false
     @State private var unfollowed = false
+    /// Folded to four while there's a conversation under them (0.82).
+    @State private var allShown = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var ordering = Demo.isOn && Demo.screen == "p-ordering"
 
     /// With the conversation open beside it there's less room (0.74): the words go under each other, as on iPhone, never a letter to a line.
@@ -227,7 +230,7 @@ struct ProjectsPlace: View {
         // The ones that need the user first, each half in their own order; the one to push leads.
         let lead = order.filter { $0.name == p.matter?.project }, pages = lead + order.filter { $0.name != lead.first?.name && wants($0) } + order.filter { $0.name != lead.first?.name && !wants($0) }
         let shown = pages.filter { store.follow.level($0.name) != .nothing }, rest = pages.count - shown.count
-        return ScrollView {
+        return TalkScroll { talked in
             VStack(alignment: .leading, spacing: 20) {
                 HStack(alignment: .top, spacing: 10) {
                     VStack(alignment: .leading, spacing: 4) {
@@ -238,8 +241,10 @@ struct ProjectsPlace: View {
                     tools(order)
                 }
                 if order.isEmpty || p.matter == nil && (!p.waiting.isEmpty || store.maybeStuck() != nil) { main(p) }
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: roomy ? 330 : 280), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                    ForEach(unfollowed ? pages : shown) { x in card(x, need: need[x.name], mine: mine[x.name] ?? 0) }
+                let list = unfollowed ? pages : shown, fold = talked && !allShown && list.count > 4
+                LazyVGrid(columns: typeSize.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.adaptive(minimum: roomy ? 230 : 150), spacing: 10, alignment: .top)], alignment: .leading, spacing: 10) {
+                    ForEach(fold ? Array(list.prefix(3)) : list) { x in card(x, need: need[x.name], mine: mine[x.name] ?? 0) }
+                    if fold { PlainTile(title: "\(list.count - 3) more", under: "All your projects") { withAnimation(.easeOut(duration: 0.2)) { allShown = true } } }
                 }
                 if rest > 0 { word(unfollowed ? "Hide the \(rest) you don\u{2019}t follow" : "\(rest) you don\u{2019}t follow \u{203A}") { withAnimation(.easeOut(duration: 0.2)) { unfollowed.toggle() } } }
                 asked(order)
@@ -352,23 +357,19 @@ struct ProjectsPlace: View {
         let yours = mine > 0 ? "\(mine) on you" : need?.word ?? "Nothing on you"
         return Button { push(.project(p.name)) } label: {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline, spacing: 9) {
-                    PlaceNumber(place: store.place(of: p.name))
-                    Text(p.name).font(Theme.Pic.question).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 5) {
-                        Image(systemName: rough ? "triangle.fill" : "circle.fill").font(Theme.caption2).accessibilityHidden(true)
-                        Text(state).font(Theme.Pic.subStrong)
-                    }
-                    // By the status alone: "On track" never carries the warning mark because something waits on the user (0.80).
-                    .foregroundStyle(rough ? Theme.warning : Theme.inkSecondary)
+                // Side by side where there's room, else one under the other: a tile never breaks a word (0.83).
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 9) { tileName(p).fixedSize(); Spacer(minLength: 4); tileState(state, rough).fixedSize() }
+                    VStack(alignment: .leading, spacing: 3) { tileName(p); tileState(state, rough) }
                 }
                 Text(store.named(MeetingBrief.ended(line))).font(Theme.Pic.plain).foregroundStyle(Theme.ink).lineLimit(3)
                 Spacer(minLength: 0)
                 Rectangle().fill(Theme.hairline).frame(height: 1)
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text(yours).font(mine == 0 && need == nil ? Theme.Pic.sub : Theme.Pic.subStrong).foregroundStyle(mine == 0 && need == nil ? Theme.inkSecondary : Theme.link)
-                    Spacer(minLength: 4)
-                    Text(when).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(.trailing)
+                let on = Text(yours).font(mine == 0 && need == nil ? Theme.Pic.sub : Theme.Pic.subStrong).foregroundColor(mine == 0 && need == nil ? Theme.inkSecondary : Theme.link)
+                let date = Text(when).font(Theme.Pic.sub).foregroundColor(Theme.inkSecondary)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) { on.fixedSize(); Spacer(minLength: 4); date.fixedSize() }
+                    VStack(alignment: .leading, spacing: 2) { on; date }
                 }
             }
             .multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 128, alignment: .topLeading).padding(16)
@@ -379,6 +380,18 @@ struct ProjectsPlace: View {
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore).accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(p.name). \(state). \(line). \(yours). \(when)")
+    }
+
+    private func tileName(_ p: ProjectStatus) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) { PlaceNumber(place: store.place(of: p.name)); Text(p.name).font(Theme.Pic.question).foregroundStyle(Theme.ink) }
+    }
+    private func tileState(_ words: String, _ rough: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: rough ? "triangle.fill" : "circle.fill").font(Theme.caption2).accessibilityHidden(true)
+            Text(words).font(Theme.Pic.subStrong)
+        }
+        // By the status alone: "On track" never carries the warning mark because something waits on the user (0.80).
+        .foregroundStyle(rough ? Theme.warning : Theme.inkSecondary)
     }
 
     /// Questions about the order, only when there's one.

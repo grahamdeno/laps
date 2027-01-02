@@ -388,9 +388,10 @@ struct AreaView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var editing = false
     @State private var writing = false
+    @Environment(\.pageTop) private var pageTop
 
     var body: some View {
-        ScrollView {
+        TalkScroll { _ in
             if let a = store.knowHow.areas.first(where: { $0.id == id }) { page(a) }
             else { Text("This team was deleted.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
         }
@@ -402,7 +403,7 @@ struct AreaView: View {
         let notes = store.knowHow.notes.filter { $0.scope == .area && Subject.key($0.about ?? "") == a.id }
         return VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top) {
-                deskTitle(a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(count) open")
+                deskTitle(pageTop?.big == true ? "" : a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(count) open")
                 Spacer()
                 Button("Edit") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
             }
@@ -469,6 +470,7 @@ private struct PersonPage: View {
     var sort: (() -> Void)? = nil
     let renamed: (String) -> Void
     @Environment(\.openURL) private var openURL
+    @Environment(\.pageTop) private var pageTop
     @State private var giving = false
     @State private var all = false
     @State private var showHas = false
@@ -491,7 +493,7 @@ private struct PersonPage: View {
                 KnowHow.plain(MeetingFocus.matchPerson(o, people: store.people)?.name ?? o) == plain } == true }.map { (meeting: m, item: $0) }
         }
         let address = store.knowHow.address(for: name)
-        ScrollView {
+        TalkScroll { _ in
             VStack(alignment: .leading, spacing: 14) {
                 top(areas, address)
                 if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink) }
@@ -520,11 +522,13 @@ private struct PersonPage: View {
     }
 
     /// Who they are, in one line, and everything that can be done with them.
+    /// On iPhone their photo and name are at the very top.
+    private var pictured: Bool { pageTop?.big == true }
     private func top(_ areas: [FunctionalArea], _ address: String?) -> some View {
         HStack(alignment: .center, spacing: 14) {
-            PicFace(name: name, large: true).accessibilityHidden(true)
+            if !pictured { PicFace(name: name, large: true).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(GoesBy.shown(name)).font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                if !pictured { Text(GoesBy.shown(name)).font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader) }
                 if GoesBy.shown(name) != name { Text(name).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 if areas.isEmpty { Text(about(areas)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) } else {
                     WrapRow(gap: 8, between: 0) {

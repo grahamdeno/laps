@@ -323,7 +323,7 @@ struct JiraEmailPage: View {
                 send()
             }
             Button("Cancel", role: .cancel) {}
-        } message: { Text("The files and steps go here. It's kept on this \(Platform.deviceWord) only.") }
+        } message: { Text("The files and steps go here. You can change it in Settings, Email.") }
         .onDisappear { JiraFiles.clear() }
     }
 
@@ -331,10 +331,16 @@ struct JiraEmailPage: View {
         Button(action: go) { Text(t).font(Theme.Pic.button).foregroundStyle(Theme.link).frame(minHeight: 44).padding(.horizontal, 20).contentShape(Rectangle()) }.buttonStyle(.plain)
     }
 
+    /// Changed one by one in Jira: each ticket with boxes to copy from (0.83). With new items, or files to load, the steps are needed too.
+    private var byHand: String? {
+        guard !isAdmin, !store.jira.changes.contains(where: { $0.kind == .create }) else { return nil }
+        return TicketMail.html(store.jira.changes) { store.jira.item($0)?.summary }
+    }
+
     private func send() {
         guard !AppSettings.workEmail.isEmpty else { askingEmail = true; return }
         let n = store.jira.changes.count
-        mail = OutgoingMail(to: [AppSettings.workEmail], subject: "Your Jira changes, \(n)", body: JiraMail.body(store.jira, admin: isAdmin), files: JiraFiles.write(store.jira, admin: isAdmin))
+        mail = OutgoingMail(to: [AppSettings.workEmail], subject: "Your Jira changes, \(n)", body: JiraMail.body(store.jira, admin: isAdmin), files: JiraFiles.write(store.jira, admin: isAdmin), html: byHand)
     }
 }
 

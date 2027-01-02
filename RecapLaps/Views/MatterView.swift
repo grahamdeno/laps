@@ -365,7 +365,7 @@ struct MatterRoute: View {
     @State private var opened: Matter?
 
     var body: some View {
-        ScrollView {
+        TalkScroll { _ in
             Group {
                 if let m = opened ?? store.matter(id) {
                     MatterPage(matter: m, push: push, done: { dismiss() }, ask: { push(.newDiscussion($0, m.project.isEmpty ? "all" : DiscussionScope.project(m.project).raw)) })

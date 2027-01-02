@@ -53,7 +53,9 @@ final class VoiceTalk: NSObject, ObservableObject {
         let text: String
         /// Nil while it's being made; an empty one couldn't be made, so Apple's voice says it.
         var sound: Data?
-        init(_ t: String) { text = t }
+        /// The first of a new topic: it starts after a moment (0.81).
+        let topic: Bool
+        init(_ t: String, topic: Bool = false) { text = t; self.topic = topic }
     }
     private var sentences: [Sentence] = []
     private var maker: Task<Void, Never>?
@@ -281,13 +283,13 @@ final class VoiceTalk: NSObject, ObservableObject {
 
     func hear(_ id: Int, _ text: String) {
         guard id == reply, open else { return }
-        for s in stream.add(text) { speak(s) }
+        for (n, s) in stream.add(text).enumerated() { speak(s, topic: stream.topics.contains(n)) }
     }
 
     /// The answer is complete. `extra` is said last ("Tap the card to confirm.").
     func finish(_ id: Int, extra: String? = nil) {
         guard id == reply, open else { return }
-        for s in stream.end() { speak(s) }
+        for (n, s) in stream.end().enumerated() { speak(s, topic: stream.topics.contains(n)) }
         if let extra { speak(extra) }
         open = false
         if waiting.isEmpty, sentences.isEmpty { quiet() }
@@ -343,11 +345,11 @@ final class VoiceTalk: NSObject, ObservableObject {
         if phase == .thinking || phase == .speaking { quiet() }
     }
 
-    private func speak(_ words: String) {
+    private func speak(_ words: String, topic: Bool = false) {
         let text = GoesBy.aloud(words)
         guard !Self.meetingIsRecording else { stopSpeaking(); return }
         guard AlfredMaker.isWanted else { apple(text); return }
-        sentences.append(Sentence(text))
+        sentences.append(Sentence(text, topic: topic))
         makeSentences()
     }
 
@@ -374,7 +376,9 @@ final class VoiceTalk: NSObject, ObservableObject {
             p.delegate = self
             p.isMeteringEnabled = true
             player = p
-            if p.play() { phase = .speaking; return }
+            // The pause between two sentences is in the sound already; this is the rest of the one between two topics.
+            let going = next.topic && phase == .speaking ? p.play(atTime: p.deviceCurrentTime + 0.8) : p.play()
+            if going { phase = .speaking; return }
             player = nil
         }
         apple(next.text)
@@ -465,11 +469,14 @@ struct SpokenStream {
     private var buffer = ""
     private var atLineStart = true
     private var ended = false
+    /// Which of the sentences just given back start a new topic: a blank line came before them.
+    private(set) var topics: Set<Int> = []
+    private var blank = false, said = false, skipped = false
 
     /// From here on nothing is said.
     private static let stops = #"^((?i:follow[- ]ups:)|DRAFT EMAIL|DRAFT MEETING)"#
     /// This line isn't said.
-    private static let skips = #"^((?i:action:)|CHANGE\W{0,4}\{)"#
+    private static let skips = #"^((?i:action:)|CHANGE\W{0,4}\{|ITEM:|MAYBE:)"#
 
     mutating func add(_ text: String) -> [String] {
         buffer += text
@@ -480,14 +487,21 @@ struct SpokenStream {
 
     private mutating func take(all: Bool) -> [String] {
         var out: [String] = []
-        while !ended, let piece = next(all: all) {
+        topics = []
+        while !ended {
+            let fresh = atLineStart
+            guard let piece = next(all: all) else { break }
             let t = Self.clean(piece)
-            if !t.isEmpty { out.append(t) }
+            if t.isEmpty { if fresh, piece.allSatisfy(\.isWhitespace), !skipped { blank = said }; continue }
+            if blank { topics.insert(out.count) }
+            (blank, said) = (false, true)
+            out.append(t)
         }
         return out
     }
 
     private mutating func next(all: Bool) -> String? {
+        skipped = false
         guard !buffer.isEmpty else { return nil }
         if atLineStart {
             let marks = CharacterSet(charactersIn: " \t\r*`#-•")
@@ -503,6 +517,7 @@ struct SpokenStream {
                     return nil
                 }
                 buffer = String(buffer[buffer.index(after: nl)...])
+                skipped = true
                 return ""
             }
         }

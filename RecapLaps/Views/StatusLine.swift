@@ -11,12 +11,14 @@ struct WorkingLine: View {
     var body: some View {
         HStack(spacing: 11) {
             StatusMark().frame(width: 30, height: 30).accessibilityHidden(true)
-            Text(text).font(Theme.Pic.plain).foregroundStyle(quiet ? Theme.inkSecondary : Theme.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 6)
+            // The time comes right after the words, and goes with them onto a second line (0.81).
             TimelineView(.periodic(from: since ?? shown, by: 1)) { c in
-                Text(Self.time(c.date.timeIntervalSince(since ?? shown))).font(Theme.Pic.sub).monospacedDigit().foregroundStyle(Theme.inkSecondary).fixedSize()
+                let words = Text(text).font(Theme.Pic.plain).foregroundColor(quiet ? Theme.inkSecondary : Theme.ink)
+                let time = Text("\u{2002}" + Self.time(c.date.timeIntervalSince(since ?? shown)).replacingOccurrences(of: " ", with: "\u{00A0}")).font(Theme.Pic.sub.monospacedDigit()).foregroundColor(Theme.inkSecondary)
+                (words + time).fixedSize(horizontal: false, vertical: true)
             }
-            .accessibilityHidden(true)   // a clock read out every second is noise
+            .accessibilityLabel(text)   // a clock read out every second is noise
+            Spacer(minLength: 0)
         }
         .frame(minHeight: 44)
         .accessibilityElement(children: .combine)

@@ -36,6 +36,7 @@ struct MeetingDetailView: View {
     /// Everything it changed, one project at a time.
     @State private var closer = false
     @State private var looked: String?
+    @Environment(\.pageTop) private var pageTop
     @State private var confirmProject: ConfirmRef?
     private struct ConfirmRef: Identifiable { let name: String; var id: String { name } }
 
@@ -44,7 +45,7 @@ struct MeetingDetailView: View {
             if let m = store.meeting(meetingID), m.isOwn {
                 ScrollView { actionsSection(m).padding() }.navigationTitle("")
             } else if let m = store.meeting(meetingID) {
-                ScrollView {
+                TalkScroll { _ in
                     VStack(alignment: .leading, spacing: 12) {
                         if beside {
                             HStack(spacing: 4) {
@@ -211,11 +212,12 @@ struct MeetingDetailView: View {
     private func header(_ m: Meeting) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(MeetingRow.detailLine(m)).sectionLabel()
-            Button { nameText = m.title; showRename = true } label: {
+            // On iPhone its name is under the picture; Rename is in the menu.
+            if pageTop?.big != true { Button { nameText = m.title; showRename = true } label: {
                 Text(store.toYou(m.title)).font(Theme.title()).foregroundStyle(Theme.ink).multilineTextAlignment(.leading)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Renames the meeting.")
+            .accessibilityHint("Renames the meeting.") }
             let projects = MeetingLibrary.projects(of: m)
             if !projects.isEmpty || (m.summary != nil && !store.products.isEmpty) {
                 // The AI works out the projects from what was said; the user can change them here (0.13).

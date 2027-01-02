@@ -24,6 +24,16 @@ final class VoiceTests: XCTestCase {
                        ["We agreed in the sync on Dec. 18 that Dana R. owns it.", "She starts Monday."])
     }
 
+    func testABlankLineStartsANewTopic() {
+        var s = SpokenStream()
+        XCTAssertEqual(s.add("The website is on track. Dana has the form. \nIt takes a day.\n\nThe office move is behind. Nobody sent the plan.\n"),
+                       ["The website is on track. Dana has the form.", "It takes a day.", "The office move is behind.", "Nobody sent the plan."],
+                       "A very short sentence is said with the one after it")
+        XCTAssertEqual(s.topics, [2])
+        XCTAssertEqual(s.add("\nThat is everything for now today. "), ["That is everything for now today."])
+        XCTAssertEqual(s.topics, [0])
+    }
+
     func testOnlyTheAnswerIsSaid() {
         let reply = """
         Sure, that one is **Dana's** list [id 0A1B2C3D-0000-0000-0000-000000000000].

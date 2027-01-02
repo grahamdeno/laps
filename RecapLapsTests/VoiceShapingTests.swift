@@ -33,8 +33,8 @@ final class VoiceShapingTests: XCTestCase {
     func testTheVoiceIsAllInOnePlace() throws {
         let rules = try XCTUnwrap(AlfredVoice.rules)
         XCTAssertEqual(rules.name, "Alfred")
-        XCTAssertEqual(rules.speed, 1.25)
-        XCTAssertEqual(rules.speech.afterSentence, 0.3)
+        XCTAssertEqual(rules.speed, 1.24)
+        XCTAssertEqual(rules.speech.afterSentence, 0.2)
         XCTAssertEqual(try Data(contentsOf: try XCTUnwrap(AlfredVoice.file(rules.style))).count, AlfredVoice.rows * AlfredVoice.width * 4)
         var d = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(rules)) as? [String: Any])
         d["speed"] = nil

@@ -11,11 +11,11 @@ final class AskAnywhereTests: XCTestCase {
 
     func testAPageSaysWhatItIsAbout() {
         let s = store()
-        XCTAssertEqual(AskAbout.page(.project("Orion cutover"), s), AskAbout(scope: .project("ORION"), title: "ORION"))
+        XCTAssertEqual(AskAbout.page(.project("Orion cutover"), s), AskAbout(scope: .project("ORION"), title: "ORION", top: PageTop(kind: .project, name: "ORION")))
         var m = Meeting.new(startedAt: Date())
         m.title = "Standup"
         s.save(m)
-        XCTAssertEqual(AskAbout.page(.meeting(m.id), s), AskAbout(scope: .meeting(m.id), title: "Standup"))
+        XCTAssertEqual(AskAbout.page(.meeting(m.id), s), AskAbout(scope: .meeting(m.id), title: "Standup", top: PageTop(kind: .meeting, name: "Standup")))
         let p = AskAbout.page(.person("Dana Reyes"), s)
         XCTAssertEqual(p?.title, "Dana Reyes")
         XCTAssertFalse(p?.viewing?.contains("Reyes") ?? true)

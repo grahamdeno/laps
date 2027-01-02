@@ -387,16 +387,25 @@ extension TodayTalkView {
     private func topBar(_ v: Shown, _ now: Date) -> some View {
         // In the evening, only what's asked for tonight.
         let two = v.list.isEvening && !v.list.isStopped
-        return HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide)
-                if worker.working { busy } else if let plan = planWords(v, now) { small(plan) } else if v.moment == .evening, !v.isDone, case let r = store.dayRecap(now), r.held > 0 { small(r.saved) } else { small(NeedLine.words(v.isDone ? 0 : two ? v.list.onPage.count + v.list.checks.count + v.list.handAsks : v.list.count, due: two ? v.list.onPage.count + v.list.checks.filter { v.list.dueMatters.contains($0.id) }.count : v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
-                // iPad and Mac have them beside the page.
-                if !wide, let words = handedLink(now) { WordButton(words + " \u{203A}", quiet: true) { openPart(.hands) } }
+        let says = VStack(alignment: wide ? .leading : .center, spacing: 2) {
+            if wide { BigTitle(now.formatted(.dateTime.weekday(.wide)), wide: wide) }
+            if worker.working { busy } else if let plan = planWords(v, now) { small(plan) } else if v.moment == .evening, !v.isDone, case let r = store.dayRecap(now), r.held > 0 { small(r.saved) } else { small(NeedLine.words(v.isDone ? 0 : two ? v.list.onPage.count + v.list.checks.count + v.list.handAsks : v.list.count, due: two ? v.list.onPage.count + v.list.checks.filter { v.list.dueMatters.contains($0.id) }.count : v.list.dueCount, stopped: v.list.isStopped, at: store.dayRun?.asOf, updated: store.dayRun?.updatedAt != nil, now: now)) }
+            // iPad and Mac have them beside the page.
+            if !wide, let words = handedLink(now) { WordButton(words + " \u{203A}", quiet: true) { openPart(.hands) } }
+        }
+        return Group {
+            if wide {
+                HStack(alignment: .top, spacing: 12) { says; listen(v, now) }
+            } else {
+                // The app's own picture, which moves while Jonas works or talks (0.83).
+                VStack(spacing: 6) {
+                    ZStack(alignment: .top) {
+                        PicturedName(name: "Today", words: now.formatted(.dateTime.weekday(.wide))) { TodayPicture(mood: voice.phase == .listening ? .listening : voice.phase == .speaking ? .speaking : worker.working || voice.phase == .thinking ? .thinking : .resting, loudness: { voice.loudness }) }
+                        HStack(alignment: .top) { listen(v, now); Spacer(minLength: 0); InitialButton(go: settings) }
+                    }
+                    says.frame(maxWidth: .infinity)
+                }
             }
-            listen(v, now)
-            // iPad and Mac have Settings beside the sidebar's button (0.74).
-            if !wide { InitialButton(go: settings) }
         }
         .padding(.bottom, 18)
     }
@@ -490,13 +499,13 @@ extension TodayTalkView {
     private func aloud(_ v: Shown, _ now: Date) -> String {
         var said: [String] = store.sayable(now).map { "\($0.project) is \($0.state). \($0.words)" }
         if said.isEmpty { said = [v.headline] + under(v.coming, now) }
-        if !v.live.isEmpty { said.append("What needs you.") }
-        for m in v.live {
+        for (n, m) in v.live.enumerated() {
             var t = MeetingBrief.ended(m.title) + " " + MeetingBrief.ended(m.line)
             if let b = m.best { t += " I would pick \(b.label). \(MeetingBrief.ended(b.why))" }
-            said.append(t)
+            said.append((n == 0 ? "What needs you. " : "") + t)
         }
-        return said.joined(separator: " ")
+        // A blank line is a new topic: Alfred stops for a moment (0.81).
+        return said.joined(separator: "\n\n")
     }
 
     /// iPhone: its own page. iPad and Mac: the right side, and the same row puts it back.
@@ -551,7 +560,9 @@ extension TodayTalkView {
         VStack(alignment: .leading, spacing: 13) {
             placeLine(m, v, now)
             Text(store.named(headline(first, told ? "Tell \(left.first?.who == "Leaders" ? "leaders" : MeetingBrief.first(left.first?.who ?? "them")): \(Tell.lower(m.title))" : m.title))).font(wide ? Theme.Pic.bigWide : Theme.Pic.big).tracking(-0.4)
-                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+                .foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                // A tap opens it, with its own conversation (0.83, drawing 104); a name in it still opens the person.
+                .onTapGesture { openMatter(m) }.accessibilityAddTraits([.isHeader, .isButton]).accessibilityHint("Opens it").accessibilityAction { openMatter(m) }
             if first != nil { (Text("After that: ").font(Theme.Pic.text) + Text(store.named(MeetingBrief.ended(m.title))).font(Theme.Pic.plain)).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true) }
             sentence(told ? "You decided this, and they haven\u{2019}t heard." : then(m, written: ready != nil || words != nil))
             if first == nil, !told, !m.unknown.isEmpty { (Text("Not known yet: ").font(Theme.Pic.text).foregroundColor(Theme.warning) + Text(store.named(m.unknown + (m.askWho.isEmpty ? "" : " \(MeetingBrief.first(m.askWho)) would know."))).font(Theme.Pic.plain).foregroundColor(Theme.ink)).fixedSize(horizontal: false, vertical: true) }
@@ -640,6 +651,11 @@ extension TodayTalkView {
         case .ask(let who, let q, let p): UndoCenter.shared.telling = .question(q, who: who, project: p.isEmpty ? nil : p)
         case .nudge: store.nudge(x, about: m)
         }
+    }
+
+    /// The thing itself where it's one action, with everything about it; else the matter's own page.
+    private func openMatter(_ m: Matter) {
+        if let t = m.lead?.thing, t.kind == "action", store.action(t) != nil { push(.thing(t.kind, t.id)) } else { push(.matter(m.id)) }
     }
 
     private func show(_ m: Matter) { if wide { withAnimation(.easeOut(duration: 0.2)) { picked = m.id } } else { push(.matter(m.id)) } }

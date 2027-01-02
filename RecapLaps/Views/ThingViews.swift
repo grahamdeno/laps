@@ -26,7 +26,7 @@ struct ThingPage: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            ScrollView {
+            TalkScroll { _ in
                 VStack(alignment: .leading, spacing: 26) {
                     head
                     if store.knownDate(thing)?.day != nil || store.line(thing)?.item.kind == .milestone { when }
@@ -60,7 +60,7 @@ struct ThingPage: View {
     private var head: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                BigTitle(title, wide: wide)
+                if store.top(thing)?.name == title { EmptyView() } else if wide { BigTitle(title, wide: wide) } else { Text(store.named(title)).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) }
                 if let p = store.thingName(thing)?.project {
                     Button { push(.project(p)) } label: { Text(p).font(Theme.Pic.sub).foregroundStyle(Theme.link).frame(minHeight: 30).contentShape(Rectangle().inset(by: -7)) }.buttonStyle(.plain).accessibilityHint("Opens the project")
                 }

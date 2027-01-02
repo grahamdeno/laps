@@ -68,8 +68,11 @@ struct PlaceRow: View {
     var detail: String?
     var symbol: String?
     var count: Int?
+    /// In a list that mixes them: what kind of thing it is (0.83).
+    var kind: ThingKind?
     var body: some View {
         HStack(spacing: 12) {
+            if let kind { KindMark(kind: kind, size: 24).accessibilityHidden(false).accessibilityLabel(kind.word) }
             if let symbol { Image(systemName: symbol).font(Theme.icon).foregroundStyle(Theme.accentText).frame(width: 26).accessibilityHidden(true) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
@@ -128,15 +131,17 @@ struct ProjectPlace: View {
         openedTalk = true
         Task { talk.openedItself = true; talk.start(store, about: AskAbout.page(.project(title), store)) }
     }
+    /// On iPhone its name is under the picture on top.
+    @Environment(\.pageTop) private var pageTop
     private var title: String { page?.name ?? name }
     private func openStep(_ s: WorkStep) { runner.open(s, of: store.work(for: title).whole); step = s }
 
     var body: some View {
         let meetings = store.projectMeetings(name)
-        ScrollView {
+        TalkScroll { _ in
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 12) {
-                    BigTitle(title, wide: wide)
+                    if pageTop?.big == true { Spacer(minLength: 0) } else { BigTitle(title, wide: wide) }
                     if page != nil {
                         Button("Report") { push(.share(title)) }
                             .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Report: share an update")

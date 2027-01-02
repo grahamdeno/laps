@@ -222,9 +222,10 @@ extension MeetingStore {
     }
 
     /// Marks the list as emailed (0.30): not a change anyone would undo.
-    func markJiraSent(_ now: Date) {
+    /// `only`: one ticket's, when just those went (0.83).
+    func markJiraSent(_ now: Date, only: Set<UUID>? = nil) {
         guard jiraChangeable else { return }
-        for i in jira.changes.indices where jira.changes[i].sentAt == nil { jira.changes[i].sentAt = now }
+        for i in jira.changes.indices where jira.changes[i].sentAt == nil && only?.contains(jira.changes[i].id) ?? true { jira.changes[i].sentAt = now }
         jira.updatedAt = now
         writeJira()
     }
