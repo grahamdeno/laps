@@ -212,7 +212,8 @@ struct DiscussionView: View {
                 Task { try? await Task.sleep(nanoseconds: 250_000_000); withAnimation { proxy.scrollTo(id, anchor: .bottom) } }
             }
         }
-        .toolbar { ToolbarItem(placement: Self.besideBack) { if let top = nowAbout ?? under?.top, under != nil, spot.named || lifted { PageTopSmall(top: top).transition(.opacity) } } }
+        // The whole item comes and goes: one that starts out empty keeps its first width, and cuts the name to half a letter.
+        .toolbar { if let top = nowAbout ?? under?.top, under != nil, spot.named || lifted { ToolbarItem(placement: Self.besideBack) { AsWideAsItNeeds(most: 196) { PageTopSmall(top: top) } } } }
         .safeAreaInset(edge: .top, spacing: 0) { if let under { if under.root, spot.named { nameRow(under.name) } } else if let today, today.side == nil, spot.named || nowAbout != nil && lifted { if let t = nowAbout { PageTopSmall(top: t).frame(maxWidth: .infinity, minHeight: 44).background { Theme.ground.ignoresSafeArea(edges: .top) } } else { nameRow("Today") } } else if one { VStack(spacing: 0) { if !page { closeRow }; subjectRow } } }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Group { if let today, let anywhere { if boxShows { todayBar(today, anywhere) } } else if under != nil, let anywhere { if boxShows { pageBar(anywhere) } } else { replyBar } }

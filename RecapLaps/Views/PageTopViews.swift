@@ -69,6 +69,19 @@ struct PageTopSmall: View {
     }
 }
 
+/// As wide as its words, up to a limit, whatever it's offered. A navigation bar squeezes a name to nothing otherwise.
+struct AsWideAsItNeeds: Layout {
+    var most: CGFloat
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let v = subviews.first else { return .zero }
+        let wide = min(v.sizeThatFits(.unspecified).width, most)
+        return CGSize(width: wide, height: v.sizeThatFits(ProposedViewSize(width: wide, height: nil)).height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: ProposedViewSize(width: bounds.width, height: bounds.height))
+    }
+}
+
 /// Today's picture: the app's own wave, moving while Jonas listens, thinks or talks. The same in light and dark, as on the icon.
 struct TodayPicture: View {
     var mood: JonasWave.Mood = .resting
