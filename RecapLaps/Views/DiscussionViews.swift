@@ -204,7 +204,7 @@ struct DiscussionView: View {
             }
             // Up: half way down the right edge, where a thumb rests. Down: in the middle, just over the box (his words, 2027-01-01).
             .overlay(alignment: .trailing) { if spot.farDown, !typing { farButton("arrow.up", "Back to the top") { proxy.scrollTo(Self.head, anchor: .top) }.padding(.trailing, 12).transition(.opacity) } }
-            .overlay(alignment: .bottom) { if spot.farUp, !typing { farButton("arrow.down", "To the newest words") { proxy.scrollTo(Self.tail, anchor: .bottom) }.padding(.bottom, 10).transition(.opacity) } }
+            .overlay(alignment: .bottom) { if spot.farUp, !typing, today != nil ? !discussion.turns.isEmpty : !shown.isEmpty { farButton("arrow.down", "To the newest words") { proxy.scrollTo(Self.tail, anchor: .bottom) }.padding(.bottom, 10).transition(.opacity) } }
             .onChange(of: showing) { _, id in
                 guard let id else { return }
                 showing = nil

@@ -47,6 +47,7 @@ struct PageTopBig: View {
                     Circle().fill(Theme.button)
                     if let s = top.symbol { Image(systemName: s).font(Theme.iconLarge).foregroundStyle(Theme.onButton).offset(y: -6) } else { KindMark(kind: top.kind, size: 30, color: Theme.onButton).offset(y: -6) }
                 }
+                .environment(\.colorScheme, .light)
             }
         }
         .frame(maxWidth: .infinity).padding(.horizontal, 18).padding(.top, 4)
@@ -74,7 +75,8 @@ struct TodayPicture: View {
     var loudness: @MainActor () -> Double = { 0 }
     var body: some View {
         ZStack {
-            Circle().fill(Theme.button)
+            // Plum in dark too, as on the icon.
+            Circle().fill(Theme.button).environment(\.colorScheme, .light)
             JonasWave(mood: mood, loudness: loudness).environment(\.colorScheme, .dark).frame(width: 64, height: 44).offset(y: -4)
         }
     }

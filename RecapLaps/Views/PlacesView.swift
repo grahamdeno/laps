@@ -632,6 +632,9 @@ struct PlacesView: View {
         case "p-report", "p-reported": open(.update(""))
         case "p-close", "p-closing", "p-quiet", "p-quiet-after": open(.closeOut, in: .projects)
         case "p-follow-work": UserDefaults.standard.set("Actions", forKey: "workPart"); UserDefaults.standard.set(false, forKey: "workFront"); UserDefaults.standard.set(false, forKey: "actionsMineOnly"); open(.work, in: .projects)
+        case "p-actionpage": if let r = store.rankedActions(for: "Orion").first { open(.thing("action", r.id.uuidString), in: .projects) }
+        case "p-meetingpage": if let m = store.keptMeetings.first(where: { $0.title == "Orion sync" }) { open(.meeting(m.id), in: .reports) }
+        case "p-teampage": if let a = store.knowHow.areas.first { open(.area(a.id), in: .projects) }
         case "p-ticket": open(.jiraItem("ORION-31"), in: .projects)
         case let s where s.hasPrefix("p-thing"): if let i = store.project(named: "Orion")?.items.first(where: { $0.text.hasPrefix("Monitoring") }) { open(.thing("line", i.id.uuidString), in: .projects) }
         case let s where s.hasPrefix("p-import"): open(.jiraImport, in: .projects)
