@@ -37,15 +37,9 @@ struct MacPics: ViewModifier {
         let action = store.rankedActions(for: "Orion").first.map { "action|" + $0.id.uuidString } ?? ""
         let things: [(String, String)] = [("decision", decision), ("date", date), ("action", action)]
         await at("01-start")
-        for (n, r) in things {
-            go("project:Orion"); await at("\(n)-1-project")
-            go("thing|" + r); await at("\(n)-2-page")
-            click("Show details"); await at("\(n)-3-details")
-        }
-        go("people"); await at("person-1"); go("person"); await at("person-2-page"); click("Show details"); await at("person-3-details")
-        // With the conversation open beside it.
-        go("project:Orion"); go("ask"); await at("chat-1-project"); go("thing|" + decision); await at("chat-2-page"); click("Show details"); await at("chat-3-details"); go("putdown")
-        size(1000, 700); go("project:Orion"); go("thing|" + action); await at("small-1-page"); go("det|" + action); await at("small-2-asked")
+        go("people"); go("person"); await at("person-page"); go("detperson"); await at("person-details")
+        go("project:Orion"); await at("project-page"); go("detproject"); await at("project-details")
+        for (n, r) in things { go("projects"); await at("\(n)-before"); go("project:Orion"); await at("\(n)-project"); go("thing|" + r); await at("\(n)-page"); go("det|" + r); await at("\(n)-details") }
         await at("over")
     }
 }

@@ -128,6 +128,8 @@ struct PlacesView: View {
                     switch g {
                     case "ask": ask.start(store)
                     case "putdown": ask.putDown(store)
+                    case "detperson": AskAnywhere.shared.go = .details(.person("Ravi Shah"))
+                    case "detproject": AskAnywhere.shared.go = .details(.project("Orion"))
                     case "person": push(.person("Ravi Shah"))
                     default: select(g)
                     }
@@ -956,6 +958,17 @@ extension View {
     func roomForBar(_ on: Bool = true) -> some View { modifier(RoomForBar(on: on)) }
 }
 
+/// Test branch only.
+private struct Tried: View {
+    let r: DeskRoute
+    let v: AnyView
+    var body: some View {
+        let _ = { print("DRAW|\(String(describing: r).prefix(30))"); fflush(stdout) }()
+        Group { if ProcessInfo.processInfo.environment["FIX"] == "1" { v.id(r) } else { v } }
+            .onAppear { print("SEEN|\(String(describing: r).prefix(30))"); fflush(stdout) }.onDisappear { print("GONE|\(String(describing: r).prefix(30))"); fflush(stdout) }
+    }
+}
+
 private struct PlaceRoutes: ViewModifier {
     let phone: Bool
     let push: (DeskRoute) -> Void
@@ -968,7 +981,7 @@ private struct PlaceRoutes: ViewModifier {
         let person: @MainActor (String) -> Void = { push(.person($0)) }
         content
             .environment(\.openPerson, person)
-            .navigationDestination(for: DeskRoute.self) { r in page(r).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
+            .navigationDestination(for: DeskRoute.self) { r in Tried(r: r, v: page(r)).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: !phone && r == .explain ? nil : AskAbout.page(r, store), phone: phone, full: AskAbout.isFull(r), inBar: true)) }
             .navigationDestination(for: ShownPage.self) { $0.view.modifier(RoomForBar(on: phone)) }
             .navigationDestination(for: HomeView.Route.self) { route in
                 if case .meeting(let id) = route { MeetingDetailView(meetingID: id).modifier(RoomForBar(on: phone)).environment(\.openPerson, person).modifier(AskSpot(about: AskAbout.page(.meeting(id), store), phone: phone, inBar: true)) }
