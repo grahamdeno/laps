@@ -518,6 +518,16 @@ struct FiledReportPage: View {
     @State private var copied = false
     @State private var sentIt = false
     @Environment(\.pageTop) private var pageTop
+    @Environment(\.showsDetails) private var details
+
+    private func open(_ f: FiledReport, me: Bool) {
+        let who = store.work.reports.first { $0.id == f.recipe }?.who ?? "", to = me ? AppSettings.workEmail : store.knowHow.address(for: who) ?? ""
+        mail = OutgoingMail(to: to.isEmpty ? [] : [to], subject: f.title, body: f.text)
+    }
+    private func sent(_ f: FiledReport) {
+        store.sent(f.text, to: store.work.reports.first { $0.id == f.recipe }?.who ?? "People who get this report", projects: store.followedPages.map(\.name).filter { Subject.names($0, in: f.text) })
+        sentIt = true; Platform.announce("Kept")
+    }
 
     var body: some View {
         TalkScroll { _ in
@@ -527,6 +537,16 @@ struct FiledReportPage: View {
                         if pageTop?.big != true { BigTitle(f.title, wide: wide) }
                         Text(ReportDay.words(f.at)).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                     }
+                    if !details {
+                        PageMoveView(move: store.move(report: f, mail: { open(f, me: $0) }, sent: { sent(f) }))
+                        if f.advice == nil {
+                            Text("What it says").font(Theme.Pic.text).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                            FiledWords(report: f) { o in UndoCenter.shared.telling = Tell(who: o.who, project: "", words: o.words, subject: o.title) }
+                        }
+                        if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
+                        ShowDetails { push(.details(.filed(id))) }
+                    } else {
+                    DetailsHead()
                     FiledWords(report: f) { o in UndoCenter.shared.telling = Tell(who: o.who, project: "", words: o.words, subject: o.title) }
                     WrapRow {
                         Button("Email it") { mail = OutgoingMail(to: AppSettings.workEmail.isEmpty ? [] : [AppSettings.workEmail], subject: f.title, body: f.text) }.buttonStyle(SmallButtonStyle(primary: f.advice == nil))
@@ -537,6 +557,7 @@ struct FiledReportPage: View {
                     HStack(spacing: 6) {
                         if let r = f.recipe, store.work.reports.contains(where: { $0.id == r }) { WordButton("Change what it says \u{203A}", quiet: true) { push(.recipe(r)) } }
                         WordButton("Delete", quiet: true) { store.dropFiled(id); dismiss() }
+                    }
                     }
                 } else { Text("This report was deleted.").font(Theme.Pic.answer).foregroundStyle(Theme.inkSecondary) }
             }

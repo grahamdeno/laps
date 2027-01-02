@@ -49,6 +49,7 @@ struct AskAbout: Equatable {
         }
         switch r {
         case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions, .usage: return nil
+        case .details(let r): return page(r, store)
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
         case .project(let n), .status(let n), .jiraProject(let n):

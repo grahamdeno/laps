@@ -389,10 +389,18 @@ struct AreaView: View {
     @State private var editing = false
     @State private var writing = false
     @Environment(\.pageTop) private var pageTop
+    @Environment(\.showsDetails) private var details
+    /// Renamed here: its id is its name.
+    @State private var now: String?
 
     var body: some View {
         TalkScroll { _ in
-            if let a = store.knowHow.areas.first(where: { $0.id == id }) { page(a) }
+            if let a = store.knowHow.areas.first(where: { $0.id == now ?? id }) {
+                if details { page(a) } else {
+                    VStack(alignment: .leading, spacing: 20) { if pageTop?.big != true { BigTitle(a.name, wide: wide) }; PageMoveView(move: store.move(team: a), details: { AskAnywhere.shared.go = .details(.area(a.id)) }) }
+                        .padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity)
+                }
+            }
             else { Text("This team was deleted.").font(Theme.callout).foregroundStyle(Theme.inkSecondary).padding(20) }
         }
         .screenBackground()
@@ -402,26 +410,10 @@ struct AreaView: View {
         let w = store.teamWork(a), count = w.own.count + w.projects.reduce(0) { $0 + $1.items.count }
         let notes = store.knowHow.notes.filter { $0.scope == .area && Subject.key($0.about ?? "") == a.id }
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .top) {
-                deskTitle(pageTop?.big == true ? "" : a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(count) open")
-                Spacer()
-                Button("Edit") { editing = true }.buttonStyle(SmallButtonStyle(primary: false))
-            }
+            DetailsHead()
+            deskTitle(pageTop?.big == true ? "" : a.name, "\(a.everyone.count) \(a.everyone.count == 1 ? "person" : "people"), \(count) open")
+            TeamFields(area: a, edit: { editing = true }, renamed: { now = $0 }, about: { line($0, a) })
             TeamAndYou(area: a, push: push)
-            DeskCard(title: "WHO\u{2019}S ON IT") {
-                if a.everyone.isEmpty { Text("No one listed. Jonas won't guess.").font(Theme.callout).foregroundStyle(Theme.inkSecondary) }
-                ForEach(a.everyone, id: \.self) { n in
-                    Button { openPerson(n) } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(GoesBy.shown(n)).font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.ink)
-                            Text(line(n, a)).font(Theme.caption).foregroundStyle(Theme.inkSecondary)
-                        }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
             TeamHelpers(area: a, openPerson: openPerson)
             NoticedCards(area: a.id)
             Text("ALL THEIR WORK").sectionLabel().padding(.top, 8)
@@ -484,6 +476,7 @@ private struct PersonPage: View {
     @State private var addressing = false
     @State private var mail: OutgoingMail?
     @State private var notice: String?
+    @Environment(\.showsDetails) private var details
 
     var body: some View {
         let areas = store.knowHow.area(of: name)
@@ -494,8 +487,17 @@ private struct PersonPage: View {
         }
         let address = store.knowHow.address(for: name)
         TalkScroll { _ in
+            if !details, !store.isMe(name) {
+                VStack(alignment: .leading, spacing: 20) {
+                    if !pictured { HStack(spacing: 14) { PicFace(name: name, large: true).accessibilityHidden(true); Text(GoesBy.shown(name)).font(Theme.Pic.big).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader) } }
+                    PageMoveView(move: store.move(person: name), details: { AskAnywhere.shared.go = .details(.person(name)) })
+                }
+                .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: beside ? .leading : .center)
+            } else {
             VStack(alignment: .leading, spacing: 14) {
+                if details { DetailsHead() }
                 top(areas, address)
+                if details { PersonFields(name: name, entry: entry, renamed: renamed, edit: { editing = entry }) }
                 if let notice { Text(notice).font(Theme.Pic.sub).foregroundStyle(Theme.ink) }
                 if !store.isMe(name) { lead(open) }
                 theirProjects
@@ -506,6 +508,7 @@ private struct PersonPage: View {
             .padding(.horizontal, beside ? 20 : 18).padding(.top, beside ? 28 : 12).padding(.bottom, 14)
             .frame(maxWidth: 760, alignment: .leading)
             .frame(maxWidth: .infinity)
+            }
         }
                 .screenBackground()
         .navigationTitle("").inlineTitle()

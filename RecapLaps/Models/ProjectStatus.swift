@@ -110,6 +110,12 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         var daysFrom: String? = nil
         /// When the user set it aside because nobody had said it for a while (0.59): closed, and never counted as done.
         var asideAt: Date? = nil
+        /// A risk that came true, and when (0.84, approved 2027-01-01). Not the same as resolved: the date it hit still has to be dealt with.
+        var happenedAt: Date? = nil
+        /// When the user last said a date will hold (0.84): no more warning until something newer about it.
+        var holdsAt: Date? = nil
+        /// Who knows about a decision, by name (0.84): told from here, or the user said so.
+        var knows: [String]? = nil
 
         static let firmAt = 3
         var firmness: Int { confirmed ? 3 : min(heardCount, 2) }
@@ -188,6 +194,10 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     var lead: String? = nil
     /// How much of it the user follows (0.37, approved 2026-12-28): nil is everything, else a `Follow.Level`.
     var follow: String? = nil
+    /// "hold" or "finished", in the user's word (0.84, approved 2027-01-01), and when. Not asked about, and left out of Today; it opens as before and can be brought back.
+    var rest: String? = nil
+    var restAt: Date? = nil
+    var isResting: Bool { rest == "hold" || rest == "finished" }
 
     struct Moved: Codable, Identifiable, Equatable {
         /// The risk's own id, the same on the page it went to.
@@ -253,7 +263,7 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case name, aliases, level, note, previousLevel, levelChangedAt, items, proposals, gaps
         case lastMeetingID, lastMeetingTitle, lastMeetingDate, updatedAt, meetingIDs, position
-        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas, gapWhys, needs, lead, follow
+        case levelSetByUser, levelReason, gapStates, movedAway, gapAreas, gapWhys, needs, lead, follow, rest, restAt
     }
 
     /// Reads every field that may be missing as its default, and skips any line it can't read (a kind or action a
@@ -284,6 +294,8 @@ struct ProjectStatus: Codable, Identifiable, Equatable {
         needs = (try? c.decodeIfPresent([Lossy<Need>].self, forKey: .needs))?.compactMap(\.value) ?? []
         lead = try? c.decodeIfPresent(String.self, forKey: .lead)
         follow = try? c.decodeIfPresent(String.self, forKey: .follow)
+        rest = try? c.decodeIfPresent(String.self, forKey: .rest)
+        restAt = try? c.decodeIfPresent(Date.self, forKey: .restAt)
     }
 
     /// The position as one block for a Claude call, marked as the reader's own decisions. Empty when there is none.

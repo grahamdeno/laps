@@ -13,6 +13,8 @@ enum DeskRoute: Hashable {
     case usage
     /// People still to tell after a meeting (0.31).
     case tellLater
+    /// Everything a page knows, to read and to change (0.84): what the page itself showed before.
+    indirect case details(DeskRoute)
     case meeting(UUID)
     case status(String)
     case area(String)

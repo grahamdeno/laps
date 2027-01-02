@@ -949,8 +949,14 @@ private struct PlaceRoutes: ViewModifier {
             }
     }
 
-    @ViewBuilder private func page(_ route: DeskRoute) -> some View {
+    private func page(_ route: DeskRoute) -> AnyView {
+        if case .details(let r) = route { return AnyView(shown(r).environment(\.showsDetails, true)) }
+        return AnyView(shown(route))
+    }
+
+    @ViewBuilder private func shown(_ route: DeskRoute) -> some View {
         switch route {
+        case .details: EmptyView()
         case .follows: FollowPage(wide: !phone)
         case .started: StartedPage(wide: !phone)
         case .closeOut: CloseOutPage(wide: !phone)

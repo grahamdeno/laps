@@ -25,6 +25,8 @@ struct PersonFacts: Codable, Equatable, Identifiable {
     /// Jonas put them on this team, and why. Gone once the user changes their team.
     var placedOn: String?
     var placedWhy: String?
+    /// Away until this day, when the user says so (0.84): only the day, never why. Not in Drive or sent to the AI.
+    var awayUntil: Date?
     var at = Date()
 
     init(_ name: String) { self.name = name; id = KnowHow.plain(name) }
@@ -38,9 +40,11 @@ struct PersonFacts: Codable, Equatable, Identifiable {
         known = try? c.decodeIfPresent(Known.self, forKey: .known)
         placedOn = try? c.decodeIfPresent(String.self, forKey: .placedOn)
         placedWhy = try? c.decodeIfPresent(String.self, forKey: .placedWhy)
+        awayUntil = try? c.decodeIfPresent(Date.self, forKey: .awayUntil)
         at = (try? c.decodeIfPresent(Date.self, forKey: .at)) ?? .distantPast
     }
-    var isEmpty: Bool { says.isEmpty && helps.isEmpty && customerOf == nil && known == nil && placedOn == nil }
+    var isEmpty: Bool { says.isEmpty && helps.isEmpty && customerOf == nil && known == nil && placedOn == nil && awayUntil == nil }
+    func isAway(_ now: Date, calendar: Calendar = .current) -> Bool { awayUntil.map { calendar.startOfDay(for: now) < calendar.startOfDay(for: $0) } ?? false }
 }
 
 extension KnowHow {

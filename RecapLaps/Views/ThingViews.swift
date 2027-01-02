@@ -21,14 +21,19 @@ struct ThingPage: View {
     @EnvironmentObject private var store: MeetingStore
     @State private var why = false
     @State private var settling = false
+    @Environment(\.showsDetails) private var details
 
     private var title: String { store.thingName(thing)?.title ?? "This isn\u{2019}t kept any more" }
 
     var body: some View {
         HStack(spacing: 0) {
             TalkScroll { _ in
+                if !details { ThingMove(thing: thing).padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 22 : 12).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: wide ? .center : .leading) } else {
                 VStack(alignment: .leading, spacing: 26) {
+                    DetailsHead()
                     head
+                    if let q = store.question(thing) { QuestionDetails(text: q.text, page: q.project) }
+                    if store.line(thing) != nil { LineDetails(thing: thing) }
                     if store.knownDate(thing)?.day != nil || store.line(thing)?.item.kind == .milestone { when }
                     if !goes.isEmpty { with }
                     if !store.mayGoWith(thing).isEmpty { maybe }
@@ -36,8 +41,9 @@ struct ThingPage: View {
                 }
                 .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 22 : 12).padding(.bottom, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            if wide {
+            if wide, details {
                 Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
                 ScrollView { VStack(alignment: .leading, spacing: 26) { story; done }.padding(24).frame(maxWidth: .infinity, alignment: .leading) }.frame(width: 356)
             }
@@ -118,7 +124,7 @@ struct ThingPage: View {
         return store.thingName(r)?.owner.map { MeetingBrief.first($0) + " has it" } ?? "No owner heard yet"
     }
     private func open(_ r: ThingRef) {
-        if r.isJira { push(.jiraItem(r.id)) } else if r.kind == "question", let p = store.question(r)?.project.name { push(.project(p)) } else { push(.thing(r.kind, r.id)) }
+        if r.isJira { push(.jiraItem(r.id)) } else { push(.thing(r.kind, r.id)) }
     }
 
     private var with: some View {

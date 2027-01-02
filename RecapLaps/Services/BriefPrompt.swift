@@ -120,6 +120,8 @@ enum BriefPrompt {
 
     Use exactly this format. Each list line starts with "- "; write "- none" for an empty list.
     TITLE: a plain title of at most eight words, without the reader's own name (a chat is named for the other person)
+    REMEMBERED AS: three to eight plain words for what made this meeting different from the others like it ("The week the cutover
+    moved"), or "none" when nothing did
     SUMMARY:
     three to six short lines covering topics, decisions and open questions
     DECISIONS:
@@ -729,6 +731,7 @@ enum BriefParser {
 
     static func parseSummary(_ reply: String) -> SummaryParts {
         var title: String?
+        var known: String?
         var summaryLines: [String] = []
         var lists: [String: [String]] = [:]
         let headers = ["DECISIONS:", "ACTIONS:", "MAYBE:", "OPEN QUESTIONS:", "RISKS:", "PROJECTS:"]
@@ -739,6 +742,10 @@ enum BriefParser {
             if upper.hasPrefix("TITLE:") {
                 let v = t.dropFirst("TITLE:".count).trimmingCharacters(in: .whitespaces)
                 if !v.isEmpty { title = String(v.prefix(80)) }
+                part = ""
+            } else if upper.hasPrefix("REMEMBERED AS:") {
+                let v = t.dropFirst("REMEMBERED AS:".count).trimmingCharacters(in: CharacterSet(charactersIn: " \"\u{201C}\u{201D}."))
+                if !v.isEmpty, v.lowercased() != "none" { known = String(v.prefix(80)) }
                 part = ""
             } else if upper.hasPrefix("SUMMARY:") {
                 part = "SUMMARY:"
@@ -761,7 +768,7 @@ enum BriefParser {
         if summary.isEmpty { summary = reply.trimmingCharacters(in: .whitespacesAndNewlines) }
         let items = (lists["ACTIONS:"] ?? []).map(parseAction)
         let record = MeetingRecord(decisions: lists["DECISIONS:"] ?? [], openQuestions: lists["OPEN QUESTIONS:"] ?? [],
-                                   risks: lists["RISKS:"] ?? [], projects: lists["PROJECTS:"] ?? [])
+                                   risks: lists["RISKS:"] ?? [], projects: lists["PROJECTS:"] ?? [], known: known)
         let maybes = (lists["MAYBE:"] ?? []).map(parseAction)
         return SummaryParts(title: title, summary: summary, actions: items.map(\.text), actionItems: items,
                             maybeItems: maybes, record: record)

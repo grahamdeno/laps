@@ -326,6 +326,8 @@ struct MeetingRecord: Codable, Equatable {
     var risks: [String] = []
     /// Projects from the team's words, like ORION or BEACON.
     var projects: [String] = []
+    /// What it's remembered by, like "The week the cutover moved" (0.84, approved 2027-01-01). Nil in older meetings.
+    var known: String? = nil
 }
 
 /// Someone who comes up in meetings, so briefs can say who said what.

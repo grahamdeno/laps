@@ -37,6 +37,7 @@ struct MeetingDetailView: View {
     @State private var closer = false
     @State private var looked: String?
     @Environment(\.pageTop) private var pageTop
+    @Environment(\.showsDetails) private var details
     @State private var confirmProject: ConfirmRef?
     private struct ConfirmRef: Identifiable { let name: String; var id: String { name } }
 
@@ -55,16 +56,19 @@ struct MeetingDetailView: View {
                             }
                             .buttonStyle(BesideTool()).padding(.bottom, -8)
                         }
-                        header(m)
+                        if details || m.isDeleted { if details { DetailsHead() }; header(m) }
                         if m.given != nil, !m.isDeleted { GivenTogether(meeting: m) }
                         let names = (m.voices ?? []).filter(\.isNamed).map(\.label)
-                        if !names.isEmpty { MeetingFaces(names: names) }
+                        if details, !names.isEmpty { MeetingFaces(names: names) }
                         if let looked { said(looked, m) }
                         if !m.isDeleted { VoicesRow(meeting: m) }
                         if let t = store.teamQuestion(m) { TeamQuestionCard(meeting: m, team: t) }
                         if !m.isDeleted { WrapCard(meeting: m) }
-                        if m.summary == nil || m.isDeleted { summarySection(m) } else { MeetingChanged(meeting: m) { closer = true } }
-                        record(m)
+                        if m.summary == nil || m.isDeleted { summarySection(m) } else if details || store.waitsForYes(m) {
+                            MeetingChanged(meeting: m) { closer = true }
+                            if !details { PageMoveView(move: store.move(untaken: m)) }
+                        } else { PageMoveView(move: store.move(past: m)) }
+                        if details || m.isDeleted { record(m) } else { ShowDetails { AskAnywhere.shared.go = .details(.meeting(m.id)) } }
                     }
                     .padding()
                 }

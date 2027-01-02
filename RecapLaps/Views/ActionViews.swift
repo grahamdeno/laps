@@ -245,6 +245,7 @@ struct ActionPage: View {
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dismiss) private var leave
     @Environment(\.closeDetail) private var closeDetail
+    @Environment(\.showsDetails) private var details
     @State private var chat: Chat?
     @State private var telling: Tell?
     @State private var scheduling = false
@@ -270,7 +271,8 @@ struct ActionPage: View {
 
     private var whole: some View {
         Group {
-            if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } else { Text("This isn\u{2019}t kept any more.").font(Theme.Pic.answer).foregroundStyle(Theme.inkSecondary).padding(18) }
+            if !details, store.action(.action(actionID)) != nil { TalkScroll { _ in VStack(alignment: .leading, spacing: 18) { ThingMove(thing: .action(actionID)); GoesWithTickets(thing: .action(actionID)) }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading) } }
+            else if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } else { Text("This isn\u{2019}t kept any more.").font(Theme.Pic.answer).foregroundStyle(Theme.inkSecondary).padding(18) }
         }
         .screenBackground().navigationTitle("").inlineTitle()
         .toolbar {
@@ -290,7 +292,7 @@ struct ActionPage: View {
         let whose = a.mine == true ? "Yours" : (a.owner ?? "").isEmpty ? "No owner heard yet" : "\(a.owner ?? "") \(Tell.several(a.owner ?? "") ? "have" : "has") it"
         return TalkScroll { _ in
             VStack(alignment: .leading, spacing: 14) {
-                if full { Text(store.named(a.text)).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) } else { BigTitle(a.text) }
+                if full { DetailsHead(); Text(store.named(a.text)).font(Theme.Pic.question).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader) } else { BigTitle(a.text) }
                 Text(a.done ? "Done. \(whose)" : a.projects(in: m).first ?? m.title).font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
                 if !a.done, !a.isDismissed {
                     ActionLead(item: a, meeting: m, due: due, talk: { talkThrough(a) }, done: { TubeDrums.play(.done); store.setAction(meetingID: m.id, actionID: a.id, done: true); dismiss() }).padding(.bottom, 16)

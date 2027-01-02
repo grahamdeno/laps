@@ -95,3 +95,101 @@ struct ShowDetails: View {
         .buttonStyle(.plain).padding(.top, 10).accessibilityHint("Everything about this, to read and to change")
     }
 }
+
+private struct ShowsDetailsKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// The page was opened by Show details: everything, as it was before the next move came first.
+    var showsDetails: Bool { get { self[ShowsDetailsKey.self] } set { self[ShowsDetailsKey.self] = newValue } }
+}
+
+/// The top of one thing's page, with the sheets its buttons open.
+struct ThingMove: View {
+    let thing: ThingRef
+    @EnvironmentObject private var store: MeetingStore
+    @State private var pick: MovePick?
+
+    var body: some View {
+        Group {
+            if let m = store.move(for: thing, pick: { pick = $0 }) {
+                PageMoveView(move: m, details: { AskAnywhere.shared.go = .details(.thing(thing.kind, thing.id)) })
+            } else { Text("This isn\u{2019}t kept any more.").font(Theme.Pic.answer).foregroundStyle(Theme.inkSecondary) }
+        }
+        .sheet(item: $pick) { p in MoveSheet(pick: p).environmentObject(store).sheetStyle() }
+    }
+}
+
+/// Who has it, the day, the answer, or what was said.
+private struct MoveSheet: View {
+    let pick: MovePick
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        switch pick {
+        case .who(let r): who(r)
+        case .date(let r):
+            MilestoneDateSheet(ask: DateAsk(id: UUID(uuidString: r.id) ?? UUID(), title: store.thingName(r)?.title ?? "", date: store.knownDate(r)?.day ?? Date().addingTimeInterval(7 * 86_400)), project: store.thingName(r)?.project ?? "")
+        case .answer(let r): if let q = store.question(r) { AnswerSheet(question: q.text, project: q.project.name) }
+        case .heard(let r):
+            if let a = store.action(r) { ActionSaidSheet(item: a.action, meeting: a.meeting) { dismiss(); AskAnywhere.shared.go = .meeting(a.meeting.id) } }
+            else if let l = store.line(r) { HeardContextSheet(item: l.item, project: l.project.name) }
+        case .someone(let q, let p):
+            WhoSheet(title: "Who would know?") { n in
+                var t = Tell.question(q, who: n, project: p)
+                t.done = { store.setGap(q, .asked, in: p) }
+                UndoCenter.shared.telling = t
+            }
+        }
+    }
+
+    @ViewBuilder private func who(_ r: ThingRef) -> some View {
+        if let a = store.action(r) {
+            WhoSheet(title: "Who should have it?", now: a.action.owner, me: { store.updateAction(meetingID: a.meeting.id, actionID: a.action.id, label: "Marked as mine") { $0.mine = true } }) { store.give(a.action, meetingID: a.meeting.id, to: $0) }
+        } else if let l = store.line(r) {
+            WhoSheet(title: l.item.kind == .ask ? "Who is it needed from?" : "Who should have it?", likely: store.likelyOwners(l.item, in: l.project.name), now: l.item.holder, me: { own(AppSettings.userName.isEmpty ? "Me" : AppSettings.userName, l) }) { own($0, l) }
+        }
+    }
+    private func own(_ n: String, _ l: (item: ProjectStatus.Item, project: ProjectStatus)) {
+        if l.item.kind == .risk { store.setRiskOwner(l.item.id, n, in: l.project.name) } else { store.setMilestoneOwner(l.item.id, n, in: l.project.name) }
+    }
+}
+
+/// "I know the answer": kept with the question, used from then on.
+private struct AnswerSheet: View {
+    let question: String
+    let project: String
+    @EnvironmentObject private var store: MeetingStore
+    @Environment(\.dismiss) private var dismiss
+    @State private var words = ""
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(question).font(Theme.Pic.say).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
+                    TextField("The answer", text: $words, axis: .vertical).font(Theme.Pic.plain).lineLimit(3...8).focused($typing)
+                        .padding(14).background(RoundedRectangle(cornerRadius: Theme.Radius.box, style: .continuous).fill(Theme.surface))
+                    Text("I use it from now on, in briefs, reports and answers. Nothing secret, please.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary)
+                }
+                .padding(20).frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity)
+            }
+            .screenBackground().navigationTitle("").inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { store.setGap(question, .answered, answer: words, in: project); dismiss() }.disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .onAppear { words = store.project(named: project)?.gapState(question)?.answer ?? ""; typing = true }
+        #if os(macOS)
+        .frame(minWidth: 420, minHeight: 320)
+        #endif
+    }
+}
+
+/// Over everything a page knows.
+struct DetailsHead: View {
+    var body: some View { Text("Details").font(Theme.Pic.question).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader) }
+}
