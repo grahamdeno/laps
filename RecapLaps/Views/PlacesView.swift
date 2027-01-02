@@ -630,7 +630,7 @@ struct PlacesView: View {
         case "p-usage": open(.usage)
         case "p-push-tell": open(.tellAll, in: .projects)
         case "p-risk": if let i = store.project(named: "Orion")?.open(.risk).first { open(.thing("line", i.id.uuidString), in: .projects) }
-        case "p-decision": if let i = store.project(named: "Orion")?.open(.decision).first { open(.thing("line", i.id.uuidString), in: .projects) }
+        case "p-decision": if let i = store.projects.lazy.compactMap({ $0.open(.decision).last }).first { open(.thing("line", i.id.uuidString), in: .projects) }
         case "p-onequestion": if let q = store.project(named: "Orion")?.openGaps.first { let r = ThingRef.question(q, project: "Orion"); open(.thing(r.kind, r.id), in: .projects) }
         case "p-persondetails": open(.details(.person("Ravi Shah")), in: .projects)
         case "p-teamdetails": if let a = store.knowHow.areas.first { open(.details(.area(a.id)), in: .projects) }

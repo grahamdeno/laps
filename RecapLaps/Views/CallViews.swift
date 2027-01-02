@@ -36,7 +36,7 @@ struct CallBar: View {
                     }
                     .frame(minHeight: 44).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).disabled(!talking).accessibilityLabel(words).accessibilityHint(talking ? "Stops him, and listens" : hint)
+                .buttonStyle(.plain).allowsHitTesting(talking).accessibilityLabel(words).accessibilityHint(talking ? "Stops him, and listens" : hint)
                 Button { call.end() } label: {
                     Text("End").font(Theme.Pic.button).foregroundStyle(talking ? Theme.ink : Theme.onButton).padding(.horizontal, 20).frame(minHeight: 44)
                         .background(Capsule().fill(talking ? Theme.ground : Theme.button)).contentShape(Capsule())

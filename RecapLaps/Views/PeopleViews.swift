@@ -584,7 +584,7 @@ private struct PersonPage: View {
                 NewsLabel(.promise)
                 say("Yours for \(first): \(MeetingBrief.ended(Tell.lower(r.item.text))) \(FrontLines.due(r.input.due, now: now)).")
                 WideButton("Talk it through") { AskAnywhere.shared.go = .sheet(r.id) }
-            } else {
+            } else if !details {   // the page above it says what's next
                 NewsLabel("Nothing needs you with \(first)", .ready)
                 if let l = rows.first, l.due != nil { say("Next from them: \(MeetingBrief.ended(Tell.lower(l.o.item.text))) \(FrontLines.due(l.due, now: now)).") }
             }
