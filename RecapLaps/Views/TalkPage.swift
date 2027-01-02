@@ -57,11 +57,19 @@ struct TalkScroll<Page: View>: View {
     @Environment(\.talkAbout) private var about
     @Environment(\.pageTop) private var pageTop
     @EnvironmentObject private var store: MeetingStore
+    @State private var spot = TalkSpot()
 
     var body: some View {
         if let about, let s = about.subject {
             let id = TodayThread.id()
             DiscussionView(under: PageAbove(name: s.title, root: about.place != nil && about.place != "People", content: { AnyView(page($0)) }, top: about.top), about: about, discussion: store.discussions.first { $0.id == id } ?? Discussion(id: id)).id(s.key)
-        } else { ScrollView { VStack(spacing: 0) { if let top = pageTop, top.big { PageTopBig(top: top).padding(.top, 8) }; page(false) } } }
+        } else {
+            ScrollViewReader { proxy in ScrollView { VStack(spacing: 0) { if let top = pageTop, top.big { PageTopBig(top: top).padding(.top, 8) }; page(false) } }.modifier(ShowsWhatChanged(proxy: proxy)) }
+                // iPad: its name is in the bar only once the picture has gone up (0.84); before, both showed.
+                .modifier(TalkSpotWatch(spot: $spot))
+                #if os(iOS)
+                .toolbar { if let top = pageTop, top.big, spot.named { ToolbarItem(placement: .principal) { AsWideAsItNeeds(most: 260) { PageTopSmall(top: top) } } } }
+                #endif
+        }
     }
 }

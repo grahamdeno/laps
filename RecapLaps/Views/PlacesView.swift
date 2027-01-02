@@ -28,6 +28,7 @@ struct PlacesView: View {
     @EnvironmentObject private var store: MeetingStore
     @ObservedObject private var startRequest = StartRequest.shared
     @StateObject private var jira = JiraChat()
+    @ObservedObject private var call = JonasCall.shared
     @ObservedObject private var ask = AskAnywhere.shared
     @ObservedObject private var sheetTalk = SheetTalk.shared
     @ObservedObject private var undo = UndoCenter.shared
@@ -123,6 +124,7 @@ struct PlacesView: View {
             .modifier(GiveHost(drops: !phone))
             .opensNames(openName)
             .environmentObject(jira)
+            .alert("The call ended", isPresented: Binding(get: { call.problem != nil }, set: { if !$0 { call.problem = nil } })) { Button("OK", role: .cancel) {} } message: { Text(call.problem ?? "") }
             #if os(iOS)
             .fullScreenCover(isPresented: $settling) { SettleView(source: Demo.isOn && Demo.screen.hasPrefix("p-settle") ? Demo.settling(store) : .all) { settling = false }.environmentObject(store).preferredColorScheme(.dark) }
             #endif
@@ -226,12 +228,12 @@ struct PlacesView: View {
         VStack(spacing: 0) {
             PutAsideUndo().padding(.horizontal, 14).padding(.bottom, 4)
             InlineUndo(around: true).padding(.horizontal, 14)
-            if let about = ask.here, !ask.full, !ask.finding {
+            if call.on { CallBar().padding(.horizontal, 14).padding(.vertical, 8) } else if let about = ask.here, !ask.full, !ask.finding {
                 HStack(spacing: 10) {
                     Group {
                         AskField(text: sheetTalk.talking != nil ? "Say or type your answer" : ask.inline && !ask.unsent.isEmpty ? ask.unsent : about.field, gives: about.explains || sheetTalk.talking != nil ? nil : about, open: { if sheetTalk.talking != nil { sheetTalk.want = .type } else if about.explains { ExplainTalk.shared.start() } else if about.isEverything, about.says == nil { push(.find) } else { ask.start(store, about: about) } },
                                  talk: { if sheetTalk.talking != nil { sheetTalk.want = .listen } else if about.explains { ExplainTalk.shared.start(listen: true) } else { ask.start(store, about: about, listen: true) } },
-                                 say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said, spoken: true) } })
+                                 say: about.explains ? nil : { said in if sheetTalk.talking != nil { sheetTalk.want = .said(said) } else { ask.start(store, about: about, asking: said) } })
                     }
                     Button(action: record) { RecordRound() }.buttonStyle(.plain)
                         .accessibilityLabel("Record").accessibilityHint("Starts listening at once. A meeting on your calendar now gives it its name.")
@@ -289,6 +291,7 @@ struct PlacesView: View {
         }
         .onChange(of: columns) { _, now in if isWide { putAway = now == .detailOnly } }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
+        .overlay(alignment: .bottomTrailing) { if call.on { CallBar().frame(maxWidth: 400).padding(20) } }
         .background { keys }
     }
     #else
@@ -301,6 +304,7 @@ struct PlacesView: View {
             ZStack { Color.clear; pages }.id(stackID)
         }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
+        .overlay(alignment: .bottomTrailing) { if call.on { CallBar().frame(maxWidth: 400).padding(20) } }
         .background { keys }
     }
     #endif
@@ -585,7 +589,7 @@ struct PlacesView: View {
     }
 
     private var topBar: some View {
-        Group { AskField(text: "Ask or find", small: true, gives: AskAbout()) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } say: { ask.start(store, about: AskAbout(), asking: $0, spoken: true) } }.frame(maxWidth: 230)
+        Group { AskField(text: "Ask or find", small: true, gives: AskAbout()) { select(Self.find) } talk: { ask.start(store, about: AskAbout(), listen: true) } say: { ask.start(store, about: AskAbout(), asking: $0) } }.frame(maxWidth: 230)
     }
 
     @ViewBuilder private func detail(_ at: String) -> some View {
@@ -625,6 +629,16 @@ struct PlacesView: View {
         case "p-push-why": if phone { open(.whyPush, in: .projects) } else { selection = "projects" }
         case "p-usage": open(.usage)
         case "p-push-tell": open(.tellAll, in: .projects)
+        case "p-risk": if let i = store.project(named: "Orion")?.open(.risk).first { open(.thing("line", i.id.uuidString), in: .projects) }
+        case "p-decision": if let i = store.projects.lazy.compactMap({ $0.open(.decision).last }).first { open(.thing("line", i.id.uuidString), in: .projects) }
+        case "p-onequestion": if let q = store.project(named: "Orion")?.openGaps.first { let r = ThingRef.question(q, project: "Orion"); open(.thing(r.kind, r.id), in: .projects) }
+        case "p-persondetails": open(.details(.person("Ravi Shah")), in: .projects)
+        case "p-teamdetails": if let a = store.knowHow.areas.first { open(.details(.area(a.id)), in: .projects) }
+        case "p-riskdetails": if let i = store.project(named: "Orion")?.open(.risk).first { open(.details(.thing("line", i.id.uuidString)), in: .projects) }
+        case "p-projectdetails": open(.details(.project("Orion")), in: .projects)
+        case "p-call": JonasCall.shared.pose(.listening, said: "How\u{2019}s Orion doing?", answer: "")
+        case "p-call-talk": open(.project("Orion"), in: .projects); JonasCall.shared.pose(.talking, said: "How\u{2019}s Orion doing?", answer: "It\u{2019}s at risk. The copy test is late, and the cutover waits on it.")
+        case "p-call-change": open(.project("Orion"), in: .projects); JonasCall.shared.pose(.listening, said: "Move it to the 28th", answer: "Done. That\u{2019}s the day Vega tests. Want me to write to Kim?", lit: store.project(named: "Orion")?.open(.milestone).first?.id.uuidString)
         case "p-person": if phone { open(.person("Ravi Shah"), in: .projects) } else { selection = Self.people }
         case "p-follow": open(.follows)
         case "p-started": open(.started)
@@ -949,8 +963,14 @@ private struct PlaceRoutes: ViewModifier {
             }
     }
 
-    @ViewBuilder private func page(_ route: DeskRoute) -> some View {
+    private func page(_ route: DeskRoute) -> AnyView {
+        if case .details(let r) = route { return AnyView(shown(r).environment(\.showsDetails, true)) }
+        return AnyView(shown(route))
+    }
+
+    @ViewBuilder private func shown(_ route: DeskRoute) -> some View {
         switch route {
+        case .details: EmptyView()
         case .follows: FollowPage(wide: !phone)
         case .started: StartedPage(wide: !phone)
         case .closeOut: CloseOutPage(wide: !phone)

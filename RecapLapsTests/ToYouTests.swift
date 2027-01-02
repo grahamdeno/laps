@@ -41,6 +41,31 @@ final class ToYouTests: XCTestCase {
         XCTAssertEqual(SharedName.step(here: "", last: nil, there: nil), .nothing)
     }
 
+    // MARK: An answer on one device counts on all of them
+
+    func testAnAnswerCountsOnEveryDevice() {
+        let names = SharedAnswers.kinds[1], seen = SharedAnswers.kinds[0], old = SharedAnswers.kinds[3]
+        var b = WorkBook()
+        // Answered on the iPhone.
+        var s = SharedAnswers.step(names, here: ["a"], last: [], marks: b.marks)
+        XCTAssertEqual(s, .init(here: ["a"], on: ["a"]))
+        b.set(SharedAnswers.prefix(names) + "a", true)
+        // The iPad takes it, beside its own.
+        s = SharedAnswers.step(names, here: ["b"], last: [], marks: b.marks)
+        XCTAssertEqual(s, .init(here: ["b", "a"], on: ["b"]))
+        XCTAssertEqual(SharedAnswers.step(names, here: ["a"], last: ["a"], marks: b.marks), .init(here: ["a"]), "nothing to do twice")
+        // Undone on the iPhone, it's asked again on both.
+        XCTAssertEqual(SharedAnswers.step(names, here: [], last: ["a"], marks: b.marks), .init(here: [], off: ["a"]))
+        b.set(SharedAnswers.prefix(names) + "a", false)
+        XCTAssertEqual(SharedAnswers.step(names, here: ["a"], last: ["a"], marks: b.marks), .init(here: []))
+        // "That's right": the later one.
+        b.set(SharedAnswers.prefix(seen) + "1798300500", true)
+        XCTAssertEqual(SharedAnswers.step(seen, here: ["1798300000"], last: ["1798300000"], marks: b.marks).here, ["1798300500"])
+        // A list that dropped its oldest doesn't get it back.
+        b.set(SharedAnswers.prefix(old) + "x", true)
+        XCTAssertEqual(SharedAnswers.step(old, here: ["y"], last: ["x", "y"], marks: b.marks), .init(here: ["y"]))
+    }
+
     func testTwoDevicesEndOnTheLaterName() throws {
         let t = Date(timeIntervalSince1970: 1_798_300_000)
         var a = WorkBook(), b = WorkBook()

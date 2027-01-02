@@ -49,6 +49,7 @@ struct AskAbout: Equatable {
         }
         switch r {
         case .discussion, .newDiscussion, .thread, .askAbout, .changeRisks, .find, .update, .settle, .discussions, .usage: return nil
+        case .details(let r): return page(r, store)
         case .make(let k, let p): return k == .practice ? nil : project(p)
         case .jobStart(_, let p): return project(p)
         case .project(let n), .status(let n), .jiraProject(let n):
@@ -61,7 +62,7 @@ struct AskAbout: Equatable {
             return project(p, team.map { "the \($0) team's part of it" })
         case .meeting(let id):
             guard let m = store.meeting(id) else { return AskAbout() }
-            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given == nil ? .meeting : .mail, name: m.title, project: MeetingLibrary.projects(of: m).first ?? ""))
+            return AskAbout(scope: .meeting(id), title: m.title, top: PageTop(kind: m.given.map { ThingKind($0.kind) } ?? .meeting, name: m.title, project: MeetingLibrary.projects(of: m).first ?? ""))
         case .sheet(let id):
             guard let a = store.openAction(id) else { return AskAbout() }
             let p = store.sheet(id)?.project ?? ""
@@ -184,8 +185,6 @@ final class AskAnywhere: ObservableObject {
         guard let page = about?.screen, let s = screen, s.page == page else { return v }
         return v + "\n" + s.words
     }
-    /// Opened by holding the button: it listens at once.
-    private(set) var listening = false
     /// Something to pick for the message as soon as the conversation is open (0.78).
     enum Attach: Equatable { case paste, pick(AddKind) }
     @Published var attach: Attach?
@@ -223,12 +222,13 @@ final class AskAnywhere: ObservableObject {
 
     /// Opens the conversation where it was left, about the page.
     func start(_ store: MeetingStore, about: AskAbout? = nil, listen: Bool = false, asking: String? = nil, spoken: Bool = false) {
+        // Listening by itself is a call (0.84).
+        if listen { JonasCall.shared.start(store); return }
         if inline, about == nil || about == here {
-            if let asking { readySpoken = spoken; readyHere = true; ready = asking } else { want = listen ? .listen : .type }
+            if let asking { readySpoken = spoken; readyHere = true; ready = asking } else { want = .type }
             return
         }
         readyHere = false
-        listening = listen
         readySpoken = spoken
         ready = asking
         begin(about ?? here ?? AskAbout(), store)
@@ -238,14 +238,12 @@ final class AskAnywhere: ObservableObject {
     /// Asks about words selected on a page. A conversation about that page goes on; one about another page is put away.
     func ask(_ words: String, about: AskAbout, _ store: MeetingStore) {
         guard let q = AskQuote(words, from: about.source(store)) else { return }
-        listening = false
         if inline, about == here { quote = q; want = .type; return }
         if talk?.about != about { begin(about, store) }
         quote = q
         open = true
     }
 
-    func tookListening() -> Bool { defer { listening = false }; return listening }
 
     /// The \u{2715} on the chip: about everything, in the same conversation.
     func everything(_ store: MeetingStore) { begin(AskAbout(), store) }
@@ -305,7 +303,7 @@ extension AskSpot {
 
     private func bar(_ about: AskAbout) -> some View {
         Group {
-            AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, !about.meetings, about.says == nil, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0, spoken: true) }
+            AskField(text: about.field, small: true, gives: about.explains ? nil : about) { if about.isEverything, !about.meetings, about.says == nil, let find { find() } else { ask.start(store, about: about) } } talk: { ask.start(store, about: about, listen: true) } say: { ask.start(store, about: about, asking: $0) }
         }
         .frame(width: 290)
     }

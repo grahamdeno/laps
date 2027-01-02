@@ -65,6 +65,7 @@ struct PageTopSmall: View {
                 if !top.words.isEmpty { Text(top.words).font(Theme.caption).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
             }
         }
+        .padding(.trailing, 8)   // the bar's own edge is tight on this side
         .accessibilityElement(children: .ignore).accessibilityLabel(top.words.isEmpty ? top.name : "\(top.name), \(top.words)")
     }
 }

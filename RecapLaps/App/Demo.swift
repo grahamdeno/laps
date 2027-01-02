@@ -183,7 +183,7 @@ enum Demo {
         let ended = screen == "p-ended" || screen == "p-day-end"
         defer { pictureChanges(store, now) }
         defer { if screen.hasPrefix("p-sprint") { seedSprint(store, now) } }
-        defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if screen == "p-decisions" || screen.hasPrefix("p-meetings") { seedDecisions(store, now) }; if isSheet { seedSheet(store, now) } }
+        defer { if screen.hasPrefix("p-matter") { seedDay(store, now) }; if screen.hasPrefix("p-decision") || screen.hasPrefix("p-meetings") { seedDecisions(store, now) }; if isSheet { seedSheet(store, now) } }
         defer { if ["p-guess-past", "p-unnamed", "p-teams-voices"].contains(screen) { seedVoices(store, now) } }
         defer {
             // Old meetings with things nobody has said since (0.59).
@@ -327,7 +327,7 @@ enum Demo {
         var c = Matter(id: "", project: "Orion", title: "Find someone for the rollback plan", line: "Ravi has it, and he\u{2019}s on the copy test all week.")
         c.check = "Is Kim taking the rollback plan?"; c.minutes = 5
         c.refs = [.init(kind: "action", id: his.id.uuidString, project: "Orion", was: his.text, meeting: m.id)]
-        c.choices = [.init(label: "Kim Park", why: "She did the last one, and she has room this week.", who: "Kim Park", best: true), .init(label: "Marcus Lee", why: "He knows the system, and he\u{2019}s busy with Vega.", who: "Marcus Lee")]
+        c.choices = [.init(label: "Kim Park", why: "Kim did the last one, and has room this week.", who: "Kim Park", best: true), .init(label: "Marcus Lee", why: "Marcus knows the system, and is busy with Vega.", who: "Marcus Lee")]
         var run = DayRun()
         run.madeAt = evening ? now.addingTimeInterval(-600) : now.addingTimeInterval(-13 * 3600)
         run.jiraAt = now.addingTimeInterval(-86_400)
@@ -644,8 +644,8 @@ enum Demo {
             for i in kept.indices { kept[i].changedAt = now }
             var weekly = FiledReport(recipe: kept[1].id, title: "Weekly for Dana", text: "Weekly for Dana\n\nMoved\n- Orion\u{2019}s test database is open.\n- Vega has a short list of what it needs.\n\nStuck\n- Nobody can plan Orion\u{2019}s cutover until a copy test passes.\n\nFrom you\n- Who leads the security review, so it has an owner.", at: now.addingTimeInterval(-3600))
             weekly.seenAt = now
-            var a = Advice(headline: "Ravi has too much this sprint. Move one thing off him.", line: "Three things wait on him this week, and two of them wait on the same day.")
-            a.options = [.init(title: "Give Priya the access request", why: "She has room, and Vega\u{2019}s date holds.", who: "Priya Patel", words: "Priya, can you take the access request for Vega? Ravi has three things due this week, and it would keep Vega on its date.", best: true),
+            var a = Advice(headline: "Ravi has too much this sprint. Move one thing to Priya.", line: "Three things wait on Ravi this week, and two of them wait on the same day.")
+            a.options = [.init(title: "Give Priya the access request", why: "Priya has room, and Vega\u{2019}s date holds.", who: "Priya Patel", words: "Priya, can you take the access request for Vega? Ravi has three things due this week, and it would keep Vega on its date.", best: true),
                          .init(title: "Move Vega back a week", why: "Ravi keeps both, and Vega starts later.")]
             a.rests = [.init(title: "Ravi Shah", detail: "7 open items, 3 due this week", warn: true), .init(title: "Priya Patel", detail: "2 open items, none due this week")]
             a.unknown = "I don\u{2019}t know who\u{2019}s on leave, or how big 3 of Ravi\u{2019}s items are."

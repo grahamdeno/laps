@@ -38,6 +38,8 @@ struct ProjectStanding: View {
 struct ProjectTabs: View {
     let page: ProjectStatus
     @Binding var part: ProjectPart
+    /// The chosen part is open below.
+    var shown = true
     @EnvironmentObject private var store: MeetingStore
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -65,7 +67,7 @@ struct ProjectTabs: View {
         let big = typeSize >= .accessibility1
         LazyVGrid(columns: big ? [GridItem(.adaptive(minimum: 150), spacing: 8)] : Array(repeating: GridItem(.flexible(), spacing: 7), count: 5), spacing: 8) {
             ForEach(ProjectPart.allCases) { p in
-                let s = says(p), on = part == p
+                let s = says(p), on = shown && part == p
                 Button { withAnimation(.easeOut(duration: 0.15)) { part = p } } label: {
                     VStack(spacing: 2) {
                         Text(p.rawValue).font(Theme.caption.weight(.semibold)).foregroundStyle(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)

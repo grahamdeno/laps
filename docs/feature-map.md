@@ -201,3 +201,16 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | Talk to Jonas: hold the box, let go to send (0.82; the microphone in the box is gone) | Every page's box | The same; also in the + menu, and Shift Command T |
 | A page and its conversation under it, by the page's name (0.82); iPad and Mac beside it | iPhone: every page with a name | Up arrow at the right edge, down arrow over the box, from two thumb swipes away |
 | An action, risk, date, decision or ticket as a page with its own conversation (0.83) | A tap on it (iPhone); Ask or find on every device | On iPhone the pop-up of an action became this page; everything it had is on it, the row's own menu under More |
+
+## 0.84: the next move, and Show details
+
+| What | Where it is now |
+|---|---|
+| A page's next move | The top of every action, risk, date, question, decision, person, team, project, meeting and report |
+| Everything a page showed before | Show details, the last line of the page |
+| Edit a person or team | Show details: tap a line, or tell Jonas |
+| Report, on a project | The project's ... menu, and Reports |
+| A project's five parts | Under "What's in it"; tap one to open it |
+| On hold, finished | A quiet project's page, and its Show details |
+| Your own team, who is away | Show details on the team, and on the person |
+| A call with Jonas | + menu, Talk to Jonas |

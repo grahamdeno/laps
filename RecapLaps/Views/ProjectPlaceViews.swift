@@ -106,8 +106,8 @@ struct ProjectPlace: View {
     /// Going through them one after another (0.47).
     @StateObject private var runner = StepRunner()
     @State private var notRisk: ProjectStatus.Item?
-    /// The rest of the page. Each project starts folded (0.32).
-    @State private var everything = false
+    /// One of its five parts is open under the tiles.
+    @State private var looking = Demo.isOn && Demo.screen.hasPrefix("p-part-")
     @State private var part = Demo.isOn ? ProjectPart(rawValue: Demo.projectPart) ?? .work : .work
     @State private var rewording = false
     @State private var merging = false
@@ -133,6 +133,8 @@ struct ProjectPlace: View {
     }
     /// On iPhone its name is under the picture on top.
     @Environment(\.pageTop) private var pageTop
+    @Environment(\.showsDetails) private var details
+    @State private var setting = false
     private var title: String { page?.name ?? name }
     private func openStep(_ s: WorkStep) { runner.open(s, of: store.work(for: title).whole); step = s }
 
@@ -143,15 +145,21 @@ struct ProjectPlace: View {
                 HStack(alignment: .top, spacing: 12) {
                     if pageTop?.big == true { Spacer(minLength: 0) } else { BigTitle(title, wide: wide) }
                     if page != nil {
-                        Button("Report") { push(.share(title)) }
-                            .buttonStyle(SmallButtonStyle(primary: false, compact: true)).fixedSize().accessibilityLabel("Report: share an update")
-                        MoreButton(spoken: "More: rename, merge, delete") { changes }
+                        MoreButton(spoken: "More: report, rename, merge, delete") {
+                            Button { push(.share(title)) } label: { Label("Report", systemImage: "square.and.arrow.up") }
+                            changes
+                        }
                     }
                 }
                 if let p = page {
-                    ProjectStanding(page: p)
-                    ProjectTabs(page: p, part: $part)
-                    ProjectParts(page: p, part: part, wide: wide, push: push, openStep: openStep, openRisk: { said = $0 }, board: { showBoard = true }, add: { adding = true }).id(part)
+                    if details {
+                        DetailsHead()
+                        ProjectFields(page: p, rename: { newName = title; renaming = true }, status: { setting = true })
+                        ProjectStanding(page: p)
+                    } else { PageMoveView(move: store.move(project: p, setStatus: { setting = true })).frame(maxWidth: .infinity, alignment: .leading) }
+                    Text("What\u{2019}s in it").font(Theme.Pic.text).foregroundStyle(Theme.ink).padding(.top, 10).accessibilityAddTraits(.isHeader)
+                    ProjectTabs(page: p, part: Binding(get: { part }, set: { looking = !(looking && part == $0); part = $0 }), shown: looking)
+                    if looking { ProjectParts(page: p, part: part, wide: wide, push: push, openStep: openStep, openRisk: { said = $0 }, board: { showBoard = true }, add: { adding = true }).id(part) }
                 }
                 if let o = store.oldStatus, o.project == page?.name {
                     VStack(alignment: .leading, spacing: 8) {
@@ -173,8 +181,8 @@ struct ProjectPlace: View {
                     }
                     .buttonStyle(.plain)
                 }
-                if everything { ProjectDocuments(name: title, push: push) }
-                if page == nil || everything { Group {
+                if details { ProjectDocuments(name: title, push: push) }
+                if page == nil || details { Group {
                 if let p = page { head(p) }
                 if store.isOn(.roadmap), let p = page, !store.knowHow.isTeam(p) { actPage(p, meetings) } else {
                     if let p = page { StatusCard(status: p) } else {
@@ -192,17 +200,7 @@ struct ProjectPlace: View {
                 if let page, store.isOn(.make) { Button { push(.make(.practice, page.name)) } label: { PlaceRow(title: MakeKind.practice.title, detail: MakeKind.practice.detail, symbol: MakeKind.practice.symbol) }.buttonStyle(.plain) }
                 more(meetings)
                 } }
-                if page != nil {
-                    Button { withAnimation(.easeOut(duration: 0.2)) { everything.toggle() } } label: {
-                        HStack(spacing: 10) {
-                            Text(everything ? "Show less" : "Everything on \(title)").font(Theme.Pic.button).multilineTextAlignment(.leading)
-                            Spacer(minLength: 8)
-                            Image(systemName: everything ? "chevron.up" : "chevron.down").font(Theme.callout).accessibilityHidden(true)
-                        }
-                        .foregroundStyle(Theme.link).frame(maxWidth: .infinity, minHeight: 32).glassCard().contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain).accessibilityHint("The roadmap, by team, decisions, your position and meetings")
-                }
+                if page != nil, !details { ShowDetails { AskAnywhere.shared.go = .details(.project(title)) } }
             }
             .padding(.horizontal, wide ? 28 : 18).padding(.top, wide ? 16 : 12).padding(.bottom, wide ? 24 : 14)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,6 +209,7 @@ struct ProjectPlace: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0; besideMe() }
         .task(id: title) { await writer.writeIfDue(title, store) }
         .deskPageTitle(title)
+        .sheet(isPresented: $setting) { if let p = page { SetStatusSheet(status: p).environmentObject(store).sheetStyle() } }
         .sheet(isPresented: $checking) { NavigationStack { SettleView(source: .project(title)) { checking = false } }.environmentObject(store).sheetStyle() }
         .sheet(isPresented: $showBoard) { RiskBoardView(name: title).environmentObject(store).sheetStyle() }
         .alert("Rename \(title)", isPresented: $renaming) {

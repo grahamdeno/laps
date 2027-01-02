@@ -58,7 +58,8 @@ extension MeetingStore {
     var follow: Follow {
         once("follow\(Self.tellsHoldups)") {
             var f = Follow(people: Set(self.myPeople.map(KnowHow.plain)), holdups: Self.tellsHoldups)
-            for p in self.projects { if let l = p.follow.flatMap(Follow.Level.init(rawValue:)) { f.levels[p.id] = l } }
+            // On hold or finished (0.84): nothing about it comes up until it's brought back.
+            for p in self.projects { if p.isResting { f.levels[p.id] = .nothing } else if let l = p.follow.flatMap(Follow.Level.init(rawValue:)) { f.levels[p.id] = l } }
             return f
         }
     }

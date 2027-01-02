@@ -19,6 +19,8 @@ final class VoiceTalk: NSObject, ObservableObject {
     @Published private(set) var phase: Phase = .idle
     /// Listening goes on without holding the button, until it's tapped again.
     @Published private(set) var latched = false
+    /// The last words came from holding the button: they're answered on the screen only (product owner, 2027-01-01). Talking back is for a conversation.
+    private(set) var wasHeld = false
     /// What's been heard so far.
     @Published private(set) var words = ""
     @Published var problem: String?
@@ -211,6 +213,7 @@ final class VoiceTalk: NSObject, ObservableObject {
         let seen = words
         let mine = turn
         phase = .finishing
+        wasHeld = !latched
         latched = false
         transcriber = nil
         watch = []

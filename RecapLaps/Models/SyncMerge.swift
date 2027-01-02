@@ -132,6 +132,9 @@ extension ProjectStatus {
         let lv = SyncMerge.pick(mine, theirs, base, preferMine: levelMine) { LevelPart($0) }
         out.level = lv.level; out.note = lv.note; out.previousLevel = lv.previous; out.levelChangedAt = lv.at
         out.levelSetByUser = lv.byUser; out.levelReason = lv.reason
+        let rested = SyncMerge.pick(mine, theirs, base, preferMine: (mine.restAt ?? .distantPast) == (theirs.restAt ?? .distantPast) ? preferMine : (mine.restAt ?? .distantPast) > (theirs.restAt ?? .distantPast)) { [$0.rest, $0.restAt.map { "\($0.timeIntervalSince1970)" }] }
+        let rests = rested == [mine.rest, mine.restAt.map { "\($0.timeIntervalSince1970)" }] ? mine : theirs
+        out.rest = rests.rest; out.restAt = rests.restAt
 
         // The newest meeting's gaps. From the same meeting, a question the user added on either side stays.
         if mine.lastMeetingID == theirs.lastMeetingID {
@@ -321,6 +324,11 @@ extension ProjectStatus.Item {
         // Set aside on one device: closed, whatever the other's date says, until it's brought back or said again.
         out.asideAt = SyncMerge.pick(mine, theirs, base, preferMine: base == nil && (mine.asideAt == nil) != (theirs.asideAt == nil) ? mine.asideAt != nil : preferMine) { $0.asideAt }
         if let a = out.asideAt { if out.sources.contains(where: { $0.date >= a }) { out.asideAt = nil } else { out.closed = true } }
+        out.happenedAt = SyncMerge.pick(mine, theirs, base, preferMine: base == nil ? mine.happenedAt != nil : preferMine) { $0.happenedAt }
+        out.holdsAt = SyncMerge.pick(mine, theirs, base, preferMine: base == nil ? (mine.holdsAt ?? .distantPast) >= (theirs.holdsAt ?? .distantPast) : preferMine) { $0.holdsAt }
+        // Someone told on either device knows.
+        let told = SyncMerge.list(mine.knows ?? [], theirs.knows ?? [], base?.knows, preferMine: preferMine, key: { KnowHow.plain($0) }, both: { a, _, _ in a })
+        out.knows = told.isEmpty ? nil : told
         out.apart = mine.apart == true || theirs.apart == true ? true : nil
         out.links = mergedLinks(mine.links, theirs.links)
         out.versions = ItemHistory.merge(mine, theirs, base, into: out)

@@ -126,6 +126,7 @@ struct ReadyPage: View {
     let wide: Bool
     let push: (DeskRoute) -> Void
     @StateObject private var voice = VoiceTalk()
+    @EnvironmentObject private var store: MeetingStore
 
     /// Today's, or one in the next days, from the evening (0.54).
     private func meeting(_ now: Date) -> UpcomingMeeting? {
@@ -135,7 +136,10 @@ struct ReadyPage: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { ctx in
             ScrollView {
-                if let m = meeting(ctx.date) {
+                if let m = meeting(ctx.date), store.wasMissed(m, now: ctx.date) {
+                    VStack(alignment: .leading, spacing: 18) { BigTitle(m.title, wide: wide); PageMoveView(move: store.move(missed: m, now: ctx.date)) }
+                        .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
+                } else if let m = meeting(ctx.date) {
                     MeetingBriefView(meeting: m, wide: wide, now: ctx.date, push: push, voice: voice)
                         .padding(.horizontal, wide ? 28 : 18).padding(.top, 12).padding(.bottom, wide ? 24 : 14)
                         .frame(maxWidth: .infinity, alignment: .leading)
