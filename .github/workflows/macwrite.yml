@@ -1,0 +1,43 @@
+name: Walk
+on:
+  push:
+    branches: [walk-mac-look]
+permissions:
+  contents: write
+jobs:
+  nav:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-26, arch: arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)/Contents/Developer"
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip && unzip -q /tmp/xcodegen.zip -d /tmp
+          bash scripts/voice/get_engine.sh >/dev/null && bash scripts/voice/get_guess.sh >/dev/null
+          /tmp/xcodegen/bin/xcodegen generate
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build -project RecapLaps.xcodeproj -scheme RecapLapsMac -configuration Debug -destination 'platform=macOS,arch=${{ matrix.arch }}' ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO -derivedDataPath dd 2>&1 | tee b.log | grep -E --line-buffered "(error:|BUILD)"
+      - name: Pictures
+        run: |
+          defaults write com.apple.CrashReporter DialogType none || true
+          APP="$PWD/$(find dd/Build/Products -name Jonas.app -maxdepth 3 | head -1)"; codesign --force --deep --sign - "$APP" || true
+          mkdir -p shots
+          for v in look; do
+            L="$PWD/nav-$v.log"; : > "$L"; X=""; [ $v = nofix ] && X="--env NOFIX=1"
+            open -n "$APP" --env PICS=1 $X --stdout "$L" --stderr "$L.err" --args -NSTreatUnknownArgumentsAsOpen NO -ApplePersistenceIgnoreState YES -demo YES -demoScreen p-projects -setupDone YES -todayAsList NO -userName Alex -appearance dark
+            for i in $(seq 1 240); do sleep 1; for n in $(grep -o "NAV|[a-z0-9-]*" "$L" | cut -d'|' -f2); do f="shots/$v-$n.png"; [ -f "$f" ] || { sleep 0.4; screencapture -x "$f"; }; done; if grep -q "NAV|over" "$L" || ! pgrep -x Jonas >/dev/null; then break; fi; done
+            pkill -x Jonas || true; echo "== $v"; grep -E "SIZE|PRESS|PATH" "$L"; tail -5 "$L.err"; sleep 3
+          done
+      - name: Keep
+        if: always()
+        run: |
+          cd shots && for f in *.png; do sips -Z 1400 "$f" >/dev/null; done; git init -q -b s . && git config user.email a@b.c && git config user.name w && git add -A && git commit -qm s && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" HEAD:refs/heads/walk-mac-shots-look-${{ matrix.arch }}

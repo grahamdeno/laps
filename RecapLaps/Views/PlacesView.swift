@@ -122,6 +122,18 @@ struct PlacesView: View {
             }
         }
             .modifier(GiveHost(drops: !phone))
+            #if os(macOS)
+            .modifier(MacPics(go: { g in
+                if g.hasPrefix("thing|") { let b = g.split(separator: "|").map(String.init); if b.count == 3 { push(.thing(b[1], b[2])) } } else {
+                    switch g {
+                    case "ask": ask.start(store)
+                    case "putdown": ask.putDown(store)
+                    case "person": push(.person("Ravi Shah"))
+                    default: select(g)
+                    }
+                }
+            }, say: { "at \(selection), shown \(shownPage), path \(paths[selection]?.count ?? 0), live \(live.count)" }))
+            #endif
             .opensNames(openName)
             .environmentObject(jira)
             .alert("The call ended", isPresented: Binding(get: { call.problem != nil }, set: { if !$0 { call.problem = nil } })) { Button("OK", role: .cancel) {} } message: { Text(call.problem ?? "") }
