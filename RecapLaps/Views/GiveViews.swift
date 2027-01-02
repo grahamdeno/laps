@@ -371,7 +371,7 @@ struct GiveSheet: View {
         // Always in sight: under the edge of the sheet nobody knew it was there.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 8) {
-                Button(action: read) { Text("Read it").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(draft.isEmpty || draft.byWord && draft.teller == nil)
+                Button(action: read) { Text("Read it").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).disabled(draft.isEmpty || draft.byWord && draft.teller == nil)
                 Text(Keychain.readAPIKey() == nil ? "It's kept, and read once your AI key is in Settings." : "It goes to the AI, as your meetings do.")
                     .font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary).frame(maxWidth: .infinity)
             }

@@ -224,3 +224,6 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | The tiles under "Across all of them" | Each shows the number its page opens with: risks that need a step, and what has gone quiet |
 | Beside a project in the sidebar | What needs you there, in words that can't be read as its status: "Action late, with Dana" |
 | Today in a narrow window | One column, with what you opened first |
+| What you tap in Reports or Projects | Opens in the place you tapped it; before, it could open unseen in another |
+| An action tapped in a list on iPhone | Its own page, with Show details; before, a sheet without it |
+| Big buttons on the Mac | As wide as their words, not across the page |

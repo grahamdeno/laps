@@ -646,7 +646,7 @@ private struct PersonPage: View {
             if rows.isEmpty { Text("Nothing open.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
             ForEach(Array(rows.prefix(all ? 60 : 6).enumerated()), id: \.element.o.item.id) { i, r in
                 let late = ActionDue.bucket(r.due) == .overdue, day = r.due.map { TodayTalk.near($0, Date()) } ?? "no date"
-                Button { opened = Opened(id: r.o.item.id, meetingID: r.o.meeting.id) } label: {
+                Button { if Platform.isPhone { AskAnywhere.shared.go = .thing("action", r.o.item.id.uuidString) } else { opened = Opened(id: r.o.item.id, meetingID: r.o.meeting.id) } } label: {
                     PicRow(title: r.o.item.text, detail: [r.project, late ? "Late, \(day)" : day.prefix(1).uppercased() + day.dropFirst()].compactMap { $0 }.joined(separator: ". "), warn: r.due == nil || late, first: i == 0) { EmptyView() } end: { EmptyView() }
                         .contentShape(Rectangle())
                 }

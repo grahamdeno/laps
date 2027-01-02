@@ -36,7 +36,7 @@ struct PlacesView: View {
     /// The tabs sink as a page is scrolled (0.77). Not watched here: that drew every page again each time a thumb changed direction, and the scroll stood still for a fifth of a second (0.81). `SinkFollower` watches it.
     private var sink: TabSink { TabSink.shared }
     /// "today", "projects", "reports", "find" (iPad and Mac) or "project:NAME".
-    @AppStorage("place") private var selection = Place.today.rawValue
+    @AppStorage(PlacesView.placeKey) private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
     #if os(macOS)
     /// What the one stack shows, and the place under it: a step behind the sidebar while it changes.
@@ -56,6 +56,7 @@ struct PlacesView: View {
     @AppStorage("sidePinned") private var pinnedRaw = ""
     @AppStorage("sideRest") private var restOpen = false
 
+    private static let placeKey = "place"
     private static let find = "find"
     private static let projectPrefix = "project:"
     private static let across = "across"
@@ -64,11 +65,17 @@ struct PlacesView: View {
 
     /// Something is beside the page, with its own way to ask or close.
     private var panelOpen: Bool { !phone && (jira.visible || ask.open || undo.telling != nil || beside.page != nil) }
-    private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) || selection == Self.across ? Place.projects.rawValue : Place.today.rawValue) : selection }
+    private var tab: String { tab(selection) }
+    private func tab(_ at: String) -> String { Place(rawValue: at) == nil ? (at.hasPrefix(Self.projectPrefix) || at == Self.across ? Place.projects.rawValue : Place.today.rawValue) : at }
     private func path(_ key: String) -> Binding<NavigationPath> {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
     }
-    private var here: String { phone ? tab : selection }
+    /// The place on screen now, read from where it's kept (0.85). A page keeps the actions it was first drawn with, and `selection` in those could still be the place from
+    /// then: what was tapped in Reports opened unseen in Projects, and the tap looked dead.
+    private var here: String {
+        let at = UserDefaults.standard.string(forKey: Self.placeKey) ?? Place.today.rawValue
+        return phone ? tab(at) : at
+    }
     /// A tapped name (0.76): the next page on iPhone, beside the page on iPad and Mac.
     private func openName(_ to: NameLinks.To) {
         if phone {

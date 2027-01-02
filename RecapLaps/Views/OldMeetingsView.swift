@@ -67,7 +67,7 @@ struct OldMeetingsView: View {
         deskTitle("Bring in old meetings", "From Teams, Plaud or another recorder")
         Text("Word or .vtt transcripts from Teams, as many as you like, or the file from another recorder. Nothing is added until you've looked it over, and one Undo takes them all out again.").font(Theme.callout).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
         if reading { HStack(spacing: 10) { ProgressView().tint(Theme.accentText); Text("Reading it\u{2026}").font(Theme.callout).foregroundStyle(Theme.inkSecondary) } } else {
-            Button { picking = true } label: { Label("Choose files", systemImage: "doc").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+            Button { picking = true } label: { Label("Choose files", systemImage: "doc").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
         }
         if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning).fixedSize(horizontal: false, vertical: true) }
         Text("They stay on your devices, like meetings recorded here. Photos of people are never sent to the AI or Google Drive. Splitting long recordings uses your calendar, on this \(Platform.deviceWord).").font(Theme.caption).foregroundStyle(Theme.inkSecondary).fixedSize(horizontal: false, vertical: true)
@@ -227,7 +227,7 @@ struct OldMeetingsView: View {
                 TeamsDates(files: $files, already: already)
                 if let problem { Text(problem).font(Theme.callout).foregroundStyle(Theme.warning) }
                 if found.isEmpty, voices.isEmpty { bringTeams } else {
-                    Button { withAnimation { asking = true } } label: { Text("Next: who\u{2019}s in them").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(files.contains { $0.start == nil })
+                    Button { withAnimation { asking = true } } label: { Text("Next: who\u{2019}s in them").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).disabled(files.contains { $0.start == nil })
                     if files.contains(where: { $0.start == nil }) { Text("Set the missing dates first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
                 }
             }
@@ -247,7 +247,7 @@ struct OldMeetingsView: View {
     private var bringTeams: some View {
         let missing = files.filter { $0.start == nil }.count, fresh = files.filter { !already($0) }.count
         return VStack(alignment: .leading, spacing: 8) {
-            Button { bringInTeams() } label: { Text(fresh == 0 ? "Add only names and photos" : "Bring in \(fresh) new").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(missing > 0)
+            Button { bringInTeams() } label: { Text(fresh == 0 ? "Add only names and photos" : "Bring in \(fresh) new").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).disabled(missing > 0)
             if missing > 0 { Text(missing == 1 ? "One needs its date first." : "\(missing) need their dates first.").font(Theme.Pic.sub).foregroundStyle(Theme.inkSecondary) }
         }
     }
@@ -501,7 +501,7 @@ struct WhoIsThis: View {
                         TextField("First and last name", text: $typed).textFieldStyle(.plain).font(Theme.Pic.plain).frame(minHeight: 44).onSubmit(use)
                         Button("Use it", action: use).buttonStyle(SmallButtonStyle(primary: true)).disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                } else { Button { typing = true } label: { Text("Someone else").frame(maxWidth: .infinity) }.buttonStyle(SecondaryButtonStyle()) }
+                } else { Button { typing = true } label: { Text("Someone else").acrossOnTouch() }.buttonStyle(SecondaryButtonStyle()) }
                 Button("Leave it as \(person.said)") { choose(nil) }.font(Theme.Pic.button).foregroundStyle(Theme.link).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
             }
             .padding(20)
@@ -606,8 +606,8 @@ struct OldSplitView: View {
                 Text(opening(p)).font(Theme.callout).foregroundStyle(Theme.inkSecondary).lineLimit(2)
             }
         }
-        Button { plan.checked = true; done() } label: { Text(n == 1 ? "Yes, one meeting" : "Yes, \(n) meetings").frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(n == 0)
-        if plan.parts.count > 1 { Button { plan.keepWhole(); plan.checked = true; done() } label: { Text("Keep it as one").frame(maxWidth: .infinity) }.buttonStyle(SecondaryButtonStyle()) }
+        Button { plan.checked = true; done() } label: { Text(n == 1 ? "Yes, one meeting" : "Yes, \(n) meetings").acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).disabled(n == 0)
+        if plan.parts.count > 1 { Button { plan.keepWhole(); plan.checked = true; done() } label: { Text("Keep it as one").acrossOnTouch() }.buttonStyle(SecondaryButtonStyle()) }
         Button(plan.on ? "Leave this one out" : "Bring this one in") { plan.on.toggle(); plan.checked = true; done() }.font(Theme.callout.weight(.semibold)).foregroundStyle(Theme.accentText).buttonStyle(.plain).frame(maxWidth: .infinity, minHeight: 44)
             .alert("Name", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                 TextField("Name", text: $typed)

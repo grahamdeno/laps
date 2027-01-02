@@ -353,10 +353,10 @@ struct AgendaSheet: View {
     private var bar: some View {
         HStack(spacing: 10) {
             if let start, !fixing {
-                Button { save(clean); dismiss(); start() } label: { Text("Start").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                Button { save(clean); dismiss(); start() } label: { Text("Start").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
                 if !items.isEmpty { Button("Fix the list") { fixing = true }.buttonStyle(SmallButtonStyle(primary: false)) }
             } else {
-                Button { add(); if fixing, start != nil { fixing = false; items = clean; save(items) } else { save(clean); dismiss() } } label: { Text("Done").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+                Button { add(); if fixing, start != nil { fixing = false; items = clean; save(items) } else { save(clean); dismiss() } } label: { Text("Done").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
                 if start == nil, !items.isEmpty, !fixing { Button("Fix the list") { fixing = true }.buttonStyle(SmallButtonStyle(primary: false)) }
             }
         }

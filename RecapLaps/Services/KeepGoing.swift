@@ -31,13 +31,14 @@ final class KeepGoing {
     private var long: BGTask?
     #endif
 
+    /// `shown`: false for work the user didn't start, which iOS shouldn't announce; it has the short allowance only.
     /// Call it while Jonas is on screen: iOS only takes work the user can see starting.
-    init(_ title: String, _ subtitle: String) {
+    init(_ title: String, _ subtitle: String, shown: Bool = true) {
         #if os(iOS)
         left = UIApplication.shared.applicationState == .background
         watch = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.left = true } }
         short = UIApplication.shared.beginBackgroundTask { [weak self] in MainActor.assumeIsolated { self?.endShort() } }
-        if #available(iOS 26.0, *), !Demo.isOn { ask(title, subtitle) }
+        if #available(iOS 26.0, *), shown, !Demo.isOn { ask(title, subtitle) }
         #endif
     }
 

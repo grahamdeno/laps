@@ -267,8 +267,8 @@ struct ClaudeClient {
     static func message(for error: Error) -> String {
         if let e = error as? ClaudeError { return e.userMessage }
         if (error as? URLError)?.code == .notConnectedToInternet { return "No internet connection. Try again." }
-        if (error as? URLError)?.code == .timedOut { return "Claude took too long. Try again." }
-        return "Could not reach Claude. Try again."
+        if (error as? URLError)?.code == .timedOut { return "The AI took too long. Try again." }
+        return "I couldn\u{2019}t reach the AI. Try again."
     }
 }
 
