@@ -290,7 +290,7 @@ struct JiraEmailPage: View {
         }
         .safeAreaInset(edge: .bottom) {
             if !store.jira.changes.isEmpty {
-                Button { send() } label: { Text("Send").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle()).disabled(admin.isEmpty)
+                Button { send() } label: { Text("Send").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle()).disabled(admin.isEmpty)
                     .accessibilityHint("Opens Mail with the files attached. You press Send there.")
                     .frame(maxWidth: 620).padding(.horizontal, wide ? 28 : 18).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: wide ? .leading : .center).background(Theme.ground)
             }

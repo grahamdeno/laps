@@ -205,7 +205,7 @@ struct WorkFront: View {
         .task(id: store.quietStamp) { await follow.find(store) }
     }
 
-    private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
+    private func open(_ r: RankedActions.Row, _ two: Bool) { if two { picked = r.id } else if Platform.isPhone { push(.thing("action", r.id.uuidString)) } else { shown = Picked(id: r.id, meeting: r.meeting.id) } }
     /// Which part of its project it belongs to: "VEGA, The first test. ".
     private func part(_ r: RankedActions.Row) -> String {
         guard let p = r.item.projects(in: r.meeting).first else { return "" }
@@ -219,15 +219,15 @@ struct WorkCards: View {
     let push: (DeskRoute) -> Void
     let part: (WorkPlace.Part) -> Void
     @EnvironmentObject private var store: MeetingStore
-    @ObservedObject private var follow = FollowUps.shared
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The other lists, always in the same place (0.76, drawing 89, approved 2026-12-31): each says what needs the user, orange only when something does.
     var body: some View {
         let now = Date()
-        let risks = store.projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.column != .resolved && store.follows($0, on: p) } }, bare = risks.filter { $0.holder == nil }.count, asks = store.openQuestions.count, quiet = follow.items.count
+        // Each number is the one its page opens with (0.85).
+        let risks = store.risksToMove, asks = store.openQuestions.count, quiet = store.quietCount
         let list: [(title: String, under: String, symbol: String, warn: Bool, go: () -> Void)] = [
-            ("Risks", bare > 0 ? "\(bare) no owner" : risks.isEmpty ? "None open" : "\(risks.count) open", "exclamationmark.triangle", bare > 0, { part(.risks) }),
+            ("Risks", risks.need > 0 ? risks.need == 1 ? "1 needs a step" : "\(risks.need) need a step" : risks.all == 0 ? "None open" : "\(risks.all) open", "exclamationmark.triangle", risks.need > 0, { part(.risks) }),
             ("Questions", asks == 0 ? "None open" : "\(asks) to ask", "questionmark.circle", false, { part(.questions) }),
             ("Jira", store.jira.isEmpty ? "Bring it in" : store.jira.importedAt.map { "From \(TodayTalk.near($0, now))" } ?? "Your items", "rectangle.split.2x1", false, { part(.jira) }),
             ("To close", quiet == 0 ? "Go through it" : "\(quiet) quiet", "checkmark.circle", false, { push(.closeOut) }),
@@ -252,6 +252,19 @@ struct WorkCards: View {
     }
 }
 
+extension MeetingStore {
+    /// Open risks on what the user follows, one shared by two projects once, and how many of them nobody is moving: as the Risks page groups them.
+    var risksToMove: (need: Int, all: Int) {
+        once("risksToMove") {
+            let again = repeatedRisks(among: projects.map(\.name))
+            let list = projects.flatMap { p in p.open(.risk).filter { $0.outOfPlan != true && $0.asideAt == nil && $0.column != .resolved && !again.contains($0.id) && follows($0, on: p) }.map { (item: $0, page: p) } }
+            return (list.filter { !trail($0.item, on: $0.page).moving }.count, list.count)
+        }
+    }
+    /// What "What can we close?" opens with.
+    var quietCount: Int { once("quietCount|\(GoneQuiet.days)") { goneQuiet().count } }
+}
+
 /// On Projects (0.77): what runs across all of them, one tap down.
 struct AcrossWork: View {
     let push: (DeskRoute) -> Void
@@ -260,10 +273,10 @@ struct AcrossWork: View {
     @AppStorage("workFront") private var front = true
 
     var body: some View {
-        let mine = store.followedRows.filter { $0.item.mine == true }.count, all = store.followedRows.count
+        let rows = store.followedRows, all = rows.count, mine = rows.filter { $0.item.mine == true }.count, nobody = rows.filter { MeetingStore.isNobodys($0.item) }.count
         FrontSection(title: "Across all of them") {
             WorkCards(push: push) { p in partRaw = p.rawValue; front = false; push(.work) }.padding(.top, 8)
-            FrontRow(title: "All your work", under: all == 0 ? "Nothing is open" : "\(mine) on you, \(all - mine) with other people", open: { front = true; push(.work) })
+            FrontRow(title: "All your work", under: all == 0 ? "Nothing is open" : "\(mine) on you, \(all - mine - nobody) with other people" + (nobody > 0 ? ", \(nobody) with nobody" : ""), open: { front = true; push(.work) })
             FrontRow(title: "People", under: "Who has what, and what\u{2019}s between you", open: { push(.people) })
         }
     }

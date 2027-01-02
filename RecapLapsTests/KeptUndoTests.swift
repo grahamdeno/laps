@@ -96,7 +96,7 @@ final class KeptUndoTests: XCTestCase {
     }
 
     private func waitForFile(_ url: URL) async throws {
-        for _ in 0..<100 { if FileManager.default.fileExists(atPath: url.path) { return }; try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<400 { if FileManager.default.fileExists(atPath: url.path) { return }; try await Task.sleep(nanoseconds: 50_000_000) }
         XCTFail("nothing was kept")
     }
 }

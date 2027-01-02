@@ -68,6 +68,9 @@ extension MeetingStore {
         }
     }
 
+    /// Not heard from in a while isn't "On track" (0.77.1), unless the user said so. The same on its tile and in the sidebar (0.85).
+    func levelShown(_ p: ProjectStatus) -> ProjectStatus.Level { p.level == .onTrack && p.levelSetByUser != true && stand(p).mark == .unknown ? .unknown : p.level }
+
     /// One true line to say about a project: the AI's while nothing has changed since, else where it stands.
     func sayLine(_ p: ProjectStatus) -> String {
         let now = stand(p)

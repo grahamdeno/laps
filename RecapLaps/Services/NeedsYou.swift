@@ -7,6 +7,9 @@ struct Needed: Equatable {
     var word: String
     /// What it is, in a line.
     var what: String
+
+    /// Beside a project's name, so it can't be read as how the project stands (0.85): "Ready to send" looked like a status.
+    static func said(_ n: News) -> String { n == .readyToSend ? "A message to send" : n.words }
 }
 
 @MainActor
@@ -32,13 +35,13 @@ extension MeetingStore {
         let list = todayList(now), due = Set(ownDue(now).map { "a-" + $0.id.uuidString })
         var out: [String: Needed] = [:]
         func put(_ project: String, _ n: Needed) { if let p = self.project(named: project)?.name, out[p] == nil { out[p] = n } }
-        for m in list.checks + list.live { put(m.project, .init(word: news(m, now: now).words, what: Push.bare(m.title, m.project))) }
+        for m in list.checks + list.live { put(m.project, .init(word: Needed.said(news(m, now: now)), what: Push.bare(m.title, m.project))) }
         for c in list.first + list.due + list.rest {
             guard case .topic(let t) = c else { continue }
             switch t.kind {
             case .mine(let meeting, let action), .theirs(let meeting, let action, _):
                 guard let m = self.meeting(meeting), let a = m.actions?.first(where: { $0.id == action }) else { continue }
-                let word = a.mine == true ? (due.contains(c.id) ? "Yours, due now" : "Yours") : "Late, with \(MeetingBrief.first(a.owner ?? ""))"
+                let word = a.mine == true ? (due.contains(c.id) ? "Your action, due now" : "Your action") : "Action late, with \(MeetingBrief.first(a.owner ?? ""))"
                 for p in a.projects(in: m) { put(p, .init(word: word, what: a.text)) }
             case .question(let text, let project, _): put(project, .init(word: "Something to ask", what: text))
             }

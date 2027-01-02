@@ -40,9 +40,16 @@ final class DayWorker: ObservableObject {
         UserDefaults.standard.set(Date(), forKey: Self.triedKey)
         let facts = store.dayFacts(), names = store.fullNames
         let request = BriefRequest(instructions: DayPrompt.rules, background: store.dayBackground, meetingSoFar: facts.text, ask: "Work it through now.", maxTokens: 10_000, mustBeComplete: true)
+        // Left for another app, or locked, partway: it's asked once more when Jonas is back (0.85). "Could not reach" used to stay on Today until morning.
+        let going = KeepGoing("", "", shown: false)
+        defer { going.end(nil) }
         do {
             // Read as it's written: a long answer never runs into the wait for the first word.
-            let reply = try await client.send(request, onText: { _ in })
+            var reply: String
+            do { reply = try await client.send(request, onText: { _ in }) } catch where going.cutOff(error) {
+                await going.back()
+                reply = try await client.send(request, onText: { _ in })
+            }
             store.used("day", calls: 1)
             guard let r = DayPrompt.read(reply, facts: facts, book: store.jira, known: store.dayPeople, full: { names.whole($0) }) else { problem = "It didn\u{2019}t come back right. Try again."; return }
             // What the user put on today stays there when the day is worked through again (0.77).

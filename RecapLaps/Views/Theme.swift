@@ -299,14 +299,31 @@ struct SecondaryButtonStyle: ButtonStyle {
             .font(Theme.heading())
             .foregroundStyle(Theme.ink)
             .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 56)
+            .acrossOnTouch().frame(minHeight: PrimaryButtonStyle.height)
             .contentShape(Rectangle())
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.outline, lineWidth: 1.5))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.7 : 1)
     }
 }
 
+extension View {
+    /// A big button's words: across the page under a thumb; on the Mac as wide as they are, since across a whole window it looked like a banner (0.85, his ask).
+    @ViewBuilder func acrossOnTouch() -> some View {
+        #if os(macOS)
+        frame(minWidth: 130)
+        #else
+        frame(maxWidth: .infinity)
+        #endif
+    }
+}
+
 struct PrimaryButtonStyle: ButtonStyle {
+    /// How tall: less on the Mac, for a pointer.
+    #if os(macOS)
+    static let height: CGFloat = 42
+    #else
+    static let height: CGFloat = 56
+    #endif
     /// A button that can't be used yet looks it (0.15: "Move them" looked ready before an area was chosen).
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
@@ -314,7 +331,7 @@ struct PrimaryButtonStyle: ButtonStyle {
             .font(Theme.heading())
             .foregroundStyle(Theme.onButton)
             .padding(.horizontal, 22)
-            .frame(minHeight: 56)
+            .frame(minHeight: Self.height)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.button))
             .opacity(!isEnabled ? 0.4 : configuration.isPressed ? 0.8 : 1)
     }

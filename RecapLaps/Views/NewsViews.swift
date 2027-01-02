@@ -128,7 +128,7 @@ struct WideButton: View {
     let go: () -> Void
     init(_ title: String, _ go: @escaping () -> Void) { self.title = title; self.go = go }
     var body: some View {
-        Button(action: go) { Text(title).font(Theme.Pic.buttonWide).multilineTextAlignment(.center).frame(maxWidth: .infinity) }.buttonStyle(PrimaryButtonStyle())
+        Button(action: go) { Text(title).font(Theme.Pic.buttonWide).multilineTextAlignment(.center).acrossOnTouch() }.buttonStyle(PrimaryButtonStyle())
     }
 }
 

@@ -83,7 +83,7 @@ struct WrapPanel: View {
                     Button("All of it") { read() }.buttonStyle(SmallButtonStyle(primary: false))
                 }
             } else {
-                Button { read() } label: { Text("Wrap up now").font(Theme.Pic.buttonWide).frame(maxWidth: .infinity) }.buttonStyle(SecondaryButtonStyle()).disabled(session.wrapping)
+                Button { read() } label: { Text("Wrap up now").font(Theme.Pic.buttonWide).acrossOnTouch() }.buttonStyle(SecondaryButtonStyle()).disabled(session.wrapping)
                     .accessibilityHint("Adds the last few minutes and gives you words to read out. Recording goes on.")
             }
         }

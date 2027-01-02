@@ -36,7 +36,7 @@ struct PlacesView: View {
     /// The tabs sink as a page is scrolled (0.77). Not watched here: that drew every page again each time a thumb changed direction, and the scroll stood still for a fifth of a second (0.81). `SinkFollower` watches it.
     private var sink: TabSink { TabSink.shared }
     /// "today", "projects", "reports", "find" (iPad and Mac) or "project:NAME".
-    @AppStorage("place") private var selection = Place.today.rawValue
+    @AppStorage(PlacesView.placeKey) private var selection = Place.today.rawValue
     @State private var paths: [String: NavigationPath] = [:]
     #if os(macOS)
     /// What the one stack shows, and the place under it: a step behind the sidebar while it changes.
@@ -56,6 +56,7 @@ struct PlacesView: View {
     @AppStorage("sidePinned") private var pinnedRaw = ""
     @AppStorage("sideRest") private var restOpen = false
 
+    private static let placeKey = "place"
     private static let find = "find"
     private static let projectPrefix = "project:"
     private static let across = "across"
@@ -64,12 +65,19 @@ struct PlacesView: View {
 
     /// Something is beside the page, with its own way to ask or close.
     private var panelOpen: Bool { !phone && (jira.visible || ask.open || undo.telling != nil || beside.page != nil) }
-    private var tab: String { Place(rawValue: selection) == nil ? (selection.hasPrefix(Self.projectPrefix) || selection == Self.across ? Place.projects.rawValue : Place.today.rawValue) : selection }
+    private var tab: String { tab(selection) }
+    private func tab(_ at: String) -> String { Place(rawValue: at) == nil ? (at.hasPrefix(Self.projectPrefix) || at == Self.across ? Place.projects.rawValue : Place.today.rawValue) : at }
     private func path(_ key: String) -> Binding<NavigationPath> {
         Binding(get: { paths[key] ?? NavigationPath() }, set: { paths[key] = $0 })
     }
-    private var here: String { phone ? tab : selection }
+    /// The place on screen now, read from where it's kept (0.85). A page keeps the actions it was first drawn with, and `selection` in those could still be the place from
+    /// then: what was tapped in Reports opened unseen in Projects, and the tap looked dead.
+    private var here: String {
+        let at = UserDefaults.standard.string(forKey: Self.placeKey) ?? Place.today.rawValue
+        return phone ? tab(at) : at
+    }
     /// A tapped name (0.76): the next page on iPhone, beside the page on iPad and Mac.
+    private func closePanel() { undo.telling = nil; jira.visible = false; beside.close(); if ask.open { ask.putDown(store) } }
     private func openName(_ to: NameLinks.To) {
         if phone {
             switch to { case .person(let n): push(.person(n)); case .team(let n): push(.area(Subject.key(n))) }
@@ -301,7 +309,7 @@ struct PlacesView: View {
         } detail: {
             // In a view of its own that's made new for each place: handed straight to the split view, macOS 26 kept a page opened from another on the
             // screen after its place had changed. The panel beside it has to be inside too (tried 9 ways, 2026-12-31).
-            ZStack { Color.clear; pages }.id(stackID)
+            MacBeside(open: panelOpen, close: closePanel) { ZStack { Color.clear; pages }.id(stackID) } panel: { sidePanel }
         }
         .overlay(alignment: .bottom) { PutAsideUndo().padding(.horizontal, 16).padding(.bottom, 12).frame(maxWidth: 520) }
         .overlay(alignment: .bottomTrailing) { if call.on { CallBar().frame(maxWidth: 400).padding(20) } }
@@ -354,9 +362,6 @@ struct PlacesView: View {
             live = p
             // The place it's already on, pressed again: back to its first page, with a new stack for the same reason as above.
             if p.isEmpty { let at = selection; Task { try? await Task.sleep(nanoseconds: 150_000_000); if at == selection, live.isEmpty { rounds += 1 } } }
-        }
-        .inspector(isPresented: Binding(get: { jira.visible || ask.open || undo.telling != nil || beside.page != nil }, set: { on in if !on { undo.telling = nil; jira.visible = false; beside.close(); if ask.open { ask.putDown(store) } } })) {
-            sidePanel.inspectorColumnWidth(min: 320, ideal: 400, max: 560)
         }
         #endif
         .toolbar {
@@ -506,7 +511,7 @@ struct PlacesView: View {
 
     /// The ones that need the user, the ones they pinned, and the rest in one line that stays open once it's opened (0.63).
     private var sideProjects: some View {
-        let need = store.needed(), s = SideProjects.split(projects.map { p in (p.name, p.level, store.stand(p).mark == .warn, need[p.name] != nil) }, pinned: pinned)
+        let need = store.needed(), s = SideProjects.split(projects.map { p in (p.name, store.levelShown(p), store.stand(p).mark == .warn, need[p.name] != nil) }, pinned: pinned)
         return ScrollView {
             VStack(alignment: .leading, spacing: 3) {
                 if !s.need.isEmpty { sideLabel("NEED YOU, \(s.need.count)"); ForEach(s.need, id: \.self) { sideProject($0, why: need[$0]?.word) } }
@@ -533,7 +538,7 @@ struct PlacesView: View {
     private func sideLabel(_ t: String) -> some View { PicLabel(t).padding(.horizontal, 13).padding(.top, 20).padding(.bottom, 2).accessibilityAddTraits(.isHeader) }
 
     private func sideProject(_ name: String, why: String? = nil) -> some View {
-        let to = Self.projectPrefix + name, level = store.project(named: name)?.level ?? .unknown, look = store.project(named: name).map { store.stand($0).mark == .warn } ?? false, on = pinned.contains(ProjectStatus.key(name))
+        let to = Self.projectPrefix + name, level = store.project(named: name).map { store.levelShown($0) } ?? .unknown, look = store.project(named: name).map { store.stand($0).mark == .warn } ?? false, on = pinned.contains(ProjectStatus.key(name))
         return Button {
             select(to)
             if !isWide { columns = .detailOnly }
@@ -943,6 +948,54 @@ extension View {
     /// For a page another page opens by itself: the places give room only to the ones they open, so the last buttons sat under the bar (0.58).
     func roomForBar(_ on: Bool = true) -> some View { modifier(RoomForBar(on: on)) }
 }
+
+#if os(macOS)
+/// The panel beside the page on the Mac (0.85). Apple's inspector on a stack inside a split view kept every page opened from another from being drawn: the button looked dead, and
+/// then Back did. Dragging its edge makes it wider or narrower; where there isn't room for both, it lies over the page instead of squeezing it.
+private struct MacBeside<Page: View, Panel: View>: View {
+    let open: Bool
+    let close: () -> Void
+    @ViewBuilder let page: () -> Page
+    @ViewBuilder let panel: () -> Panel
+    @AppStorage("besideWidth") private var kept = 400.0
+    @State private var room: CGFloat = 1000
+    @State private var from: Double?
+
+    private var width: CGFloat { min(max(kept, 320), 560) }
+    private var over: Bool { room - width < 460 }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            page().frame(maxWidth: .infinity, maxHeight: .infinity)
+            if open, !over { edge; panel().frame(width: width) }
+        }
+        .overlay(alignment: .trailing) {
+            if open, over {
+                ZStack(alignment: .trailing) {
+                    Theme.scrim.ignoresSafeArea().onTapGesture(perform: close).accessibilityLabel("Close the side panel").accessibilityAddTraits(.isButton)
+                    panel().frame(width: min(width, max(300, room - 40))).background(Theme.ground.ignoresSafeArea())
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
+    }
+
+    private var edge: some View {
+        Rectangle().fill(Theme.hairline).frame(width: 1).ignoresSafeArea()
+            .overlay {
+                Color.clear.frame(width: 11).contentShape(Rectangle())
+                    .onHover { $0 ? NSCursor.resizeLeftRight.push() : NSCursor.pop() }
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { g in
+                        let start = from ?? Double(width)
+                        from = start; kept = min(max(start - g.translation.width, 320), 560)
+                    }.onEnded { _ in from = nil })
+                    .accessibilityElement().accessibilityLabel("Side panel width").accessibilityValue("\(Int(width))")
+                    .accessibilityAdjustableAction { kept = min(max(Double(width) + ($0 == .increment ? 40 : -40), 320), 560) }
+            }
+            .zIndex(1)
+    }
+}
+#endif
 
 private struct PlaceRoutes: ViewModifier {
     let phone: Bool

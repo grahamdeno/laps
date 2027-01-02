@@ -214,3 +214,16 @@ The screens from before 0.12 were removed in 0.15, on his word; "Before" says wh
 | On hold, finished | A quiet project's page, and its Show details |
 | Your own team, who is away | Show details on the team, and on the person |
 | A call with Jonas | + menu, Talk to Jonas |
+
+## 0.85: the conversation stays past midnight
+
+| What | Where it is now |
+|---|---|
+| Today's conversation | Starts new at 4 in the morning, not at midnight |
+| The last day's conversation | "Yesterday's conversation" under the top of Today; also in Find or ask, as before |
+| The tiles under "Across all of them" | Each shows the number its page opens with: risks that need a step, and what has gone quiet |
+| Beside a project in the sidebar | What needs you there, in words that can't be read as its status: "Action late, with Dana" |
+| Today in a narrow window | One column, with what you opened first |
+| What you tap in Reports or Projects | Opens in the place you tapped it; before, it could open unseen in another |
+| An action tapped in a list on iPhone | Its own page, with Show details; before, a sheet without it |
+| Big buttons on the Mac | As wide as their words, not across the page |

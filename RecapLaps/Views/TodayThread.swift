@@ -13,6 +13,8 @@ struct TodayPage {
     var links: AnyView
     /// iPad and Mac: what sits beside it.
     var side: AnyView?
+    /// The user opened something in the side: in a narrow window it comes first.
+    var sideFirst = false
     /// What's on top, so talk about it stays under it, and moves above when the next thing comes.
     var key: String
     var title: String
@@ -25,8 +27,28 @@ struct TodayPage {
 enum TodayThread {
     private static let dayKey = "todayThread", aboutKey = "todayThreadAbout"
 
+    /// The conversation's day starts at 4 in the morning (0.85): at midnight it used to start over in front of someone still up. By the clock alone, so
+    /// every device agrees on it.
+    static let startsAt = 4
+
+    static func day(_ now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard calendar.component(.hour, from: now) < startsAt, let before = calendar.date(byAdding: .day, value: -1, to: now) else { return TodayLog.day(now) }
+        return TodayLog.day(before)
+    }
+
+    /// The last day's conversation from the week before this one, and what to call it: "Yesterday" or its weekday.
+    static func before(_ all: [Discussion], now: Date = Date(), calendar: Calendar = .current) -> (id: UUID, name: String)? {
+        let here = calendar.component(.hour, from: now) < startsAt ? calendar.date(byAdding: .day, value: -1, to: now) ?? now : now
+        for back in 1...6 {
+            guard let d = calendar.date(byAdding: .day, value: -back, to: here) else { continue }
+            let id = shared(TodayLog.day(d))
+            if all.contains(where: { $0.id == id && !$0.turns.isEmpty }) { return (id, back == 1 ? "Yesterday" : d.formatted(.dateTime.weekday(.wide))) }
+        }
+        return nil
+    }
+
     static func id(_ now: Date = Date(), _ d: UserDefaults = .standard) -> UUID {
-        let day = TodayLog.day(now), kept = (d.string(forKey: dayKey) ?? "").split(separator: "|").map(String.init)
+        let day = Self.day(now), kept = (d.string(forKey: dayKey) ?? "").split(separator: "|").map(String.init)
         if kept.count == 2, kept[0] == day, let id = UUID(uuidString: kept[1]) { return id }
         let id = shared(day)
         d.set("\(day)|\(id.uuidString)", forKey: dayKey)

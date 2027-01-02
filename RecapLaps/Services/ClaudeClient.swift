@@ -63,6 +63,9 @@ struct ClaudeClient {
         deep && AppSettings.opusForSummaries ? .deep : AppSettings.model
     }
 
+    /// On every request (0.85): only reports said it before, and other pages came back with "he" and "his".
+    static let names = "\n\nCall every person by name or \"they\", never \"he\" or \"she\". Words in quotation marks stay as they were said."
+
     static func nonEmpty(_ s: String) -> String {
         s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "none" : s
     }
@@ -97,7 +100,7 @@ struct ClaudeClient {
             "model": model,
             "max_tokens": brief.maxTokens + Self.thinkingRoom,
             "system": [
-                ["type": "text", "text": Self.nonEmpty(brief.instructions)] as [String: Any],
+                ["type": "text", "text": Self.nonEmpty(brief.instructions) + Self.names] as [String: Any],
                 ["type": "text", "text": Self.nonEmpty(brief.background),
                  "cache_control": cache] as [String: Any],
             ] as [[String: Any]],
@@ -210,7 +213,7 @@ struct ClaudeClient {
         let body: [String: Any] = [
             "model": model,
             "max_tokens": maxTokens + Self.thinkingRoom,
-            "system": [["type": "text", "text": Self.nonEmpty(system), "cache_control": ["type": "ephemeral"]] as [String: Any]],
+            "system": [["type": "text", "text": Self.nonEmpty(system) + Self.names, "cache_control": ["type": "ephemeral"]] as [String: Any]],
             "messages": messages,
             "tools": tools,
         ]
@@ -264,8 +267,8 @@ struct ClaudeClient {
     static func message(for error: Error) -> String {
         if let e = error as? ClaudeError { return e.userMessage }
         if (error as? URLError)?.code == .notConnectedToInternet { return "No internet connection. Try again." }
-        if (error as? URLError)?.code == .timedOut { return "Claude took too long. Try again." }
-        return "Could not reach Claude. Try again."
+        if (error as? URLError)?.code == .timedOut { return "The AI took too long. Try again." }
+        return "I couldn\u{2019}t reach the AI. Try again."
     }
 }
 

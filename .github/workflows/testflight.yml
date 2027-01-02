@@ -147,7 +147,7 @@ jobs:
               -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
               -authenticationKeyID "$ASC_KEY_ID" \
               -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-              | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+              2>&1 | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
             if grep -q "EXPORT SUCCEEDED" export.log; then break; fi
             grep -qE "timed out|did not receive a response" export.log || break
             echo "No answer from Apple (try $try)."; sleep 60
@@ -269,7 +269,7 @@ jobs:
               -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
               -authenticationKeyID "$ASC_KEY_ID" \
               -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
-              | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
+              2>&1 | tee export.log | grep -E '(error:|Upload|EXPORT)' || true
             if grep -q "EXPORT SUCCEEDED" export.log; then break; fi
             grep -qE "timed out|did not receive a response" export.log || break
             echo "No answer from Apple (try $try)."; sleep 60
