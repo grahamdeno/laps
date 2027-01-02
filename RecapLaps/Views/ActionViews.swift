@@ -271,7 +271,7 @@ struct ActionPage: View {
 
     private var whole: some View {
         Group {
-            if !details, store.action(.action(actionID)) != nil { TalkScroll { _ in VStack(alignment: .leading, spacing: 18) { ThingMove(thing: .action(actionID)); GoesWithTickets(thing: .action(actionID)) }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14).frame(maxWidth: .infinity, alignment: .leading) } }
+            if !details, store.action(.action(actionID)) != nil { TalkScroll { _ in VStack(alignment: .leading, spacing: 18) { ThingMove(thing: .action(actionID)); GoesWithTickets(thing: .action(actionID)) }.padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 14).frame(maxWidth: 756, alignment: .leading).frame(maxWidth: .infinity) } }
             else if let m = store.meeting(meetingID), let a = m.actions?.first(where: { $0.id == actionID }) { page(a, m) } else { Text("This isn\u{2019}t kept any more.").font(Theme.Pic.answer).foregroundStyle(Theme.inkSecondary).padding(18) }
         }
         .screenBackground().navigationTitle("").inlineTitle()

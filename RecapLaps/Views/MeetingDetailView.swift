@@ -70,7 +70,7 @@ struct MeetingDetailView: View {
                         } else { PageMoveView(move: store.move(past: m)) }
                         if details || m.isDeleted { record(m) } else { ShowDetails { AskAnywhere.shared.go = .details(.meeting(m.id)) } }
                     }
-                    .padding()
+                    .padding().frame(maxWidth: details ? .infinity : 760, alignment: .leading).frame(maxWidth: .infinity)
                 }
                 .toolbar { if !beside { ToolbarItemGroup(placement: .primaryAction) { tools(m) } } }
                 // Ask about this meeting, as a discussion (0.8.5).

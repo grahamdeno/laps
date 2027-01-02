@@ -157,6 +157,7 @@ struct DiscussionView: View {
     var body: some View {
         ScrollViewReader { proxy in
             scroller
+            .modifier(ShowsWhatChanged(proxy: proxy))
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
             .onChange(of: asked) { _, _ in
                 guard let id = stage else { return }

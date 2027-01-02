@@ -84,6 +84,24 @@ struct PageMoveView: View {
         // What a call just changed.
         .padding(.horizontal, lit(l) ? 10 : 0)
         .background { if lit(l) { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.warning, lineWidth: 2) } }
+        .id(lit(l) ? ShowsWhatChanged.line : l.id)
+    }
+}
+
+/// On a call, the line that was just changed comes into view, above his words.
+struct ShowsWhatChanged: ViewModifier {
+    static let line = "whatChanged"
+    let proxy: ScrollViewProxy
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        content.onReceive(JonasCall.shared.$lit) { l in if l != nil { Task { await show() } } }
+    }
+    private func show() async {
+        guard JonasCall.shared.on else { return }
+        // Once it's drawn, and its page has come in.
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        guard JonasCall.shared.lit != nil else { return }
+        withAnimation(still ? nil : .easeOut(duration: 0.3)) { proxy.scrollTo(Self.line, anchor: UnitPoint(x: 0.5, y: 0.25)) }
     }
 }
 
