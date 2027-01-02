@@ -69,17 +69,24 @@ extension MeetingStore {
         } else {
             p.head = b.theirs.isEmpty && b.mine.isEmpty ? "Nothing open with \(first)" : "Nothing pressing with \(first)"
             p.stand = "Nothing for you to do here.\(see)"
-            p.after = [waiting, owed, raise,
-                       .init(title: "What \(first) is working on", lines: onProjects(name, now: now).prefix(3).map { o in .init(o.project, o.words, warn: o.late, open: { AskAnywhere.shared.go = .project(o.project) }) }),
-                       .init(title: "Go to \(first) for", lines: goTo(name).prefix(3).map { .init($0.0, $0.1) })]
+            let doing: [PageMove.Line] = onProjects(name, now: now).prefix(3).map { o in PageMove.Line(o.project, o.words, warn: o.late, open: { AskAnywhere.shared.go = .project(o.project) }) }
+            let covers: [PageMove.Line] = goTo(name).prefix(3).map { PageMove.Line($0.0, $0.1) }
+            p.after = [waiting, owed, raise]
+            p.after.append(PageMove.Part(title: "What \(first) is working on", lines: doing))
+            p.after.append(PageMove.Part(title: "Go to \(first) for", lines: covers))
         }
         return p
     }
 
     private func goTo(_ name: String) -> [(String, String)] {
         let k = KnowHow.plain(name)
-        return knowHow.areas.filter { $0.lead.map(KnowHow.plain) == k }.map { ($0.name, "Leads it") }
-            + Dictionary(grouping: knowHow.covers.filter { $0.yes && KnowHow.plain($0.person) == k }, by: \.area).sorted { $0.key < $1.key }.map { a, c in (a, c.contains { $0.project == nil } ? "On every project" : c.compactMap(\.project).joined(separator: ", ")) }
+        var out: [(String, String)] = knowHow.areas.filter { $0.lead.map(KnowHow.plain) == k }.map { ($0.name, "Leads it") }
+        let theirs = knowHow.covers.filter { $0.yes && KnowHow.plain($0.person) == k }
+        for (area, list) in Dictionary(grouping: theirs, by: \.area).sorted(by: { $0.key < $1.key }) {
+            let everywhere = list.contains { $0.project == nil }
+            out.append((area, everywhere ? "On every project" : list.compactMap(\.project).joined(separator: ", ")))
+        }
+        return out
     }
 
     // MARK: A team
@@ -116,12 +123,20 @@ extension MeetingStore {
                 return l
             })]
             let week = now.addingTimeInterval(7 * 86_400)
-            p.after = [.init(title: "This week", lines: a.everyone.filter { !isMe($0) }.map { n in
-                let theirs = followedRows.filter { them($0.item.owner ?? "") == them(n) && $0.item.mine != true && ($0.input.due ?? .distantFuture) < week }
-                let next = theirs.compactMap(\.input.due).min()
-                let away = knowHow.facts(n).flatMap { $0.isAway(now) ? $0.awayUntil : nil }
-                return .init(GoesBy.shown(n), [away.map { "Away until \(ThingStory.day($0))" }, theirs.isEmpty ? "Nothing I know of" : "\(theirs.count) \(theirs.count == 1 ? "thing" : "things")" + (next.map { ", first \(Tell.lower(FrontLines.due($0, now: now)))" } ?? "")].compactMap { $0 }.joined(separator: ". "), open: { AskAnywhere.shared.go = .person(n) })
-            })]
+            var each: [PageMove.Line] = []
+            for n in a.everyone where !isMe(n) {
+                let who = them(n)
+                let theirs = followedRows.filter { r in r.item.mine != true && them(r.item.owner ?? "") == who && (r.input.due ?? .distantFuture) < week }
+                var words: [String] = []
+                if let f = knowHow.facts(n), f.isAway(now), let back = f.awayUntil { words.append("Away until \(ThingStory.day(back))") }
+                if theirs.isEmpty { words.append("Nothing I know of") } else {
+                    var w = theirs.count == 1 ? "1 thing" : "\(theirs.count) things"
+                    if let next = theirs.compactMap(\.input.due).min() { w += ", first \(Tell.lower(FrontLines.due(next, now: now)))" }
+                    words.append(w)
+                }
+                each.append(PageMove.Line(GoesBy.shown(n), words.joined(separator: ". "), open: { AskAnywhere.shared.go = .person(n) }))
+            }
+            p.after = [PageMove.Part(title: "This week", lines: each)]
             return p
         }
         let first = PageMove.Part(title: "Go to first", lines: (a.lead.map { l in [.init(GoesBy.shown(l), "Leads the team", open: { AskAnywhere.shared.go = .person(l) })] } ?? []))
@@ -183,7 +198,9 @@ extension MeetingStore {
         if page.levelSetByUser == true, level == .onTrack, !signals.isEmpty || newer.count > 1 {
             p.head = "This may not be on track now"
             p.stand = "Some things changed since you said so."
-            p.parts = [.init(title: "What changed", lines: signals.map { .init($0) } + newer.prefix(3).map { rowLine($0, who: true, now: now) })]
+            var what: [PageMove.Line] = signals.map { PageMove.Line($0) }
+            for r in newer.prefix(3) { what.append(rowLine(r, who: true, now: now)) }
+            p.parts = [PageMove.Part(title: "What changed", lines: what)]
             p.ask = "What would you call it?"
             p.answers = [ProjectStatus.Level.atRisk, .offTrack, .onTrack].map { l in .init(l == .onTrack ? "Still on track" : l.words) { [weak self] in self?.setStatus(l, reason: l == .onTrack ? page.levelReason ?? "" : "", in: name); if l == .onTrack { self?.editProject(name, label: "Still on track") { $0.levelChangedAt = Date() } } } }
             return p
@@ -191,8 +208,11 @@ extension MeetingStore {
         if let last, MoveWords.isQuiet(last, now: now) {
             if page.levelSetByUser != true { p.standing = .init(words: "I can\u{2019}t tell", level: .unknown) }
             p.head = "Nobody has talked about this for \(MoveWords.ago(last, now: now).replacingOccurrences(of: " ago", with: ""))"
-            p.stand = "The last time was \(ThingStory.day(last))." + (rows.first.flatMap { r in (r.item.owner ?? "").isEmpty ? nil : " \(FrontLines.short(r.item.owner!)) had this: \(MeetingBrief.ended(Tell.lower(r.item.text)))" } ?? "")
-            if let who = (rows.compactMap(\.item.owner) + [page.lead].compactMap { $0 }).first(where: isKnown) {
+            p.stand = "The last time was \(ThingStory.day(last))."
+            if let r = rows.first, let o = r.item.owner, !o.isEmpty { p.stand += " \(FrontLines.short(o)) had this: \(MeetingBrief.ended(Tell.lower(r.item.text)))" }
+            var could: [String] = rows.compactMap(\.item.owner)
+            if let l = page.lead { could.append(l) }
+            if let who = could.first(where: { isKnown($0) }) {
                 let t = Tell(who: who, project: name, words: "\(MeetingBrief.greet(who)), where does \(name) stand? I haven\u{2019}t heard anything since \(ThingStory.day(last)).", subject: "\(name): where are we?")
                 p.draft = t.words; p.main = .init("Open message to \(MeetingBrief.first(who))") { [weak self] in self?.write(t) }
             }
@@ -201,16 +221,22 @@ extension MeetingStore {
         }
         let coming = PageMove.Part(title: "Coming up", lines: ahead.prefix(2).map { r in
             .init(ProjectLine.title(r.item.text), [r.due.map { ThingStory.day($0) }, r.item.holder.map { "\($0) has it" }].compactMap { $0 }.joined(separator: ". "), id: r.item.id.uuidString, open: { AskAnywhere.shared.go = .thing("line", r.item.id.uuidString) }) })
-        let changed = page.items.filter { now.timeIntervalSince($0.updatedAt) < 7 * 86_400 && $0.asideAt == nil && ($0.closed || $0.kind == .decision || ItemHistory.headline($0) != nil) }.sorted { $0.updatedAt > $1.updatedAt }
-        let week = PageMove.Part(title: "Changed this week", lines: changed.prefix(3).map { i in .init(ProjectLine.title(i.text), i.closed ? (i.kind == .risk ? "Not a risk any more" : i.kind == .decision ? "No longer true" : "Done") : ItemHistory.headline(i) ?? "Decided", id: i.id.uuidString, open: { AskAnywhere.shared.go = .thing("line", i.id.uuidString) }) })
+        func isNew(_ i: ProjectStatus.Item) -> Bool { now.timeIntervalSince(i.updatedAt) < 7 * 86_400 && i.asideAt == nil && (i.closed || i.kind == .decision || ItemHistory.headline(i) != nil) }
+        func became(_ i: ProjectStatus.Item) -> String {
+            guard i.closed else { return ItemHistory.headline(i) ?? "Decided" }
+            return i.kind == .risk ? "Not a risk any more" : i.kind == .decision ? "No longer true" : "Done"
+        }
+        let changed = page.items.filter(isNew).sorted { $0.updatedAt > $1.updatedAt }.prefix(3)
+        let week = PageMove.Part(title: "Changed this week", lines: changed.map { i in PageMove.Line(ProjectLine.title(i.text), became(i), id: i.id.uuidString, open: { AskAnywhere.shared.go = .thing("line", i.id.uuidString) }) })
         if level == .atRisk || level == .offTrack || !late.isEmpty || !bare.isEmpty {
             p.head = why.isEmpty ? (late.first.map { "\($0.item.text) is late" } ?? "A serious risk has nobody") : MeetingBrief.ended(why)
             var used: UUID?
             if let r = late.first { used = r.id; p.stand = "\(MeetingBrief.ended(r.item.text)) \(r.item.mine == true ? "It\u{2019}s yours." : Self.isNobodys(r.item) ? "Nobody has it." : "\(FrontLines.short(r.item.owner ?? "")) has it.") \(FrontLines.due(r.input.due, now: now))."; stuckOn(r) }
             else if let b = bare.first { p.stand = "Nobody has this risk: \(MeetingBrief.ended(Tell.lower(b.text)))"; p.main = .init("Find someone for it") { AskAnywhere.shared.go = .thing("line", b.id.uuidString) } }
             else if let r = rows.first { used = r.id; p.stand = "Next: \(MeetingBrief.ended(Tell.lower(r.item.text)))"; stuckOn(r) }
-            let then = late.filter { $0.id != used }.prefix(2).map { rowLine($0, who: $0.item.mine != true, now: now) }
-            p.after = [.init(title: "After that", lines: Array((then + bare.prefix(2).filter { _ in !late.isEmpty }.map { b in .init(b.text, "A risk nobody has", warn: true, id: b.id.uuidString, open: { AskAnywhere.shared.go = .thing("line", b.id.uuidString) }) }).prefix(2))), coming]
+            var then: [PageMove.Line] = late.filter { $0.id != used }.prefix(2).map { rowLine($0, who: $0.item.mine != true, now: now) }
+            if !late.isEmpty { for b in bare.prefix(2) { then.append(PageMove.Line(b.text, "A risk nobody has", warn: true, id: b.id.uuidString, open: { AskAnywhere.shared.go = .thing("line", b.id.uuidString) })) } }
+            p.after = [PageMove.Part(title: "After that", lines: Array(then.prefix(2))), coming]
             return p
         }
         p.head = ahead.first.flatMap { r in r.due.map { "\(ProjectLine.title(r.item.text)), \(ThingStory.day($0))" } } ?? (level == .unknown ? "I don\u{2019}t know enough yet" : "Nothing is in the way")
@@ -232,15 +258,26 @@ extension MeetingStore {
             p.stand = "\(MoveWords.ago(m.startedAt, now: now).capitalizedFirst)\(with.isEmpty ? "" : ", with \(with)"). Nothing was recorded."
             return p
         }
-        p.head = r?.known ?? (r?.decisions.first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }).map(MeetingBrief.ended) ?? MeetingLine.line(m.summary)
+        let first: String? = (r?.decisions ?? []).first { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        p.head = r?.known ?? first.map { MeetingBrief.ended($0) } ?? MeetingLine.line(m.summary)
         let about = MeetingLine.line(m.summary)
-        p.stand = [ThingStory.day(m.startedAt) + (m.given == nil ? (minutes.map { ", \($0) minutes" } ?? "") + (with.isEmpty ? "" : ", with \(with)") : "") + ".", p.head == about ? "" : about].filter { !$0.isEmpty }.joined(separator: " ")
+        p.stand = ThingStory.day(m.startedAt)
+        if m.given == nil { if let minutes { p.stand += ", \(minutes) minutes" }; if !with.isEmpty { p.stand += ", with \(with)" } }
+        p.stand += "."
+        if p.head != about, !about.isEmpty { p.stand += " " + about }
         let acts = (m.actions ?? []).filter { !$0.done && !$0.isDismissed && !$0.isMaybe }
-        func line(_ a: ActionItem) -> PageMove.Line { let d = ActionDue.date(from: a.due, meetingDate: m.startedAt); return .init(a.text, [a.mine == true ? nil : (a.owner ?? "").isEmpty ? "Nobody has it" : FrontLines.short(a.owner!), d == nil ? nil : FrontLines.due(d, now: now)].compactMap { $0 }.joined(separator: ", "), warn: FrontLines.daysLate(d, now: now) > 0, id: a.id.uuidString, open: { AskAnywhere.shared.go = .thing("action", a.id.uuidString) }) }
-        let answered = Set((m.answeredOpen ?? []).map(MeetingLibrary.key))
-        p.parts = [.init(title: "Yours from it", lines: acts.filter { $0.mine == true }.prefix(3).map(line)),
-                   .init(title: "Decided", lines: (r?.decisions ?? []).filter { !$0.isEmpty }.prefix(3).enumerated().map { .init($1, "", id: "d\($0)") }),
-                   .init(title: "Still open from it", lines: acts.filter { $0.mine != true }.prefix(3).map(line) + (r?.openQuestions ?? []).filter { !answered.contains(MeetingLibrary.key($0)) }.prefix(2).enumerated().map { .init($1, "Nobody has answered", id: "q\($0)") })]
+        func line(_ a: ActionItem) -> PageMove.Line {
+            let d = ActionDue.date(from: a.due, meetingDate: m.startedAt), o = a.owner ?? ""
+            var words: [String] = []
+            if a.mine != true { words.append(o.isEmpty ? "Nobody has it" : FrontLines.short(o)) }
+            if let d { words.append(FrontLines.due(d, now: now)) }
+            return PageMove.Line(a.text, words.joined(separator: ", "), warn: FrontLines.daysLate(d, now: now) > 0, id: a.id.uuidString, open: { AskAnywhere.shared.go = .thing("action", a.id.uuidString) })
+        }
+        let answered = Set((m.answeredOpen ?? []).map { MeetingLibrary.key($0) })
+        let decided: [PageMove.Line] = (r?.decisions ?? []).filter { !$0.isEmpty }.prefix(3).enumerated().map { n, t in PageMove.Line(t, "", id: "d\(n)") }
+        var open: [PageMove.Line] = acts.filter { $0.mine != true }.prefix(3).map(line)
+        for (n, q) in (r?.openQuestions ?? []).filter({ !answered.contains(MeetingLibrary.key($0)) }).prefix(2).enumerated() { open.append(PageMove.Line(q, "Nobody has answered", id: "q\(n)")) }
+        p.parts = [PageMove.Part(title: "Yours from it", lines: acts.filter { $0.mine == true }.prefix(3).map(line)), PageMove.Part(title: "Decided", lines: decided), PageMove.Part(title: "Still open from it", lines: open)]
         return p
     }
 

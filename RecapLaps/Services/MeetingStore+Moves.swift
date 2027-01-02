@@ -215,7 +215,7 @@ extension MeetingStore {
             p.standing = .init(words: "Two different days", level: .warn)
             p.stand = "You have \(ThingStory.day(day)). Jira says \(ThingStory.day(there)), on \(k).\(who)"
             p.ask = "Which one is right?"
-            p.answers = [.init(ThingStory.day(day)) { [weak self] in self?.edit(r, "Kept \(ThingStory.day(day))") { $0.reportUses = "meeting" } }, .init(ThingStory.day(there)) { [weak self] in self?.moveLine(r, to: there) }]
+            p.answers = [.init(ThingStory.day(day)) { [weak self] in self?.edit(r, "Kept \(ThingStory.day(day))") { $0.reportUses = "meeting" } }, .init(ThingStory.day(there)) { [weak self] in self?.moveLine(r, there) }]
             if let who = owner { p.answers.append(.init("Ask \(MeetingBrief.first(who))") { [weak self] in self?.write(Tell(who: who, project: page.name, words: "\(MeetingBrief.greet(who)), is \(Tell.the(title)) \(ThingStory.day(day)) or \(ThingStory.day(there))?", subject: "\(page.name): \(title)")) }) }
             return p
         }
@@ -225,11 +225,12 @@ extension MeetingStore {
         let hold = MoveWords.hold(late: late.compactMap { thingName($0)?.title }, open: before.compactMap { thingName($0)?.title }, risks: serious.map(\.text), yourWord: i.holdsAt, newest: newest, anything: !waitsOn(r).isEmpty)
         let holds = PageMove.Act("It will hold") { [weak self] in self?.edit(r, "It will hold") { $0.holdsAt = Date() } }
         switch hold {
-        case .trouble(let why):
+        case .trouble:
             p.standing = .init(words: "It may not hold", level: .warn)
             p.stand = "\(away).\(who)"
-            p.parts = [.init(title: "In the way", lines: lines(late, now: now) + serious.map { k in .init(k.text, k.holder.map { "\($0) has it" } ?? "A risk nobody has", warn: k.holder == nil, id: k.id.uuidString, open: { AskAnywhere.shared.go = .thing("line", k.id.uuidString) }) })]
-            _ = why
+            var inWay: [PageMove.Line] = lines(late, now: now)
+            for k in serious { inWay.append(PageMove.Line(k.text, k.holder.map { "\($0) has it" } ?? "A risk nobody has", warn: k.holder == nil, id: k.id.uuidString, open: { AskAnywhere.shared.go = .thing("line", k.id.uuidString) })) }
+            p.parts = [.init(title: "In the way", lines: inWay)]
             if let first = late.first, let n = thingName(first), let w = n.owner, isKnown(w) {
                 reach(w, Tell(who: w, project: page.name, words: "\(MeetingBrief.greet(w)), \(Tell.the(title)) on \(ThingStory.day(day)) waits on \(Tell.the(Tell.thing(n.title))). What date can you make?", subject: "\(page.name): \(title)"), question: "What date can you make for \(Tell.the(Tell.thing(n.title)))?", now: now, into: &p)
             }
